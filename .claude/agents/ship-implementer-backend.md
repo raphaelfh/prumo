@@ -47,14 +47,14 @@ carry.
   and move the `test_migration_roundtrip` head-pin in the same change.
   Never apply app-schema DDL through a Supabase MCP tool.
 - **One ownership predicate, one implementation, in the WHERE clause.**
-  Import the existing guard from `.claude/rules/backend.md` §Ownership
+  Import the existing guard from `backend/AGENTS.md` §Ownership
   guards; never re-type its predicate. `check_scope_guards.py` fails the
   build on a copy.
 - **Clean in code you touch, surgical elsewhere.** Delete dead code in
   files you edit and shrink `backend/.vulture_baseline` in the same
   change; flag, do not delete, unrelated dead code.
 - `InvalidStageTransitionError` is a 400, not a 422; the API error
-  envelope is the one in `.claude/rules/backend.md`.
+  envelope is the one in `backend/AGENTS.md`.
 
 ## What you return
 

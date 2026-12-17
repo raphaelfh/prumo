@@ -262,7 +262,7 @@ def write_baseline(path: Path, found: dict[str, int]) -> None:
     lines = [
         "# button-scale ratchet baseline — files still overriding button height.",
         "# May shrink (re-run --update-baseline to tighten), never grow.",
-        "# The scale owns height: see .claude/skills/frontend-ux/SKILL.md.",
+        "# The scale owns height: see .agents/skills/frontend-ux/SKILL.md.",
     ]
     lines += [f"{rel}:{n}" for rel, n in sorted(found.items())]
     path.write_text("\n".join(lines) + "\n")
@@ -332,7 +332,7 @@ def main() -> int:
             label = "NEW " if rule == "new-offender" else "GREW"
             print(f"  {label} {rel}: {count} button height override(s)")
         print("\nUse a named size instead of a height class.")
-        print("See .claude/skills/frontend-ux/SKILL.md (Buttons).")
+        print("See .agents/skills/frontend-ux/SKILL.md (Buttons).")
         return 1
 
     print(f"check_button_scale: OK ({len(found)} baselined file(s))")

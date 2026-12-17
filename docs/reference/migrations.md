@@ -91,7 +91,7 @@ every line, rewrite the docstring, split into one-change-per-file.
   ≤ 32 chars** (`alembic_version.version_num` is `character varying(32)`; an
   over-long id fails at *apply* time — breaking CI Backend Tests and the
   `alembic upgrade head` on deploy, and `--sql` offline does not
-  catch it). `.claude/rules/backend.md` enforces this.
+  catch it). `backend/AGENTS.md` enforces this.
 - `down_revision` points at the previous head — never branch.
 
 ## When to squash
@@ -231,7 +231,7 @@ Use `make db-fresh` after pulling main / after a structural refactor /
 before running an integration test suite that touches schema. It's
 idempotent w.r.t. seed and gives you a clean reproducible baseline in
 one command. The local stack is shared by every session and worktree, so
-a reset wipes theirs too: `.claude/rules/backend.md` § Local database.
+a reset wipes theirs too: `backend/AGENTS.md` § Local database.
 
 ## RLS in migrations
 

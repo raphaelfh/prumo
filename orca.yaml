@@ -1,0 +1,16 @@
+# Orca workspace setup for prumo worktrees.
+# Idempotent: safe to re-run; external skill symlinks are hidden in git info/exclude.
+# Trade-off: `npm ci --prefer-offline` adds a one-time cold-start cost even in
+# docs/backend-only worktrees, skipped on re-runs, so root linters and pre-push
+# typechecks work immediately.
+scripts:
+  setup: |
+    set -eu
+    make hooks
+    if [ -x "$HOME/.local/share/my-skills/install.sh" ]; then
+      "$HOME/.local/share/my-skills/install.sh" --project "$PWD" --plugins webstack
+    fi
+    [ -d node_modules ] || npm ci --prefer-offline
+    if [ -f backend/uv.lock ]; then
+      uv --directory backend sync --frozen --extra dev
+    fi

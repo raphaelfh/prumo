@@ -12,6 +12,18 @@
 # Emergency bypass: `git push --no-verify` (it will just go red in CI — don't).
 set -uo pipefail
 
+# Harness-agnostic safety guard (mirrors .claude/hooks/bash-guard.sh for
+# Codex/Antigravity/human pushes). Only runs when invoked by git (which passes
+# remote name and URL); `scripts/ship.sh gate` invokes this script with no args.
+if [ $# -ge 1 ] && [ ! -t 0 ]; then
+  while read -r _local_ref _local_oid remote_ref _remote_oid; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+      echo "✗ pre-push: direct pushes to main are forbidden. Promote dev → main via PR (deploy-release skill)."
+      exit 1
+    fi
+  done
+fi
+
 root="$(git rev-parse --show-toplevel)"
 base="$(git merge-base HEAD origin/dev 2>/dev/null \
         || git merge-base HEAD dev 2>/dev/null \

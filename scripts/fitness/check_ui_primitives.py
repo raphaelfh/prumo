@@ -216,7 +216,7 @@ def main() -> int:
         print("check_ui_primitives: interaction-primitive rules regressed")
         for label, (rel, rule), count in failures:
             print(f"  {label} {rel}: {count} {rule} — {GUIDANCE[rule]}")
-        print("\nSee .claude/skills/frontend-ux/SKILL.md (§ 4 and § 8).")
+        print("\nSee .agents/skills/frontend-ux/SKILL.md (§ 4 and § 8).")
         return 1
     print(f"check_ui_primitives: OK ({len(found)} baselined entr(y/ies))")
     return 0
