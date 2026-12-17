@@ -27,7 +27,7 @@ The `triage-state` group missing in Linear → stop, tell the maintainer to crea
 
 ## Procedure (per issue)
 
-1. **Gather.** Read the issue, its comments, labels and attachments. Search the code by domain concept (`graphify query` first, grep if graphify is unavailable). Check `docs/out-of-scope/` and search Linear for duplicates. Linear unreachable → report `duplicates: not checked`.
+1. **Gather.** Read the issue, its comments, labels and attachments. Search the code by domain concept. Check `docs/out-of-scope/` and search Linear for duplicates. Linear unreachable → report `duplicates: not checked`.
 2. **Verify the claim.**
    - Bug: reproduce it, or confirm the code path.
    - Automation issue: confirm the cited file and symbol exist on `dev`. They may be stale or hallucinated.

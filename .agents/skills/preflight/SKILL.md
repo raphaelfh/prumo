@@ -1,4 +1,5 @@
 ---
+name: preflight
 description: Pre-deploy readiness gate — runs verification-before-completion locally then probes Vercel, Supabase and the Coolify backend. Read-only.
 argument-hint: "[--local-only] [--remote-only]"
 allowed-tools:
@@ -7,7 +8,7 @@ allowed-tools:
   - Bash(curl:*)
   - Bash(vercel:*)
   - Bash(git rev-parse:*)
-  - mcp__e42866a9-aa6b-4e28-a2b9-8e94d147cfe6__get_advisors
+  - mcp__*__get_advisors
   - mcp__e42866a9-aa6b-4e28-a2b9-8e94d147cfe6__query_logs
   - mcp__e42866a9-aa6b-4e28-a2b9-8e94d147cfe6__list_migrations
   - mcp__coolify__search_resources
@@ -104,7 +105,7 @@ Regenerate the Supabase advisor baseline for prumo. Steps:
 3. For EVERY advisor in both sets, build fingerprint
    f"{categories[0].lower()}:{cache_key}" using the advisor's first
    category and its cache_key verbatim (keep spaces/commas).
-4. Read <PROJECT_ROOT>/.claude/commands/preflight/supabase-advisors.baseline
+4. Read <PROJECT_ROOT>/.agents/skills/preflight/supabase-advisors.baseline
    and keep its leading comment block (every line starting with "#").
 5. Write that comment block, followed by the deduped ascending-sorted
    fingerprints (one per line, trailing newline), back to the same path.
@@ -276,7 +277,7 @@ When a credential IS available (PATH 1 or 2), run three checks:
      where <category> is the advisor's first `categories` entry lowercased
      ("security"/"performance") and <cache_key> is its `cache_key` verbatim
      (keep any spaces/commas). Read the baseline set from
-     <PROJECT_ROOT>/.claude/commands/preflight/supabase-advisors.baseline
+     <PROJECT_ROOT>/.agents/skills/preflight/supabase-advisors.baseline
      (every non-blank line NOT starting with "#" is one known fingerprint).
      Partition the live advisors:
        - KNOWN = in the baseline → pre-existing backlog. Never FAILs, but ≥1

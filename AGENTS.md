@@ -30,7 +30,7 @@ sake of concision.
 
 ## Skills & layer rules
 
-Canonical project skills live in `.agents/skills/` (20 skills across 18 dirs;
+Canonical project skills live in `.agents/skills/` (22 skills across 20 dirs;
 read natively by Codex, Antigravity, and Zed). `.claude/skills/<name>` holds
 individual symlinks to `../../.agents/skills/<name>` so Claude Code reads them
 without picking up external plugin links (e.g. `webstack` from
@@ -163,14 +163,3 @@ Preserve: active `/ship-spec` ceiling and run-state path
 modified files; every test/gate command with last result and SHA; open questions
 and rulings. Drop raw tool output. After compaction, trust the ledger and
 `git log` over recollection.
-
-## graphify
-
-If `graphify-out/graph.json` exists, answer symbol questions with
-`graphify explain "<Symbol>"`, `graphify affected "<Symbol>"` or
-`graphify path "<A>" "<B>"`, using exact node labels (functions carry `()`).
-`graphify query` matches labels, not meaning — grep prose questions. No edge
-crosses frontend↔backend: answer hook↔endpoint questions with grep plus
-`frontend/types/api/schema.d.ts`. After code changes: `graphify update .`.
-Opt-in setup:
-`uv tool install graphifyy && graphify install && graphify update .`.

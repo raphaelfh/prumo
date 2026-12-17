@@ -10,7 +10,7 @@ You are suggesting improvements to the coding agent's **environment** so future 
 
 1. Load `writing-for-agents` for the style rules any proposed text must follow.
 
-2. Read the primary sources for the session the user names; default to the current one. Past sessions are JSONL transcripts under `~/.claude/projects/-Users-raphael-PycharmProjects-prumo*/`. For `/ship-spec` runs, also read the ledger and gate log under `.superpowers/ship-spec/`.
+2. Read the primary sources for the session the user names; default to the current one. Past Claude Code sessions are JSONL transcripts under `~/.claude/projects/<encoded-repo-path>/` (or `orca search` / Antigravity transcript logs). For `/ship-spec` runs, also read the ledger and gate log under `.superpowers/ship-spec/`.
 
 3. Find candidates in these categories. Each names where the fix lands on prumo, strongest first:
 

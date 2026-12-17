@@ -34,6 +34,7 @@ casefold
 CDISC
 celery
 centralising
+CIMD
 Claude
 Cochrane
 codegen
@@ -44,6 +45,7 @@ contextvars
 Coolify
 coro
 covidence
+Cowork
 cspell
 CSPRNG
 customised
@@ -61,6 +63,7 @@ Docling
 docstrings
 DocumentUrl
 DOMPurify
+efetch
 eqdc
 extractor
 fastapi
@@ -131,6 +134,7 @@ multiplicatively
 multiset
 multivariable
 mypy
+NCBI
 NFKC
 nh3
 NLP
@@ -169,6 +173,7 @@ pooler
 popleft
 postgres
 PostgREST
+precheck
 prerun
 probast
 prumo
@@ -202,6 +207,7 @@ REASND
 Reducto
 reflexion
 rehype
+reinject
 remark
 reparents
 rls
@@ -223,6 +229,7 @@ sota
 specialise
 SPECKIT
 sqlalchemy
+SQLSTATE
 sslmode
 Starlette
 structlog
@@ -265,6 +272,7 @@ upserted
 upserts
 uvicorn
 valueerror
+varchar
 venv
 verbatim
 vercel
@@ -272,6 +280,7 @@ verifiability
 vite
 vitest
 VLM
+webstack
 worklist
 workos
 worktree
@@ -279,12 +288,3 @@ worktrees
 xdist
 XPASS
 zotero
-CIMD
-Cowork
-efetch
-NCBI
-precheck
-reinject
-SQLSTATE
-varchar
-webstack

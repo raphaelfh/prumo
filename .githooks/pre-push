@@ -3,7 +3,7 @@
 #
 # Blocks the push on the cheap CI red-causes (ruff format/check, mypy ratchet,
 # tsc typecheck) so obviously-broken code never leaves the machine, and REMINDS
-# you to run `/code-review` in Claude Code when the diff touches risk-sensitive
+# you to run `/code-review` when the diff touches risk-sensitive
 # paths. `scripts/ship.sh gate` runs this file as its gate.
 # The heavy gates (tests, coverage, e2e, architectural fitness)
 # stay in CI; the AI review stays interactive — this only nudges.
@@ -56,7 +56,7 @@ if [ -n "$risky" ]; then
   echo ""
   echo "⚠ risk-sensitive paths in this push:"
   printf '%s\n' "$risky" | sed 's/^/      /'
-  echo "  → run /code-review in Claude Code before merging"
+  echo "  → run /code-review (code-review skill) before merging"
   echo "    (BOLA · RLS · run-state TOCTOU · ApiResponse envelope · TanStack cache)"
 fi
 

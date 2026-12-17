@@ -6,7 +6,7 @@ owner: '@raphaelfh'
 
 # Use the agent skills
 
-prumo's agent skills come from three places: the project (`.agents/skills/` — canonical source, symlinked individually into `.claude/skills/` for Claude Code — plus Claude-only `.claude/commands/`), the `superpowers` plugin, and built-in harness commands. This guide says which one to reach for at each step of a change, so they compose instead of overlapping.
+prumo's agent skills come from three places: the project (`.agents/skills/` — canonical source, symlinked individually into `.claude/skills/` for Claude Code), the `superpowers` plugin, and built-in harness commands. This guide says which one to reach for at each step of a change, so they compose instead of overlapping.
 
 > **Antigravity note:** `superpowers` is declared in `.claude/settings.json` for Claude Code (and available in Codex), but is not currently installed in Antigravity. When a step below names `superpowers:*`, follow the underlying procedure directly (or run `/ship-spec` in Claude Code/Codex).
 

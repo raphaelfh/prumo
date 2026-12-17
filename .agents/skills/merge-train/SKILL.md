@@ -1,4 +1,5 @@
 ---
+name: merge-train
 description: One tick of prumo's merge-train — when no PR into dev is armed, arm auto-merge on the oldest CLEAN one; update-branch any BEHIND PR; report. Idempotent and read-mostly, designed for `/loop 10m /merge-train`. Never merges by hand, never touches main.
 argument-hint: "[--dry-run]"
 disable-model-invocation: true
