@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 owner: '@raphaelfh'
 ---
 
@@ -27,11 +27,15 @@ sake of concision.
 - **AI decisions are traceable** (constitution §IX): every suggestion records
   its generation snapshot; human selections are append-only; "no information" is
   a recorded proposal, not a silent drop.
+- **Harness budget:** keep harness-only commits `≤ 10%` of merges; try removing
+  a stale hook, skill, or check before adding one. Claude Code and Antigravity
+  are Tier 1 (hooks + skills); other harnesses (Codex, Zed) are Tier 2
+  (`AGENTS.md` + `.agents/skills/` + `.githooks/pre-push` + CI only).
 
 ## Skills & layer rules
 
-Canonical project skills live in `.agents/skills/` (22 skills across 20 dirs;
-read natively by Codex, Antigravity, and Zed). `.claude/skills/<name>` holds
+Canonical project skills live in `.agents/skills/` (read natively by Codex,
+Antigravity, and Zed). `.claude/skills/<name>` holds
 individual symlinks to `../../.agents/skills/<name>` so Claude Code reads them
 without picking up external plugin links (e.g. `webstack` from
 `my-skills/install.sh --project`, hidden in `git info/exclude`). Local skills
