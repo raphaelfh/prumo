@@ -1,14 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-09-10
+last_reviewed: 2026-12-18
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-09-10 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-18 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-09-10
+**Last updated:** 2026-12-18
 
 This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
 
