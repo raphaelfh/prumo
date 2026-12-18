@@ -36,12 +36,12 @@ test.describe("Projects navigation flows", () => {
     // Scoped and name-independent. The trigger's accessible name is the avatar
     // letter plus the SEEDED project's name (`SidebarHeader.tsx:59-76`) — the
     // KbdBadge is aria-hidden and `aria-keyshortcuts` does not contribute to
-    // the name, so a `/^G P|Project/` regex would never match its first
+    // the name, so a `/^G S|Project/` regex would never match its first
     // alternative and would match the second only by luck of the seed.
-    // `aria-keyshortcuts="G P"` is unique in the app (`SidebarNavItem` emits
+    // `aria-keyshortcuts="G S"` is unique in the app (`SidebarNavItem` emits
     // `G <letter>` for O,C,A,T,E,Q,R,H; `PanelToggleButton` emits Meta+B and
     // `\`), so no `.first()` is needed — a second match should fail loudly.
-    await shell.locator('[aria-keyshortcuts="G P"]').click();
+    await shell.locator('[aria-keyshortcuts="G S"]').click();
     await page.getByRole("menuitem", { name: "Back to projects" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-id", "");

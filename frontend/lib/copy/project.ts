@@ -30,7 +30,6 @@ export const project = {
     staleBannerMessage: 'These fields changed since you opened the page (possibly by an AI agent):',
     staleLoadLatest: 'Load latest',
     staleKeepMine: 'Keep mine',
-    staleFieldEligibility: 'Eligibility criteria',
     tabBasic: 'Basic info',
     tabReview: 'Review details',
     tabReviewQuestion: 'Review question',

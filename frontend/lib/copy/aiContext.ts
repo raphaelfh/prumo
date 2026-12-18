@@ -10,7 +10,7 @@
 export const aiContext = {
     // Card / dialog chrome
     sectionDesc:
-        'What this review is asking. Sent to the AI with every extraction and quality assessment, together with the eligibility criteria and study designs from the project details.',
+        'What this review is asking, together with cross-cutting eligibility criteria and eligible study designs. Sent to the AI with every extraction and quality assessment.',
     save: 'Save',
     cancel: 'Cancel',
     saving: 'Saving…',
@@ -31,7 +31,7 @@ export const aiContext = {
     previewTitle: 'What the AI is sent',
     previewEmpty: 'Nothing yet. Fill in at least one part above.',
     previewHint:
-        'Rendered by the server from this question and the project eligibility and study designs — this is the exact text prefixed to every AI call.',
+        'Rendered by the server from the PICOTS slots, eligibility criteria, and study designs (4,000-character cap) — this is the exact text prefixed to every AI call.',
 
     // Empty / summary states
     managerOnly: 'Only project managers can change the review question.',

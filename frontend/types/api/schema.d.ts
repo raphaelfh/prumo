@@ -4554,6 +4554,21 @@ export interface components {
             notes: string;
         };
         /**
+         * EligibilityCriteriaRead
+         * @description Loose read shape for project eligibility criteria (legacy rows may be unbounded).
+         */
+        EligibilityCriteriaRead: {
+            /** Exclusion */
+            exclusion?: string[];
+            /** Inclusion */
+            inclusion?: string[];
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /**
          * EntryBulkDeleteRequest
          * @description Delete several entries of a repeating section, all or none.
          *
@@ -6326,6 +6341,7 @@ export interface components {
          * @description What the editor renders: the slots, their labels, the switch, the preview.
          */
         ProjectAiContextRead: {
+            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
             /** Labels */
             labels: {
                 [key: string]: string;
@@ -6342,6 +6358,7 @@ export interface components {
             review_type?: string | null;
             /** Revision */
             revision: number;
+            study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
          * ProjectAiContextUpdate
@@ -6356,11 +6373,13 @@ export interface components {
          *     Omitting it saves unconditionally.
          */
         ProjectAiContextUpdate: {
+            eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Expected Revision */
             expected_revision?: number | null;
             picots?: components["schemas"]["PicotsSlotsWrite"] | null;
             /** Picots Enabled */
             picots_enabled?: boolean | null;
+            study_design?: components["schemas"]["StudyDesign"] | null;
         };
         /**
          * ProjectArchiveRead
@@ -7852,6 +7871,19 @@ export interface components {
         };
         /** StudyDesign */
         StudyDesign: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Types */
+            types?: string[];
+        };
+        /**
+         * StudyDesignRead
+         * @description Loose read shape for eligible study designs (legacy rows may be unbounded).
+         */
+        StudyDesignRead: {
             /**
              * Notes
              * @default

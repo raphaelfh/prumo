@@ -5948,6 +5948,32 @@
         "title": "EligibilityCriteria",
         "type": "object"
       },
+      "EligibilityCriteriaRead": {
+        "description": "Loose read shape for project eligibility criteria (legacy rows may be unbounded).",
+        "properties": {
+          "exclusion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclusion",
+            "type": "array"
+          },
+          "inclusion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion",
+            "type": "array"
+          },
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "title": "EligibilityCriteriaRead",
+        "type": "object"
+      },
       "EntryBulkDeleteRequest": {
         "additionalProperties": false,
         "description": "Delete several entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
@@ -9685,6 +9711,9 @@
       "ProjectAiContextRead": {
         "description": "What the editor renders: the slots, their labels, the switch, the preview.",
         "properties": {
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteriaRead"
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -9725,6 +9754,9 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesignRead"
           }
         },
         "required": [
@@ -9739,6 +9771,16 @@
         "additionalProperties": false,
         "description": "Both halves ride one write so they cannot disagree.\n\nEach field is optional: omitting ``picots`` changes only the switch and vice\nversa, which is what lets the toggle and the editor share one endpoint\nwithout either clobbering the other's value.\n\n``expected_revision`` is the ``revision`` last read: when the protocol moved\nsince, the save is refused with 409 ``STALE_VALUE`` and nothing is written.\nOmitting it saves unconditionally.",
         "properties": {
+          "eligibility_criteria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityCriteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expected_revision": {
             "anyOf": [
               {
@@ -9771,6 +9813,16 @@
               }
             ],
             "title": "Picots Enabled"
+          },
+          "study_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyDesign"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "ProjectAiContextUpdate",
@@ -13344,6 +13396,25 @@
           }
         },
         "title": "StudyDesign",
+        "type": "object"
+      },
+      "StudyDesignRead": {
+        "description": "Loose read shape for eligible study designs (legacy rows may be unbounded).",
+        "properties": {
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "title": "StudyDesignRead",
         "type": "object"
       },
       "SyncCollectionResponse": {
