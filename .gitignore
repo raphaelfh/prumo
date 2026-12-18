@@ -190,8 +190,9 @@ supabase/.branches/*
 # individual symlinks under `.claude/skills/<name> -> ../../.agents/skills/<name>`
 # so Claude Code reads them without picking up external plugin links). External
 # skills installed by `my-skills/install.sh --project` are hidden in
-# `git info/exclude`, not committed here. `.codex/` remains ignored.
-.codex/
+# `git info/exclude`, not committed here. Track only the Codex hook manifest.
+.codex/*
+!/.codex/hooks.json
 graphify-out/*
 # `graphify hook install` output — per developer, never committed: with
 # core.hooksPath=.githooks it warns on every commit for anyone without graphify.

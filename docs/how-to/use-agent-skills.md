@@ -10,6 +10,10 @@ prumo's agent skills come from three places: the project (`.agents/skills/` — 
 
 > **Antigravity note:** `superpowers` is declared in `.claude/settings.json` for Claude Code (and available in Codex), but is not currently installed in Antigravity. When a step below names `superpowers:*`, follow the underlying procedure directly (or run `/ship-spec` in Claude Code/Codex). For hooks, `.agents/hooks.json` mirrors `bash-guard.sh`, `post-edit-format.sh`, and the Supabase MCP denies for `apply_migration` and `execute_sql` (eager and lazy `call_mcp_tool`) via `scripts/hooks/agy-adapter.sh` (`ask` maps to `force_ask`). Antigravity workspace hooks fail open on error, so `.githooks/pre-push` and CI remain the authoritative gates for git/code changes (remote database calls rely on MCP server/config restriction), and `/ship-spec`-only hooks (`protect-run-state.sh`, `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only.
 
+**Codex** loads [project hooks](https://developers.openai.com/codex/hooks/) from `.codex/hooks.json` in trusted projects. Review them in `/hooks` after setup or changes. With Python 3 and jq installed, `scripts/hooks/codex-adapter.py` passes Bash commands to the shared guard. Codex continues on unsupported `ask` decisions, so the adapter denies them. Review the reason and perform approved actions manually. The MCP matcher denies `apply_migration` and `execute_sql`. Scope the MCP server to the project with read-only access where supported.
+
+After `apply_patch`, the shared formatter runs on existing destinations inside the checkout. Shell writes bypass this formatter. Run `bash .claude/hooks/tests/test-codex-hooks.sh` to exercise the manifest in a scratch repository.
+
 Model-invoked skills load on their own when the task matches their description, and you can also type their name. User-invoked ones (written here with a leading `/`) run only when you type them.
 
 ## Pick the route first

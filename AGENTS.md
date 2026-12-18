@@ -76,7 +76,9 @@ Vite + TanStack Query + Zustand + shadcn on **Vercel**. In-house i18n at
   authoritative gates for git/code changes; remote SQL and migrations use the
   Supabase API directly and rely on MCP server/config restriction as the
   fail-closed boundary. `/ship-spec`-only hooks (`protect-run-state.sh`,
-  `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only. In Codex,
+  `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only.
+- Trusted Codex projects use `.codex/hooks.json`. Review hooks in `/hooks`.
+  Guard prompts become denials. After shell edits or with hooks disabled,
   run `make lint-backend` / `npm run lint` manually.
 - `supabase/` = **auth/storage migrations only**; app schema is Alembic
   (`backend/alembic/versions/`).

@@ -113,6 +113,9 @@ run_check "check_retired_symbols.py" \
 run_check "test-bash-guard.sh" \
   bash "${REPO_ROOT}/.claude/hooks/tests/test-bash-guard.sh"
 
+run_check "test-codex-hooks.sh" \
+  bash "${REPO_ROOT}/.claude/hooks/tests/test-codex-hooks.sh"
+
 # Thin Antigravity adapter bridging .agents/hooks.json to .claude/hooks/*.sh
 # (camelCase protojson <-> snake_case JSON). Sandbox-isolated in $TMPDIR.
 run_check "test-agy-adapter.sh" \
