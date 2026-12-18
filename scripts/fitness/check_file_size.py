@@ -141,6 +141,11 @@ def main() -> int:
         metavar="PATH",
         help="re-baseline only these repo-relative paths; other entries are left untouched",
     )
+    parser.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="print regressions as warnings and exit 0 instead of failing",
+    )
     args = parser.parse_args()
 
     started = time.time()
@@ -164,7 +169,7 @@ def main() -> int:
         offending.append(rel)
 
     duration_ms = int((time.time() - started) * 1000)
-    exit_code = 1 if regressions else 0
+    exit_code = 0 if (not regressions or args.warn_only) else 1
 
     telemetry_out = os.environ.get("PRUMO_TELEMETRY_OUT")
     if telemetry_out:
@@ -183,7 +188,8 @@ def main() -> int:
             )
 
     if regressions:
-        print(f"check_file_size.py: FAIL ({duration_ms} ms; {len(regressions)} regression(s))")
+        level = "WARN" if args.warn_only else "FAIL"
+        print(f"check_file_size.py: {level} ({duration_ms} ms; {len(regressions)} regression(s))")
         for r in regressions:
             print(f"  {r}")
         print(

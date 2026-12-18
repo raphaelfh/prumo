@@ -30,8 +30,8 @@ sake of concision.
 
 ## Skills & layer rules
 
-Canonical project skills live in `.agents/skills/` (22 skills across 20 dirs;
-read natively by Codex, Antigravity, and Zed). `.claude/skills/<name>` holds
+Canonical project skills live in `.agents/skills/` (read natively by Codex,
+Antigravity, and Zed). `.claude/skills/<name>` holds
 individual symlinks to `../../.agents/skills/<name>` so Claude Code reads them
 without picking up external plugin links (e.g. `webstack` from
 `my-skills/install.sh --project`, hidden in `git info/exclude`). Local skills

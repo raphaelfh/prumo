@@ -24,3 +24,8 @@ def test_rls_clean_on_current_tree() -> None:
     assert proc.returncode == 0, (
         f"new RLS-coverage violation (rc={proc.returncode})\n---STDOUT---\n{proc.stdout}\n"
     )
+
+
+def test_baseline_file_is_gone() -> None:
+    baseline = REPO_ROOT / "scripts" / "fitness" / "check_rls_coverage.baseline"
+    assert not baseline.exists(), "re-adding check_rls_coverage.baseline re-opens the ratchet"
