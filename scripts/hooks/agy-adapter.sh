@@ -21,12 +21,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 read_single_json_object() {
-  local raw
-  raw="$(cat)"
-  if [ -z "${raw//[[:space:]]/}" ]; then
-    return 1
-  fi
-  printf '%s' "$raw" | jq -sc 'if length == 1 and (.[0] | type) == "object" then .[0] else empty end' 2>/dev/null
+  jq -sc 'if length == 1 and (.[0] | type) == "object" then .[0] else empty end' 2>/dev/null
 }
 
 if [ "${1:-}" = "--deny" ]; then
@@ -106,8 +101,11 @@ PARSED="$(printf '%s' "$OBJ" | jq -c '
       | select(type == "string" and length > 0)] | first // null) as $fp
   | ([.cwd, (.workspacePaths | if type == "array" then .[0] else null end)
       | select(type == "string" and length > 0)] | first // null) as $cwd
+  | select($cmd != null or $fp != null)
   | {event: $ev, has_error: $has_err, cwd: $cwd, cmd: $cmd, fp: $fp}
 ' 2>/dev/null)" || { echo '{}'; exit 0; }
+
+[ -n "$PARSED" ] || { echo '{}'; exit 0; }
 
 HOOK_EVENT="$(printf '%s' "$PARSED" | jq -r '.event')"
 HAS_ERROR="$(printf '%s' "$PARSED" | jq -r '.has_error')"
@@ -190,9 +188,4 @@ AGY_OUT="$(printf '%s' "$HOOK_OUT" | jq -sc '
   end
 ' 2>/dev/null)" || AGY_OUT="{}"
 
-if [ -n "$AGY_OUT" ]; then
-  printf '%s\n' "$AGY_OUT"
-else
-  echo '{}'
-fi
-exit 0
+printf '%s\n' "$AGY_OUT"

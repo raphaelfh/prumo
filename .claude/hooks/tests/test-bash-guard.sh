@@ -174,10 +174,25 @@ echo "# main-checkout branch switch guard"
 expect "checkout branch in main asks"      ask   'git checkout -b feat/x'
 expect "switch branch in main asks"        ask   'git switch dev'
 expect "checkout -- file in main allowed"  allow 'git checkout -- README.md'
-expect "checkout with -C allowed"          allow 'git -C /tmp/wt checkout feat/x'
-WT_DIR="$(dirname "$SANDBOX")/guard-wt-$$"
-mkdir -p "$WT_DIR"
-trap 'rm -rf "$SANDBOX" "$WT_DIR"' EXIT
+expect "explicit current checkout" ask 'git -C . switch dev'
+expect "switch with separator" ask 'git switch -- dev'
+mkdir "$SANDBOX/backend"
+(ROOT="$SANDBOX/backend"; decision 'git switch dev') > "$SANDBOX/result"
+if grep -qx ask "$SANDBOX/result"; then
+  pass=$((pass+1))
+else
+  echo "FAIL nested checkout"; fail=$((fail+1))
+fi
+if printf 'invalid' | bash "$GUARD" 2>/dev/null; then
+  echo "FAIL malformed command"; fail=$((fail+1))
+else
+  pass=$((pass+1))
+fi
+WT_DIR="$SANDBOX/linked"
+sgit "$SANDBOX" worktree add --detach -q "$WT_DIR" HEAD || exit 1
+expect "explicit linked checkout" allow "git -C $WT_DIR checkout feat/x"
+expect "repeated -C returns to main" ask 'git -C linked -C .. switch dev'
+
 got=$(jq -cn --arg d "$WT_DIR" '{cwd:$d, tool_input:{command:"git switch -c feat/x"}}' | bash "$GUARD")
 if [ -z "$got" ]; then
   pass=$((pass + 1)); echo "ok   switch in worktree allowed → allow"

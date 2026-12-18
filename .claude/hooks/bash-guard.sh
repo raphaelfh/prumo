@@ -13,11 +13,12 @@
 # feature` chain never trips a rule. Tests: .claude/hooks/tests/test-bash-guard.sh
 # Output contract: JSON with hookSpecificOutput.permissionDecision.
 
-set -u
+set -eu
 
 INPUT=$(cat)
-CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')
-[ -z "$CMD" ] && exit 0
+CMD=$(printf '%s' "$INPUT" | jq -ers '
+  if length == 1 then .[0].tool_input.command else null end
+  | select(type == "string" and length > 0)')
 
 # Run state lives under the MAIN checkout root, resolved through the common
 # git dir so the main checkout and every worktree read the same files.
@@ -78,14 +79,22 @@ if seg_matches 'supabase[[:space:]]+db[[:space:]]+push' || seg_matches 'make[[:s
   ask "Applies migrations to the REMOTE project (unless --local). Confirm target."
 fi
 
-# Never silently switch branches in the main checkout — another session may be
-# live there (AGENTS.md § Worktrees). Allow inside linked worktrees, with -C,
-# or when restoring files with `--`.
-if [ "$INVOKER" = "$ROOT" ] && seg_matches "${GIT}[[:space:]]+(switch|checkout)"; then
-  MAIN_SWITCH_SEGS=$(printf '%s\n' "$SEG" | grep -Ev 'git[[:space:]]+-C' | grep -Ev '[[:space:]]--([[:space:]]|$)' || true)
-  if [ -n "$MAIN_SWITCH_SEGS" ]; then
-    ask "Switching branches in the main checkout ($ROOT) can disrupt another live session. Use a linked worktree or confirm."
-  fi
+# Resolve each git -C relative to the previous directory. A linked checkout
+# has its own git dir. Unresolved paths require confirmation.
+if seg_matches "${GIT}[[:space:]]+(switch|checkout)([[:space:]]|$)"; then
+  while IFS= read -r segment; do
+    [[ "$segment" =~ [[:space:]]checkout[[:space:]]+--[[:space:]] ]] && continue
+    target="$INVOKER"
+    while [[ "$segment" =~ [[:space:]]-C[[:space:]]*([^[:space:]]+) ]]; do
+      path="${BASH_REMATCH[1]}"
+      segment="${segment#*"${BASH_REMATCH[0]}"}"
+      if [[ "$path" = /* ]]; then target="$path"; else target="$target/$path"; fi
+    done
+    dirs=$(git -C "$target" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null || true)
+    if [ -z "$dirs" ] || [ "${dirs%%$'\n'*}" = "${dirs##*$'\n'}" ]; then
+      ask "Switching branches may disrupt the main checkout. Use a linked worktree or confirm."
+    fi
+  done <<< "$SEG"
 fi
 
 # Direct pushes to main are never the promotion path (main is protected and
