@@ -40,5 +40,19 @@
         ]
       }
     ]
+  },
+  "deny-mcp-execute-sql": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|mcp_.*_execute_sql",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../scripts/hooks/agy-adapter.sh --deny-mcp-tool execute_sql 'Direct SQL is disabled. Use reviewed Alembic migrations for schema changes.'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }
