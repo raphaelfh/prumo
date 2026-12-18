@@ -27,10 +27,6 @@ sake of concision.
 - **AI decisions are traceable** (constitution §IX): every suggestion records
   its generation snapshot; human selections are append-only; "no information" is
   a recorded proposal, not a silent drop.
-- **Harness budget:** keep harness-only commits `≤ 10%` of merges; try removing
-  a stale hook, skill, or check before adding one. Claude Code and Antigravity
-  are Tier 1 (hooks + skills); other harnesses (Codex, Zed) are Tier 2
-  (`AGENTS.md` + `.agents/skills/` + `.githooks/pre-push` + CI only).
 
 ## Skills & layer rules
 

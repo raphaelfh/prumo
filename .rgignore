@@ -1,4 +1,2 @@
-# Exclude archived plans, specs, and quality-run snapshots from default ripgrep
-# searches so historical markdown does not pollute agent retrieval.
-# Files remain tracked by git and reachable by explicit path or `rg --no-ignore`.
-docs/superpowers/
+# Keep active plans and specs searchable. Omit generated quality snapshots.
+docs/superpowers/quality-runs/
