@@ -30,7 +30,6 @@ export const project = {
     staleBannerMessage: 'These fields changed since you opened the page (possibly by an AI agent):',
     staleLoadLatest: 'Load latest',
     staleKeepMine: 'Keep mine',
-    staleFieldEligibility: 'Eligibility criteria',
     tabBasic: 'Basic info',
     tabReview: 'Review details',
     tabReviewQuestion: 'Review question',
@@ -47,8 +46,7 @@ export const project = {
     basicDescriptionPlaceholder: 'Briefly describe the objectives and scope of this systematic review...',
     basicReviewTypeLabel: 'Review type',
 
-    // ReviewDetailsSection
-    reviewCardGeneralTitle: 'General information',
+    // Review details / Protocol fields
     reviewTitleLabel: 'Review title',
     reviewTitleHint: 'The official title that will appear in publications and reports.',
     reviewTitlePlaceholder: 'Full, formal title of the systematic review',

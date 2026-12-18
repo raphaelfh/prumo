@@ -39,16 +39,20 @@ const DETAIL_KEYS = [
     'search_strategy',
     'eligibility_criteria',
     'study_design',
+    'protocol_metadata',
     'review_keywords',
     'review_context',
 ] as const;
 type DetailKey = (typeof DETAIL_KEYS)[number];
 
+const readKey = (row: Project, key: DetailKey) =>
+    key === 'protocol_metadata' ? (row.protocol_metadata ?? {}) : row[key];
+
 const changedKeys = (edited: Project, loaded: Project): DetailKey[] =>
-    DETAIL_KEYS.filter((key) => JSON.stringify(edited[key]) !== JSON.stringify(loaded[key]));
+    DETAIL_KEYS.filter((key) => JSON.stringify(readKey(edited, key)) !== JSON.stringify(readKey(loaded, key)));
 
 const pick = (row: Project, keys: readonly DetailKey[]): Partial<Project> =>
-    Object.fromEntries(keys.map((key) => [key, row[key]]));
+    Object.fromEntries(keys.map((key) => [key, readKey(row, key)]));
 
 export function useProjectSettings(projectId: string) {
     const queryClient = useQueryClient();

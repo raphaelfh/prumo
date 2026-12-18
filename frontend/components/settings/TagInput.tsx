@@ -30,6 +30,8 @@ export interface TagInputProps {
     'aria-describedby'?: string;
     /** Names the add control, e.g. "Add to Inclusion criteria" (common.addToLabel). */
     addLabel: string;
+    /** Renders items read-only: hides the draft input and remove buttons. */
+    disabled?: boolean;
 }
 
 const LIST_ITEM_TINT = {
@@ -49,6 +51,7 @@ export function TagInput({
     id,
     'aria-describedby': ariaDescribedBy,
     addLabel,
+    disabled = false,
 }: TagInputProps) {
     const [value, setValue] = React.useState('');
 
@@ -67,7 +70,7 @@ export function TagInput({
         }
     };
 
-    const draft = (
+    const draft = disabled ? null : (
         <div className="flex items-center gap-1">
             <Input
                 id={id}
@@ -94,13 +97,15 @@ export function TagInput({
                                 className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 py-1 pl-2.5 pr-1.5 text-[13px]"
                             >
                                 {item}
-                                <IconButton
-                                    label={t('common', 'remove')}
-                                    size="icon-xs"
-                                    className="rounded-full"
-                                    onClick={() => onRemove(index)}
-                                    icon={<X strokeWidth={1.5}/>}
-                                />
+                                {!disabled && (
+                                    <IconButton
+                                        label={t('common', 'remove')}
+                                        size="icon-xs"
+                                        className="rounded-full"
+                                        onClick={() => onRemove(index)}
+                                        icon={<X strokeWidth={1.5}/>}
+                                    />
+                                )}
                             </span>
                         ))}
                     </div>
@@ -120,12 +125,14 @@ export function TagInput({
                             className={cn('flex items-center gap-2 rounded-md py-0.5 pl-2 pr-0.5 text-[13px]', LIST_ITEM_TINT[listVariant])}
                         >
                             <span className="flex-1 text-muted-foreground">{item}</span>
-                            <IconButton
-                                label={t('common', 'remove')}
-                                size="icon-xs"
-                                onClick={() => onRemove(index)}
-                                icon={<X strokeWidth={1.5}/>}
-                            />
+                            {!disabled && (
+                                <IconButton
+                                    label={t('common', 'remove')}
+                                    size="icon-xs"
+                                    onClick={() => onRemove(index)}
+                                    icon={<X strokeWidth={1.5}/>}
+                                />
+                            )}
                         </li>
                     ))}
                 </ul>

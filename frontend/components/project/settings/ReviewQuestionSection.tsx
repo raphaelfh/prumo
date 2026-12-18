@@ -8,7 +8,7 @@ import {SettingsGroup, SettingsPage} from '@/components/settings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
 
-import {PicotsPane, PicotsPreview} from '../PicotsPane';
+import {PicotsPane} from '../PicotsPane';
 
 interface ReviewQuestionSectionProps {
   projectId: string;
@@ -19,14 +19,12 @@ export function ReviewQuestionSection({projectId, onDirtyChange}: ReviewQuestion
   const {isManager} = useProjectMemberRole(projectId);
   return (
     <SettingsPage intro={t('aiContext', 'sectionDesc')}>
-      {isManager ? (
-        <PicotsPane projectId={projectId} onDirtyChange={onDirtyChange} />
-      ) : (
+      {!isManager && (
         <SettingsGroup>
           <p className="text-[13px] text-muted-foreground">{t('aiContext', 'managerOnly')}</p>
-          <PicotsPreview projectId={projectId} />
         </SettingsGroup>
       )}
+      <PicotsPane projectId={projectId} readOnly={!isManager} onDirtyChange={onDirtyChange} />
     </SettingsPage>
   );
 }

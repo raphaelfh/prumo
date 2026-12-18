@@ -24,6 +24,7 @@ export const layout = {
     sectionReview: 'Review',
     sectionWorkspace: 'Workspace',
     navOverview: 'Overview',
+    navProtocol: 'Protocol',
     navArticles: 'Articles',
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',

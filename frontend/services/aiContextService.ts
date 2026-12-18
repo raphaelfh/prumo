@@ -22,6 +22,8 @@ export type ProjectAiContextUpdate =
   components['schemas']['ProjectAiContextUpdate'];
 export type PicotsSlots = components['schemas']['PicotsSlots'];
 export type PicotsSlot = components['schemas']['PicotsSlot'];
+export type EligibilityCriteria = components['schemas']['EligibilityCriteria'];
+export type StudyDesign = components['schemas']['StudyDesign'];
 
 export function fetchAiContext(
   projectId: string,

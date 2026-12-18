@@ -1,14 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-09-10
+last_reviewed: 2026-12-18
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-09-10 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-18 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-09-10
+**Last updated:** 2026-12-18
 
 This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
 
@@ -87,14 +87,14 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
   `SidebarHeader`; persistent-context chips outside the scrollable nav rail (the
   switcher and footer) may stay visible since they are not row-dense.
 - Detect macOS via `lib/platform.ts#isMac()` and substitute `⌘` ↔ `Ctrl`.
-- `aria-hidden="true"` (the parent item carries `aria-keyshortcuts`, e.g. `"G P"` for a sequence).
+- `aria-hidden="true"` (the parent item carries `aria-keyshortcuts`, e.g. `"G S"` for a sequence).
 
 ## 7. Shortcut conventions
 
 | Class | Pattern | Example |
 |---|---|---|
 | Toggle a panel | `⌘<letter>`, `⌘⇧<letter>` for an opposite-edge twin | `⌘B` (sidebar), `⌘⇧B` (articles / run source panel), `⌘\` (inspector, run section rail) |
-| Navigate to a section / open switcher | `G` then `<letter>` | `G O` (overview), `G A` (articles), `G P` (project switcher) |
+| Navigate to a section / open switcher | `G` then `<letter>` | `G O` (overview), `G P` (protocol), `G A` (articles), `G S` (project switcher) |
 | Global action | `⌘<letter>` or `⌘<symbol>` | `⌘,` (settings), `⌘⇧Q` (sign out) |
 | Contextual action | single letter | `J` / `K` (next / previous article, run screens); others reserved (article selection, screening decisions etc.) |
 

@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0096_screening_full_text"
+    expected_head = "0097_project_protocol_metadata"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 

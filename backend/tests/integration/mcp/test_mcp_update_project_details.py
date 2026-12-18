@@ -22,6 +22,7 @@ _EDITABLE = [
     "description",
     "eligibility_criteria",
     "name",
+    "protocol_metadata",
     "review_context",
     "review_keywords",
     "review_rationale",

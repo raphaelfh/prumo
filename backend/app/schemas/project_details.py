@@ -14,12 +14,18 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
-from app.schemas.project_protocol import EligibilityCriteria, StudyDesign
+from app.schemas.project_protocol import EligibilityCriteria, ProtocolMetadata, StudyDesign
 
 ReviewTypeValue = Literal[
     "interventional", "predictive_model", "diagnostic", "prognostic", "qualitative", "other"
 ]
-_NOT_NULL_COLUMNS = ("name", "eligibility_criteria", "study_design", "review_keywords")
+_NOT_NULL_COLUMNS = (
+    "name",
+    "eligibility_criteria",
+    "study_design",
+    "review_keywords",
+    "protocol_metadata",
+)
 
 
 class ProjectDetailsFields(BaseModel):
@@ -36,6 +42,7 @@ class ProjectDetailsFields(BaseModel):
     search_strategy: str | None = None
     eligibility_criteria: EligibilityCriteria | None = None
     study_design: StudyDesign | None = None
+    protocol_metadata: ProtocolMetadata | None = None
     review_keywords: list[str] | None = None
     review_context: str | None = None
 
@@ -66,6 +73,7 @@ class ProjectDetailsExpected(BaseModel):
     search_strategy: str | None = None
     eligibility_criteria: dict[str, Any] | None = None
     study_design: dict[str, Any] | None = None
+    protocol_metadata: dict[str, Any] | None = None
     review_keywords: list[str] | None = None
     review_context: str | None = None
 
@@ -105,6 +113,7 @@ class ProjectDetailsValues(BaseModel):
     search_strategy: str | None
     eligibility_criteria: dict[str, Any]
     study_design: dict[str, Any]
+    protocol_metadata: dict[str, Any] = Field(default_factory=dict)
     review_keywords: list[str]
     review_context: str | None
 

@@ -7,6 +7,7 @@ import {ComingSoonPanel} from "@/components/layout/ComingSoonPanel";
 import {toast} from "sonner";
 import {ArticlesList} from "@/components/articles/ArticlesList";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
+import {ProjectProtocol} from "@/components/project/ProjectProtocol";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
 import {ExtractionInterface} from "@/components/extraction/ExtractionInterface";
 import {QualityAssessmentInterface} from "@/components/quality/QualityAssessmentInterface";
@@ -251,6 +252,9 @@ export default function ProjectView() {
 
       case 'quality':
         return <QualityAssessmentInterface projectId={projectId || ''} />;
+
+      case 'protocol':
+        return <ProjectProtocol projectId={projectId || ''} />;
 
       case 'settings':
         return <ProjectSettings projectId={projectId || ''} />;

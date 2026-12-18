@@ -65,3 +65,81 @@ class PicotsSlotsWrite(BaseModel):
     outcomes: PicotsSlotWrite = Field(default_factory=PicotsSlotWrite)
     timing: PicotsSlotWrite = Field(default_factory=PicotsSlotWrite)
     setting_and_intended_use: PicotsSlotWrite = Field(default_factory=PicotsSlotWrite)
+
+
+ReviewStageState = Literal["not_started", "started", "completed"]
+ReviewStatusValue = Literal[
+    "ongoing",
+    "completed_not_published",
+    "completed_published",
+    "completed_published_being_updated",
+    "discontinued",
+]
+_DatabaseName = Annotated[str, StringConstraints(min_length=1, max_length=120)]
+
+
+class ReviewStage(BaseModel):
+    """PROSPERO 2025/2026 review stage progress matrix (6 stages)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pilot: ReviewStageState = "not_started"
+    searching: ReviewStageState = "not_started"
+    screening: ReviewStageState = "not_started"
+    extraction: ReviewStageState = "not_started"
+    rob: ReviewStageState = "not_started"
+    synthesis: ReviewStageState = "not_started"
+
+
+class ProtocolMetadata(BaseModel):
+    """PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # 1. Overview / Background
+    original_language_title: str = Field(default="", max_length=1000)
+    review_question: str = Field(default="", max_length=4000)
+    is_living_review: bool = False
+    check_similar: str = Field(default="", max_length=4000)
+
+    # 2. Eligibility extras (beyond PICOTS + eligibility_criteria + study_design)
+    additional_outcomes: str = Field(default="", max_length=4000)
+    study_date_restrictions: str = Field(default="", max_length=1000)
+
+    # 3. Searches
+    databases: list[_DatabaseName] = Field(default_factory=list, max_length=50)
+    search_date_from: str = Field(default="", max_length=50)
+    search_date_to: str = Field(default="", max_length=50)
+    language_restrictions: str = Field(default="", max_length=1000)
+    other_id_methods: str = Field(default="", max_length=4000)
+    unpublished_studies: str = Field(default="", max_length=2000)
+    published_search_url: str = Field(default="", max_length=1000)
+
+    # 4. Methods
+    screening_plan: str = Field(default="", max_length=4000)
+    data_extraction_plan: str = Field(default="", max_length=4000)
+    rob_plan: str = Field(default="", max_length=4000)
+    data_synthesis_strategy: str = Field(default="", max_length=6000)
+    subgroups: str = Field(default="", max_length=4000)
+    reporting_bias: str = Field(default="", max_length=2000)
+    certainty: str = Field(default="", max_length=2000)
+
+    # 5. Timeline & Stage
+    start_date: str = Field(default="", max_length=50)
+    completion_date: str = Field(default="", max_length=50)
+    review_stage: ReviewStage = Field(default_factory=ReviewStage)
+    review_status: ReviewStatusValue | Literal[""] = ""
+    publication_plans: str = Field(default="", max_length=2000)
+
+    # 6. Team, Funding & Admin
+    named_contact: str = Field(default="", max_length=300)
+    named_contact_email: str = Field(default="", max_length=300)
+    organisational_affiliation: str = Field(default="", max_length=500)
+    funding: str = Field(default="", max_length=2000)
+    conflicts_of_interest: str = Field(default="", max_length=4000)
+    country: str = Field(default="", max_length=300)
+    registration_id: str = Field(default="", max_length=200)
+    published_protocol_url: str = Field(default="", max_length=1000)
+    other_registration_details: str = Field(default="", max_length=2000)
+    same_author_existing_review: str = Field(default="", max_length=2000)
+    additional_info: str = Field(default="", max_length=4000)
