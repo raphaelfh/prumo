@@ -33,6 +33,7 @@ _ELEVEN = {
     "search_strategy",
     "eligibility_criteria",
     "study_design",
+    "protocol_metadata",
     "review_keywords",
     "review_context",
 }
@@ -67,6 +68,7 @@ def test_unknown_key_is_refused(key: str) -> None:
         ({"review_keywords": "x"}, ("review_keywords",)),
         ({"eligibility_criteria": None}, ("eligibility_criteria",)),
         ({"study_design": None}, ("study_design",)),
+        ({"protocol_metadata": None}, ("protocol_metadata",)),
         ({"review_keywords": None}, ("review_keywords",)),
     ],
     ids=[
@@ -76,6 +78,7 @@ def test_unknown_key_is_refused(key: str) -> None:
         "keywords-not-list",
         "null-eligibility",
         "null-study-design",
+        "null-protocol-metadata",
         "null-keywords",
     ],
 )

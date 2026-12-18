@@ -98,13 +98,13 @@ describe('ProjectSettings sections', () => {
     const {unmount} = renderAt('?tab=settings&section=review');
     let params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
     expect(params.get('tab')).toBe('protocol');
-    expect(params.get('section')).toBe('details');
+    expect(params.get('section')).toBe('overview');
     unmount();
 
     renderAt('?tab=settings&section=review-question');
     params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
     expect(params.get('tab')).toBe('protocol');
-    expect(params.get('section')).toBe('question');
+    expect(params.get('section')).toBe('eligibility');
   });
 
   it('passes disabled=true to BasicInfoSection and hides Save for non-managers', async () => {

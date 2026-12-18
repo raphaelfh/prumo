@@ -7,7 +7,7 @@
  * Based on Supabase generated types for consistency.
  */
 
-import type {Database} from '@/integrations/supabase/types';
+import type {Database, Json} from '@/integrations/supabase/types';
 
 /** Review type (Supabase enum). */
 export type ReviewType = Database['public']['Enums']['review_type'];
@@ -78,7 +78,9 @@ export const MEMBER_ROLES: Record<
  * Base Project type from database
  * Uses Supabase-generated type for type safety
  */
-export type Project = Database['public']['Tables']['projects']['Row'];
+export type Project = Database['public']['Tables']['projects']['Row'] & {
+    protocol_metadata?: Json;
+};
 
 /**
  * Lean type for project lists.

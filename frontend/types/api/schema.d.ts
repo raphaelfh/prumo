@@ -6447,6 +6447,10 @@ export interface components {
             } | null;
             /** Name */
             name?: string | null;
+            /** Protocol Metadata */
+            protocol_metadata?: {
+                [key: string]: unknown;
+            } | null;
             /** Review Context */
             review_context?: string | null;
             /** Review Keywords */
@@ -6476,6 +6480,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
+            protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;
             /** Review Keywords */
@@ -6505,6 +6510,10 @@ export interface components {
             };
             /** Name */
             name: string;
+            /** Protocol Metadata */
+            protocol_metadata?: {
+                [key: string]: unknown;
+            };
             /** Review Context */
             review_context: string | null;
             /** Review Keywords */
@@ -6684,6 +6693,185 @@ export interface components {
             source_user_id: string | null;
         };
         /**
+         * ProtocolMetadata
+         * @description PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).
+         */
+        ProtocolMetadata: {
+            /**
+             * Additional Info
+             * @default
+             */
+            additional_info: string;
+            /**
+             * Additional Outcomes
+             * @default
+             */
+            additional_outcomes: string;
+            /**
+             * Certainty
+             * @default
+             */
+            certainty: string;
+            /**
+             * Check Similar
+             * @default
+             */
+            check_similar: string;
+            /**
+             * Completion Date
+             * @default
+             */
+            completion_date: string;
+            /**
+             * Conflicts Of Interest
+             * @default
+             */
+            conflicts_of_interest: string;
+            /**
+             * Country
+             * @default
+             */
+            country: string;
+            /**
+             * Data Extraction Plan
+             * @default
+             */
+            data_extraction_plan: string;
+            /**
+             * Data Synthesis Strategy
+             * @default
+             */
+            data_synthesis_strategy: string;
+            /** Databases */
+            databases?: string[];
+            /**
+             * Funding
+             * @default
+             */
+            funding: string;
+            /**
+             * Is Living Review
+             * @default false
+             */
+            is_living_review: boolean;
+            /**
+             * Language Restrictions
+             * @default
+             */
+            language_restrictions: string;
+            /**
+             * Named Contact
+             * @default
+             */
+            named_contact: string;
+            /**
+             * Named Contact Email
+             * @default
+             */
+            named_contact_email: string;
+            /**
+             * Organisational Affiliation
+             * @default
+             */
+            organisational_affiliation: string;
+            /**
+             * Original Language Title
+             * @default
+             */
+            original_language_title: string;
+            /**
+             * Other Id Methods
+             * @default
+             */
+            other_id_methods: string;
+            /**
+             * Other Registration Details
+             * @default
+             */
+            other_registration_details: string;
+            /**
+             * Publication Plans
+             * @default
+             */
+            publication_plans: string;
+            /**
+             * Published Protocol Url
+             * @default
+             */
+            published_protocol_url: string;
+            /**
+             * Published Search Url
+             * @default
+             */
+            published_search_url: string;
+            /**
+             * Registration Id
+             * @default
+             */
+            registration_id: string;
+            /**
+             * Reporting Bias
+             * @default
+             */
+            reporting_bias: string;
+            /**
+             * Review Question
+             * @default
+             */
+            review_question: string;
+            review_stage?: components["schemas"]["ReviewStage"];
+            /**
+             * Review Status
+             * @default
+             */
+            review_status: ("ongoing" | "completed_not_published" | "completed_published" | "completed_published_being_updated" | "discontinued") | "";
+            /**
+             * Rob Plan
+             * @default
+             */
+            rob_plan: string;
+            /**
+             * Same Author Existing Review
+             * @default
+             */
+            same_author_existing_review: string;
+            /**
+             * Screening Plan
+             * @default
+             */
+            screening_plan: string;
+            /**
+             * Search Date From
+             * @default
+             */
+            search_date_from: string;
+            /**
+             * Search Date To
+             * @default
+             */
+            search_date_to: string;
+            /**
+             * Start Date
+             * @default
+             */
+            start_date: string;
+            /**
+             * Study Date Restrictions
+             * @default
+             */
+            study_date_restrictions: string;
+            /**
+             * Subgroups
+             * @default
+             */
+            subgroups: string;
+            /**
+             * Unpublished Studies
+             * @default
+             */
+            unpublished_studies: string;
+        };
+        /**
          * ProviderRead
          * @description §4 ``GET /me/providers`` row; ``global_key_available`` is per deployment.
          */
@@ -6859,6 +7047,48 @@ export interface components {
             updated_fields: number;
             /** Version */
             version: number;
+        };
+        /**
+         * ReviewStage
+         * @description PROSPERO 2025/2026 review stage progress matrix (6 stages).
+         */
+        ReviewStage: {
+            /**
+             * Extraction
+             * @default not_started
+             * @enum {string}
+             */
+            extraction: "not_started" | "started" | "completed";
+            /**
+             * Pilot
+             * @default not_started
+             * @enum {string}
+             */
+            pilot: "not_started" | "started" | "completed";
+            /**
+             * Rob
+             * @default not_started
+             * @enum {string}
+             */
+            rob: "not_started" | "started" | "completed";
+            /**
+             * Screening
+             * @default not_started
+             * @enum {string}
+             */
+            screening: "not_started" | "started" | "completed";
+            /**
+             * Searching
+             * @default not_started
+             * @enum {string}
+             */
+            searching: "not_started" | "started" | "completed";
+            /**
+             * Synthesis
+             * @default not_started
+             * @enum {string}
+             */
+            synthesis: "not_started" | "started" | "completed";
         };
         /** ReviewerDecisionResponse */
         ReviewerDecisionResponse: {

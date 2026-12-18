@@ -1,50 +1,33 @@
-/**
- * Review details section — review type, prose fields (title, condition,
- * context, rationale), search strategy, and review keywords.
- * Mounted under Project → Protocol → Review details.
- */
-
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
+import {Switch} from '@/components/ui/switch';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Badge} from '@/components/ui/badge';
-import {SettingsGroup, SettingsPage, SettingsRow, TagInput} from '@/components/settings';
-import type {Project, ReviewType} from '@/types/project';
-import {REVIEW_TYPES} from '@/types/project';
-import type {Json} from '@/integrations/supabase/types';
+import {SettingsGroup, SettingsPage, SettingsRow} from '@/components/settings';
+import {REVIEW_TYPES, type Project, type ReviewType} from '@/types/project';
 import {t} from '@/lib/copy';
+import type {ProtocolMetadata} from './protocolMetadata';
 
-type ProjectShape = Pick<
-    Project,
-    | 'review_title'
-    | 'condition_studied'
-    | 'review_rationale'
-    | 'search_strategy'
-    | 'review_context'
-    | 'review_type'
-> & {
-    review_keywords?: Json;
-};
-
-interface ReviewDetailsSectionProps {
-    project: ProjectShape;
-    onChange: (updates: Partial<ProjectShape>) => void;
+interface ProtocolOverviewSectionProps {
+    project: Project;
+    meta: Required<ProtocolMetadata>;
+    onChangeProject: (updates: Partial<Project>) => void;
+    onChangeMeta: (updates: Partial<ProtocolMetadata>) => void;
     disabled?: boolean;
 }
 
-function ensureStringArray(v: unknown): string[] {
-    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v as string[];
-    return [];
-}
-
-export function ReviewDetailsSection({project, onChange, disabled = false}: ReviewDetailsSectionProps) {
+export function ProtocolOverviewSection({
+    project,
+    meta,
+    onChangeProject,
+    onChangeMeta,
+    disabled = false,
+}: ProtocolOverviewSectionProps) {
     const currentReviewType = (project.review_type || 'interventional') as ReviewType;
-    const keywords = ensureStringArray(project.review_keywords);
-    const keywordsLabel = t('project', 'advancedCardKeywordsTitle');
 
     return (
-        <SettingsPage>
-            <SettingsGroup title={t('project', 'reviewCardGeneralTitle')}>
+        <SettingsPage intro={t('protocol', 'overviewIntro')}>
+            <SettingsGroup>
                 <SettingsRow
                     label={t('project', 'basicReviewTypeLabel')}
                     htmlFor="review_type"
@@ -55,7 +38,7 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                         <Select
                             value={currentReviewType}
                             disabled={disabled}
-                            onValueChange={(value: ReviewType) => onChange({review_type: value})}
+                            onValueChange={(value: ReviewType) => onChangeProject({review_type: value})}
                         >
                             <SelectTrigger
                                 id="review_type"
@@ -64,7 +47,7 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                                 aria-required="true"
                                 className="max-w-md"
                             >
-                                <SelectValue/>
+                                <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                                 {(Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => (
@@ -93,9 +76,41 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                             id="review_title"
                             variant="quiet"
                             value={project.review_title ?? ''}
-                            onChange={(e) => onChange({review_title: e.target.value})}
+                            onChange={(e) => onChangeProject({review_title: e.target.value})}
                             placeholder={t('project', 'reviewTitlePlaceholder')}
                             disabled={disabled}
+                            aria-describedby={describedBy}
+                        />
+                    )}
+                </SettingsRow>
+                <SettingsRow
+                    label={t('protocol', 'originalTitleLabel')}
+                    htmlFor="original_language_title"
+                    hint={t('protocol', 'notSentToAiHint')}
+                >
+                    {({describedBy}) => (
+                        <Input
+                            id="original_language_title"
+                            variant="quiet"
+                            value={meta.original_language_title}
+                            onChange={(e) => onChangeMeta({original_language_title: e.target.value})}
+                            placeholder={t('protocol', 'originalTitlePlaceholder')}
+                            disabled={disabled}
+                            aria-describedby={describedBy}
+                        />
+                    )}
+                </SettingsRow>
+                <SettingsRow
+                    label={t('protocol', 'livingReviewLabel')}
+                    htmlFor="is_living_review"
+                    hint={t('protocol', 'livingReviewHint')}
+                >
+                    {({describedBy}) => (
+                        <Switch
+                            id="is_living_review"
+                            checked={Boolean(meta.is_living_review)}
+                            disabled={disabled}
+                            onCheckedChange={(checked) => onChangeMeta({is_living_review: checked})}
                             aria-describedby={describedBy}
                         />
                     )}
@@ -110,7 +125,7 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                             id="condition_studied"
                             variant="quiet"
                             value={project.condition_studied ?? ''}
-                            onChange={(e) => onChange({condition_studied: e.target.value})}
+                            onChange={(e) => onChangeProject({condition_studied: e.target.value})}
                             placeholder={t('project', 'reviewConditionStudiedPlaceholder')}
                             disabled={disabled}
                             aria-describedby={describedBy}
@@ -118,18 +133,18 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                     )}
                 </SettingsRow>
                 <SettingsRow
-                    label={t('project', 'reviewContextLabel')}
-                    htmlFor="review_context"
-                    hint={t('project', 'reviewContextHint')}
+                    label={t('protocol', 'reviewQuestionLabel')}
+                    htmlFor="protocol_review_question"
+                    hint={t('protocol', 'reviewQuestionHint')}
                     align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
-                            id="review_context"
+                            id="protocol_review_question"
                             variant="quiet"
-                            value={project.review_context ?? ''}
-                            onChange={(e) => onChange({review_context: e.target.value})}
-                            placeholder={t('project', 'reviewContextPlaceholder')}
+                            value={meta.review_question}
+                            onChange={(e) => onChangeMeta({review_question: e.target.value})}
+                            placeholder={t('protocol', 'reviewQuestionPlaceholder')}
                             rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
@@ -148,7 +163,7 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                             id="review_rationale"
                             variant="quiet"
                             value={project.review_rationale ?? ''}
-                            onChange={(e) => onChange({review_rationale: e.target.value})}
+                            onChange={(e) => onChangeProject({review_rationale: e.target.value})}
                             placeholder={t('project', 'reviewRationalePlaceholder')}
                             rows={5}
                             disabled={disabled}
@@ -157,46 +172,43 @@ export function ReviewDetailsSection({project, onChange, disabled = false}: Revi
                         />
                     )}
                 </SettingsRow>
-            </SettingsGroup>
-
-            <SettingsGroup title={t('project', 'reviewCardSearchTitle')}>
                 <SettingsRow
-                    label={t('project', 'reviewStrategyLabel')}
-                    htmlFor="search_strategy"
-                    hint={t('project', 'reviewStrategyHint')}
+                    label={t('project', 'reviewContextLabel')}
+                    htmlFor="review_context"
+                    hint={t('project', 'reviewContextHint')}
                     align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
-                            id="search_strategy"
+                            id="review_context"
                             variant="quiet"
-                            value={project.search_strategy ?? ''}
-                            onChange={(e) => onChange({search_strategy: e.target.value})}
-                            placeholder={t('project', 'reviewStrategyPlaceholder')}
-                            rows={8}
+                            value={project.review_context ?? ''}
+                            onChange={(e) => onChangeProject({review_context: e.target.value})}
+                            placeholder={t('project', 'reviewContextPlaceholder')}
+                            rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="font-mono resize-none"
+                            className="resize-none"
                         />
                     )}
                 </SettingsRow>
                 <SettingsRow
-                    label={keywordsLabel}
-                    htmlFor="protocol-keywords"
-                    hint={t('project', 'advancedCardKeywordsDesc')}
+                    label={t('protocol', 'checkSimilarLabel')}
+                    htmlFor="check_similar"
+                    hint={t('protocol', 'checkSimilarHint')}
                     align="start"
                 >
                     {({describedBy}) => (
-                        <TagInput
-                            id="protocol-keywords"
-                            aria-describedby={describedBy}
-                            addLabel={t('common', 'addToLabel').replace('{{label}}', keywordsLabel)}
-                            items={keywords}
-                            onAdd={(value) => onChange({review_keywords: [...keywords, value]})}
-                            onRemove={(index) => onChange({review_keywords: keywords.filter((_, i) => i !== index)})}
-                            placeholder={t('project', 'advancedKeywordsPlaceholder')}
-                            variant="badge"
+                        <Textarea
+                            id="check_similar"
+                            variant="quiet"
+                            value={meta.check_similar}
+                            onChange={(e) => onChangeMeta({check_similar: e.target.value})}
+                            placeholder={t('protocol', 'checkSimilarPlaceholder')}
+                            rows={3}
                             disabled={disabled}
+                            aria-describedby={describedBy}
+                            className="resize-none"
                         />
                     )}
                 </SettingsRow>

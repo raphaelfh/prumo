@@ -40,7 +40,7 @@ const PHASE_OPTIONS = [
   {value: 'ta_only', key: 'phaseTaOnly'},
   {value: 'ta_then_ft', key: 'phaseTaThenFt'},
 ] as const;
-const PROTOCOL_HREF = '?tab=protocol';
+const PROTOCOL_HREF = '?tab=protocol&section=eligibility';
 
 function optionLabel(n: number): string {
   return n === 1 ? t('screening', 'reviewerCountOne') : t('screening', 'reviewerCountMany').replace('{{n}}', String(n));

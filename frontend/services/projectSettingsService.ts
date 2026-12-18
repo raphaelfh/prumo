@@ -245,9 +245,10 @@ const knownKeys = (value: Record<string, unknown>, keys: readonly string[]): Rec
 
 /** The Supabase row's `Json` columns narrowed to the PATCH contract; null when a JSONB value has the wrong shape. */
 export function toDetailsFields(values: Partial<Project>): ProjectDetailsFields | null {
-  const {eligibility_criteria, study_design, review_keywords} = values;
+  const {eligibility_criteria, study_design, protocol_metadata, review_keywords} = values;
   if (eligibility_criteria !== undefined && !isRecord(eligibility_criteria)) return null;
   if (study_design !== undefined && !isRecord(study_design)) return null;
+  if (protocol_metadata !== undefined && !isRecord(protocol_metadata)) return null;
   if (review_keywords !== undefined && !isStringList(review_keywords)) return null;
   return {
     name: values.name,
@@ -263,6 +264,7 @@ export function toDetailsFields(values: Partial<Project>): ProjectDetailsFields 
     // `notes` default the generated type marks as required.
     eligibility_criteria: eligibility_criteria && (knownKeys(eligibility_criteria, ELIGIBILITY_KEYS) as ProjectDetailsFields['eligibility_criteria']),
     study_design: study_design && (knownKeys(study_design, STUDY_DESIGN_KEYS) as ProjectDetailsFields['study_design']),
+    protocol_metadata: protocol_metadata as ProjectDetailsFields['protocol_metadata'],
     review_keywords,
   };
 }

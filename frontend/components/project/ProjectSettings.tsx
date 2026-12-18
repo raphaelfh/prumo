@@ -39,9 +39,9 @@ const SECTIONS: SectionConfig[] = [
 
 const SECTION_IDS = new Set<string>(SECTIONS.map((s) => s.id));
 
-const LEGACY_PROTOCOL_SECTIONS: Record<string, 'question' | 'details'> = {
-  'review-question': 'question',
-  review: 'details',
+const LEGACY_PROTOCOL_SECTIONS: Record<string, 'eligibility' | 'overview'> = {
+  'review-question': 'eligibility',
+  review: 'overview',
 };
 
 /** Banner labels for the keys a 409 STALE_VALUE can name on this surface. */

@@ -96,6 +96,9 @@ class Project(BaseModel):
         JSONB, default=dict, nullable=False
     )
     study_design: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    protocol_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     review_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     search_strategy: Mapped[str | None] = mapped_column(Text, nullable=True)
 

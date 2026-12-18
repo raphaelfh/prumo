@@ -5,6 +5,8 @@ import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
+const toastMock = vi.hoisted(() => ({success: vi.fn(), error: vi.fn()}));
+vi.mock('sonner', () => ({toast: toastMock}));
 const hookState = vi.hoisted(() => ({
   staleFields: [] as string[],
   loadLatest: vi.fn(),
@@ -15,7 +17,22 @@ vi.mock('@/hooks/useProjectSettings', () => ({
   useProjectSettings: () => {
     const [dirty, setDirty] = useState(false);
     return {
-      project: {id: 'p1', name: 'P'},
+      project: {
+        id: 'p1',
+        name: 'ICU Mortality ML',
+        review_type: 'predictive_model',
+        review_title: 'ML models for ICU mortality',
+        condition_studied: 'Critical illness',
+        review_rationale: 'Gap in calibration',
+        review_context: 'Adult ICU',
+        search_strategy: 'PubMed query',
+        review_keywords: ['ICU', 'ML'],
+        protocol_metadata: {
+          registration_id: 'CRD42026000001',
+          databases: ['PubMed'],
+          review_stage: {pilot: 'completed', searching: 'started'},
+        },
+      },
       loading: false,
       hasUnsavedChanges: dirty,
       updateProject: () => setDirty(true),
@@ -27,6 +44,9 @@ vi.mock('@/hooks/useProjectSettings', () => ({
     };
   },
 }));
+vi.mock('@/hooks/project/useAiContext', () => ({
+  useAiContext: () => ({data: undefined}),
+}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({isManager: hookState.isManager}),
 }));
@@ -34,13 +54,6 @@ vi.mock('@/components/project/settings/ReviewQuestionSection', () => ({
   ReviewQuestionSection: ({onDirtyChange}: {onDirtyChange: (d: boolean) => void}) => (
     <button type="button" data-testid="section-question" onClick={() => onDirtyChange(true)}>
       dirty
-    </button>
-  ),
-}));
-vi.mock('@/components/project/settings/ReviewDetailsSection', () => ({
-  ReviewDetailsSection: ({onChange, disabled}: {onChange: (p: object) => void; disabled?: boolean}) => (
-    <button type="button" data-testid="section-details" data-disabled={String(Boolean(disabled))} onClick={() => onChange({review_title: 'x'})}>
-      edit
     </button>
   ),
 }));
@@ -67,33 +80,49 @@ beforeEach(() => {
   hookState.isManager = true;
 });
 
-describe('ProjectProtocol', () => {
-  it('defaults to the Review question section and switches to Review details', async () => {
+describe('ProjectProtocol (PROSPERO 6-section layout)', () => {
+  it('renders all 6 PROSPERO sections and defaults to Overview', () => {
     renderAt();
-    expect(screen.getByTestId('section-question')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', {name: 'tabReview'}));
-    expect(screen.getByTestId('section-details')).toBeInTheDocument();
-    const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
-    expect(params.get('tab')).toBe('protocol');
-    expect(params.get('section')).toBe('details');
+    for (const key of ['tabOverview', 'tabEligibility', 'tabSearches', 'tabMethods', 'tabTimeline', 'tabAdmin']) {
+      expect(screen.getByRole('button', {name: key})).toBeInTheDocument();
+    }
+    expect(document.getElementById('review_title')).toHaveValue('ML models for ICU mortality');
   });
 
-  it('asks before leaving a dirty Review question and discards on confirm', async () => {
-    renderAt();
+  it('switches sections and asks before leaving a dirty Eligibility question', async () => {
+    renderAt('?tab=protocol&section=eligibility');
     await userEvent.click(screen.getByTestId('section-question'));
-    await userEvent.click(screen.getByRole('button', {name: 'tabReview'}));
+    await userEvent.click(screen.getByRole('button', {name: 'tabSearches'}));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'settingsDiscardConfirm'}));
-    expect(screen.getByTestId('section-details')).toBeInTheDocument();
+    expect(document.getElementById('search_strategy')).toHaveValue('PubMed query');
+    const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
+    expect(params.get('section')).toBe('searches');
   });
 
-  it('passes disabled=true to ReviewDetailsSection and hides Save for non-managers', async () => {
+  it('disables inputs and hides Save for non-managers while keeping Copy/Export visible', () => {
     hookState.isManager = false;
-    renderAt('?tab=protocol&section=details');
-    expect(screen.getByTestId('section-details')).toHaveAttribute('data-disabled', 'true');
-    await userEvent.click(screen.getByTestId('section-details'));
+    renderAt('?tab=protocol&section=admin');
+    expect(document.getElementById('registration_id')).toHaveValue('CRD42026000001');
+    expect(document.getElementById('registration_id')).toBeDisabled();
     expect(screen.queryByRole('button', {name: /settingsSaveChanges/})).toBeNull();
+    expect(screen.getByRole('button', {name: /copyProspero/})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /exportProspero/})).toBeInTheDocument();
+  });
+
+  it('copies formatted PROSPERO Markdown to the clipboard', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true});
+    renderAt();
+
+    await userEvent.click(screen.getByRole('button', {name: /copyProspero/}));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const md = writeText.mock.calls[0][0] as string;
+    expect(md).toContain('## 1. Overview / Background');
+    expect(md).toContain('## 6. Team, Funding & Admin');
+    expect(md).toContain('CRD42026000001');
+    expect(md).toContain('| Pilot work | Completed |');
+    expect(toastMock.success).toHaveBeenCalledWith('copiedSuccess');
   });
 });
