@@ -29,6 +29,7 @@ snapshot() { # $1 = repo → everything a leak would change
 for script in \
   scripts/tests/test-ship.sh \
   .claude/hooks/tests/test-bash-guard.sh \
+  .claude/hooks/tests/test-agy-adapter.sh \
   .claude/hooks/tests/test-stop-gate.sh \
   .claude/hooks/tests/test-reinject.sh; do
   name=$(basename "$script")

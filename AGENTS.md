@@ -67,15 +67,21 @@ Vite + TanStack Query + Zustand + shadcn on **Vercel**. In-house i18n at
 - Frontend tooling runs from the **repo root** (`package.json`,
   `vite.config.ts`, `vitest.config.ts`). There is no `frontend/package.json` —
   never `cd frontend && npm ...`.
-- `.claude/hooks/` are **Claude Code–only** (`post-edit-format.sh`,
-  `bash-guard.sh`, `protect-run-state.sh`, `reinject-run-state.sh`,
-  `stop-ship-gate.sh`) and are intentionally not mirrored to
-  `.agents/hooks.json`. In Claude Code, `post-edit-format.sh` runs
-  `ruff check --fix` / `eslint --fix` after every Edit/Write (add an import in
-  the same edit as its first use, else it is stripped; enable an eslint rule
-  before adding `eslint-disable`). In Codex/Antigravity, run
-  `make lint-backend` / `npm run lint` manually; harness-agnostic invariants
-  live in `.githooks/pre-push`, `scripts/fitness/run_all.sh`, and CI.
+- `.claude/hooks/` holds the canonical hook scripts. In Claude Code,
+  `post-edit-format.sh` runs `ruff check --fix` / `eslint --fix` after every
+  Edit/Write (add an import in the same edit as its first use, else it is
+  stripped; enable an eslint rule before adding `eslint-disable`).
+  Antigravity mirrors `bash-guard.sh`, `post-edit-format.sh`, and the
+  Supabase MCP `apply_migration` deny (both eager `mcp_*_apply_migration` and
+  lazy `call_mcp_tool`) in `.agents/hooks.json` via the thin adapter
+  `scripts/hooks/agy-adapter.sh` (no duplicated hook logic; `ask` maps to
+  `force_ask`). Antigravity workspace hooks fail open on error, so
+  `.githooks/pre-push`, `scripts/fitness/run_all.sh`, and CI remain the
+  authoritative gates for git/code changes; `apply_migration` calls the remote
+  Supabase API directly and relies on MCP server/config restriction as the
+  fail-closed boundary. `/ship-spec`-only hooks (`protect-run-state.sh`,
+  `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only. In Codex,
+  run `make lint-backend` / `npm run lint` manually.
 - `supabase/` = **auth/storage migrations only**; app schema is Alembic
   (`backend/alembic/versions/`).
 
