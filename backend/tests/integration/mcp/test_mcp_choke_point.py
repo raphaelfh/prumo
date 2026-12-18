@@ -673,7 +673,7 @@ async def test_tools_list_advertises_argument_bounds(
     details = tools["update_project_details"].input_schema["properties"]
     for key in ("fields", "expected"):
         assert details[key]["additionalProperties"] is False
-        assert len(details[key]["properties"]) == 11
+        assert len(details[key]["properties"]) == 12
 
 
 class _Out(BaseModel):  # module level: agent_tool evaluates the annotations by name

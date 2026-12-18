@@ -34,6 +34,7 @@ _ELEVEN = {
     "search_strategy",
     "eligibility_criteria",
     "study_design",
+    "protocol_metadata",
     "review_keywords",
     "review_context",
 }
