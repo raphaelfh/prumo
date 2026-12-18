@@ -128,7 +128,7 @@ fi
 # read as "not matched".
 _only_docs_changed() {
   [[ "${CHANGED_FILES_KNOWN}" == "1" ]] || return 1
-  ! grep -qvE '^(docs/|\.claude/|.*\.md$|[[:space:]]*$)' <<<"${CHANGED_FILES}"
+  ! grep -qvE '^(docs/|\.claude/|\.agents/|.*\.md$|[[:space:]]*$)' <<<"${CHANGED_FILES}"
 }
 
 # Read an E2E_* value the way playwright.config.ts does: `.env.e2e` wins over

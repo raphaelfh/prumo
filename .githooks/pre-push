@@ -3,7 +3,7 @@
 #
 # Blocks the push on the cheap CI red-causes (ruff format/check, mypy ratchet,
 # tsc typecheck) so obviously-broken code never leaves the machine, and REMINDS
-# you to run `/code-review` in Claude Code when the diff touches risk-sensitive
+# you to run `/code-review` when the diff touches risk-sensitive
 # paths. `scripts/ship.sh gate` runs this file as its gate.
 # The heavy gates (tests, coverage, e2e, architectural fitness)
 # stay in CI; the AI review stays interactive — this only nudges.
@@ -11,6 +11,18 @@
 # Only checks the layers that actually changed, so it stays fast.
 # Emergency bypass: `git push --no-verify` (it will just go red in CI — don't).
 set -uo pipefail
+
+# Harness-agnostic safety guard (mirrors .claude/hooks/bash-guard.sh for
+# Codex/Antigravity/human pushes). Only runs when invoked by git (which passes
+# remote name and URL); `scripts/ship.sh gate` invokes this script with no args.
+if [ $# -ge 1 ] && [ ! -t 0 ]; then
+  while read -r _local_ref _local_oid remote_ref _remote_oid; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+      echo "✗ pre-push: direct pushes to main are forbidden. Promote dev → main via PR (deploy-release skill)."
+      exit 1
+    fi
+  done
+fi
 
 root="$(git rev-parse --show-toplevel)"
 base="$(git merge-base HEAD origin/dev 2>/dev/null \
@@ -44,7 +56,7 @@ if [ -n "$risky" ]; then
   echo ""
   echo "⚠ risk-sensitive paths in this push:"
   printf '%s\n' "$risky" | sed 's/^/      /'
-  echo "  → run /code-review in Claude Code before merging"
+  echo "  → run /code-review (code-review skill) before merging"
   echo "    (BOLA · RLS · run-state TOCTOU · ApiResponse envelope · TanStack cache)"
 fi
 

@@ -1,12 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-09-21
+last_reviewed: 2026-12-17
 owner: '@raphaelfh'
 ---
 
 # Use the agent skills
 
-prumo's Claude Code skills come from three places: the project (`.claude/skills/`, `.claude/commands/`), the required `superpowers` plugin, and the built-in commands. This guide says which one to reach for at each step of a change, so they compose instead of overlapping.
+prumo's agent skills come from three places: the project (`.agents/skills/` — canonical source, symlinked individually into `.claude/skills/` for Claude Code), the `superpowers` plugin, and built-in harness commands. This guide says which one to reach for at each step of a change, so they compose instead of overlapping.
+
+> **Antigravity note:** `superpowers` is declared in `.claude/settings.json` for Claude Code (and available in Codex), but is not currently installed in Antigravity. When a step below names `superpowers:*`, follow the underlying procedure directly (or run `/ship-spec` in Claude Code/Codex).
 
 Model-invoked skills load on their own when the task matches their description, and you can also type their name. User-invoked ones (written here with a leading `/`) run only when you type them.
 
@@ -53,7 +55,7 @@ Model-invoked skills load on their own when the task matches their description, 
 ## 7. Improve the environment
 
 - `/retro` after a session that went badly. It proposes where each lesson should land, strongest first: a fitness gate or hook, a review rule, a pointer, and only last a memory entry.
-- `writing-for-agents` whenever you edit a skill, AGENTS.md, a rule, or memory.
+- `writing-for-agents` whenever you edit a skill, `AGENTS.md` (including `backend/AGENTS.md` / `frontend/AGENTS.md`), a `.claude/rules/` wrapper, or memory.
 - `architectural-quality-loop` finds and fixes violations of rules prumo already has, on a scoped slice.
 - `/improve-codebase-architecture` proposes deeper modules in recently changed areas, as an HTML report, then walks through the one you pick. Reach for it too when an interface itself is in question: where the seam goes, whether a module is shallow. Its output is a spec for step 2, not a commit.
 

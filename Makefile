@@ -189,7 +189,7 @@ install: install-backend install-frontend ## Instala todas as dependências
 
 install-backend: ## Instala dependências do backend
 	@echo "$(GREEN)📦 Instalando dependências do Backend...$(NC)"
-	@cd $(BACKEND_DIR) && uv sync
+	@cd $(BACKEND_DIR) && uv sync --extra dev
 
 install-frontend: ## Instala dependências do frontend
 	@echo "$(GREEN)📦 Instalando dependências do Frontend...$(NC)"

@@ -2,7 +2,7 @@
 """check_glossary_sync.py — prumo fitness function.
 
 Asserts every term defined in the skill's glossary mirror
-(`.claude/skills/architectural-quality-loop/references/concept-glossary.md`)
+(`.agents/skills/architectural-quality-loop/references/concept-glossary.md`)
 also appears in the canonical architecture doc
 (`docs/reference/extraction-hitl-architecture.md`).
 
@@ -26,7 +26,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = SCRIPT_DIR.parent.parent
 
-GLOSSARY_MIRROR = ".claude/skills/architectural-quality-loop/references/concept-glossary.md"
+GLOSSARY_MIRROR = ".agents/skills/architectural-quality-loop/references/concept-glossary.md"
 CANONICAL_DOC = "docs/reference/extraction-hitl-architecture.md"
 
 # Mirror lists each term as a top-level bullet starting with `- **Term** —`.

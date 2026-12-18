@@ -68,10 +68,6 @@ ask() {
 # Destructive operations with incident history
 # ---------------------------------------------------------------------------
 
-if seg_matches "${GIT}[[:space:]]+push" && seg_has '[[:space:]]fabianofilho([[:space:]]|$)'; then
-  deny "fabianofilho is the read-only upstream remote. Push to origin instead."
-fi
-
 if seg_matches 'make[[:space:]]+(reset-db|db-fresh)' || seg_matches 'supabase[[:space:]]+db[[:space:]]+reset'; then
   ask "DESTRUCTIVE: wipes the local database. Prefer 'make db-fresh' (migrate + seed). After a bare reset, E2E needs 'make db-seed'."
 fi

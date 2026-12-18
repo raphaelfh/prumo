@@ -15,7 +15,7 @@ Supabase `sa-east-1` (Postgres + Auth + Storage).
 
 - [README.md](README.md) — project overview, quickstart, scripts
 - [AGENTS.md](AGENTS.md) — stack, commands, hard rules, current focus
-  (path-scoped conventions in `.claude/rules/`)
+  (layer conventions in `backend/AGENTS.md` and `frontend/AGENTS.md`)
 - [docs/reference/constitution.md](docs/reference/constitution.md) — non-negotiable architectural principles
 - [docs/README.md](docs/README.md) — Diátaxis-organised doc index
 

@@ -1,6 +1,6 @@
 # button-scale ratchet baseline — files still overriding button height.
 # May shrink (re-run --update-baseline to tighten), never grow.
-# The scale owns height: see .claude/skills/frontend-ux/SKILL.md.
+# The scale owns height: see .agents/skills/frontend-ux/SKILL.md.
 frontend/components/articles/ArticleAuthorsField.tsx:4
 frontend/components/articles/ArticleFileUploadDialogNew.tsx:1
 frontend/components/articles/ArticleFormHeader.tsx:2
