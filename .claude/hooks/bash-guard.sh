@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse guard for Bash commands. Catches destructive operations with
-# incident history, including when wrapped in `bash -c` / `sh -c`, and
+# PreToolUse accident-prevention guardrail for Bash commands (not a fail-closed
+# security boundary — hard enforcement lives in OS sandboxes, scoped MCP,
+# .githooks/pre-push, and GitHub branch protection). Catches destructive
+# operations with incident history, including when wrapped in `bash -c` / `sh -c`,
 # enforces the /ship-spec autonomy ceiling deterministically — the command's
 # prose cannot (design: docs/superpowers/specs/2026-09-05-ship-spec-v2-orchestrator-design.md).
 #
@@ -49,8 +51,8 @@ PRE='^[[:space:]]*((eval|exec|command|nohup|env|time)[[:space:]]+)*([A-Za-z_][A-
 GIT='git([[:space:]]+-[cC][[:space:]]*[^[:space:]]+)*'
 
 SEG=""
-seg_matches() { # $1: command regex → SEG = first simple command matching it
-  SEG=$(printf '%s\n' "$SEGS" | grep -E -m1 "${PRE}$1" || true)
+seg_matches() { # $1: command regex → SEG = all simple commands matching it
+  SEG=$(printf '%s\n' "$SEGS" | grep -E "${PRE}$1" || true)
   [ -n "$SEG" ]
 }
 seg_has() { printf '%s\n' "$SEG" | grep -Eq -- "$1"; }
@@ -68,12 +70,22 @@ ask() {
 # Destructive operations with incident history
 # ---------------------------------------------------------------------------
 
-if seg_matches 'make[[:space:]]+(reset-db|db-fresh)' || seg_matches 'supabase[[:space:]]+db[[:space:]]+reset'; then
+if seg_matches 'make[[:space:]]+(reset-db|db-fresh|db-setup)' || seg_matches 'supabase[[:space:]]+db[[:space:]]+reset'; then
   ask "DESTRUCTIVE: wipes the local database. Prefer 'make db-fresh' (migrate + seed). After a bare reset, E2E needs 'make db-seed'."
 fi
 
-if seg_matches 'supabase[[:space:]]+db[[:space:]]+push'; then
-  ask "Applies Supabase auth/storage migrations to the REMOTE project (unless --local). Confirm target."
+if seg_matches 'supabase[[:space:]]+db[[:space:]]+push' || seg_matches 'make[[:space:]]+(db-migrate-remote|migrate-remote)'; then
+  ask "Applies migrations to the REMOTE project (unless --local). Confirm target."
+fi
+
+# Never silently switch branches in the main checkout — another session may be
+# live there (AGENTS.md § Worktrees). Allow inside linked worktrees, with -C,
+# or when restoring files with `--`.
+if [ "$INVOKER" = "$ROOT" ] && seg_matches "${GIT}[[:space:]]+(switch|checkout)"; then
+  MAIN_SWITCH_SEGS=$(printf '%s\n' "$SEG" | grep -Ev 'git[[:space:]]+-C' | grep -Ev '[[:space:]]--([[:space:]]|$)' || true)
+  if [ -n "$MAIN_SWITCH_SEGS" ]; then
+    ask "Switching branches in the main checkout ($ROOT) can disrupt another live session. Use a linked worktree or confirm."
+  fi
 fi
 
 # Direct pushes to main are never the promotion path (main is protected and
