@@ -335,10 +335,29 @@ def _slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _eligibility_payload(raw: Any) -> dict[str, Any]:
+    eligibility = raw if isinstance(raw, Mapping) else {}
+    return {
+        "inclusion": _string_list(eligibility.get("inclusion")),
+        "exclusion": _string_list(eligibility.get("exclusion")),
+        "notes": _notes(eligibility),
+    }
+
+
+def _study_design_payload(raw: Any) -> dict[str, Any]:
+    design = raw if isinstance(raw, Mapping) else {}
+    return {
+        "types": _string_list(design.get("types")),
+        "notes": _notes(design),
+    }
+
+
 def _read_model(project: Project) -> dict[str, Any]:
     enabled = picots_switch_on(project.settings)
     return {
         "picots": _slots_payload(project.picots_config_ai_review),
+        "eligibility_criteria": _eligibility_payload(project.eligibility_criteria),
+        "study_design": _study_design_payload(project.study_design),
         "labels": labels_for(project.review_type),
         "review_type": project.review_type,
         "picots_enabled": enabled,
@@ -388,9 +407,6 @@ async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpRev
     name = await project_name(db, project_id)
     project = await _load(db, project_id)
     model = _read_model(project)
-    eligibility = project.eligibility_criteria
-    eligibility = eligibility if isinstance(eligibility, Mapping) else {}
-    design = project.study_design if isinstance(project.study_design, Mapping) else {}
     return McpReviewQuestion(
         project_id=project_id,
         project_name=cap_text(name)[0],
@@ -401,12 +417,8 @@ async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpRev
             key: McpReviewSlot(label=model["labels"][key], **slot)
             for key, slot in model["picots"].items()
         },
-        eligibility=McpEligibility(
-            inclusion=_string_list(eligibility.get("inclusion")),
-            exclusion=_string_list(eligibility.get("exclusion")),
-            notes=_notes(eligibility),
-        ),
-        study_design=McpStudyDesign(types=_string_list(design.get("types")), notes=_notes(design)),
+        eligibility=McpEligibility(**model["eligibility_criteria"]),
+        study_design=McpStudyDesign(**model["study_design"]),
         preview=model["preview"],
     )
 
@@ -417,6 +429,8 @@ async def set_ai_context(
     *,
     picots: dict[str, Any] | None,
     picots_enabled: bool | None,
+    eligibility_criteria: dict[str, Any] | None = None,
+    study_design: dict[str, Any] | None = None,
     expected_revision: int | None = None,
     slot_updates: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -447,6 +461,8 @@ async def set_ai_context(
         )
     old_enabled = picots_switch_on(project.settings)
     old_picots = project.picots_config_ai_review
+    old_eligibility = project.eligibility_criteria
+    old_study_design = project.study_design
     if slot_updates is not None:
         # A new dict: plain JSONB tracks reassignment only.
         stored = old_picots if isinstance(old_picots, Mapping) else {}
@@ -461,10 +477,17 @@ async def set_ai_context(
         )
     if picots is not None:
         project.picots_config_ai_review = picots
+    if eligibility_criteria is not None:
+        project.eligibility_criteria = eligibility_criteria
+    if study_design is not None:
+        project.study_design = study_design
     # After ``update_settings_key`` for the same reason: its re-read would
     # discard an earlier unflushed bump. One bump per call, real changes only.
-    if (picots_enabled is not None and picots_enabled != old_enabled) or (
-        picots is not None and picots != old_picots
+    if (
+        (picots_enabled is not None and picots_enabled != old_enabled)
+        or (picots is not None and picots != old_picots)
+        or (eligibility_criteria is not None and eligibility_criteria != old_eligibility)
+        or (study_design is not None and study_design != old_study_design)
     ):
         bump_protocol_revision(project)
     await db.flush()

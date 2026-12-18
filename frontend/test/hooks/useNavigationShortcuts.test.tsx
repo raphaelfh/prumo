@@ -88,18 +88,26 @@ describe('useNavigationShortcuts', () => {
     expect(nav.url()).toBe('/');
   });
 
-  it('G P opens the project switcher when a project id matched', async () => {
-    const nav = renderAt('/projects/p1', 'p1');
+  it('G P opens the protocol tab when a project id matched', async () => {
+    const nav = renderAt('/projects/p1?tab=articles', 'p1');
 
     await userEvent.keyboard('gp');
+
+    expect(nav.url()).toBe('/projects/p1?tab=protocol');
+  });
+
+  it('G S opens the project switcher when a project id matched', async () => {
+    const nav = renderAt('/projects/p1', 'p1');
+
+    await userEvent.keyboard('gs');
 
     expect(nav.onOpenProjectSwitcher).toHaveBeenCalledTimes(1);
   });
 
-  it('G P is not bound without a project id', async () => {
+  it('G S is not bound without a project id', async () => {
     const nav = renderAt('/', null);
 
-    await userEvent.keyboard('gp');
+    await userEvent.keyboard('gs');
     expect(nav.onOpenProjectSwitcher).not.toHaveBeenCalled();
 
     await userEvent.keyboard(`{${MOD}>}b{/${MOD}}`);

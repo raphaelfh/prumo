@@ -57,6 +57,8 @@ function readModel(overrides: Record<string, unknown> = {}) {
     },
     review_type: 'predictive_model',
     picots_enabled: true,
+    eligibility_criteria: {inclusion: [], exclusion: [], notes: ''},
+    study_design: {types: [], notes: ''},
     preview: '- Population: Adults\n  Include: NYHA II-IV',
     revision: 3,
     ...overrides,
@@ -117,6 +119,8 @@ describe('ReviewQuestionSection — review question (no template)', () => {
     const body = mutate.mock.calls[0][0];
     expect(body.picots.population.description).toBe('Adults!');
     expect(body.picots_enabled).toBe(true);
+    expect(body.eligibility_criteria).toEqual({inclusion: [], exclusion: [], notes: ''});
+    expect(body.study_design).toEqual({types: [], notes: ''});
     expect(body.expected_revision).toBe(3);
   });
 
@@ -142,12 +146,12 @@ describe('ReviewQuestionSection — review question (no template)', () => {
   it('renders criteria lists only for Population — other slots are description-only', () => {
     render(<ReviewQuestionSection projectId={PROJECT_ID} onDirtyChange={onDirtyChange} />);
 
-    // The two TagInputs (inclusion + exclusion) belong to Population alone;
-    // the other five slots are a plain description box.
+    // 2 TagInputs belong to Population (inclusion + exclusion) plus 3 project-level
+    // TagInputs (eligibility inclusion, eligibility exclusion, study types) = 5.
     const tagInputs = screen
       .getAllByRole('textbox')
       .filter((el) => (el as HTMLInputElement).type === 'text');
-    expect(tagInputs).toHaveLength(2);
+    expect(tagInputs).toHaveLength(5);
   });
 
   it('keeps STORED criteria visible on a non-Population slot so they stay editable', () => {
@@ -236,15 +240,31 @@ describe('ReviewQuestionSection footer', () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('a non-manager sees the preview and the reason, never the form', () => {
+  it('a non-manager sees the managerOnly note and a structured read-only view (no Save)', async () => {
+    const user = userEvent.setup();
     vi.mocked(useProjectMemberRole).mockReturnValue({
       isManager: false,
     } as unknown as ReturnType<typeof useProjectMemberRole>);
+    vi.mocked(useAiContext).mockReturnValue({
+      data: readModel({
+        eligibility_criteria: {inclusion: ['English only'], exclusion: [], notes: 'Protocol note'},
+        study_design: {types: ['Cohort'], notes: ''},
+      }),
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiContext>);
     render(<ReviewQuestionSection projectId={PROJECT_ID} onDirtyChange={onDirtyChange} />);
 
     expect(screen.getByText('Only project managers can change the review question.')).toBeInTheDocument();
+    expect(screen.getByRole('switch', {name: 'Send to the AI'})).toBeDisabled();
+    expect(screen.getByLabelText('Population')).toBeDisabled();
+    expect(screen.getByText('English only')).toBeInTheDocument();
+    expect(screen.getByText('Cohort')).toBeInTheDocument();
+    expect(screen.getByLabelText('Additional notes')).toHaveValue('Protocol note');
+    expect(screen.getByLabelText('Additional notes')).toBeDisabled();
+    expect(screen.queryByRole('button', {name: 'Save'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: /What the AI is sent/}));
     expect(document.querySelector('pre')?.textContent).toBe('- Population: Adults\n  Include: NYHA II-IV');
-    expect(screen.queryByLabelText('Population')).toBeNull();
   });
 
   it('a non-manager sees the load-error line, not the empty-preview text, when the read failed', () => {
@@ -266,7 +286,7 @@ describe('ReviewQuestionSection footer', () => {
 
 describe('ReviewQuestionSection — flat layout (spec 2026-09-13 §4.3, §10)', () => {
   const INTRO =
-    'What this review is asking. Sent to the AI with every extraction and quality assessment, together with the eligibility criteria and study designs from the project details.';
+    'What this review is asking, together with cross-cutting eligibility criteria and eligible study designs. Sent to the AI with every extraction and quality assessment.';
   const groupOf = (el: Element | null) => el?.closest('.border-t') as HTMLElement | null;
 
   it('renders the intro line in place of the section heading', () => {
@@ -297,10 +317,9 @@ describe('ReviewQuestionSection — flat layout (spec 2026-09-13 §4.3, §10)', 
 
   it('labels the criteria inputs and names their add controls from the row label', () => {
     render(<ReviewQuestionSection projectId={PROJECT_ID} onDirtyChange={onDirtyChange} />);
-    // TagInput's draft Input sets no type attribute (Task 3); the property defaults to text.
-    expect((screen.getByLabelText('Inclusion criteria') as HTMLInputElement).type).toBe('text');
-    expect(screen.getByRole('button', {name: 'Add to Inclusion criteria'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Add to Exclusion criteria'})).toBeInTheDocument();
+    expect((document.getElementById('population_inclusion') as HTMLInputElement).type).toBe('text');
+    expect(screen.getAllByRole('button', {name: 'Add to Inclusion criteria'})).toHaveLength(2);
+    expect(screen.getAllByRole('button', {name: 'Add to Exclusion criteria'})).toHaveLength(2);
   });
 
   it('the preview drops its border and keeps its muted fill', async () => {
@@ -335,21 +354,26 @@ describe('ReviewQuestionSection — flat layout (spec 2026-09-13 §4.3, §10)', 
   it.each([
     ['loading', {data: undefined, isLoading: true, isError: false}],
     ['error', {data: undefined, isLoading: false, isError: true}],
-    ['empty', {data: readModel({preview: null}), isLoading: false, isError: false}],
-  ])('a non-manager sees the preview %s state inside the managerOnly group', (state, read) => {
+  ])('a non-manager sees the managerOnly note alongside the %s state', (state, read) => {
     vi.mocked(useProjectMemberRole).mockReturnValue({isManager: false} as unknown as ReturnType<typeof useProjectMemberRole>);
     vi.mocked(useAiContext).mockReturnValue(read as unknown as ReturnType<typeof useAiContext>);
     render(<ReviewQuestionSection projectId={PROJECT_ID} onDirtyChange={onDirtyChange} />);
 
-    const group = groupOf(screen.getByText('Only project managers can change the review question.'));
-    expect(group).not.toBeNull();
+    expect(screen.getByText('Only project managers can change the review question.')).toBeInTheDocument();
     const stateEl =
       state === 'loading'
-        ? group!.querySelector('.animate-pulse')
-        : state === 'error'
-          ? screen.getByText('Could not load the review question')
-          : screen.getByText('Nothing yet. Fill in at least one part above.');
+        ? document.querySelector('.animate-pulse')
+        : screen.getByText('Could not load the review question');
     expect(stateEl).not.toBeNull();
-    expect(group!.contains(stateEl)).toBe(true);
+  });
+
+  it('eligibility and study-types rows expose the sent-to-AI hint', () => {
+    render(<ReviewQuestionSection projectId={PROJECT_ID} onDirtyChange={onDirtyChange} />);
+    const hint = 'Sent to the AI with the review question.';
+    expect(document.getElementById('protocol-eligibility-inclusion')).toHaveAccessibleDescription(hint);
+    expect(document.getElementById('protocol-eligibility-exclusion')).toHaveAccessibleDescription(hint);
+    expect(document.getElementById('protocol-study-types')).toHaveAccessibleDescription(
+      `Specify the study designs accepted in this review. ${hint}`,
+    );
   });
 });

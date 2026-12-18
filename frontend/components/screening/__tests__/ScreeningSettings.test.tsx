@@ -209,7 +209,7 @@ describe('ScreeningSettings', () => {
     expect(list).toHaveTextContent('Wrong population');
     expect(list).toHaveTextContent('Wrong design');
     const link = screen.getByRole('link', {name: 'Edit in protocol'});
-    expect(link.getAttribute('href')).toContain('tab=settings&section=review-question');
+    expect(link.getAttribute('href')).toContain('tab=protocol');
   });
 
   it('says when the protocol lists none', () => {

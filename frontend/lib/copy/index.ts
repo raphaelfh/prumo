@@ -28,6 +28,7 @@ import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
 import {duplicates} from './duplicates';
+import {protocol} from './protocol';
 
 export {
     common,
@@ -67,6 +68,7 @@ const copy = {
     connectedApps,
     screening,
     duplicates,
+    protocol,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

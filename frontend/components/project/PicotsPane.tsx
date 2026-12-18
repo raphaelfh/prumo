@@ -30,14 +30,17 @@ import {
 } from '@/components/ui/collapsible';
 import {Switch} from '@/components/ui/switch';
 import {Skeleton} from '@/components/ui/skeleton';
-import {SettingsGroup, SettingsRow} from '@/components/settings';
+import {Textarea} from '@/components/ui/textarea';
+import {SettingsGroup, SettingsRow, TagInput} from '@/components/settings';
 import {t} from '@/lib/copy';
 import {useAiContext, useSetAiContext} from '@/hooks/project/useAiContext';
 import {
+  type EligibilityCriteria,
   type PicotsSlot,
   type PicotsSlots,
   type ProjectAiContextRead,
   type ProjectAiContextUpdate,
+  type StudyDesign,
 } from '@/services/aiContextService';
 import {staleValuesOf} from '@/services/projectSettingsService';
 import {PICOTSItemEditor} from './settings/PICOTSItemEditor';
@@ -53,12 +56,16 @@ const SLOT_KEYS = [
 ] as const;
 
 const EMPTY_SLOT: PicotsSlot = {description: '', inclusion: [], exclusion: []};
+const EMPTY_ELIGIBILITY: EligibilityCriteria = {inclusion: [], exclusion: [], notes: ''};
+const EMPTY_STUDY_DESIGN: StudyDesign = {types: [], notes: ''};
+const MAX_PREVIEW_CHARS = 4000;
 
 interface PicotsFormProps {
   initial: ProjectAiContextRead;
   pending: boolean;
   /** A save was refused as stale: Save stays disabled until Reload re-seeds. */
   conflict: boolean;
+  readOnly?: boolean;
   onSave: (body: ProjectAiContextUpdate) => void;
   onCancel: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -75,17 +82,35 @@ interface PicotsFormProps {
  * re-seeds by bumping a `key` (see `PicotsPane`), never by an effect here, and
  * never by keying on the revision, which would wipe unsaved edits on a refetch.
  */
-function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange}: PicotsFormProps) {
+function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCancel, onDirtyChange}: PicotsFormProps) {
   const [seed] = useState(() => initial);
+  const seedEligibility: EligibilityCriteria = {
+    inclusion: seed.eligibility_criteria?.inclusion ?? EMPTY_ELIGIBILITY.inclusion,
+    exclusion: seed.eligibility_criteria?.exclusion ?? EMPTY_ELIGIBILITY.exclusion,
+    notes: seed.eligibility_criteria?.notes ?? EMPTY_ELIGIBILITY.notes,
+  };
+  const seedStudyDesign: StudyDesign = {
+    types: seed.study_design?.types ?? EMPTY_STUDY_DESIGN.types,
+    notes: seed.study_design?.notes ?? EMPTY_STUDY_DESIGN.notes,
+  };
   const [draft, setDraft] = useState<PicotsSlots>(() => seed.picots);
   const [enabled, setEnabled] = useState(() => seed.picots_enabled ?? true);
-  const baseline = JSON.stringify([seed.picots, seed.picots_enabled ?? true]);
-  const dirty = JSON.stringify([draft, enabled]) !== baseline;
+  const [eligibility, setEligibility] = useState<EligibilityCriteria>(() => seedEligibility);
+  const [studyDesign, setStudyDesign] = useState<StudyDesign>(() => seedStudyDesign);
+  const baseline = JSON.stringify([seed.picots, seed.picots_enabled ?? true, seedEligibility, seedStudyDesign]);
+  const dirty = !readOnly && JSON.stringify([draft, enabled, eligibility, studyDesign]) !== baseline;
 
-  const commit = (nextDraft: PicotsSlots, nextEnabled: boolean) => {
+  const commit = (
+    nextDraft: PicotsSlots,
+    nextEnabled: boolean,
+    nextEligibility: EligibilityCriteria,
+    nextStudyDesign: StudyDesign,
+  ) => {
     setDraft(nextDraft);
     setEnabled(nextEnabled);
-    onDirtyChange(JSON.stringify([nextDraft, nextEnabled]) !== baseline);
+    setEligibility(nextEligibility);
+    setStudyDesign(nextStudyDesign);
+    onDirtyChange(JSON.stringify([nextDraft, nextEnabled, nextEligibility, nextStudyDesign]) !== baseline);
   };
 
   const slots = draft as unknown as Record<string, PicotsSlot>;
@@ -94,6 +119,8 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
     commit(
       {...(slots as Record<string, PicotsSlot>), [key]: next} as unknown as PicotsSlots,
       enabled,
+      eligibility,
+      studyDesign,
     );
 
   const updateField = (key: string, subField: string, value: unknown) =>
@@ -140,7 +167,8 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
             <Switch
               id="picots-enabled"
               checked={enabled}
-              onCheckedChange={(value) => commit(draft, value)}
+              disabled={readOnly}
+              onCheckedChange={(value) => commit(draft, value, eligibility, studyDesign)}
               aria-describedby={describedBy}
             />
           )}
@@ -163,6 +191,11 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
                 aria-hidden
               />
               {t('aiContext', 'previewTitle')}
+              {seed.preview ? (
+                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                  {seed.preview.length.toLocaleString()} / {MAX_PREVIEW_CHARS.toLocaleString()}
+                </span>
+              ) : null}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -184,11 +217,132 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
             hint={key === 'timing' ? t('aiContext', 'timingHint') : undefined}
             descriptionPlaceholder=""
             showCriteria={key === 'population'}
+            disabled={readOnly}
             onUpdate={updateField}
             onAddItem={addItem}
             onRemoveItem={removeItem}
           />
         ))}
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <SettingsRow
+          label={t('project', 'advancedInclusionLabel')}
+          htmlFor="protocol-eligibility-inclusion"
+          hint={t('project', 'advancedSentToAiHint')}
+          align="start"
+        >
+          {({describedBy}) => (
+            <TagInput
+              id="protocol-eligibility-inclusion"
+              aria-describedby={describedBy}
+              addLabel={t('common', 'addToLabel').replace('{{label}}', t('project', 'advancedInclusionLabel'))}
+              items={eligibility.inclusion ?? []}
+              onAdd={(value) =>
+                commit(draft, enabled, {...eligibility, inclusion: [...(eligibility.inclusion ?? []), value]}, studyDesign)
+              }
+              onRemove={(index) =>
+                commit(
+                  draft,
+                  enabled,
+                  {...eligibility, inclusion: (eligibility.inclusion ?? []).filter((_, i) => i !== index)},
+                  studyDesign,
+                )
+              }
+              placeholder={t('project', 'advancedInclusionPlaceholder')}
+              variant="list"
+              listVariant="neutral"
+              disabled={readOnly}
+            />
+          )}
+        </SettingsRow>
+
+        <SettingsRow
+          label={t('project', 'advancedExclusionLabel')}
+          htmlFor="protocol-eligibility-exclusion"
+          hint={t('project', 'advancedSentToAiHint')}
+          align="start"
+        >
+          {({describedBy}) => (
+            <TagInput
+              id="protocol-eligibility-exclusion"
+              aria-describedby={describedBy}
+              addLabel={t('common', 'addToLabel').replace('{{label}}', t('project', 'advancedExclusionLabel'))}
+              items={eligibility.exclusion ?? []}
+              onAdd={(value) =>
+                commit(draft, enabled, {...eligibility, exclusion: [...(eligibility.exclusion ?? []), value]}, studyDesign)
+              }
+              onRemove={(index) =>
+                commit(
+                  draft,
+                  enabled,
+                  {...eligibility, exclusion: (eligibility.exclusion ?? []).filter((_, i) => i !== index)},
+                  studyDesign,
+                )
+              }
+              placeholder={t('project', 'advancedExclusionPlaceholder')}
+              variant="list"
+              listVariant="neutral"
+              disabled={readOnly}
+            />
+          )}
+        </SettingsRow>
+
+        <SettingsRow label={t('project', 'advancedAdditionalNotesLabel')} htmlFor="eligibility_notes" align="start">
+          <Textarea
+            id="eligibility_notes"
+            variant="quiet"
+            value={eligibility.notes ?? ''}
+            onChange={(e) => commit(draft, enabled, {...eligibility, notes: e.target.value}, studyDesign)}
+            placeholder={t('project', 'advancedEligibilityNotesPlaceholder')}
+            rows={3}
+            disabled={readOnly}
+            className="resize-none"
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          label={t('project', 'advancedCardStudyTypesTitle')}
+          htmlFor="protocol-study-types"
+          hint={`${t('project', 'advancedCardStudyTypesDesc')} ${t('project', 'advancedSentToAiHint')}`}
+          align="start"
+        >
+          {({describedBy}) => (
+            <TagInput
+              id="protocol-study-types"
+              aria-describedby={describedBy}
+              addLabel={t('common', 'addToLabel').replace('{{label}}', t('project', 'advancedCardStudyTypesTitle'))}
+              items={studyDesign.types ?? []}
+              onAdd={(value) =>
+                commit(draft, enabled, eligibility, {...studyDesign, types: [...(studyDesign.types ?? []), value]})
+              }
+              onRemove={(index) =>
+                commit(
+                  draft,
+                  enabled,
+                  eligibility,
+                  {...studyDesign, types: (studyDesign.types ?? []).filter((_, i) => i !== index)},
+                )
+              }
+              placeholder={t('project', 'advancedStudyTypesPlaceholder')}
+              variant="badge"
+              disabled={readOnly}
+            />
+          )}
+        </SettingsRow>
+
+        <SettingsRow label={t('project', 'advancedDesignNotesLabel')} htmlFor="study_design_notes" align="start">
+          <Textarea
+            id="study_design_notes"
+            variant="quiet"
+            value={studyDesign.notes ?? ''}
+            onChange={(e) => commit(draft, enabled, eligibility, {...studyDesign, notes: e.target.value})}
+            placeholder={t('project', 'advancedDesignNotesPlaceholder')}
+            rows={3}
+            disabled={readOnly}
+            className="resize-none"
+          />
+        </SettingsRow>
 
         {dirty && (
           <div className="sticky bottom-0 flex justify-end gap-1.5 border-t border-border/40 bg-background py-2">
@@ -198,7 +352,13 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
             <Button
               size="sm"
               onClick={() =>
-                onSave({picots: draft, picots_enabled: enabled, expected_revision: seed.revision})
+                onSave({
+                  picots: draft,
+                  picots_enabled: enabled,
+                  eligibility_criteria: eligibility,
+                  study_design: studyDesign,
+                  expected_revision: seed.revision,
+                })
               }
               disabled={pending || conflict}
             >
@@ -213,10 +373,11 @@ function PicotsForm({initial, pending, conflict, onSave, onCancel, onDirtyChange
 
 interface PicotsPaneProps {
   projectId: string;
+  readOnly?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function PicotsPane({projectId, onDirtyChange}: PicotsPaneProps) {
+export function PicotsPane({projectId, readOnly = false, onDirtyChange}: PicotsPaneProps) {
   const {data, isError, refetch} = useAiContext(projectId);
   const mutation = useSetAiContext(projectId);
   // Bumped on Cancel, after a save and on Reload: the form is keyed by it, so
@@ -298,26 +459,11 @@ export function PicotsPane({projectId, onDirtyChange}: PicotsPaneProps) {
         initial={data}
         pending={mutation.isPending}
         conflict={conflict}
+        readOnly={readOnly}
         onSave={save}
         onCancel={reset}
         onDirtyChange={reportDirty}
       />
     </>
-  );
-}
-
-/** What a non-manager sees: the server-rendered prompt text, verbatim. */
-export function PicotsPreview({projectId}: {projectId: string}) {
-  const {data, isError} = useAiContext(projectId);
-  if (isError) {
-    return <p className="text-[13px] text-destructive">{t('aiContext', 'loadError')}</p>;
-  }
-  if (!data) {
-    return <Skeleton className="h-8 w-full" />;
-  }
-  return (
-    <pre className="max-h-80 overflow-auto rounded-md bg-muted/40 p-2.5 text-xs whitespace-pre-wrap">
-      {data.preview ?? t('aiContext', 'previewEmpty')}
-    </pre>
   );
 }

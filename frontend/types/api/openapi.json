@@ -5948,6 +5948,32 @@
         "title": "EligibilityCriteria",
         "type": "object"
       },
+      "EligibilityCriteriaRead": {
+        "description": "Loose read shape for project eligibility criteria (legacy rows may be unbounded).",
+        "properties": {
+          "exclusion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclusion",
+            "type": "array"
+          },
+          "inclusion": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inclusion",
+            "type": "array"
+          },
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "title": "EligibilityCriteriaRead",
+        "type": "object"
+      },
       "EntryBulkDeleteRequest": {
         "additionalProperties": false,
         "description": "Delete several entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
@@ -9685,6 +9711,9 @@
       "ProjectAiContextRead": {
         "description": "What the editor renders: the slots, their labels, the switch, the preview.",
         "properties": {
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteriaRead"
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -9725,6 +9754,9 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesignRead"
           }
         },
         "required": [
@@ -9739,6 +9771,16 @@
         "additionalProperties": false,
         "description": "Both halves ride one write so they cannot disagree.\n\nEach field is optional: omitting ``picots`` changes only the switch and vice\nversa, which is what lets the toggle and the editor share one endpoint\nwithout either clobbering the other's value.\n\n``expected_revision`` is the ``revision`` last read: when the protocol moved\nsince, the save is refused with 409 ``STALE_VALUE`` and nothing is written.\nOmitting it saves unconditionally.",
         "properties": {
+          "eligibility_criteria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityCriteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expected_revision": {
             "anyOf": [
               {
@@ -9771,6 +9813,16 @@
               }
             ],
             "title": "Picots Enabled"
+          },
+          "study_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyDesign"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "ProjectAiContextUpdate",
@@ -9931,6 +9983,18 @@
             ],
             "title": "Name"
           },
+          "protocol_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Metadata"
+          },
           "review_context": {
             "anyOf": [
               {
@@ -10072,6 +10136,16 @@
             ],
             "title": "Name"
           },
+          "protocol_metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "review_context": {
             "anyOf": [
               {
@@ -10196,6 +10270,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "protocol_metadata": {
+            "additionalProperties": true,
+            "title": "Protocol Metadata",
+            "type": "object"
           },
           "review_context": {
             "anyOf": [
@@ -10626,6 +10705,244 @@
         "title": "ProposalRecordResponse",
         "type": "object"
       },
+      "ProtocolMetadata": {
+        "additionalProperties": false,
+        "description": "PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).",
+        "properties": {
+          "additional_info": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Additional Info",
+            "type": "string"
+          },
+          "additional_outcomes": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Additional Outcomes",
+            "type": "string"
+          },
+          "certainty": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Certainty",
+            "type": "string"
+          },
+          "check_similar": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Check Similar",
+            "type": "string"
+          },
+          "completion_date": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Completion Date",
+            "type": "string"
+          },
+          "conflicts_of_interest": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Conflicts Of Interest",
+            "type": "string"
+          },
+          "country": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Country",
+            "type": "string"
+          },
+          "data_extraction_plan": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Data Extraction Plan",
+            "type": "string"
+          },
+          "data_synthesis_strategy": {
+            "default": "",
+            "maxLength": 6000,
+            "title": "Data Synthesis Strategy",
+            "type": "string"
+          },
+          "databases": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Databases",
+            "type": "array"
+          },
+          "funding": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Funding",
+            "type": "string"
+          },
+          "is_living_review": {
+            "default": false,
+            "title": "Is Living Review",
+            "type": "boolean"
+          },
+          "language_restrictions": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Language Restrictions",
+            "type": "string"
+          },
+          "named_contact": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Named Contact",
+            "type": "string"
+          },
+          "named_contact_email": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Named Contact Email",
+            "type": "string"
+          },
+          "organisational_affiliation": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Organisational Affiliation",
+            "type": "string"
+          },
+          "original_language_title": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Original Language Title",
+            "type": "string"
+          },
+          "other_id_methods": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Other Id Methods",
+            "type": "string"
+          },
+          "other_registration_details": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Other Registration Details",
+            "type": "string"
+          },
+          "publication_plans": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Publication Plans",
+            "type": "string"
+          },
+          "published_protocol_url": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Published Protocol Url",
+            "type": "string"
+          },
+          "published_search_url": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Published Search Url",
+            "type": "string"
+          },
+          "registration_id": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Registration Id",
+            "type": "string"
+          },
+          "reporting_bias": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Reporting Bias",
+            "type": "string"
+          },
+          "review_question": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Review Question",
+            "type": "string"
+          },
+          "review_stage": {
+            "$ref": "#/components/schemas/ReviewStage"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ongoing",
+                  "completed_not_published",
+                  "completed_published",
+                  "completed_published_being_updated",
+                  "discontinued"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Review Status"
+          },
+          "rob_plan": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Rob Plan",
+            "type": "string"
+          },
+          "same_author_existing_review": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Same Author Existing Review",
+            "type": "string"
+          },
+          "screening_plan": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Screening Plan",
+            "type": "string"
+          },
+          "search_date_from": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Search Date From",
+            "type": "string"
+          },
+          "search_date_to": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Search Date To",
+            "type": "string"
+          },
+          "start_date": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Start Date",
+            "type": "string"
+          },
+          "study_date_restrictions": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Study Date Restrictions",
+            "type": "string"
+          },
+          "subgroups": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Subgroups",
+            "type": "string"
+          },
+          "unpublished_studies": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Unpublished Studies",
+            "type": "string"
+          }
+        },
+        "title": "ProtocolMetadata",
+        "type": "object"
+      },
       "ProviderRead": {
         "description": "\u00a74 ``GET /me/providers`` row; ``global_key_available`` is per deployment.",
         "properties": {
@@ -10953,6 +11270,74 @@
           "kept_count"
         ],
         "title": "RestoreVersionResponse",
+        "type": "object"
+      },
+      "ReviewStage": {
+        "additionalProperties": false,
+        "description": "PROSPERO 2025/2026 review stage progress matrix (6 stages).",
+        "properties": {
+          "extraction": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Extraction",
+            "type": "string"
+          },
+          "pilot": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Pilot",
+            "type": "string"
+          },
+          "rob": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Rob",
+            "type": "string"
+          },
+          "screening": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Screening",
+            "type": "string"
+          },
+          "searching": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Searching",
+            "type": "string"
+          },
+          "synthesis": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "started",
+              "completed"
+            ],
+            "title": "Synthesis",
+            "type": "string"
+          }
+        },
+        "title": "ReviewStage",
         "type": "object"
       },
       "ReviewerDecisionResponse": {
@@ -13344,6 +13729,25 @@
           }
         },
         "title": "StudyDesign",
+        "type": "object"
+      },
+      "StudyDesignRead": {
+        "description": "Loose read shape for eligible study designs (legacy rows may be unbounded).",
+        "properties": {
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "title": "StudyDesignRead",
         "type": "object"
       },
       "SyncCollectionResponse": {

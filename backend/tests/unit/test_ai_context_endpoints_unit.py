@@ -20,7 +20,12 @@ from fastapi import HTTPException
 
 from app.api.v1.endpoints.ai_context import read_ai_context, update_ai_context
 from app.schemas.project_ai_context import ProjectAiContextUpdate
-from app.schemas.project_protocol import PicotsSlotsWrite, PicotsSlotWrite
+from app.schemas.project_protocol import (
+    EligibilityCriteria,
+    PicotsSlotsWrite,
+    PicotsSlotWrite,
+    StudyDesign,
+)
 from app.services.project_ai_context import ProjectNotFoundError, StaleProtocolRevisionError
 
 _EP = "app.api.v1.endpoints.ai_context"
@@ -107,6 +112,35 @@ async def test_put_forwards_an_absent_half_as_none_rather_than_a_default() -> No
         )
 
     assert svc.await_args.kwargs["picots"] is None
+    assert svc.await_args.kwargs["eligibility_criteria"] is None
+    assert svc.await_args.kwargs["study_design"] is None
+
+
+@pytest.mark.asyncio
+async def test_put_forwards_eligibility_criteria_and_study_design() -> None:
+    db = AsyncMock()
+    body = ProjectAiContextUpdate(
+        eligibility_criteria=EligibilityCriteria(
+            inclusion=["Adults"], exclusion=["Case reports"], notes="check dates"
+        ),
+        study_design=StudyDesign(types=["Cohort"], notes="prospective preferred"),
+        expected_revision=3,
+    )
+
+    with patch(f"{_EP}.set_ai_context", AsyncMock(return_value=_payload())) as svc:
+        await _put(project_id=uuid4(), body=body, request=_request(), db=db)
+
+    assert svc.await_args.kwargs["eligibility_criteria"] == {
+        "inclusion": ["Adults"],
+        "exclusion": ["Case reports"],
+        "notes": "check dates",
+    }
+    assert svc.await_args.kwargs["study_design"] == {
+        "types": ["Cohort"],
+        "notes": "prospective preferred",
+    }
+    assert svc.await_args.kwargs["expected_revision"] == 3
+    db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

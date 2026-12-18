@@ -73,6 +73,7 @@ class McpProjectOverview(BaseModel):
         "details.search_strategy",
         "details.eligibility_criteria{}",
         "details.study_design{}",
+        "details.protocol_metadata{}",
         "details.review_keywords[]",
         "details.review_context",
         "templates[].name",

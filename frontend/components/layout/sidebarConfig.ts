@@ -4,6 +4,7 @@
  */
 import type {LucideIcon} from 'lucide-react';
 import {
+    BookOpen,
     ClipboardCheck,
     FileBarChart,
     FileText,
@@ -17,6 +18,7 @@ import {t} from '@/lib/copy';
 
 export type SidebarTabId =
     | 'overview'
+    | 'protocol'
     | 'articles'
     | 'screening'
     | 'extraction'
@@ -44,6 +46,7 @@ export const sidebarSections: SidebarSection[] = [
         title: t('layout', 'sectionProject'),
         items: [
             {id: 'overview', label: t('layout', 'navOverview'), icon: LayoutDashboard, shortcut: 'O', comingSoon: true},
+            {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
         ],
     },
@@ -65,6 +68,7 @@ export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) => s.i
 /** Map tab id -> display label for Topbar and other consumers. */
 export const tabIdToLabel: Record<string, string> = {
     overview: t('layout', 'navOverview'),
+    protocol: t('layout', 'navProtocol'),
     articles: t('layout', 'navArticles'),
     screening: t('layout', 'navScreening'),
     extraction: t('layout', 'navDataExtraction'),
@@ -86,7 +90,7 @@ export interface WorkspaceNavItem {
 export const workspaceSectionTitle = t('layout', 'sectionWorkspace');
 
 /**
- * `G H` is free — project shortcuts use O/C/A/T/E/Q/R. Settings deliberately
+ * `G H` is free — project shortcuts use O/P/C/A/T/E/Q/R (switcher uses G S). Settings deliberately
  * has none: `⌘,` is bound app-wide by `useGlobalShortcuts`, and this rail
  * neither registers nor owns it.
  */

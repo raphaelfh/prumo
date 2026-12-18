@@ -32,6 +32,7 @@ interface PICOTSItemEditorProps {
   onUpdate: (field: string, subField: string, value: unknown) => void;
   onAddItem: (field: string, arrayField: 'inclusion' | 'exclusion', value: string) => void;
   onRemoveItem: (field: string, arrayField: 'inclusion' | 'exclusion', index: number) => void;
+  disabled?: boolean;
 }
 
 export function PICOTSItemEditor({
@@ -44,6 +45,7 @@ export function PICOTSItemEditor({
   onUpdate,
   onAddItem,
   onRemoveItem,
+  disabled = false,
 }: PICOTSItemEditorProps) {
   const inclusion = data.inclusion || [];
   const exclusion = data.exclusion || [];
@@ -63,6 +65,7 @@ export function PICOTSItemEditor({
             onChange={(e) => onUpdate(fieldKey, 'description', e.target.value)}
             placeholder={descriptionPlaceholder}
             rows={2}
+            disabled={disabled}
             aria-describedby={describedBy}
             className="resize-none"
           />
@@ -84,6 +87,7 @@ export function PICOTSItemEditor({
                 addLabel={t('common', 'addToLabel').replace('{{label}}', inclusionLabel)}
                 variant="list"
                 listVariant="green"
+                disabled={disabled}
               />
             </div>
           )}
@@ -105,6 +109,7 @@ export function PICOTSItemEditor({
                 addLabel={t('common', 'addToLabel').replace('{{label}}', exclusionLabel)}
                 variant="list"
                 listVariant="red"
+                disabled={disabled}
               />
             </div>
           )}
