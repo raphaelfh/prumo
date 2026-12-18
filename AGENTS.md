@@ -68,13 +68,13 @@ Vite + TanStack Query + Zustand + shadcn on **Vercel**. In-house i18n at
   Edit/Write (add an import in the same edit as its first use, else it is
   stripped; enable an eslint rule before adding `eslint-disable`).
   Antigravity mirrors `bash-guard.sh`, `post-edit-format.sh`, and the
-  Supabase MCP `apply_migration` deny (both eager `mcp_*_apply_migration` and
+  Supabase MCP denies for `apply_migration` and `execute_sql` (eager and
   lazy `call_mcp_tool`) in `.agents/hooks.json` via the thin adapter
   `scripts/hooks/agy-adapter.sh` (no duplicated hook logic; `ask` maps to
   `force_ask`). Antigravity workspace hooks fail open on error, so
   `.githooks/pre-push`, `scripts/fitness/run_all.sh`, and CI remain the
-  authoritative gates for git/code changes; `apply_migration` calls the remote
-  Supabase API directly and relies on MCP server/config restriction as the
+  authoritative gates for git/code changes; remote SQL and migrations use the
+  Supabase API directly and rely on MCP server/config restriction as the
   fail-closed boundary. `/ship-spec`-only hooks (`protect-run-state.sh`,
   `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only. In Codex,
   run `make lint-backend` / `npm run lint` manually.

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse guard for Bash commands. Catches destructive operations with
-# incident history, including when wrapped in `bash -c` / `sh -c`, and
+# PreToolUse accident-prevention guardrail for Bash commands (not a fail-closed
+# security boundary — hard enforcement lives in OS sandboxes, scoped MCP,
+# .githooks/pre-push, and GitHub branch protection). Catches destructive
+# operations with incident history, including when wrapped in `bash -c` / `sh -c`,
 # enforces the /ship-spec autonomy ceiling deterministically — the command's
 # prose cannot (design: docs/superpowers/specs/2026-09-05-ship-spec-v2-orchestrator-design.md).
 #
@@ -11,11 +13,12 @@
 # feature` chain never trips a rule. Tests: .claude/hooks/tests/test-bash-guard.sh
 # Output contract: JSON with hookSpecificOutput.permissionDecision.
 
-set -u
+set -eu
 
 INPUT=$(cat)
-CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')
-[ -z "$CMD" ] && exit 0
+CMD=$(printf '%s' "$INPUT" | jq -ers '
+  if length == 1 then .[0].tool_input.command else null end
+  | select(type == "string" and length > 0)')
 
 # Run state lives under the MAIN checkout root, resolved through the common
 # git dir so the main checkout and every worktree read the same files.
@@ -49,8 +52,8 @@ PRE='^[[:space:]]*((eval|exec|command|nohup|env|time)[[:space:]]+)*([A-Za-z_][A-
 GIT='git([[:space:]]+-[cC][[:space:]]*[^[:space:]]+)*'
 
 SEG=""
-seg_matches() { # $1: command regex → SEG = first simple command matching it
-  SEG=$(printf '%s\n' "$SEGS" | grep -E -m1 "${PRE}$1" || true)
+seg_matches() { # $1: command regex → SEG = all simple commands matching it
+  SEG=$(printf '%s\n' "$SEGS" | grep -E "${PRE}$1" || true)
   [ -n "$SEG" ]
 }
 seg_has() { printf '%s\n' "$SEG" | grep -Eq -- "$1"; }
@@ -68,12 +71,30 @@ ask() {
 # Destructive operations with incident history
 # ---------------------------------------------------------------------------
 
-if seg_matches 'make[[:space:]]+(reset-db|db-fresh)' || seg_matches 'supabase[[:space:]]+db[[:space:]]+reset'; then
+if seg_matches 'make[[:space:]]+(reset-db|db-fresh|db-setup)' || seg_matches 'supabase[[:space:]]+db[[:space:]]+reset'; then
   ask "DESTRUCTIVE: wipes the local database. Prefer 'make db-fresh' (migrate + seed). After a bare reset, E2E needs 'make db-seed'."
 fi
 
-if seg_matches 'supabase[[:space:]]+db[[:space:]]+push'; then
-  ask "Applies Supabase auth/storage migrations to the REMOTE project (unless --local). Confirm target."
+if seg_matches 'supabase[[:space:]]+db[[:space:]]+push' || seg_matches 'make[[:space:]]+(db-migrate-remote|migrate-remote)'; then
+  ask "Applies migrations to the REMOTE project (unless --local). Confirm target."
+fi
+
+# Resolve each git -C relative to the previous directory. A linked checkout
+# has its own git dir. Unresolved paths require confirmation.
+if seg_matches "${GIT}[[:space:]]+(switch|checkout)([[:space:]]|$)"; then
+  while IFS= read -r segment; do
+    [[ "$segment" =~ [[:space:]]checkout[[:space:]]+--[[:space:]] ]] && continue
+    target="$INVOKER"
+    while [[ "$segment" =~ [[:space:]]-C[[:space:]]*([^[:space:]]+) ]]; do
+      path="${BASH_REMATCH[1]}"
+      segment="${segment#*"${BASH_REMATCH[0]}"}"
+      if [[ "$path" = /* ]]; then target="$path"; else target="$target/$path"; fi
+    done
+    dirs=$(git -C "$target" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null || true)
+    if [ -z "$dirs" ] || [ "${dirs%%$'\n'*}" = "${dirs##*$'\n'}" ]; then
+      ask "Switching branches may disrupt the main checkout. Use a linked worktree or confirm."
+    fi
+  done <<< "$SEG"
 fi
 
 # Direct pushes to main are never the promotion path (main is protected and

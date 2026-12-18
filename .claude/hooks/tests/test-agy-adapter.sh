@@ -119,6 +119,12 @@ bash_cmd="$(jq -r '.["bash-guard"].PreToolUse[0].hooks[0].command' "$HOOKS_JSON"
 out="$(cd "$REPO_ROOT/.agents" && jq -cn --arg d "$SANDBOX" '{hookEventName:"PreToolUse",cwd:$d,toolCall:{name:"run_command",args:{CommandLine:"git push origin main"}}}' | sh -c "$bash_cmd")"
 ok "hooks.json bash-guard command denies push main" "$(decision_of "$out")" "deny"
 
+sql_cmd="$(jq -r '.["deny-mcp-execute-sql"].PreToolUse[0].hooks[0].command' "$HOOKS_JSON")"
+for tool in mcp_supabase_execute_sql mcp__supabase__execute_sql call_mcp_tool; do
+  out="$(cd "$REPO_ROOT/.agents" && jq -cn --arg name "$tool" '{toolCall:{name:$name,args:{ToolName:"execute_sql"}}}' | sh -c "$sql_cmd")"
+  ok "$tool SQL blocked" "$(decision_of "$out")" deny
+done
+
 echo "# --deny and --deny-mcp-tool (eager & lazy MCP tools)"
 out="$(bash "$ADAPTER" --deny 'Use Alembic migrations under backend/alembic/versions/.')"
 ok "--deny → deny" "$(decision_of "$out")" "deny"

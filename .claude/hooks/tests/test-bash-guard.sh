@@ -70,6 +70,9 @@ PROMOTE='gh pr create --base main --head dev --title "Promote dev to main"'
 
 echo "# incident-history rules"
 expect "reset-db asks"                     ask   'make reset-db'
+expect "db-setup asks"                     ask   'make db-setup'
+expect "db-migrate-remote asks"            ask   'make db-migrate-remote'
+expect "migrate-remote asks"               ask   'make migrate-remote'
 expect "push dev:main denied"              deny  'git push origin dev:main'
 expect "push main denied"                  deny  'git push -u origin main'
 expect "push HEAD:main denied"             deny  'git push origin HEAD:main'
@@ -89,7 +92,9 @@ expect "pr create to dev allowed"          allow 'gh pr create --base dev --titl
 echo "# command chains: only the matching segment is judged"
 expect "fetch main && push feature ok"     allow 'git fetch origin main && git push origin claude/x'
 expect "rebase main && push feature ok"    allow 'git rebase main && git push origin claude/x'
-expect "push feature && checkout main ok"  allow 'git push origin claude/x && git checkout main'
+expect "push feature && log main ok"       allow 'git push origin claude/x && git log main'
+expect "push feature && push main denied"  deny  'git push origin claude/x && git push origin main'
+expect "merge squash && merge rebase deny" deny  'gh pr merge 1 --squash && gh pr merge 2 --rebase'
 expect "commit -m main && push ok"         allow 'git commit -m "fix main flow" && git push origin claude/x'
 expect "PR body mentioning --base main ok" allow 'gh pr create --base dev --title t --body "--base main mentioned"'
 
@@ -164,6 +169,36 @@ set_state ceiling=prod "phase=done " "preflight=GREEN@$DEV_SHA"
 expect "done with trailing space: asks"    ask   "$PROMOTE"
 set_state ceiling=dev phase=halted
 expect "halted run: promotion asks"        ask   "$PROMOTE"
+
+echo "# main-checkout branch switch guard"
+expect "checkout branch in main asks"      ask   'git checkout -b feat/x'
+expect "switch branch in main asks"        ask   'git switch dev'
+expect "checkout -- file in main allowed"  allow 'git checkout -- README.md'
+expect "explicit current checkout" ask 'git -C . switch dev'
+expect "switch with separator" ask 'git switch -- dev'
+mkdir "$SANDBOX/backend"
+(ROOT="$SANDBOX/backend"; decision 'git switch dev') > "$SANDBOX/result"
+if grep -qx ask "$SANDBOX/result"; then
+  pass=$((pass+1))
+else
+  echo "FAIL nested checkout"; fail=$((fail+1))
+fi
+if printf 'invalid' | bash "$GUARD" 2>/dev/null; then
+  echo "FAIL malformed command"; fail=$((fail+1))
+else
+  pass=$((pass+1))
+fi
+WT_DIR="$SANDBOX/linked"
+sgit "$SANDBOX" worktree add --detach -q "$WT_DIR" HEAD || exit 1
+expect "explicit linked checkout" allow "git -C $WT_DIR checkout feat/x"
+expect "repeated -C returns to main" ask 'git -C linked -C .. switch dev'
+
+got=$(jq -cn --arg d "$WT_DIR" '{cwd:$d, tool_input:{command:"git switch -c feat/x"}}' | bash "$GUARD")
+if [ -z "$got" ]; then
+  pass=$((pass + 1)); echo "ok   switch in worktree allowed → allow"
+else
+  fail=$((fail + 1)); echo "FAIL switch in worktree allowed → got '$got'"
+fi
 
 echo
 echo "passed=$pass failed=$fail"
