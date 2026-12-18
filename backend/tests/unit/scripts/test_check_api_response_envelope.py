@@ -24,3 +24,10 @@ def test_envelope_clean_or_baseline_matched() -> None:
     assert proc.returncode == 0, (
         f"new ApiResponse envelope violation (rc={proc.returncode})\n---STDOUT---\n{proc.stdout}\n"
     )
+
+
+def test_baseline_file_is_gone() -> None:
+    baseline = REPO_ROOT / "scripts" / "fitness" / "check_api_response_envelope.baseline"
+    assert not baseline.exists(), (
+        "re-adding check_api_response_envelope.baseline re-opens the ratchet"
+    )

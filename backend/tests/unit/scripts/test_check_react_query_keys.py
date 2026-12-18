@@ -24,3 +24,8 @@ def test_query_keys_clean_or_baseline_matched() -> None:
     assert proc.returncode == 0, (
         f"new literal queryKey violation (rc={proc.returncode})\n---STDOUT---\n{proc.stdout}\n"
     )
+
+
+def test_baseline_file_is_gone() -> None:
+    baseline = REPO_ROOT / "scripts" / "fitness" / "check_react_query_keys.baseline"
+    assert not baseline.exists(), "re-adding check_react_query_keys.baseline re-opens the ratchet"
