@@ -1,0 +1,44 @@
+{
+  "bash-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../scripts/hooks/agy-adapter.sh bash-guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "post-edit-format": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../scripts/hooks/agy-adapter.sh post-edit-format.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "deny-mcp-apply-migration": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|mcp_.*_apply_migration|mcp__.*__apply_migration",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../scripts/hooks/agy-adapter.sh --deny-mcp-tool apply_migration 'App-schema DDL must use Alembic migrations under backend/alembic/versions/, never the Supabase MCP apply_migration tool.'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
