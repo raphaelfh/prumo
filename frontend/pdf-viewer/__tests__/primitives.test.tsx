@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname, resolve} from 'node:path';
 import {render, screen, waitFor} from '@testing-library/react';
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
+import {mockViewport} from './mockViewport';
 
 // react-pdf's bundled pdfjs-dist is browser-only.
 // Shim it with the Node-compatible legacy build (same version family).
@@ -30,17 +31,23 @@ let fixtureBytes: Uint8Array;
 beforeAll(() => {
   fixtureBytes = new Uint8Array(readFileSync(fixturePath));
 
-  // jsdom doesn't implement HTMLCanvasElement.getContext.
-  // Stub it out so CanvasLayer doesn't crash (render errors are caught
-  // internally and logged as warnings, not thrown to the test).
-  HTMLCanvasElement.prototype.getContext = () => null;
+  // pdf.js measures text on a private canvas. Skip bitmap painting in jsdom.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement, _type, options,
+  ) {
+    if (!options?.willReadFrequently) return null;
+    const context: Partial<CanvasRenderingContext2D> = {
+      canvas: this,
+      measureText: () => ({width: 10} as TextMetrics),
+    };
+    return context as CanvasRenderingContext2D;
+  });
 
   // The virtualizer treats a zero-size scroller as "not yet measurable" and
   // mounts nothing (@tanstack/virtual-core's calculateRange bails out when
   // outerSize === 0); jsdom never lays out real dimensions, so without this
   // stub every page would stay unmounted, not just the ones off-screen.
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+  mockViewport(300);
 });
 
 afterAll(() => {
@@ -97,7 +104,7 @@ describe('<PrumoPdfViewer> smoke tests', () => {
         {timeout: 10000},
       );
       // Precondition this test's overscan-1 mounting depends on: the stubbed
-      // 300px viewport (offsetHeight above) is shorter than the fixture's
+      // 300px viewport is shorter than the fixture's
       // first page, so only the pages next to it mount, not the whole
       // document.
       expect(store.getState().pageSizes[1]?.height).toBeGreaterThan(300);
