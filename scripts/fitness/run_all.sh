@@ -113,6 +113,11 @@ run_check "check_retired_symbols.py" \
 run_check "test-bash-guard.sh" \
   bash "${REPO_ROOT}/.claude/hooks/tests/test-bash-guard.sh"
 
+# Thin Antigravity adapter bridging .agents/hooks.json to .claude/hooks/*.sh
+# (camelCase protojson <-> snake_case JSON). Sandbox-isolated in $TMPDIR.
+run_check "test-agy-adapter.sh" \
+  bash "${REPO_ROOT}/.claude/hooks/tests/test-agy-adapter.sh"
+
 # The Stop gate decides which sessions may end a turn during a run. Both hook
 # tests sandbox themselves in $TMPDIR: this harness is what a run's Phase 4
 # gate executes, so a check that reads live run state would fail *because* a

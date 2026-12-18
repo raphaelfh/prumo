@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PostToolUse formatter (Claude Code only): ruff for *.py, eslint --fix for *.ts/*.tsx.
+# PostToolUse formatter (Claude Code; also invoked by Antigravity via
+# scripts/hooks/agy-adapter.sh): ruff for *.py, eslint --fix for *.ts/*.tsx.
 # Keeps edits formatted inline; CI and `make lint-backend` enforce the same rules.
 
 set -u
