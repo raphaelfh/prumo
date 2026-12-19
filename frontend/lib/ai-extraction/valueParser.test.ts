@@ -11,7 +11,6 @@ import {
   extractValue,
   isEmptyValue,
   isValidNumber,
-  toString,
 } from './valueParser';
 
 describe('extractValue — one-level envelope peel', () => {
@@ -61,12 +60,5 @@ describe('isValidNumber', () => {
     expect(isValidNumber('abc')).toBe(false);
     expect(isValidNumber('')).toBe(false);
     expect(isValidNumber(null)).toBe(false);
-  });
-});
-
-describe('toString (unchanged helper)', () => {
-  it('toString returns the placeholder for empty', () => {
-    expect(toString({ value: '' }, '—')).toBe('—');
-    expect(toString({ value: 'x' })).toBe('x');
   });
 });

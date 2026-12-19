@@ -1,10 +1,11 @@
 /**
  * Only the pages in and next to the viewport mount. jsdom has no layout: the
- * virtualizer reads the scroller's size from offsetHeight/offsetWidth, which
+ * virtualizer reads the scroller's viewport dimensions, which
  * the tests stub, and scroll positions are set by hand.
  */
 import {act, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {mockViewport} from './mockViewport';
 
 import * as legacyPdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 vi.mock('pdfjs-dist', () => legacyPdfjs);
@@ -23,8 +24,7 @@ const LETTER = {width: 612, height: 792};
 const LANDSCAPE = {width: 792, height: 612};
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(VIEWPORT);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+  mockViewport(VIEWPORT);
   // The virtualizer's scroll correction calls scrollTo; jsdom has none.
   HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top;
@@ -83,8 +83,7 @@ describe('Viewer.Pages virtualization', () => {
     const {store, scroller, mounted, scrollTo} = await renderDocument(18);
     // The virtualizer holds a size correction instead of writing scrollTop
     // while the position reads past `scrollHeight - clientHeight` (a
-    // rubber-band overscroll), and jsdom reports 0 for both.
-    Object.defineProperty(scroller, 'clientHeight', {configurable: true, value: VIEWPORT});
+    // rubber-band overscroll), so give the scroller its full height.
     Object.defineProperty(scroller, 'scrollHeight', {configurable: true, value: layout.totalHeight});
     scrollTo(layout.offsetOf(10));
     await waitFor(() => expect(mounted()).toContain(9));
@@ -103,7 +102,6 @@ describe('Viewer.Pages virtualization', () => {
     const {store, scroller, mounted} = await renderDocument(18);
     await waitFor(() => expect(mounted()).toEqual([1, 2]));
 
-    Object.defineProperty(scroller, 'clientHeight', {configurable: true, value: VIEWPORT});
     Object.defineProperty(scroller, 'scrollHeight', {configurable: true, value: layout.totalHeight});
     // The browser: a programmatic scroll lands and comes to rest.
     scroller.scrollTo = (({top}: ScrollToOptions) => {
@@ -183,7 +181,6 @@ describe.each([
     // usePageScrollSync's scrollTo (~line 163) clamps against scrollHeight, and
     // jsdom always reports 0 for it.
     Object.defineProperty(scroller, 'scrollHeight', {configurable: true, value: layout.totalHeight});
-    Object.defineProperty(scroller, 'clientHeight', {configurable: true, value: VIEWPORT});
 
     const mountedSlots = () =>
       [...container.querySelectorAll<HTMLElement>('[data-page-number]')].map((el) => {
