@@ -5,6 +5,7 @@
  */
 import {act, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {mockViewport} from './mockViewport';
 
 import * as legacyPdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 vi.mock('pdfjs-dist', () => legacyPdfjs);
@@ -33,8 +34,7 @@ const LETTER = {width: 612, height: 792};
 const PAGES = 18;
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(VIEWPORT);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+  mockViewport(VIEWPORT);
   Element.prototype.scrollIntoView = vi.fn();
   highlights.clear();
   vi.stubGlobal('Highlight', FakeHighlight);
@@ -69,7 +69,6 @@ describe('search on a page that is not mounted', () => {
     );
     const scroller = container.querySelector<HTMLElement>('[data-pdf-viewer-body]')!;
     const layout = createPageLayout({numPages: PAGES, pageSizes: {1: LETTER}, viewRotation: 0, zoom: 1});
-    Object.defineProperty(scroller, 'clientHeight', {configurable: true, value: VIEWPORT});
     Object.defineProperty(scroller, 'scrollHeight', {configurable: true, value: layout.totalHeight});
     // The browser: the scroll lands at once and comes to rest.
     scroller.scrollTo = (({top}: ScrollToOptions) => {

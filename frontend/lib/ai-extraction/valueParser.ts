@@ -67,25 +67,3 @@ export function isValidNumber(value: any): boolean {
 
   return !isNaN(Number(extracted));
 }
-
-/**
- * Converts value to string, handling null/empty values
- *
- * @param value - Value to convert
- * @param emptyPlaceholder - Text to show when empty (default: '')
- * @returns String representing the value
- */
-export function toString(value: any, emptyPlaceholder: string = ''): string {
-  const extracted = extractValue(value);
-
-  if (extracted === null || extracted === undefined) {
-    return emptyPlaceholder;
-  }
-
-  if (extracted === '') {
-    return emptyPlaceholder;
-  }
-
-  return String(extracted);
-}
-
