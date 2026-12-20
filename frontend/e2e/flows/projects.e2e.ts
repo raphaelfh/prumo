@@ -75,10 +75,12 @@ test.describe("Projects navigation flows", () => {
 
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
     await expect(page.getByText("No articles yet")).toBeVisible();
+    // Asserted before the menu opens: an open Radix menu hides the rest of the
+    // page from the accessibility tree.
+    await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
     await page.getByRole("button", { name: "Import references" }).click();
     for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }
-    await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
   });
 });
