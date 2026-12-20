@@ -12,6 +12,14 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+const roleState = vi.hoisted(() => ({isManager: true}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({
+    role: roleState.isManager ? 'manager' : 'reviewer',
+    isManager: roleState.isManager,
+    loading: false,
+  }),
+}));
 
 import {PubMedImportDialog} from '@/components/screening/PubMedImportDialog';
 import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/screening/pmidInput';
@@ -54,6 +62,7 @@ function run(overrides: Partial<ImportRun> = {}): ImportRun {
 const onOpenChange = vi.fn();
 
 function renderDialog(canManage = true) {
+  roleState.isManager = canManage;
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
@@ -61,7 +70,6 @@ function renderDialog(canManage = true) {
         open
         onOpenChange={onOpenChange}
         projectId="p1"
-        canManage={canManage}
       />
     </QueryClientProvider>,
   );

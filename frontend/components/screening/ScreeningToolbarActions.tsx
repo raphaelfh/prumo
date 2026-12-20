@@ -29,7 +29,6 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {excludedReportsCsv} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
-import {PubMedImportDialog} from './PubMedImportDialog';
 import {downloadCsv} from './ScreeningRecordTable';
 
 interface EnrollAllButtonProps {
@@ -120,26 +119,17 @@ export function EnrollAllButton({projectId, label, disabled = false, size, class
 }
 
 interface PubMedImportButtonProps {
-  projectId: string;
-  canManage: boolean;
+  /** Opens the PubMed dialog (owned by ProjectView). */
+  onOpen: () => void;
   className?: string;
 }
 
 /** Any project member may import (import role is membership); the dialog owns the rest. */
-export function PubMedImportButton({projectId, canManage, className}: PubMedImportButtonProps) {
-  const [importOpen, setImportOpen] = useState(false);
+export function PubMedImportButton({onOpen, className}: PubMedImportButtonProps) {
   return (
-    <>
-      <Button variant="outline" size="sm" className={className} onClick={() => setImportOpen(true)}>
-        {t('screening', 'importOpen')}
-      </Button>
-      <PubMedImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        projectId={projectId}
-        canManage={canManage}
-      />
-    </>
+    <Button variant="outline" size="sm" className={className} onClick={onOpen}>
+      {t('screening', 'importOpen')}
+    </Button>
   );
 }
 

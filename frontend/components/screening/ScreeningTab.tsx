@@ -69,19 +69,19 @@ function FullTextOff({
 }
 
 function NotSetUp({
-  projectId,
   config,
   onOpenSettings,
+  onOpenPubmedImport,
 }: {
-  projectId: string;
   config: ScreeningConfigRead;
   onOpenSettings: () => void;
+  onOpenPubmedImport: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2 p-2">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {!isReadOnly(config) && (
-          <PubMedImportButton projectId={projectId} canManage={config.can_manage} className="shrink-0" />
+          <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
         )}
       </div>
       {config.can_manage ? (
@@ -97,7 +97,7 @@ function NotSetUp({
   );
 }
 
-export function ScreeningTab({projectId}: {projectId: string}) {
+export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string; onOpenPubmedImport: () => void}) {
   const query = useScreeningConfig(projectId);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get(TAB_PARAM);
@@ -165,14 +165,32 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }
   if (tab === 'duplicates') return <DuplicatesWorkspace projectId={projectId} />;
   if (config.reviewer_count === null) {
-    return <NotSetUp projectId={projectId} config={config} onOpenSettings={() => setTab('settings')} />;
+    return (
+      <NotSetUp
+        config={config}
+        onOpenSettings={() => setTab('settings')}
+        onOpenPubmedImport={onOpenPubmedImport}
+      />
+    );
   }
   if (tab === 'full_text') {
     if (config.full_text_reviewer_count === null) {
       return <FullTextOff projectId={projectId} config={config} onOpenSettings={() => setTab('settings')} />;
     }
     // Keyed by phase: switching sub-view starts a fresh workspace (selection, view, panel).
-    return <ScreeningWorkspace key="full_text" projectId={projectId} config={config} phase="full_text" />;
+    return <ScreeningWorkspace
+        key="full_text"
+        projectId={projectId}
+        config={config}
+        phase="full_text"
+        onOpenPubmedImport={onOpenPubmedImport}
+      />;
   }
-  return <ScreeningWorkspace key="title_abstract" projectId={projectId} config={config} phase="title_abstract" />;
+  return <ScreeningWorkspace
+      key="title_abstract"
+      projectId={projectId}
+      config={config}
+      phase="title_abstract"
+      onOpenPubmedImport={onOpenPubmedImport}
+    />;
 }

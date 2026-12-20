@@ -105,10 +105,12 @@ export function ScreeningWorkspace({
   projectId,
   config,
   phase,
+  onOpenPubmedImport,
 }: {
   projectId: string;
   config: ScreeningConfigRead;
   phase: ScreeningPhase;
+  onOpenPubmedImport: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
@@ -306,7 +308,7 @@ export function ScreeningWorkspace({
   ) : (
     <>
       {!readOnly && (
-        <PubMedImportButton projectId={projectId} canManage={config.can_manage} className="shrink-0" />
+        <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
       )}
       {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
         <EnrollAllButton

@@ -70,8 +70,7 @@ function renderList() {
       <ArticlesList
         articles={ARTICLES}
         projectId="p1"
-        onOpenZoteroDialog={vi.fn()}
-        onOpenRisDialog={vi.fn()}
+        onOpenImport={vi.fn()}
         onOpenAddArticle={vi.fn()}
         onArticlesChange={vi.fn()}
         onArticleClick={vi.fn()}

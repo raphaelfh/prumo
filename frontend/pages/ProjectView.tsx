@@ -16,6 +16,8 @@ import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
 import {useImportRunTracker} from "@/hooks/screening/usePubmedImport";
 import {PrismaCountsPanel} from "@/components/prisma/PrismaCountsPanel";
+import type {ImportMethod} from "@/components/articles/ImportMenu";
+import {PubMedImportDialog} from "@/components/screening/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
@@ -45,8 +47,11 @@ export default function ProjectView() {
   // the previous projectId resolves into a no-op instead of overwriting the
   // current project's data (#110).
   const projectLoadRef = useRef(0);
-    const [zoteroDialogOpen, setZoteroDialogOpen] = useState(false);
-    const [risDialogOpen, setRisDialogOpen] = useState(false);
+    // Which import dialog is open; the three dialogs are mounted below. Declared
+    // above the early returns (rules of hooks).
+    const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
+    const closeImportDialog = (open: boolean, method: ImportMethod) =>
+        setImportDialog(open ? method : importDialog === method ? null : importDialog);
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -278,8 +283,7 @@ export default function ProjectView() {
                             onArticleClick={onArticleClick}
                             projectId={projectId || ''}
                             onArticlesChange={refreshArticles}
-                            onOpenZoteroDialog={() => setZoteroDialogOpen(true)}
-                            onOpenRisDialog={() => setRisDialogOpen(true)}
+                            onOpenImport={setImportDialog}
                             onOpenAddArticle={openArticleEditorAdd}
                         />
                     );
@@ -303,7 +307,7 @@ export default function ProjectView() {
         return <ComingSoonPanel title={t('layout', 'navOverview')} icon={LayoutDashboard} />;
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} />;
+        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;
 
       case 'prisma':
         return <PrismaCountsPanel projectId={projectId || ''} />;
@@ -323,15 +327,23 @@ export default function ProjectView() {
       <div className="h-full bg-background flex flex-col">
       <div className="flex-1 overflow-y-auto">{renderContent()}</div>
 
+          {/* Mounted only while open: it reads the member role, which no other tab needs. */}
+          {importDialog === 'pubmed' && (
+              <PubMedImportDialog
+                  open
+                  onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
+                  projectId={projectId || ''}
+              />
+          )}
           <ZoteroImportDialog
-              open={zoteroDialogOpen}
-              onOpenChange={setZoteroDialogOpen}
+              open={importDialog === 'zotero'}
+              onOpenChange={(open) => closeImportDialog(open, 'zotero')}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />
           <RISImportDialog
-              open={risDialogOpen}
-              onOpenChange={setRisDialogOpen}
+              open={importDialog === 'ris'}
+              onOpenChange={(open) => closeImportDialog(open, 'ris')}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />
