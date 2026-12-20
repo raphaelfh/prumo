@@ -50,6 +50,7 @@ import {
 } from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
+import {BatchPdfAttachButton} from './BatchPdfAttachDialog';
 import {Notice} from './ScreeningParts';
 import {ScreeningRecordList} from './ScreeningRecordList';
 import {ScreeningRecordPanel} from './ScreeningRecordPanel';
@@ -326,6 +327,7 @@ export function ScreeningWorkspace({
           onToggle={() => changePdfFilter(pdfFilter === 'missing' ? null : 'missing')}
         />
       )}
+      {!readOnly && rows && <BatchPdfAttachButton projectId={projectId} rows={rows} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
     </>
