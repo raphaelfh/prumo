@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-10-19
+last_reviewed: 2026-12-17
 owner: '@raphaelfh'
 ---
 
@@ -41,6 +41,8 @@ tutorial lives here.*
 | [CHARMS template (v1.1)](./reference/templates/charms-v1.1-complete.md) | Field-by-field spec of the global CHARMS template |
 | [CHARMS visual hierarchy](./reference/templates/charms-v1.1-hierarchy.md) | Tree view of CHARMS entities |
 | [PROBAST+AI instrument mapping](./reference/templates/probast-ai-instrument.md) | Official Moons 2025 tool → v2 template map: steps, items, judgment flow, who fills what |
+| [Puraite competitive benchmark](./reference/puraite-benchmark.md) | Feature, UX, and positioning benchmark of Puraite (Sep 2026 demo + Dec 2026 site) vs. prumo |
+| [Puraite UX review](./reference/puraite-ux-review.md) | Adversarial review of workflow ideas and a proposed first implementation package |
 
 ## Explanation — *understanding the why*
 
