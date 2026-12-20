@@ -91,6 +91,13 @@ describe('RunAIBatchDialog', () => {
     });
   });
 
+  it('sends the external scope as it is: the server resolves it and refuses reports outside it', async () => {
+    const user = userEvent.setup();
+    render(<RunAIBatchDialog {...base} scope="external" />);
+    await user.click(screen.getByRole('button', {name: 'Run AI'}));
+    expect(mutate.mock.calls[0][0]).toMatchObject({scope: 'external', article_ids: ['a1', 'a2']});
+  });
+
   it('omits scope when none is given (retry and run-remaining start from an earlier batch)', async () => {
     const user = userEvent.setup();
     render(<RunAIBatchDialog {...base} />);
