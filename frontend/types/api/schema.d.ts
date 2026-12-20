@@ -6783,6 +6783,13 @@ export interface components {
             excluded_reasons_differ: number;
             /** Excluded Without Reason */
             excluded_without_reason: number;
+            /**
+             * Externally Selected
+             * @description Active selections of live reports never enrolled in screening; taken out of other_removed.
+             */
+            externally_selected: number;
+            /** Externally Selected Groups */
+            externally_selected_groups: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
@@ -6809,6 +6816,21 @@ export interface components {
             ta_included: number;
             /** Ta Maybe */
             ta_maybe: number;
+        };
+        /**
+         * PrismaExternalGroup
+         * @description Reports selected outside prumo with the same source and date.
+         */
+        PrismaExternalGroup: {
+            /** Count */
+            count: number;
+            /**
+             * Selected On
+             * @description Null when the manager recorded no date.
+             */
+            selected_on: string | null;
+            /** Source */
+            source: string;
         };
         /** PrismaReasonCount */
         PrismaReasonCount: {

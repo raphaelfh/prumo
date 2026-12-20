@@ -10419,6 +10419,18 @@
             "title": "Excluded Without Reason",
             "type": "integer"
           },
+          "externally_selected": {
+            "description": "Active selections of live reports never enrolled in screening; taken out of other_removed.",
+            "title": "Externally Selected",
+            "type": "integer"
+          },
+          "externally_selected_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PrismaExternalGroup"
+            },
+            "title": "Externally Selected Groups",
+            "type": "array"
+          },
           "full_text_in_progress": {
             "anyOf": [
               {
@@ -10519,6 +10531,8 @@
           "duplicates_removed",
           "records_not_found",
           "other_removed",
+          "externally_selected",
+          "externally_selected_groups",
           "screened",
           "excluded",
           "excluded_by_reason",
@@ -10534,6 +10548,39 @@
           "full_text_in_progress"
         ],
         "title": "PrismaCountsRead",
+        "type": "object"
+      },
+      "PrismaExternalGroup": {
+        "description": "Reports selected outside prumo with the same source and date.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "selected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the manager recorded no date.",
+            "title": "Selected On"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "selected_on",
+          "count"
+        ],
+        "title": "PrismaExternalGroup",
         "type": "object"
       },
       "PrismaReasonCount": {

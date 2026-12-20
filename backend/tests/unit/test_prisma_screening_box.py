@@ -60,6 +60,8 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "duplicates_removed",
         "records_not_found",
         "other_removed",
+        "externally_selected",
+        "externally_selected_groups",
         "screened",
         "excluded",
         "excluded_by_reason",

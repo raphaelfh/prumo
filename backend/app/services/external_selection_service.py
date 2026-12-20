@@ -10,6 +10,7 @@ excluded (``screening_review_service.excluded_article_ids``). Nothing re-derives
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import Select, and_, func, select, update
@@ -18,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.external_selection import ExternalSelection
+from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.repositories.duplicate_predicates import removed_duplicate
-from app.repositories.screening_repository import ScreeningRepository
+from app.repositories.screening_repository import ScreeningRepository, live_assignments
 from app.schemas.external_selection import (
     ExternalPreviewItem,
     ExternalPreviewRead,
@@ -81,6 +83,24 @@ async def active_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
 async def active_count(db: AsyncSession, project_id: UUID) -> int:
     stmt = _active_live(project_id).with_only_columns(func.count())
     return int((await db.execute(stmt)).scalar_one())
+
+
+async def never_enrolled_groups(
+    db: AsyncSession, project_id: UUID
+) -> list[tuple[str, date | None, int]]:
+    """Active live selections of reports with no live title/abstract assignment, grouped by
+    ``(source, selected_on)``; the PRISMA box counts these outside ``other_removed``."""
+    enrolled = live_assignments(project_id, TITLE_ABSTRACT).with_only_columns(
+        ScreeningAssignment.article_id
+    )
+    stmt = (
+        _active_live(project_id)
+        .where(ExternalSelection.article_id.notin_(enrolled))
+        .with_only_columns(ExternalSelection.source, ExternalSelection.selected_on, func.count())
+        .group_by(ExternalSelection.source, ExternalSelection.selected_on)
+        .order_by(ExternalSelection.selected_on.asc().nulls_last(), ExternalSelection.source)
+    )
+    return [(source, on, int(n)) for source, on, n in (await db.execute(stmt)).all()]
 
 
 async def external_scope_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
