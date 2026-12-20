@@ -400,6 +400,15 @@ describe('FullTextRecordView file states', () => {
     await waitFor(() => expect(reparsed).toBe('f1'));
   });
 
+  it('a Not retrieved report whose attached PDF failed to parse says both: parse failed with Retry, outcome unchanged', async () => {
+    serve(assignment({status: 'decided'}), {current: [FAILED_FILE]});
+    renderPanel({row: row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus', has_pdf: true})});
+
+    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(screen.getByText(/outcome stays Not retrieved/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry parse'})).toBeInTheDocument();
+  });
+
   it('hides Retry parse from a read-only member but still says the parse failed', async () => {
     serve(assignment({status: 'awaiting_others'}), {current: [FAILED_FILE]});
     renderPanel({row: row({has_pdf: true}), config: config(READ_ONLY)});
