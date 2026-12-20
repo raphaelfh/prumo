@@ -1,0 +1,27 @@
+import {describe, expect, it} from 'vitest';
+import {sidebarItems} from '@/components/layout/sidebarConfig';
+import {resolveProjectSection} from '@/lib/projectSection';
+
+const params = (query: string) => new URLSearchParams(query);
+
+describe('resolveProjectSection', () => {
+  it.each(sidebarItems.map((item) => item.id))('accepts every sidebar id: %s', (id) => {
+    expect(resolveProjectSection(params(`tab=${id}`))).toBe(id);
+  });
+
+  it('falls back to articles when there is no tab', () => {
+    expect(resolveProjectSection(params(''))).toBe('articles');
+    expect(resolveProjectSection(params('section=eligibility'))).toBe('articles');
+  });
+
+  it.each(['bogus', '', 'Protocol', 'constructor', '__proto__', 'toString'])(
+    'rejects unknown, empty, cased and prototype keys: %j',
+    (tab) => {
+      expect(resolveProjectSection(params(`tab=${encodeURIComponent(tab)}`))).toBe('articles');
+    },
+  );
+
+  it('reads only the first tab value and ignores other params', () => {
+    expect(resolveProjectSection(params('tab=extraction&tab=quality&extractionTab=dashboard'))).toBe('extraction');
+  });
+});
