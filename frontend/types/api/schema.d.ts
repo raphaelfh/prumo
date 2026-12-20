@@ -959,6 +959,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/external-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get External Selection
+         * @description The project's active external selection; the overlap flag is for managers only.
+         */
+        get: operations["get_external_selection_api_v1_projects__project_id__external_selection_get"];
+        /**
+         * Put External Selection
+         * @description Select these reports as chosen outside prumo. An active selection is left alone.
+         */
+        put: operations["put_external_selection_api_v1_projects__project_id__external_selection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/external-selection/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview External Selection
+         * @description Which of these reports a selection would add, flag or refuse. Writes nothing.
+         */
+        post: operations["preview_external_selection_api_v1_projects__project_id__external_selection_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/external-selection/{article_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete External Selection
+         * @description Remove a selection (soft). This is how an overlap is resolved.
+         */
+        delete: operations["delete_external_selection_api_v1_projects__project_id__external_selection__article_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/extraction-export": {
         parameters: {
             query?: never;
@@ -2771,6 +2835,74 @@ export interface components {
         ApiResponse_ExportStatusResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ExportStatusResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalPreviewRead] */
+        ApiResponse_ExternalPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalPreviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionRead] */
+        ApiResponse_ExternalSelectionRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionRemoved] */
+        ApiResponse_ExternalSelectionRemoved_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionRemoved"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionResult] */
+        ApiResponse_ExternalSelectionResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4964,6 +5096,151 @@ export interface components {
              * @description pending | running | completed | failed | cancelled
              */
             status: string;
+        };
+        /** ExternalPreviewItem */
+        ExternalPreviewItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Status
+             * @description `overlap` enters but is left out of the scope until resolved; `removed_duplicate` is refused.
+             * @enum {string}
+             */
+            status: "will_enter" | "overlap" | "already_selected" | "removed_duplicate";
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ExternalPreviewRead
+         * @description Exactly which reports a selection would add. Advisory: the write recomputes it.
+         */
+        ExternalPreviewRead: {
+            /** Already Selected */
+            already_selected: number;
+            /**
+             * Entering
+             * @description `will_enter` plus `overlap`.
+             */
+            entering: number;
+            /** Items */
+            items: components["schemas"]["ExternalPreviewItem"][];
+            /**
+             * Overlapping
+             * @description The part of `entering` that is internally excluded.
+             */
+            overlapping: number;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * ExternalPreviewRequest
+         * @description The reports a manager is about to select.
+         */
+        ExternalPreviewRequest: {
+            /** Article Ids */
+            article_ids: string[];
+        };
+        /** ExternalSelectionItem */
+        ExternalSelectionItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Overlap
+             * @description Internally excluded, so out of the external scope. Managers only; null otherwise.
+             */
+            overlap: boolean | null;
+            /**
+             * Selected At
+             * Format: date-time
+             */
+            selected_at: string;
+            /** Selected On */
+            selected_on: string | null;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ExternalSelectionRead
+         * @description The project's active external selection, newest first.
+         */
+        ExternalSelectionRead: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ExternalSelectionItem"][];
+            /**
+             * Overlap Count
+             * @description Managers only; null otherwise.
+             */
+            overlap_count: number | null;
+        };
+        /** ExternalSelectionRemoved */
+        ExternalSelectionRemoved: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+        };
+        /** ExternalSelectionResult */
+        ExternalSelectionResult: {
+            /** Already Selected */
+            already_selected: number;
+            /**
+             * Overlapping
+             * @description The part of `selected` that is internally excluded.
+             */
+            overlapping: number;
+            /**
+             * Selected
+             * @description Rows written, re-selections included.
+             */
+            selected: number;
+            /** Skipped */
+            skipped: components["schemas"]["ExternalSkipped"][];
+        };
+        /**
+         * ExternalSelectionWrite
+         * @description Select reports as chosen outside prumo: one source, one optional date, one optional note.
+         */
+        ExternalSelectionWrite: {
+            /** Article Ids */
+            article_ids: string[];
+            /** Note */
+            note?: string | null;
+            /**
+             * Selected On
+             * @description When they were chosen.
+             */
+            selected_on?: string | null;
+            /**
+             * Source
+             * @description Where the reports were chosen.
+             */
+            source: string;
+        };
+        /** ExternalSkipped */
+        ExternalSkipped: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Reason
+             * @constant
+             */
+            reason: "removed_duplicate";
         };
         /** ExtractionBatchCounts */
         ExtractionBatchCounts: {
@@ -11431,6 +11708,188 @@ export interface operations {
             };
             /** @description The record to remove has full-text or extraction work, or the record to keep was already removed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_external_selection_api_v1_projects__project_id__external_selection_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRead_"];
+                };
+            };
+            /** @description Not a member of this project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_external_selection_api_v1_projects__project_id__external_selection_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalSelectionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionResult_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article is not in this project, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_external_selection_api_v1_projects__project_id__external_selection_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalPreviewRead_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article is not in this project, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_external_selection_api_v1_projects__project_id__external_selection__article_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRemoved_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No active selection of this article, or not a member */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

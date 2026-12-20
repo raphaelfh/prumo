@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -192,10 +192,12 @@ async def select_articles(
 
 async def remove(db: AsyncSession, project_id: UUID, article_id: UUID, user_id: UUID) -> None:
     row = await owned_selection(db, project_id=project_id, article_id=article_id)
-    row.removed_at = func.now()
-    row.removed_by = user_id
-    await db.flush()
-    await db.refresh(row)
+    await db.execute(
+        update(ExternalSelection)
+        .where(ExternalSelection.id == row.id)
+        .values(removed_at=func.now(), removed_by=user_id)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 async def read(
