@@ -29,6 +29,9 @@ import ProjectView from '@/pages/ProjectView';
 import {ProjectProvider} from '@/contexts/ProjectContext';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 beforeEach(() => {
   vi.mocked(loadProjectById).mockResolvedValue({ok: true, data: {id: 'p1', name: 'P'}} as never);
   vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: []} as never);

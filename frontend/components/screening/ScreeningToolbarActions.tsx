@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
 import {duplicatesQueryOptions} from '@/hooks/screening/useDuplicates';
+import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -128,6 +129,17 @@ export function PubMedImportButton({onOpen, className}: PubMedImportButtonProps)
   return (
     <Button variant="outline" size="sm" className={className} onClick={onOpen}>
       {t('screening', 'importOpen')}
+    </Button>
+  );
+}
+
+/** Screening's way into the work: Extraction on the included reports, shown only when there are some. */
+export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
+  const included = useArticleScopeQuery(projectId, 'included');
+  if (!included.data || included.data.screening === 'unconfigured' || included.data.count === 0) return null;
+  return (
+    <Button asChild variant="outline" size="sm" className="shrink-0">
+      <Link to={`/projects/${projectId}?tab=extraction&scope=included`}>{t('scope', 'openIncluded')}</Link>
     </Button>
   );
 }

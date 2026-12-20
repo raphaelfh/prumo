@@ -62,12 +62,20 @@ test.describe("Quality assessment export — UI flow", () => {
   test("the shared dialog opens with the review workbook selected", async ({ page }) => {
     const env = loadE2EEnv();
     const exportBtn = await openQaExportButton(page, env);
+    // The scope selector sits above the list. Assert on it BEFORE the dialog
+    // opens: an open Radix dialog makes the page behind it aria-hidden.
+    await expect(
+      page.getByRole("group", { name: /articles in scope/i }),
+    ).toBeVisible();
     await exportBtn.click();
 
     await expect(page.getByText(/Export to Excel/i)).toBeVisible();
     await expect(page.getByLabel("Consensus")).toBeChecked();
     await expect(page.getByLabel(/Review workbook/i)).toBeChecked();
     await expect(page.getByTestId("extraction-export-preview")).toBeVisible();
+    await expect(
+      page.getByTestId("extraction-export-scope-preview"),
+    ).toBeVisible();
     // The deleted "Articles to export" radio never renders on either surface.
     await expect(page.getByLabel(/Selected only/i)).toHaveCount(0);
   });
@@ -89,7 +97,7 @@ test.describe("Quality assessment export — UI flow", () => {
 
     expect(request.postDataJSON()).toMatchObject({
       shape: "dictionary",
-      article_scope: "current_list",
+      scope: "all",
       mode: "consensus",
     });
   });

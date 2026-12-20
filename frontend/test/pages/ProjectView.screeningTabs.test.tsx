@@ -38,6 +38,9 @@ import {ProjectProvider} from '@/contexts/ProjectContext';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 import {screeningKeys} from '@/lib/query-keys/screening';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 function renderAt(path: string) {
     // ProjectView polls a tracked PubMed import run through TanStack Query.
     const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});

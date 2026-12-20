@@ -23,6 +23,9 @@ import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 const COUNT = 300;
 
 const ROWS: ScreeningRecordRow[] = Array.from({length: COUNT}, (_, index) => ({

@@ -33,6 +33,9 @@ import {articles as copy} from '@/lib/copy/articles';
 import {project as projectCopy} from '@/lib/copy/project';
 import {loadProjectArticles, loadProjectById, ProjectReadError} from '@/services/projectsService';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 const PROJECT = {id: 'p1', name: 'Project', description: null, review_title: null, condition_studied: null};
 
 function renderView() {
