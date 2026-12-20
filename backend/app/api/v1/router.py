@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     ai_policy,
     article_delete,
     article_files,
+    article_scope,
     article_text_blocks,
     articles,
     articles_export,
@@ -51,6 +52,7 @@ api_router.include_router(pubmed_import.router, tags=["imports"])
 api_router.include_router(screening.router, tags=["screening"])
 api_router.include_router(duplicates.router, tags=["duplicates"])
 api_router.include_router(prisma.router, tags=["prisma"])
+api_router.include_router(article_scope.router, tags=["articles"])
 
 api_router.include_router(
     zotero_import.router,

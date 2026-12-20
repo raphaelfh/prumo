@@ -68,6 +68,15 @@ _PENDING = AssignmentState("pending", None)
 _CONFLICT = AssignmentState("conflict", None)
 
 
+def is_include(state: AssignmentState) -> bool:
+    """THE included-outcome test: a decided state whose outcome is ``include``.
+
+    Pending, conflict, maybe, exclude and not_retrieved are never included, so
+    a conflict reads like a pending record. Every included count and set asks this.
+    """
+    return state.outcome is not None and state.outcome.decision == "include"
+
+
 def derive_state(
     reviewer_count: int,
     decisions: Sequence[CurrentDecision],
