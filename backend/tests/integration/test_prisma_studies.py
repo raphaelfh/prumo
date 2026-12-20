@@ -302,3 +302,30 @@ async def test_study_writes_change_no_outcome_and_no_duplicate_verdict(
             response = await _reconcile(client, project_id, True)
     assert response.status_code == 200, response.text
     assert await _outcome(db_session, project_id) == before
+
+
+async def test_a_prisma_read_computes_the_included_set_once(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import study_service
+
+    scope = await build_review_scope(db_session)
+    study = await add_study(db_session, scope.project_id)
+    await add_report(db_session, scope.project_id, study, scope.inclusion_a, role="primary")
+    async with client_as(str(MANAGER), db_session) as client:
+        await _reconcile(client, scope.project_id, True)
+    calls: list[int] = []
+    real = study_service.included_article_ids
+
+    async def counted(db: AsyncSession, project_id: UUID):  # noqa: ANN202
+        calls.append(1)
+        return await real(db, project_id)
+
+    monkeypatch.setattr(study_service, "included_article_ids", counted)
+    counts = await prisma_counts(db_session, scope.project_id)
+    assert counts.studies_included == len(scope.included)
+    assert len(calls) == 1
+    calls.clear()
+    async with client_as(str(MANAGER), db_session) as client:
+        await _reconcile(client, scope.project_id, True)
+    assert len(calls) == 1

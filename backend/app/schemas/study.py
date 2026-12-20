@@ -69,6 +69,8 @@ class StudyRead(BaseModel):
     created_by_name: str | None
     created_at: datetime
     reports: list[StudyReportRead]
+    # Live links hidden because their report is a removed duplicate (still hold the primary slot).
+    hidden_reports: int
 
 
 FlagStatus = Literal["open", "dismissed", "confirmed"]

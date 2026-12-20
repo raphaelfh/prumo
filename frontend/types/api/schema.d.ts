@@ -9716,6 +9716,8 @@ export interface components {
             created_by: string;
             /** Created By Name */
             created_by_name: string | null;
+            /** Hidden Reports */
+            hidden_reports: number;
             /**
              * Id
              * Format: uuid

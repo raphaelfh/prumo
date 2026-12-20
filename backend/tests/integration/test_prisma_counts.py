@@ -282,6 +282,38 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     assert snap1["studies_reconciled_reports"] == snap1["studies_current_reports"] == 0
 
 
+async def test_a_final_include_with_a_peer_pending_elsewhere_is_blind(
+    db_session: AsyncSession,
+) -> None:
+    """A reviewer's study fields do not move when a peer decides on ANOTHER record (pending -> conflict)."""
+    project_id = await make_project(db_session)
+    await db_session.execute(
+        text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
+        {"e": '{"exclusion": ["Not ML"]}', "p": str(project_id)},
+    )
+    a = await add_member(db_session, project_id, "reviewer")
+    b = await add_member(db_session, project_id, "reviewer")
+    articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
+    final, other = await enroll_articles(db_session, project_id, articles, by=MANAGER)
+    await set_reviewer_count(db_session, project_id, 2)
+    await study_service.set_reconciliation(db_session, project_id, True)
+    await add_decision(db_session, final, a, "include")
+    await add_decision(db_session, final, b, "include")  # the final record: outcome include
+    await add_decision(db_session, other, a, "include")  # the peer include is still pending
+    fields = (
+        "studies_included", "studies_reconciled_at", "studies_reconciled_reports",
+        "studies_current_reports",
+    )  # fmt: skip
+
+    before = (await _get_prisma(db_session, a, project_id)).json()["data"]
+    await add_decision(db_session, other, b, "exclude", reason="Not ML")  # pending -> conflict
+    after = (await _get_prisma(db_session, a, project_id)).json()["data"]
+
+    assert before["studies_included"] == 1 == before["studies_current_reports"]
+    assert {k: before[k] for k in fields} == {k: after[k] for k in fields}
+    assert before["ta_included"] == after["ta_included"] == 1
+
+
 async def test_prisma_route_guard(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await make_screening_article(db_session, project_id)

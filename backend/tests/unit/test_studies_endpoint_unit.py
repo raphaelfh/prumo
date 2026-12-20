@@ -57,6 +57,7 @@ def _study() -> StudyRead:
         created_by_name=None,
         created_at=datetime.now(UTC),
         reports=[],
+        hidden_reports=0,
     )
 
 

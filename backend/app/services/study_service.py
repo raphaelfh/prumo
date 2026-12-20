@@ -11,13 +11,13 @@ the live review, so it is hidden from reads, Ruling 2).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -55,8 +55,10 @@ class StudyNotFoundError(Exception):
 class StudyConflictError(AppError):
     """A 409: the request contradicts a live link or the study's primary report."""
 
-    def __init__(self, code: ApiErrorCode, message: str) -> None:
-        super().__init__(code=code.value, message=message, status_code=409)
+    def __init__(
+        self, code: ApiErrorCode, message: str, details: dict[str, Any] | None = None
+    ) -> None:
+        super().__init__(code=code.value, message=message, status_code=409, details=details)
 
 
 def _study_where(project_id: UUID, study_id: UUID | None = None) -> ColumnElement[bool]:
@@ -101,6 +103,26 @@ async def _live_review_articles(
     if hidden is not None:
         raise ArticleNotFoundError(f"Article {hidden[0]} not found")
     return article_ids
+
+
+async def _hidden_primary(db: AsyncSession, project_id: UUID, study_id: UUID) -> UUID | None:
+    """The article of the study's live primary link when that article is a removed duplicate.
+
+    Such a link is hidden from every read yet still holds ``uq_study_reports_live_primary``;
+    the manager can reverse it by id, but only if told it exists.
+    """
+    stmt = (
+        select(StudyReport.article_id)
+        .join(Article, Article.id == StudyReport.article_id)
+        .where(
+            _live_report_where(project_id),
+            StudyReport.study_id == study_id,
+            StudyReport.role == "primary",
+            Article.project_id == project_id,
+            removed_duplicate(Article),
+        )
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
 
 
 async def _insert_reports(
@@ -164,6 +186,24 @@ async def _study_reads(
             .order_by(StudyReport.created_at, StudyReport.id)
         )
     ).all()
+    hidden_rows = (
+        (
+            await db.execute(
+                select(StudyReport.study_id, func.count())
+                .join(Article, Article.id == StudyReport.article_id)
+                .where(
+                    _live_report_where(project_id),
+                    StudyReport.study_id.in_([study.id for study in studies]),
+                    Article.project_id == project_id,
+                    removed_duplicate(Article),
+                )
+                .group_by(StudyReport.study_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    hidden_by_study: dict[UUID, int] = dict(hidden_rows)
     actors = {study.created_by for study in studies}
     for link, _ in rows:
         actors.add(link.created_by)
@@ -198,6 +238,7 @@ async def _study_reads(
             created_by_name=names.get(study.created_by),
             created_at=study.created_at,
             reports=by_study[study.id],
+            hidden_reports=hidden_by_study.get(study.id, 0),
         )
         for study in studies
     ]
@@ -276,6 +317,15 @@ async def link_report(
         raise StudyConflictError(
             ApiErrorCode.STUDY_ARTICLE_ALREADY_LINKED, "A report is already linked to a study"
         )
+    if item.role == "primary":
+        hidden = await _hidden_primary(db, project_id, study_id)
+        if hidden is not None:
+            raise StudyConflictError(
+                ApiErrorCode.STUDY_PRIMARY_EXISTS,
+                "The study's primary report is a removed duplicate, hidden from the list; "
+                "reverse its link to add another primary",
+                {"reason": "primary_is_removed_duplicate", "article_id": str(hidden)},
+            )
     async with db.begin_nested():
         await _insert_reports(db, project_id, study_id, user_id, [item])
     return (await _study_reads(db, project_id, study_id))[0]
@@ -387,14 +437,14 @@ async def set_flag_status(
 ) -> OverlapFlagRead:
     """Move a flag between open, dismissed and confirmed; ``open`` clears the decider."""
     flag = await owned_overlap_flag(db, project_id=project_id, flag_id=flag_id)
+    if not await _flag_reads(db, project_id, flag.id):
+        # a flag whose report left the live review is not editable: refuse before any write
+        raise StudyNotFoundError("Overlap flag not found")
     flag.status = status
     flag.decided_by = None if status == "open" else user_id
     flag.decided_at = None if status == "open" else datetime.now(UTC)
     await db.flush()
-    reads = await _flag_reads(db, project_id, flag.id)
-    if not reads:  # a flag whose report left the live review is not editable
-        raise StudyNotFoundError("Overlap flag not found")
-    return reads[0]
+    return (await _flag_reads(db, project_id, flag.id))[0]
 
 
 _REPORTING = "reporting"
@@ -423,7 +473,10 @@ def _reports_at_verification(project_settings: Mapping[str, Any] | None) -> int 
 
 
 async def studies_figure(
-    db: AsyncSession, project_id: UUID, project_settings: Mapping[str, Any] | None
+    db: AsyncSession,
+    project_id: UUID,
+    project_settings: Mapping[str, Any] | None,
+    included_ids: Collection[UUID] | None = None,
 ) -> StudiesFigure:
     """PRISMA ``studies_included`` and what the manager vouched for.
 
@@ -433,21 +486,29 @@ async def studies_figure(
     that have one. The included set is ``included_article_ids`` (externally selected reports
     are not unioned); flags, history and reversed links never enter. ``reports_now`` against
     ``reports_at_verification`` tells the reader how many reports were included since.
+    A caller that already resolved the included set passes it as ``included_ids`` so the
+    resolution (several queries) runs once per request; only the live links of that set are read.
     """
     reconciled_at = _reconciled_at(project_settings)
     if reconciled_at is None:
         return StudiesFigure()
-    included = set((await included_article_ids(db, project_id)).ids)
+    included = set(
+        (await included_article_ids(db, project_id)).ids if included_ids is None else included_ids
+    )
     study_of: dict[UUID, UUID] = {}
     if included:
         rows = (
-            await db.execute(
-                select(StudyReport.article_id, StudyReport.study_id).where(
-                    _live_report_where(project_id)
+            (
+                await db.execute(
+                    select(StudyReport.article_id, StudyReport.study_id).where(
+                        _live_report_where(project_id), StudyReport.article_id.in_(included)
+                    )
                 )
             )
-        ).all()
-        study_of = {article_id: study_id for article_id, study_id in rows if article_id in included}
+            .tuples()
+            .all()
+        )
+        study_of = dict(rows)
     return StudiesFigure(
         studies_included=len(included - study_of.keys()) + len(set(study_of.values())),
         reconciled_at=reconciled_at,
@@ -459,8 +520,16 @@ async def studies_figure(
 async def set_reconciliation(
     db: AsyncSession, project_id: UUID, reconciled: bool
 ) -> ReconciliationRead:
-    """Stamp (with the included-report count) or clear the verification; only its keys change."""
-    included_now = len((await included_article_ids(db, project_id)).ids)
+    """Stamp (with the included-report count) or clear the verification; only its keys change.
+
+    Accepted race: the included set is read BEFORE the settings row is locked by
+    ``update_settings_key``, so a decision committed in between is missing from the stamped
+    ``studies_reconciled_reports``. That is harmless by design: ``studies_current_reports``
+    is always recomputed on read, and a stamp older than the live count is exactly what the
+    reader sees as "reports included since verification" (a prompt to verify again).
+    """
+    included = (await included_article_ids(db, project_id)).ids
+    included_now = len(included)
 
     def _update(old: Any) -> dict[str, Any]:
         reporting = dict(old or {})
@@ -475,7 +544,7 @@ async def set_reconciliation(
     project = await ProjectRepository(db).update_settings_key(project_id, _REPORTING, _update)
     if project is None:
         raise StudyNotFoundError("Project not found")
-    figure = await studies_figure(db, project_id, project.settings)
+    figure = await studies_figure(db, project_id, project.settings, included)
     return ReconciliationRead(
         studies_reconciled_at=figure.reconciled_at,
         studies_included=figure.studies_included,

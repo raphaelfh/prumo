@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.core.config import settings
 from app.models.study import StudyReport
 from app.services import study_service
 from tests.integration.conftest import SEED
@@ -219,3 +222,68 @@ async def test_a_lost_race_on_the_live_index_is_a_409_and_the_session_stays_usab
     assert raced.json()["error"]["code"] == "STUDY_ARTICLE_ALREADY_LINKED"
     assert after.status_code == 200, after.text
     assert len(await _rows(db_session, project_id)) == 2
+
+
+async def test_a_hidden_primary_is_counted_explained_and_reversible(
+    db_session: AsyncSession,
+) -> None:
+    """A live primary whose article became a removed duplicate: counted, 409 with details, freed."""
+    project_id, study, (abstract, paper, kept) = await _setup(db_session)
+    await add_report(db_session, project_id, study, paper, role="primary")
+    await remove_duplicate(db_session, project_id, paper, kept)
+    async with client_as(str(MANAGER), db_session) as client:
+        listed = (await client.get(f"/api/v1/projects/{project_id}/studies")).json()["data"]
+        blocked = await _link(client, project_id, study, abstract, role="primary")
+        reversed_ = await client.delete(_url(project_id, study, f"/{paper}"))
+    read = listed["studies"][0]
+    assert read["reports"] == [] and read["hidden_reports"] == 1
+    assert blocked.status_code == 409
+    error = blocked.json()["error"]
+    assert error["code"] == "STUDY_PRIMARY_EXISTS"
+    assert error["details"] == {"reason": "primary_is_removed_duplicate", "article_id": str(paper)}
+    assert "removed duplicate" in error["message"]
+    assert reversed_.status_code == 200, reversed_.text
+    assert reversed_.json()["data"]["hidden_reports"] == 0
+    # The slot is free: no live primary is left (the next link is not refused; a link after an
+    # endpoint commit cannot reopen a savepoint in the shared test session, see the relink test).
+    assert await study_service._hidden_primary(db_session, project_id, study) is None
+    assert [r.removed_by for r in await _rows(db_session, project_id)] == [MANAGER]
+
+
+async def test_two_concurrent_reversals_stamp_one_removed_by(
+    db_session_real: AsyncSession,
+) -> None:
+    """Two reversals on independent connections: one stamps, the other is the 404 (row lock)."""
+    db = db_session_real
+    project_id, study, (abstract, *_) = await _setup(db)
+    await add_report(db, project_id, study, abstract, role="primary")
+    await db.commit()
+
+    async def reverse() -> str:
+        engine = create_async_engine(settings.async_database_url, poolclass=NullPool)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                try:
+                    await study_service.reverse_report(
+                        session, project_id, study, abstract, MANAGER
+                    )
+                except study_service.StudyNotFoundError:
+                    return "not_found"
+                await session.commit()
+                return "reversed"
+        finally:
+            await engine.dispose()
+
+    try:
+        outcomes = await asyncio.gather(reverse(), reverse())
+        assert sorted(outcomes) == ["not_found", "reversed"]
+        rows = (
+            (await db.execute(select(StudyReport).where(StudyReport.project_id == project_id)))
+            .scalars()
+            .all()
+        )
+        assert [row.removed_by for row in rows] == [MANAGER]
+    finally:
+        await db.rollback()
+        await db.execute(text("DELETE FROM public.projects WHERE id = :p"), {"p": str(project_id)})
+        await db.commit()

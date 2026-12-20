@@ -16855,6 +16855,10 @@
             ],
             "title": "Created By Name"
           },
+          "hidden_reports": {
+            "title": "Hidden Reports",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -16878,7 +16882,8 @@
           "created_by",
           "created_by_name",
           "created_at",
-          "reports"
+          "reports",
+          "hidden_reports"
         ],
         "title": "StudyRead",
         "type": "object"

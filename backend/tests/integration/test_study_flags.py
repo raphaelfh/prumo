@@ -203,3 +203,18 @@ async def test_a_removed_duplicate_cannot_be_flagged(db_session: AsyncSession) -
         response = await _create(client, project_id, first, second)
     assert response.status_code == 404
     assert await _count(db_session, StudyOverlapFlag, project_id) == 0
+
+
+async def test_a_hidden_flag_is_404_before_any_write(db_session: AsyncSession) -> None:
+    """The check precedes the mutation: the row is unchanged in this same session."""
+    project_id, first, second, kept = await _setup(db_session)
+    flag_id = await add_flag(db_session, project_id, first, second)
+    await remove_duplicate(db_session, project_id, second, kept)
+    async with client_as(str(MANAGER), db_session) as client:
+        response = await client.patch(
+            _flags(project_id, f"/{flag_id}"), json={"status": "confirmed"}
+        )
+    assert response.status_code == 404
+    row = await db_session.get(StudyOverlapFlag, flag_id)
+    assert (row.status, row.decided_by, row.decided_at) == ("open", None, None)
+    assert not db_session.is_modified(row)
