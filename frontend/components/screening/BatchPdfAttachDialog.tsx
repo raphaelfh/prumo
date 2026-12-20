@@ -166,12 +166,14 @@ function BatchPdfAttachDialog({
   const match = useMatchArticleFiles(projectId);
   const [entries, setEntries] = useState<BatchEntry[]>([]);
   const [matching, setMatching] = useState(false);
+  const [byHand, setByHand] = useState(false);
   const pickRun = useRef(0);
   const [skipped, setSkipped] = useState(0);
   const [tooMany, setTooMany] = useState(false);
   const [submitted, setSubmitted] = useState<UploadItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const matchFailed = match.isError && !matching && !byHand;
   const plan = planBatch(entries);
   const items = toUploadItems(plan);
   const failed = submitted.filter((item) => outcomes[item.id]?.state === 'failed');
@@ -181,7 +183,9 @@ function BatchPdfAttachDialog({
     if (running) return;
     if (!next) {
       pickRun.current += 1;
+      match.reset();
       setMatching(false);
+      setByHand(false);
       setEntries([]);
       setSkipped(0);
       setTooMany(false);
@@ -201,19 +205,25 @@ function BatchPdfAttachDialog({
       files.push({filename: entry.file.name, ...(doi ? {doi} : {}), ...(pmid ? {pmid} : {})});
     }
     if (token !== pickRun.current) return;
-    match.mutate(
-      {files},
-      {
-        onSuccess: ({results}) => {
-          if (token !== pickRun.current) return;
-          setEntries((prev) => applyMatches(prev, results));
-          setMatching(false);
-        },
-        onError: () => {
-          if (token === pickRun.current) setMatching(false);
-        },
+    submitMatch({files}, token);
+  };
+
+  const submitMatch = (request: MatchFilesRequest, token: number) => {
+    setMatching(true);
+    match.mutate(request, {
+      onSuccess: ({results}) => {
+        if (token !== pickRun.current) return;
+        setEntries((prev) => applyMatches(prev, results));
+        setMatching(false);
       },
-    );
+      onError: () => {
+        if (token === pickRun.current) setMatching(false);
+      },
+    });
+  };
+
+  const retryMatch = () => {
+    if (match.variables) submitMatch(match.variables, pickRun.current);
   };
 
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
@@ -230,6 +240,8 @@ function BatchPdfAttachDialog({
     setSkipped(picked.length - valid.length);
     const next = valid.map((file) => ({id: crypto.randomUUID(), file, target: null, selected: false}));
     setEntries(next);
+    match.reset();
+    setByHand(false);
     if (next.length > 0) void proposeReports(next);
   };
 
@@ -299,7 +311,25 @@ function BatchPdfAttachDialog({
               {t('screening', 'batchMatching').replace('{{n}}', String(entries.length))}
             </p>
           )}
-          {!matching && plan.length > 0 && (
+          {matchFailed && (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2">
+                <span>
+                  {t('screening', 'batchMatchError')}
+                  {match.error.message ? `: ${match.error.message}` : ''}
+                </span>
+                <span className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={retryMatch}>
+                    {t('screening', 'batchRetryMatch')}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setByHand(true)}>
+                    {t('screening', 'batchPickByHand')}
+                  </Button>
+                </span>
+              </AlertDescription>
+            </Alert>
+          )}
+          {!matching && !matchFailed && plan.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -335,7 +365,7 @@ function BatchPdfAttachDialog({
             </Button>
           )}
           <Button
-            disabled={running || matching || attempted || items.length === 0}
+            disabled={running || matching || matchFailed || attempted || items.length === 0}
             aria-busy={running || undefined}
             onClick={() => start(items)}
           >
