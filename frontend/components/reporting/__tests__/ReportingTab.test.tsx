@@ -6,6 +6,10 @@ vi.mock('@/components/prisma/PrismaCountsPanel', () => ({
   PrismaCountsPanel: ({projectId}: {projectId: string}) => <div data-testid="prisma-panel" data-project-id={projectId} />,
 }));
 
+vi.mock('@/components/reporting/PrismaDiagramView', () => ({
+  PrismaDiagramView: ({projectId}: {projectId: string}) => <div data-testid="diagram-view" data-project-id={projectId} />,
+}));
+
 import {ReportingTab} from '@/components/reporting/ReportingTab';
 
 function renderAt(search: string) {
@@ -25,5 +29,11 @@ describe('ReportingTab', () => {
   it('falls back to counts for an unknown reportingTab', () => {
     renderAt('?tab=prisma&reportingTab=nope');
     expect(screen.getByTestId('prisma-panel')).toBeInTheDocument();
+  });
+
+  it('shows the diagram for ?reportingTab=diagram', () => {
+    renderAt('?tab=prisma&reportingTab=diagram');
+    expect(screen.getByTestId('diagram-view')).toHaveAttribute('data-project-id', 'p1');
+    expect(screen.queryByTestId('prisma-panel')).toBeNull();
   });
 });
