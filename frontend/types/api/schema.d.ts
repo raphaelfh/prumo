@@ -1324,6 +1324,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Screening Ai Prescreen
+         * @description Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.
+         */
+        post: operations["start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Run
+         * @description The active run, else the latest, else none, with its progress.
+         */
+        get: operations["get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Screening Ai Run
+         * @description Stop the active run: the step in flight finishes its one call, the next step stops.
+         */
+        post: operations["cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Screening Ai Visibility
+         * @description Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.
+         */
+        put: operations["set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Calibration
+         * @description How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.
+         */
+        get: operations["get_screening_calibration_api_v1_projects__project_id__screening_calibration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/config": {
         parameters: {
             query?: never;
@@ -3589,10 +3689,44 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningAiStateRead] */
+        ApiResponse_ScreeningAiStateRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningAiStateRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningAssignmentRead] */
         ApiResponse_ScreeningAssignmentRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ScreeningAssignmentRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningCalibrationRead] */
+        ApiResponse_ScreeningCalibrationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningCalibrationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4430,6 +4564,67 @@ export interface components {
             screening: "configured" | "unconfigured";
         };
         /**
+         * CalibrationFigure
+         * @description A proportion with its 95% Wilson interval; ``n`` is the denominator.
+         */
+        CalibrationFigure: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** N */
+            n: number;
+            /** Value */
+            value: number;
+        };
+        /**
+         * CalibrationKeyRead
+         * @description One run key (engine, prompt version, protocol revision).
+         *
+         *     Provenance is visible to every member. Every other field is ``None`` unless the caller
+         *     is a project manager: the prefix boundary would reveal which queue position is pending,
+         *     in conflict or AI-exposed.
+         */
+        CalibrationKeyRead: {
+            /** Disagreements */
+            disagreements: components["schemas"]["DisagreementRead"][] | null;
+            /**
+             * Disagreements Withheld
+             * @description Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).
+             */
+            disagreements_withheld: number | null;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /** Failed */
+            failed: number | null;
+            /**
+             * First Run At
+             * Format: date-time
+             */
+            first_run_at: string;
+            /** Fn */
+            fn: number | null;
+            /** Fp */
+            fp: number | null;
+            /** Human Positive */
+            human_positive: number | null;
+            /**
+             * Last Run At
+             * Format: date-time
+             */
+            last_run_at: string;
+            /** No Abstract */
+            no_abstract: number | null;
+            /** Not Run */
+            not_run: number | null;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+            recall: components["schemas"]["CalibrationFigure"] | null;
+            specificity: components["schemas"]["CalibrationFigure"] | null;
+            /** Tn */
+            tn: number | null;
+            /** Tp */
+            tp: number | null;
+        };
+        /**
          * ChangeTier
          * @description Severity tier (D2) — what a reviewer stands to lose.
          * @enum {string}
@@ -4675,6 +4870,34 @@ export interface components {
          * @enum {string}
          */
         DiffStatus: "available" | "initial_version" | "baseline_too_old";
+        /**
+         * DisagreementRead
+         * @description A prefix record where the human outcome and the AI suggestion differ (managers only).
+         *
+         *     Listed only once nobody can still change the outcome.
+         */
+        DisagreementRead: {
+            /** Ai Reason */
+            ai_reason: string;
+            /** Ai Suggestion */
+            ai_suggestion: string;
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Human Decision */
+            human_decision: string;
+            /** Human Reasons */
+            human_reasons: string[];
+            /** Title */
+            title: string;
+        };
         /** DiscardDraftRequest */
         DiscardDraftRequest: {
             /**
@@ -7023,6 +7246,21 @@ export interface components {
              */
             version: string;
         };
+        /**
+         * PrefixRead
+         * @description One enrollment batch: how many records it enrolled and how many are in the blind prefix.
+         */
+        PrefixRead: {
+            /** Enrolled */
+            enrolled: number;
+            /**
+             * Enrolled At
+             * Format: date-time
+             */
+            enrolled_at: string;
+            /** In Prefix */
+            in_prefix: number;
+        };
         /** PrismaCountsRead */
         PrismaCountsRead: {
             /** Duplicates Removed */
@@ -8461,12 +8699,150 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiCountsRead
+         * @description Progress over the run's live assignments: ``unprocessed`` is what is still to do.
+         */
+        ScreeningAiCountsRead: {
+            /** Failed */
+            failed: number;
+            /** No Abstract */
+            no_abstract: number;
+            /** Ok */
+            ok: number;
+            /** Total */
+            total: number;
+            /** Unprocessed */
+            unprocessed: number;
+        };
+        /**
+         * ScreeningAiCriterionRead
+         * @description One criterion's verdict, with its text from the run's frozen snapshot.
+         */
+        ScreeningAiCriterionRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inclusion" | "exclusion";
+            /** N */
+            n: number;
+            /** Quote */
+            quote: string | null;
+            /** Quote Verified */
+            quote_verified: boolean;
+            /** Text */
+            text: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "met" | "not_met" | "unclear";
+        };
+        /**
+         * ScreeningAiEngineRead
+         * @description The engine a run was pinned to (never the connection or the key).
+         */
+        ScreeningAiEngineRead: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
+        /** ScreeningAiPromptRead */
+        ScreeningAiPromptRead: {
+            /** Name */
+            name: string;
+            /** Protocol Revision */
+            protocol_revision: number;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ScreeningAiRunRead
+         * @description One run for the manager's panel. ``created_by`` is deliberately absent.
+         */
+        ScreeningAiRunRead: {
+            /** Active */
+            active: boolean;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            counts: components["schemas"]["ScreeningAiCountsRead"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+        };
+        /**
+         * ScreeningAiStateRead
+         * @description The active run, else the latest, else ``None``, and the visibility switch.
+         *
+         *     ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
+         */
+        ScreeningAiStateRead: {
+            /** Ai Visible */
+            ai_visible: boolean;
+            /** Ai Visible Since */
+            ai_visible_since: string | null;
+            run: components["schemas"]["ScreeningAiRunRead"] | null;
+        };
+        /**
+         * ScreeningAiSuggestionRead
+         * @description The AI's suggestion for one record, as a reviewer who may see it reads it.
+         */
+        ScreeningAiSuggestionRead: {
+            /** Confidence */
+            confidence: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Criteria */
+            criteria: components["schemas"]["ScreeningAiCriterionRead"][];
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Suggestion
+             * @enum {string}
+             */
+            suggestion: "include" | "exclude" | "maybe";
+        };
+        /**
+         * ScreeningAiVisibilityUpdate
+         * @description Turn the switch on. Turning it off again is refused once it was on.
+         */
+        ScreeningAiVisibilityUpdate: {
+            /** Ai Visible */
+            ai_visible: boolean;
+        };
+        /**
          * ScreeningArbitrationCreate
          * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
          *
          *     A new ruling is always a new row; the latest one stands.
          */
         ScreeningArbitrationCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /** Decision */
             decision?: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Exclusion Reason */
@@ -8516,6 +8892,7 @@ export interface components {
          * @description One record as the caller may see it: peers stay hidden until there is an outcome.
          */
         ScreeningAssignmentRead: {
+            ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
             /** Exclusion Reasons */
             exclusion_reasons: string[];
@@ -8538,6 +8915,21 @@ export interface components {
              * @enum {string}
              */
             status: "awaiting_me" | "awaiting_others" | "conflict" | "decided";
+        };
+        /**
+         * ScreeningCalibrationRead
+         * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
+         *
+         *     A report only: nothing here writes a decision. ``prefix_size`` and
+         *     ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+         */
+        ScreeningCalibrationRead: {
+            /** Keys */
+            keys: components["schemas"]["CalibrationKeyRead"][];
+            /** Prefix By Enrollment */
+            prefix_by_enrollment: components["schemas"]["PrefixRead"][] | null;
+            /** Prefix Size */
+            prefix_size: number | null;
         };
         /**
          * ScreeningConfigRead
@@ -8586,6 +8978,11 @@ export interface components {
          * @description One reviewer decision; an exclusion reason only on ``exclude``.
          */
         ScreeningDecisionCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -12894,6 +13291,242 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers start an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The background queue is unavailable; nothing was started */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers cancel an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no AI pre-screen running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiVisibilityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers change AI visibility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI suggestion was already shown, so it cannot be hidden again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_calibration_api_v1_projects__project_id__screening_calibration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningCalibrationRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

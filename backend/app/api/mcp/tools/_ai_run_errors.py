@@ -20,10 +20,10 @@ from app.services.extraction_batch_service import (
     BatchAlreadyActiveError,
     BatchScopeError,
     DailyAgentCapError,
-    QueueUnavailableError,
 )
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
+from app.worker.queue_health import QueueUnavailableError
 
 StaleReason = Literal["invalid", "other_token", "expired", "echo_mismatch", "changed"]
 Change = Literal["articles", "engine", "payer", "template_version", "blocker"]

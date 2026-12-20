@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.screening_ai import ScreeningAiSuggestionRead
+
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
 ScreeningOutcomeKind = Literal["solo", "consensus", "arbitrated"]
 ScreeningCallerStatus = Literal["awaiting_me", "awaiting_others", "conflict", "decided"]
@@ -157,6 +159,13 @@ class ScreeningDecisionCreate(BaseModel):
     decision: ScreeningDecisionValue
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
+    ai_suggestion_id: UUID | None = Field(
+        None,
+        description=(
+            "The AI suggestion the client showed. A staleness check only: the server records "
+            "the suggestion the caller may see, and refuses (409) an id that is not that one."
+        ),
+    )
 
     @model_validator(mode="after")
     def _reason_only_on_exclude(self) -> Self:
@@ -198,6 +207,7 @@ class ScreeningAssignmentRead(BaseModel):
     outcome: ScreeningOutcomeRead | None
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
+    ai_suggestion: ScreeningAiSuggestionRead | None
 
 
 class ScreeningArbitrationCreate(BaseModel):
@@ -213,6 +223,13 @@ class ScreeningArbitrationCreate(BaseModel):
     decision: ScreeningDecisionValue | None = None
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
+    ai_suggestion_id: UUID | None = Field(
+        None,
+        description=(
+            "The AI suggestion the client showed. A staleness check only: the server records "
+            "the suggestion the caller may see, and refuses (409) an id that is not that one."
+        ),
+    )
 
     @model_validator(mode="after")
     def _select_or_override(self) -> Self:

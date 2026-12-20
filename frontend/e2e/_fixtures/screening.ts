@@ -3,7 +3,10 @@
  * persisted database. Deleting the project's articles cascades their
  * screening assignments, decisions and rulings (the service role writes as
  * the table owner; no grant on the screening tables is needed); clearing
- * `settings` drops the reviewer-count choices. The articles come back with an
+ * `settings` drops the reviewer-count choices and the AI visibility switch (`settings.screening`).
+ * The project's AI pre-screen runs go after the articles: the articles' delete already cascaded the
+ * suggestions (decisions reference them with NO ACTION, so they must go in that one statement), and
+ * deleting the runs afterwards leaves nothing behind. The articles come back with an
  * abstract, unenrolled, created one second apart in array order (Alpha oldest,
  * so the suggested keeper of its duplicate pair); the protocol lists exclusion
  * reasons (full text needs them) and Alpha carries a MAIN PDF while Gamma has none.
@@ -28,6 +31,7 @@ const BASE_TIME_MS = Date.UTC(2026, 0, 1);
 
 export async function resetScreeningProject(): Promise<void> {
   await adminDelete("articles", `project_id=eq.${SCREENING_PROJECT_ID}`);
+  await adminDelete("screening_ai_runs", `project_id=eq.${SCREENING_PROJECT_ID}`);
   await adminUpdate("projects", `id=eq.${SCREENING_PROJECT_ID}`, {
     settings: {},
     eligibility_criteria: { inclusion: ["Adults"], exclusion: ["Wrong population", "Wrong outcome"] },

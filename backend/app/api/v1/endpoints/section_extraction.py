@@ -21,6 +21,7 @@ from redis import Redis
 
 from app.api.deps.scope import assert_kickoff_scope
 from app.api.deps.security import get_current_user_sub
+from app.api.responses import queue_unavailable_response
 from app.core.config import settings
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
@@ -199,14 +200,7 @@ async def extract_section(
     engine = await _check_request_scope(db, payload, current_user_sub)
 
     if not queue_health.is_queue_available():
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content=ApiResponse.failure(
-                code="SERVICE_UNAVAILABLE",
-                message="Background extraction queue is unavailable. Please try again later.",
-                trace_id=trace_id,
-            ).model_dump(),
-        )
+        return queue_unavailable_response(trace_id)
 
     logger.info(
         "section_extraction_queued",
@@ -254,14 +248,7 @@ async def extract_section(
             attempt_id=str(attempt.id),
             job_id=attempt.job_id,
         )
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content=ApiResponse.failure(
-                code="SERVICE_UNAVAILABLE",
-                message="Background extraction queue is unavailable. Please try again later.",
-                trace_id=trace_id,
-            ).model_dump(),
-        )
+        return queue_unavailable_response(trace_id)
     _remember_job_owner(attempt.job_id, user.sub)
 
     return JSONResponse(

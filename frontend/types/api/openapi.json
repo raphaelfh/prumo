@@ -3302,6 +3302,54 @@
         "title": "ApiResponse[RunViewResponse]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiStateRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiStateRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiStateRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAssignmentRead_": {
         "properties": {
           "data": {
@@ -3348,6 +3396,54 @@
           "ok"
         ],
         "title": "ApiResponse[ScreeningAssignmentRead]",
+        "type": "object"
+      },
+      "ApiResponse_ScreeningCalibrationRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningCalibrationRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningCalibrationRead]",
         "type": "object"
       },
       "ApiResponse_ScreeningConfigRead_": {
@@ -5440,6 +5536,210 @@
         "title": "ArticleScopeRead",
         "type": "object"
       },
+      "CalibrationFigure": {
+        "description": "A proportion with its 95% Wilson interval; ``n`` is the denominator.",
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "low",
+          "high",
+          "n"
+        ],
+        "title": "CalibrationFigure",
+        "type": "object"
+      },
+      "CalibrationKeyRead": {
+        "description": "One run key (engine, prompt version, protocol revision).\n\nProvenance is visible to every member. Every other field is ``None`` unless the caller\nis a project manager: the prefix boundary would reveal which queue position is pending,\nin conflict or AI-exposed.",
+        "properties": {
+          "disagreements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DisagreementRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disagreements"
+          },
+          "disagreements_withheld": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).",
+            "title": "Disagreements Withheld"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed"
+          },
+          "first_run_at": {
+            "format": "date-time",
+            "title": "First Run At",
+            "type": "string"
+          },
+          "fn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fn"
+          },
+          "fp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fp"
+          },
+          "human_positive": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Positive"
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "title": "Last Run At",
+            "type": "string"
+          },
+          "no_abstract": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Abstract"
+          },
+          "not_run": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Run"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/ScreeningAiPromptRead"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationFigure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "specificity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationFigure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tn"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          }
+        },
+        "required": [
+          "engine",
+          "prompt",
+          "first_run_at",
+          "last_run_at",
+          "tp",
+          "fn",
+          "fp",
+          "tn",
+          "human_positive",
+          "recall",
+          "specificity",
+          "no_abstract",
+          "failed",
+          "not_run",
+          "disagreements",
+          "disagreements_withheld"
+        ],
+        "title": "CalibrationKeyRead",
+        "type": "object"
+      },
       "ChangeTier": {
         "description": "Severity tier (D2) \u2014 what a reviewer stands to lose.",
         "enum": [
@@ -5954,6 +6254,55 @@
         ],
         "title": "DiffStatus",
         "type": "string"
+      },
+      "DisagreementRead": {
+        "description": "A prefix record where the human outcome and the AI suggestion differ (managers only).\n\nListed only once nobody can still change the outcome.",
+        "properties": {
+          "ai_reason": {
+            "title": "Ai Reason",
+            "type": "string"
+          },
+          "ai_suggestion": {
+            "title": "Ai Suggestion",
+            "type": "string"
+          },
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "human_decision": {
+            "title": "Human Decision",
+            "type": "string"
+          },
+          "human_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Human Reasons",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "article_id",
+          "title",
+          "human_decision",
+          "human_reasons",
+          "ai_suggestion",
+          "ai_reason"
+        ],
+        "title": "DisagreementRead",
+        "type": "object"
       },
       "DiscardDraftRequest": {
         "properties": {
@@ -10908,6 +11257,31 @@
         "title": "PortableTemplate",
         "type": "object"
       },
+      "PrefixRead": {
+        "description": "One enrollment batch: how many records it enrolled and how many are in the blind prefix.",
+        "properties": {
+          "enrolled": {
+            "title": "Enrolled",
+            "type": "integer"
+          },
+          "enrolled_at": {
+            "format": "date-time",
+            "title": "Enrolled At",
+            "type": "string"
+          },
+          "in_prefix": {
+            "title": "In Prefix",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolled_at",
+          "enrolled",
+          "in_prefix"
+        ],
+        "title": "PrefixRead",
+        "type": "object"
+      },
       "PrismaCountsRead": {
         "properties": {
           "duplicates_removed": {
@@ -14128,10 +14502,316 @@
         "title": "SaveCredentialsResponse",
         "type": "object"
       },
+      "ScreeningAiCountsRead": {
+        "description": "Progress over the run's live assignments: ``unprocessed`` is what is still to do.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "no_abstract": {
+            "title": "No Abstract",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unprocessed": {
+            "title": "Unprocessed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "ok",
+          "failed",
+          "no_abstract",
+          "unprocessed"
+        ],
+        "title": "ScreeningAiCountsRead",
+        "type": "object"
+      },
+      "ScreeningAiCriterionRead": {
+        "description": "One criterion's verdict, with its text from the run's frozen snapshot.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "inclusion",
+              "exclusion"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "quote_verified": {
+            "title": "Quote Verified",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "met",
+              "not_met",
+              "unclear"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "kind",
+          "text",
+          "verdict",
+          "quote",
+          "quote_verified"
+        ],
+        "title": "ScreeningAiCriterionRead",
+        "type": "object"
+      },
+      "ScreeningAiEngineRead": {
+        "description": "The engine a run was pinned to (never the connection or the key).",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "ScreeningAiEngineRead",
+        "type": "object"
+      },
+      "ScreeningAiPromptRead": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "protocol_revision": {
+            "title": "Protocol Revision",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "protocol_revision"
+        ],
+        "title": "ScreeningAiPromptRead",
+        "type": "object"
+      },
+      "ScreeningAiRunRead": {
+        "description": "One run for the manager's panel. ``created_by`` is deliberately absent.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ScreeningAiCountsRead"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/ScreeningAiPromptRead"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "cancelled_at",
+          "active",
+          "engine",
+          "prompt",
+          "counts"
+        ],
+        "title": "ScreeningAiRunRead",
+        "type": "object"
+      },
+      "ScreeningAiStateRead": {
+        "description": "The active run, else the latest, else ``None``, and the visibility switch.\n\n``ai_visible_since`` is when the switch was first turned on; it never turns off again.",
+        "properties": {
+          "ai_visible": {
+            "title": "Ai Visible",
+            "type": "boolean"
+          },
+          "ai_visible_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Visible Since"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run",
+          "ai_visible",
+          "ai_visible_since"
+        ],
+        "title": "ScreeningAiStateRead",
+        "type": "object"
+      },
+      "ScreeningAiSuggestionRead": {
+        "description": "The AI's suggestion for one record, as a reviewer who may see it reads it.",
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningAiCriterionRead"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "suggestion": {
+            "enum": [
+              "include",
+              "exclude",
+              "maybe"
+            ],
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "suggestion",
+          "confidence",
+          "reason",
+          "created_at",
+          "engine",
+          "prompt_version",
+          "criteria"
+        ],
+        "title": "ScreeningAiSuggestionRead",
+        "type": "object"
+      },
+      "ScreeningAiVisibilityUpdate": {
+        "additionalProperties": false,
+        "description": "Turn the switch on. Turning it off again is refused once it was on.",
+        "properties": {
+          "ai_visible": {
+            "title": "Ai Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ai_visible"
+        ],
+        "title": "ScreeningAiVisibilityUpdate",
+        "type": "object"
+      },
       "ScreeningArbitrationCreate": {
         "additionalProperties": false,
         "description": "A ruling on the decisions the arbitrator saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
         "properties": {
+          "ai_suggestion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "title": "Ai Suggestion Id"
+          },
           "decision": {
             "anyOf": [
               {
@@ -14354,6 +15034,16 @@
       "ScreeningAssignmentRead": {
         "description": "One record as the caller may see it: peers stay hidden until there is an outcome.",
         "properties": {
+          "ai_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiSuggestionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
           },
@@ -14420,9 +15110,54 @@
           "my_decision",
           "outcome",
           "peer_decisions",
-          "exclusion_reasons"
+          "exclusion_reasons",
+          "ai_suggestion"
         ],
         "title": "ScreeningAssignmentRead",
+        "type": "object"
+      },
+      "ScreeningCalibrationRead": {
+        "description": "Calibration of the AI against the human outcome of the blind prefix of the queue.\n\nA report only: nothing here writes a decision. ``prefix_size`` and\n``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.",
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/CalibrationKeyRead"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "prefix_by_enrollment": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PrefixRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix By Enrollment"
+          },
+          "prefix_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix Size"
+          }
+        },
+        "required": [
+          "prefix_size",
+          "prefix_by_enrollment",
+          "keys"
+        ],
+        "title": "ScreeningCalibrationRead",
         "type": "object"
       },
       "ScreeningConfigRead": {
@@ -14550,6 +15285,19 @@
         "additionalProperties": false,
         "description": "One reviewer decision; an exclusion reason only on ``exclude``.",
         "properties": {
+          "ai_suggestion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "title": "Ai Suggestion Id"
+          },
           "decision": {
             "enum": [
               "include",
@@ -22122,6 +22870,294 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+      "post": {
+        "description": "Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.",
+        "operationId": "start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers start an AI pre-screen"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The background queue is unavailable; nothing was started"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Screening Ai Prescreen",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-run": {
+      "get": {
+        "description": "The active run, else the latest, else none, with its progress.",
+        "operationId": "get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Ai Run",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
+      "post": {
+        "description": "Stop the active run: the step in flight finishes its one call, the next step stops.",
+        "operationId": "cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers cancel an AI pre-screen"
+          },
+          "409": {
+            "description": "There is no AI pre-screen running"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Cancel Screening Ai Run",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+      "put": {
+        "description": "Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.",
+        "operationId": "set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiVisibilityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change AI visibility"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "The AI suggestion was already shown, so it cannot be hidden again"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Set Screening Ai Visibility",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/calibration": {
+      "get": {
+        "description": "How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.",
+        "operationId": "get_screening_calibration_api_v1_projects__project_id__screening_calibration_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningCalibrationRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Calibration",
+        "tags": [
+          "screening"
         ]
       }
     },

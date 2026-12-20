@@ -75,13 +75,14 @@ describe('SectionViewSwitcher', () => {
     // per container width (the hidden one is `display:none`).
     expect(screen.getByRole('button', { name: /assessment/i })).toBeInTheDocument();
   });
-  it('lists Duplicates, Title/abstract, Full text, Settings for a manager; Title/abstract is the default', () => {
+  it('lists Duplicates, Title/abstract, Full text, Calibration, Settings for a manager; Title/abstract is the default', () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('screening');
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'tabDuplicates',
       'tabTitleAbstract',
       'tabFullText',
+      'tabCalibration',
       'tabSettings',
     ]);
     expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toHaveAttribute('aria-selected', 'true');

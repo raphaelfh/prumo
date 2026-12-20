@@ -38,6 +38,7 @@ class CurrentDecision:
     exclusion_reason: str | None
     created_at: datetime
     rationale: str | None = None
+    ai_visible_at_decision: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +49,7 @@ class CurrentRuling:
     decision: ScreeningDecisionValue
     exclusion_reason: str | None
     created_at: datetime
+    ai_visible_at_decision: bool = False
 
 
 @dataclass(frozen=True, slots=True)

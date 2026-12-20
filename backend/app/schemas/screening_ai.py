@@ -1,0 +1,250 @@
+"""Wire and storage shapes of the AI pre-screen."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+CriterionKind = Literal["inclusion", "exclusion"]
+CriterionVerdict = Literal["met", "not_met", "unclear"]
+AiSuggestionValue = Literal["include", "exclude", "maybe"]
+AiOutcome = Literal["ok", "no_abstract", "failed"]
+
+
+class CriterionSnapshot(BaseModel):
+    """One protocol criterion as frozen in a run: ``n`` counts 1..N, inclusion then exclusion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    n: int = Field(ge=1)
+    kind: CriterionKind
+    text: str = Field(min_length=1)
+
+
+class RunPrompt(BaseModel):
+    """THE validator of ``screening_ai_runs.prompt``: what the model was told, frozen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    version: str
+    protocol_revision: int = Field(ge=1)
+    review_question: str = Field(min_length=1)
+    criteria: list[CriterionSnapshot] = Field(min_length=1)
+    system_prompt: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _numbered_inclusion_then_exclusion(self) -> Self:
+        if [c.n for c in self.criteria] != list(range(1, len(self.criteria) + 1)):
+            raise ValueError("criteria must be numbered 1..N in order")
+        kinds = [c.kind for c in self.criteria]
+        if kinds != sorted(kinds, key=lambda k: k != "inclusion"):
+            raise ValueError("inclusion criteria come before exclusion criteria")
+        return self
+
+
+class RunKey(BaseModel):
+    """What makes two runs the same pre-screen: an ``ok`` suggestion under the key is not redone."""
+
+    model_config = ConfigDict(frozen=True)
+
+    provider: str
+    model: str
+    prompt_version: str
+    protocol_revision: int
+
+
+class StepCriterion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    n: int = Field(ge=1, description="The criterion's number, as listed in the prompt.")
+    verdict: CriterionVerdict = Field(
+        description=(
+            "met: the text states it holds; not_met: the text states it does not; "
+            "unclear: the text does not say."
+        )
+    )
+    quote: str | None = Field(
+        default=None,
+        max_length=600,
+        description=(
+            "A verbatim span of the title or abstract that supports the verdict; null when unclear."
+        ),
+    )
+
+
+class StepOutput(BaseModel):
+    """The model's answer for one record: a verdict per criterion and one overall suggestion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    criteria: list[StepCriterion]
+    suggestion: AiSuggestionValue
+    confidence: float = Field(ge=0, le=1)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class StoredCriterion(BaseModel):
+    """One element of ``screening_ai_suggestions.criteria``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    n: int
+    verdict: CriterionVerdict
+    quote: str | None
+    quote_verified: bool
+
+
+class ScreeningAiEngineRead(BaseModel):
+    """The engine a run was pinned to (never the connection or the key)."""
+
+    provider: str
+    model: str
+
+
+class ScreeningAiPromptRead(BaseModel):
+    name: str
+    version: str
+    protocol_revision: int
+
+
+class ScreeningAiCountsRead(BaseModel):
+    """Progress over the run's live assignments: ``unprocessed`` is what is still to do."""
+
+    total: int
+    ok: int
+    failed: int
+    no_abstract: int
+    unprocessed: int
+
+
+class ScreeningAiRunRead(BaseModel):
+    """One run for the manager's panel. ``created_by`` is deliberately absent."""
+
+    id: UUID
+    created_at: datetime
+    cancelled_at: datetime | None
+    active: bool
+    engine: ScreeningAiEngineRead
+    prompt: ScreeningAiPromptRead
+    counts: ScreeningAiCountsRead
+
+
+class ScreeningAiStateRead(BaseModel):
+    """The active run, else the latest, else ``None``, and the visibility switch.
+
+    ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
+    """
+
+    run: ScreeningAiRunRead | None
+    ai_visible: bool
+    ai_visible_since: datetime | None
+
+
+class ScreeningAiVisibilityUpdate(BaseModel):
+    """Turn the switch on. Turning it off again is refused once it was on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ai_visible: bool
+
+
+class ScreeningAiCriterionRead(BaseModel):
+    """One criterion's verdict, with its text from the run's frozen snapshot."""
+
+    n: int
+    kind: CriterionKind
+    text: str
+    verdict: CriterionVerdict
+    quote: str | None
+    quote_verified: bool
+
+
+class ScreeningAiSuggestionRead(BaseModel):
+    """The AI's suggestion for one record, as a reviewer who may see it reads it."""
+
+    id: UUID
+    suggestion: AiSuggestionValue
+    confidence: float
+    reason: str
+    created_at: datetime
+    engine: ScreeningAiEngineRead
+    prompt_version: str
+    criteria: list[ScreeningAiCriterionRead]
+
+
+class PrefixRead(BaseModel):
+    """One enrollment batch: how many records it enrolled and how many are in the blind prefix."""
+
+    enrolled_at: datetime
+    enrolled: int
+    in_prefix: int
+
+
+class CalibrationFigure(BaseModel):
+    """A proportion with its 95% Wilson interval; ``n`` is the denominator."""
+
+    value: float
+    low: float
+    high: float
+    n: int
+
+
+class DisagreementRead(BaseModel):
+    """A prefix record where the human outcome and the AI suggestion differ (managers only).
+
+    Listed only once nobody can still change the outcome."""
+
+    assignment_id: UUID
+    article_id: UUID
+    title: str
+    human_decision: str
+    human_reasons: list[str]
+    ai_suggestion: str
+    ai_reason: str
+
+
+class CalibrationKeyRead(BaseModel):
+    """One run key (engine, prompt version, protocol revision).
+
+    Provenance is visible to every member. Every other field is ``None`` unless the caller
+    is a project manager: the prefix boundary would reveal which queue position is pending,
+    in conflict or AI-exposed.
+    """
+
+    engine: ScreeningAiEngineRead
+    prompt: ScreeningAiPromptRead
+    first_run_at: datetime
+    last_run_at: datetime
+    tp: int | None
+    fn: int | None
+    fp: int | None
+    tn: int | None
+    human_positive: int | None
+    recall: CalibrationFigure | None
+    specificity: CalibrationFigure | None
+    no_abstract: int | None
+    failed: int | None
+    not_run: int | None
+    disagreements: list[DisagreementRead] | None
+    disagreements_withheld: int | None = Field(
+        description=(
+            "Disagreements not listed because the record can still be changed "
+            "(a solo decision, or a ruling that can be redone)."
+        )
+    )
+
+
+class ScreeningCalibrationRead(BaseModel):
+    """Calibration of the AI against the human outcome of the blind prefix of the queue.
+
+    A report only: nothing here writes a decision. ``prefix_size`` and
+    ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+    """
+
+    prefix_size: int | None
+    prefix_by_enrollment: list[PrefixRead] | None
+    keys: list[CalibrationKeyRead]

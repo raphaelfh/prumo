@@ -40,6 +40,7 @@ from app.api.v1.endpoints import (
     project_templates,
     pubmed_import,
     screening,
+    screening_ai,
     section_extraction,
     template_catalogue,
     template_structure,
@@ -54,6 +55,7 @@ api_router = APIRouter()
 api_router.include_router(template_catalogue.router, tags=["template-catalogue"])
 api_router.include_router(pubmed_import.router, tags=["imports"])
 api_router.include_router(screening.router, tags=["screening"])
+api_router.include_router(screening_ai.router, tags=["screening"])
 api_router.include_router(duplicates.router, tags=["duplicates"])
 api_router.include_router(external_selection.router, tags=["external-selection"])
 api_router.include_router(prisma.router, tags=["prisma"])

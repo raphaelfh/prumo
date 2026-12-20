@@ -19,10 +19,11 @@ from app.api.v1.endpoints import extraction_batches as ep
 from app.main import app
 from app.schemas.extraction_batch import CreateExtractionBatchRequest
 from app.services import engine_credentials
-from app.services.extraction_batch_service import ExtractionBatchService, QueueUnavailableError
+from app.services.extraction_batch_service import ExtractionBatchService
 from app.services.llm_connection_service import MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.worker import queue_health
+from app.worker.queue_health import QueueUnavailableError
 from app.worker.tasks import extraction_batch_tasks
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup

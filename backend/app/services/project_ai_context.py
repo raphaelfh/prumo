@@ -293,8 +293,12 @@ async def build_review_question(db: AsyncSession, project_id: UUID) -> ReviewQue
     byte-identical prompt.
     """
     project = await ProjectRepository(db).get_by_id(project_id)
-    if project is None:
-        return None
+    return None if project is None else review_question_of(project)
+
+
+def review_question_of(project: Project) -> ReviewQuestion:
+    """The question of an already-loaded project row, so a caller that also reads the
+    protocol's criteria takes them all from the SAME row (they cannot tear)."""
     text = _render_for(project) if picots_switch_on(project.settings) else None
     return ReviewQuestion(text=text, revision=project.protocol_revision)
 

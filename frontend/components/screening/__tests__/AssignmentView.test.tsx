@@ -6,6 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -19,6 +20,18 @@ import {server} from '@/test/mocks/server';
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
+const ARBITRATION_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
+
+const SUGGESTION: NonNullable<ScreeningAssignmentRead['ai_suggestion']> = {
+  id: 's1',
+  suggestion: 'include',
+  confidence: 0.8,
+  reason: 'Adults.',
+  created_at: '2026-12-01T00:00:00Z',
+  engine: {provider: 'openai', model: 'm'},
+  prompt_version: 'v1',
+  criteria: [],
+};
 
 function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): ScreeningAssignmentRead {
   return {
@@ -49,6 +62,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     },
     outcome: null,
     peer_decisions: [],
+    ai_suggestion: null,
     ...overrides,
   };
 }
@@ -94,9 +108,9 @@ const ROW: ScreeningRecordRow = {
   title: 'Deep learning for sepsis',
 };
 
-function config(canReview: boolean): ScreeningConfigRead {
+function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
   return {
-    can_arbitrate: false,
+    can_arbitrate: canArbitrate,
     can_manage: false,
     can_review: canReview,
     enrolled: 1,
@@ -112,7 +126,11 @@ function config(canReview: boolean): ScreeningConfigRead {
   };
 }
 
-function renderView({canReview = true, row = ROW}: {canReview?: boolean; row?: ScreeningRecordRow} = {}) {
+function renderView({
+  canReview = true,
+  canArbitrate = false,
+  row = ROW,
+}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const onNotInPhase = vi.fn();
   render(
@@ -120,7 +138,7 @@ function renderView({canReview = true, row = ROW}: {canReview?: boolean; row?: S
       <AssignmentView
         assignmentId="a1"
         row={row}
-        config={config(canReview)}
+        config={config(canReview, canArbitrate)}
         phase="title_abstract"
         criteria={{inclusion: [], exclusion: []}}
         maximized={false}
@@ -263,5 +281,127 @@ describe('AssignmentView', () => {
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
     expect(screen.queryByRole('button', {name: 'Include'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Exclude'})).not.toBeInTheDocument();
+  });
+
+  it('shows the AI suggestion beside the record and sends its id with the decision', async () => {
+    serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: SUGGESTION}));
+    let body: unknown = null;
+    server.use(
+      http.post(DECIDE_URL, async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: assignment()});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
+    expect(await screen.findByRole('region', {name: 'AI suggestion'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Exclude'}));
+
+    await waitFor(() => expect(body).toEqual({decision: 'exclude', ai_suggestion_id: 's1'}));
+  });
+
+  it('renders no panel and sends no suggestion id while the server hides it', async () => {
+    serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: null}));
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(DECIDE_URL, async ({request}) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ok: true, data: assignment()});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
+    await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
+    expect(screen.queryByRole('region', {name: 'AI suggestion'})).toBeNull();
+
+    await user.click(screen.getByRole('button', {name: 'Exclude'}));
+
+    await waitFor(() => expect(body).toEqual({decision: 'exclude'}));
+    expect(body).not.toHaveProperty('ai_suggestion_id');
+  });
+
+  it('never records or pre-fills a decision from the suggestion (the AI never decides)', async () => {
+    serveAssignment(
+      assignment({
+        status: 'awaiting_me',
+        my_decision: null,
+        ai_suggestion: {...SUGGESTION, suggestion: 'exclude'},
+      }),
+    );
+    const posted: unknown[] = [];
+    server.use(
+      http.post(DECIDE_URL, async ({request}) => {
+        posted.push(await request.json());
+        return HttpResponse.json({ok: true, data: assignment()});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
+    const region = await screen.findByRole('region', {name: 'AI suggestion'});
+
+    await user.click(region);
+    await user.click(screen.getByText('Suggests exclude'));
+    await user.click(screen.getByText('Adults.'));
+
+    expect(posted).toHaveLength(0);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // No decision button is drawn as recorded or chosen: the form is exactly as without a suggestion.
+    for (const name of ['Include', 'Exclude', 'Maybe']) {
+      expect(screen.getByRole('button', {name})).toBeEnabled();
+    }
+    expect(screen.queryByText(/recorded/i)).toBeNull();
+  });
+
+  it('refetches the record and says so when the suggestion went stale', async () => {
+    const calls = serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: SUGGESTION}));
+    let posts = 0;
+    server.use(
+      http.post(DECIDE_URL, () => {
+        posts += 1;
+        return HttpResponse.json(
+          {ok: false, error: {code: 'SCREENING_AI_SUGGESTION_STALE', message: 'x'}},
+          {status: 409},
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
+    await screen.findByRole('region', {name: 'AI suggestion'});
+
+    await user.click(screen.getByRole('button', {name: 'Include'}));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('The AI suggestion changed. Reload the record and decide again.'),
+    );
+    await waitFor(() => expect(calls.count).toBe(2));
+    // No silent retry: exactly one post.
+    expect(posts).toBe(1);
+  });
+
+  it('sends the suggestion id with a ruling', async () => {
+    const peers = [
+      {id: 'dA', reviewer_id: 'rA', reviewer_name: null, decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T10:00:00Z'},
+      {id: 'dB', reviewer_id: 'rB', reviewer_name: null, decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'},
+    ];
+    serveAssignment(
+      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION}),
+    );
+    let body: unknown = null;
+    server.use(
+      http.post(ARBITRATION_URL, async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: assignment()});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({canReview: false, canArbitrate: true, row: {...ROW, status: 'conflict', my_decision: null}});
+    expect(await screen.findByRole('region', {name: 'AI suggestion'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: "Use Reviewer B's decision"}));
+
+    await waitFor(() =>
+      expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], selected_decision_id: 'dB', ai_suggestion_id: 's1'}),
+    );
   });
 });

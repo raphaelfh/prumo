@@ -36,6 +36,8 @@ const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
 const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
+const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
+const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
 
 function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
   return {
@@ -209,6 +211,25 @@ describe('ScreeningTab', () => {
     expect(await screen.findByText('No open pairs')).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Open 0'})).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('Screening is not set up')).toBeNull();
+  });
+
+  it('renders the Calibration sub-view for a manager', async () => {
+    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 7}));
+    server.use(
+      http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+    );
+    renderTab('/projects/p1?tab=screening&screeningTab=calibration');
+    expect(await screen.findByText('No AI pre-screen has been run yet.')).toBeInTheDocument();
+    expect(params().get('screeningTab')).toBe('calibration');
+  });
+
+  it('redirects a member deep-linked to calibration only after the config resolves', async () => {
+    serveConfig(config({reviewer_count: 2, enrolled: 1}));
+    serveRecords();
+    renderTab('/projects/p1?tab=screening&screeningTab=calibration');
+    await waitFor(() => expect(params().get('screeningTab')).toBe('title_abstract'));
+    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
   });
 
   it('drops article, kept and status when the sub-view changes', async () => {

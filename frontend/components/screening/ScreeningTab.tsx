@@ -2,8 +2,8 @@
  * The project's Screening tab (spec §4, §4.6): the config read gates every
  * sub-view. While it is pending or errored the tab shows the loading / error
  * state and never touches the URL. Once it has succeeded:
- * - `?screeningTab=settings` or `duplicates` without `can_manage` is
- *   redirected to `title_abstract` (replace, no toast);
+ * - `?screeningTab=settings`, `duplicates` or `calibration` without `can_manage`
+ *   is redirected to `title_abstract` (replace, no toast);
  * - a manager with no `?screeningTab` and no config lands on Settings (first
  *   run, replace).
  * Title/abstract without a config shows the toolbar, then "not set up";
@@ -11,7 +11,8 @@
  * then "Full-text screening is off", and reads no records. Otherwise the
  * workspace of the phase. `?assignment=` is stripped by the workspace.
  * Duplicates does not read the screening config, so it renders before the
- * not-set-up gate. Changing sub-view drops the selection and status filter
+ * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
+ * with no screening set up has nothing to pre-screen. Changing sub-view drops the selection and status filter
  * (`article`, `kept`, `status`): they belong to the view that wrote them.
  */
 import {useEffect, useState} from 'react';
@@ -25,6 +26,7 @@ import {isReadOnly} from '@/lib/screening/records';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
+import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesWorkspace} from './duplicates/DuplicatesWorkspace';
 import {LoadingState, Notice} from './ScreeningParts';
 import {ScreeningSettings} from './ScreeningSettings';
@@ -36,7 +38,7 @@ const VIEW_PARAMS = ['article', 'kept', 'status'] as const;
 
 /** The URL change the loaded config demands, or null. */
 function requiredTab(config: ScreeningConfigRead, tab: string | null): string | null {
-  if ((tab === 'settings' || tab === 'duplicates') && !config.can_manage) return 'title_abstract';
+  if ((tab === 'settings' || tab === 'duplicates' || tab === 'calibration') && !config.can_manage) return 'title_abstract';
   if (tab === null && config.reviewer_count === null && config.can_manage) return 'settings';
   return null;
 }
@@ -172,6 +174,9 @@ export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string
         onOpenPubmedImport={onOpenPubmedImport}
       />
     );
+  }
+  if (tab === 'calibration' && config.can_manage) {
+    return <CalibrationView projectId={projectId} enrolled={config.enrolled} />;
   }
   if (tab === 'full_text') {
     if (config.full_text_reviewer_count === null) {

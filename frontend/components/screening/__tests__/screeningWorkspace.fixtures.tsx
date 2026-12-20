@@ -130,6 +130,7 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     my_decision: null,
     outcome: null,
     peer_decisions: [],
+    ai_suggestion: null,
   };
 }
 

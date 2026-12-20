@@ -33,6 +33,7 @@ from app.services.project_template_active_service import (
     owned_template,
 )
 from app.worker import queue_health
+from app.worker.queue_health import QueueUnavailableError
 
 LIST_WINDOW = timedelta(days=7)
 AGENT_CAP_WINDOW = timedelta(hours=24)
@@ -68,10 +69,6 @@ class BatchScopeError(Exception):
     def __init__(self, message: str, *, left_scope: tuple[UUID, ...] = ()) -> None:
         super().__init__(message)
         self.left_scope = left_scope
-
-
-class QueueUnavailableError(Exception):
-    """The extraction queue did not answer the probe; nothing was written."""
 
 
 class DailyAgentCapError(Exception):

@@ -102,6 +102,7 @@ async def add_decision(
     *,
     reason: str | None = None,
     created_at: datetime | None = None,
+    ai_suggestion_id: UUID | None = None,
 ) -> UUID:
     """One decision row; ``None`` keeps the SQL default ``clock_timestamp()``."""
     row = ScreeningDecision(
@@ -109,6 +110,8 @@ async def add_decision(
         reviewer_id=reviewer_id,
         decision=decision,
         exclusion_reason=reason,
+        ai_suggestion_id=ai_suggestion_id,
+        ai_visible_at_decision=ai_suggestion_id is not None,
         **({} if created_at is None else {"created_at": created_at}),
     )
     db.add(row)
@@ -125,6 +128,7 @@ async def add_ruling(
     reason: str | None = None,
     selected: UUID | None = None,
     created_at: datetime | None = None,
+    ai_suggestion_id: UUID | None = None,
 ) -> UUID:
     """One arbitration row, for setup; ``None`` keeps the SQL default ``clock_timestamp()``."""
     row = ScreeningArbitration(
@@ -133,6 +137,8 @@ async def add_ruling(
         decision=decision,
         exclusion_reason=reason,
         selected_decision_id=selected,
+        ai_suggestion_id=ai_suggestion_id,
+        ai_visible_at_decision=ai_suggestion_id is not None,
         **({} if created_at is None else {"created_at": created_at}),
     )
     db.add(row)

@@ -12,6 +12,7 @@ import type {ScreeningArbitrationCreate, ScreeningAssignmentRead} from '@/servic
 
 const READ: ScreeningAssignmentRead = {
   id: 'a1',
+  ai_suggestion: null,
   project_id: 'p1',
   status: 'conflict',
   exclusion_reasons: ['Wrong population', 'Not ML'],

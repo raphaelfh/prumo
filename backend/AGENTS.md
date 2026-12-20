@@ -95,6 +95,13 @@ guard that drifted or was never made.
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
+- **"Nobody can still change this outcome"** →
+  `screening_review_service.outcome_is_final`, built on `may_redecide` (the
+  `decide` guard: solo, no ruling) and `may_rule` (the `arbitrate` guard:
+  conflict, re-ruling, full-text PDF found later). Anything that shows a
+  manager AI-derived data about a decided record (calibration disagreements)
+  asks it; never re-derive it. Blind review: a record a manager can still
+  re-decide must not have shown them the AI verdict.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
@@ -116,16 +123,34 @@ guard that drifted or was never made.
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.
+- **"May THIS caller see the AI suggestion for this assignment"** →
+  `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
+  on, only `ok` rows, a manager who can review is blinded on a record they have
+  not decided; no manager bypass). The assignment read, `decide` and `arbitrate`
+  ask it and `ai_visible_at_decision` is derived from its answer; never
+  re-derive it from the settings or the suggestion tables.
+- **"The outcome was made with the AI hidden"** →
+  `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
+  arbitrated outcome, else every current decision's). The calibration prefix is
+  the longest run of the queue for which it holds; calibration figures are
+  managers only. Nothing re-derives it.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped
   without the binding because the logic lived inline in its sibling.
-- **The AI kickoff gate** (reviewer role 403, then the engine-credential
-  precheck 409) → `api/deps/scope.assert_ai_kickoff`. `assert_kickoff_scope`
-  ends in it. A batch is started only through
+- **The AI kickoff gate** (required role 403, then the engine-credential
+  precheck 409) → `api/deps/scope.assert_ai_kickoff`; `role="reviewer"` is the
+  default, `role="manager"` is the screening AI pre-screen's gate.
+  `assert_kickoff_scope` ends in it. A batch is started only through
   `ExtractionBatchService.start` (engine precheck → queue probe → flush-only
   create): its caller passes `ensure_project_reviewer` first, commits, then
   `kick_batch`. Never re-check the role or credentials inline.
+- **The screening AI run is active** → `ScreeningAiRepository.active_run`
+  (not cancelled and something left to do; only the latest run can be). A run is
+  started only through `ScreeningAiRunService.start` (flush only, never kicks): the
+  endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
+- **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
+  AI run selection and the calibration prefix all use it; never re-derive it.
 - **An MCP tool's project** → the `@agent_tool(requires=…, project_arg=…)`
   choke point in `app/api/mcp/server.py`, in order: token scope, per-token
   rate limit, project resolution (`get_article_project_id` for
