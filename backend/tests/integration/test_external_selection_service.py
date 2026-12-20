@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
@@ -96,8 +96,8 @@ async def test_select_writes_the_provenance(db_session: AsyncSession) -> None:
         0,
         [],
     )
-    row = await svc.owned_selection(
-        db_session, project_id=scope.project_id, article_id=scope.never_enrolled
+    [row] = await svc.owned_selections(
+        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
     )
     assert (row.source, row.selected_on, row.note, row.created_by) == (
         "Hand search",
@@ -117,8 +117,8 @@ async def test_a_second_put_leaves_an_active_selection_untouched(
         db_session, scope.project_id, MANAGER, _write([scope.never_enrolled], source="Other")
     )
     assert (again.selected, again.already_selected) == (0, 1)
-    row = await svc.owned_selection(
-        db_session, project_id=scope.project_id, article_id=scope.never_enrolled
+    [row] = await svc.owned_selections(
+        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
     )
     assert row.source == "Hand search"
 
@@ -155,10 +155,10 @@ async def test_a_foreign_article_refuses_the_whole_request_and_writes_nothing(
 async def test_remove_records_who_and_when_and_ends_ownership(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
-    await svc.remove(db_session, scope.project_id, scope.never_enrolled, MANAGER)
+    await svc.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
     with pytest.raises(svc.ExternalSelectionNotFoundError):
-        await svc.owned_selection(
-            db_session, project_id=scope.project_id, article_id=scope.never_enrolled
+        await svc.owned_selections(
+            db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
         )
     row = (
         await db_session.execute(
@@ -171,13 +171,13 @@ async def test_remove_records_who_and_when_and_ends_ownership(db_session: AsyncS
 async def test_selecting_again_after_a_removal_reuses_the_row(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
-    await svc.remove(db_session, scope.project_id, scope.never_enrolled, MANAGER)
+    await svc.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
     again = await svc.select_articles(
         db_session, scope.project_id, MANAGER, _write([scope.never_enrolled], source="Registry")
     )
     assert again.selected == 1
-    row = await svc.owned_selection(
-        db_session, project_id=scope.project_id, article_id=scope.never_enrolled
+    [row] = await svc.owned_selections(
+        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
     )
     assert (row.source, row.removed_at, row.removed_by) == ("Registry", None, None)
     assert await _rows(db_session, scope.project_id) == 1
@@ -189,10 +189,25 @@ async def test_the_guard_does_not_cross_projects(db_session: AsyncSession) -> No
     theirs = await make_screening_article(db_session, other, title="Theirs")
     await svc.select_articles(db_session, other, MANAGER, _write([theirs]))
     with pytest.raises(svc.ExternalSelectionNotFoundError):
-        await svc.owned_selection(db_session, project_id=scope.project_id, article_id=theirs)
+        await svc.owned_selections(db_session, project_id=scope.project_id, article_ids=[theirs])
     with pytest.raises(svc.ExternalSelectionNotFoundError):
-        await svc.remove(db_session, scope.project_id, theirs, MANAGER)
+        await svc.remove(db_session, scope.project_id, [theirs], MANAGER)
     assert await svc.active_ids(db_session, other) == [theirs]
+
+
+async def test_remove_many_is_one_update_and_all_or_nothing(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    ids = [scope.never_enrolled, scope.inclusion_a]
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write(ids))
+    assert await svc.remove(db_session, scope.project_id, [*ids, ids[0]], MANAGER) == 2
+    assert await svc.active_ids(db_session, scope.project_id) == []
+    # a repeat finds nothing active: the same error as a missing or foreign id
+    with pytest.raises(svc.ExternalSelectionNotFoundError):
+        await svc.remove(db_session, scope.project_id, ids, MANAGER)
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write(ids))
+    with pytest.raises(svc.ExternalSelectionNotFoundError):
+        await svc.remove(db_session, scope.project_id, [ids[0], uuid4()], MANAGER)
+    assert sorted(await svc.active_ids(db_session, scope.project_id)) == sorted(ids)
 
 
 # ----------------------------- preview, scope ids, read -----------------------------
@@ -246,7 +261,7 @@ async def test_removing_the_selection_resolves_the_overlap(db_session: AsyncSess
         db_session, scope.project_id, MANAGER, _write([scope.full_text_exclusion])
     )
     assert await svc.external_scope_ids(db_session, scope.project_id) == []
-    await svc.remove(db_session, scope.project_id, scope.full_text_exclusion, MANAGER)
+    await svc.remove(db_session, scope.project_id, [scope.full_text_exclusion], MANAGER)
     assert await svc.active_count(db_session, scope.project_id) == 0
 
 

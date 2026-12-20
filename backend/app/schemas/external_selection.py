@@ -100,5 +100,9 @@ class ExternalSelectionRead(BaseModel):
     overlap_count: int | None = Field(description="Managers only; null otherwise.")
 
 
+class ExternalSelectionRemove(ExternalPreviewRequest):
+    """The reports whose active selection a manager removes; every id must be actively selected."""
+
+
 class ExternalSelectionRemoved(BaseModel):
-    article_id: UUID
+    removed: int = Field(description="Selections removed, one per distinct article.")

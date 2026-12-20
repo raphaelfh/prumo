@@ -14,6 +14,7 @@ from app.schemas.external_selection import (
     ExternalPreviewRead,
     ExternalPreviewRequest,
     ExternalSelectionRead,
+    ExternalSelectionRemove,
     ExternalSelectionResult,
     ExternalSelectionWrite,
 )
@@ -103,15 +104,17 @@ async def test_put_commits_on_success_and_maps_a_foreign_article_to_404(
     assert caught.value.status_code == 404 and db.commits == 1
 
 
-async def test_delete_commits_on_success_and_maps_a_missing_selection_to_404(
+async def test_delete_commits_the_removed_count_and_maps_a_missing_selection_to_404(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _patch(monkeypatch, "remove", None)
+    seen = _patch(monkeypatch, "remove", 2)
     handler = module.delete_external_selection.__wrapped__
-    article_id, db = uuid4(), _Db()
-    response = await handler(_REQUEST, uuid4(), article_id, db, uuid4())
-    assert response.data.article_id == article_id and db.commits == 1
+    ids, db = [uuid4(), uuid4()], _Db()
+    body = ExternalSelectionRemove(article_ids=ids)
+    response = await handler(_REQUEST, uuid4(), body, db, uuid4())
+    assert response.data.removed == 2 and db.commits == 1
+    assert seen["args"][2] == ids
     _patch(monkeypatch, "remove", error=module.service.ExternalSelectionNotFoundError("x"))
     with pytest.raises(HTTPException) as caught:
-        await handler(_REQUEST, uuid4(), article_id, db, uuid4())
+        await handler(_REQUEST, uuid4(), body, db, uuid4())
     assert caught.value.status_code == 404 and db.commits == 1

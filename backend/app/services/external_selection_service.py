@@ -1,16 +1,17 @@
 """External selections (spec 5.6): the guard, the write, the preview, the read and the scope rule.
 
-``owned_selection`` is THE selection-in-project guard (`backend/AGENTS.md` § Ownership
-guards): the ACTIVE selection of an article in its project, scope in the WHERE clause;
-a missing, foreign or removed one raise the same error. ``external_scope_ids`` is THE
+``owned_selections`` is THE selection-in-project guard (`backend/AGENTS.md` § Ownership
+guards): the ACTIVE selections of articles in their project, scope in the WHERE clause;
+if any id is missing, foreign or removed the whole call raises the same error. ``external_scope_ids`` is THE
 external scope rule: the active selection of live articles minus the internally
 excluded (``screening_review_service.excluded_article_ids``). Nothing re-derives either.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Select, and_, func, select, update
@@ -42,18 +43,24 @@ class ExternalSelectionNotFoundError(Exception):
     """No ACTIVE selection of that article in this project (missing, foreign or removed)."""
 
 
-async def owned_selection(
-    db: AsyncSession, *, project_id: UUID, article_id: UUID
-) -> ExternalSelection:
-    stmt = select(ExternalSelection).where(
+def _owned_selection_where(project_id: UUID, article_ids: Collection[UUID]) -> tuple[Any, ...]:
+    """The one predicate of the guard; the read below and the removal's UPDATE both use it."""
+    return (
         ExternalSelection.project_id == project_id,
-        ExternalSelection.article_id == article_id,
+        ExternalSelection.article_id.in_(article_ids),
         ExternalSelection.removed_at.is_(None),
     )
-    row = (await db.execute(stmt)).scalar_one_or_none()
-    if row is None:
+
+
+async def owned_selections(
+    db: AsyncSession, *, project_id: UUID, article_ids: Collection[UUID]
+) -> list[ExternalSelection]:
+    wanted = set(article_ids)
+    stmt = select(ExternalSelection).where(*_owned_selection_where(project_id, wanted))
+    rows = list((await db.execute(stmt)).scalars().all())
+    if len(rows) != len(wanted):
         raise ExternalSelectionNotFoundError("External selection not found")
-    return row
+    return rows
 
 
 def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
@@ -210,14 +217,21 @@ async def select_articles(
     )
 
 
-async def remove(db: AsyncSession, project_id: UUID, article_id: UUID, user_id: UUID) -> None:
-    row = await owned_selection(db, project_id=project_id, article_id=article_id)
-    await db.execute(
+async def remove(
+    db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID], user_id: UUID
+) -> int:
+    """Soft-remove the selections in one UPDATE; any id that is not actively selected here is
+    ``ExternalSelectionNotFoundError`` for the whole request, before anything is written."""
+    wanted = set(article_ids)
+    await owned_selections(db, project_id=project_id, article_ids=wanted)
+    stmt = (
         update(ExternalSelection)
-        .where(ExternalSelection.id == row.id)
+        .where(*_owned_selection_where(project_id, wanted))
         .values(removed_at=func.now(), removed_by=user_id)
+        .returning(ExternalSelection.article_id)
         .execution_options(synchronize_session="fetch")
     )
+    return len((await db.execute(stmt)).scalars().all())
 
 
 async def read(

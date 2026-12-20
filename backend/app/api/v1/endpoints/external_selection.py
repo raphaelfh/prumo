@@ -18,6 +18,7 @@ from app.schemas.external_selection import (
     ExternalPreviewRead,
     ExternalPreviewRequest,
     ExternalSelectionRead,
+    ExternalSelectionRemove,
     ExternalSelectionRemoved,
     ExternalSelectionResult,
     ExternalSelectionWrite,
@@ -121,29 +122,29 @@ async def put_external_selection(
 
 
 @router.delete(
-    "/projects/{project_id}/external-selection/{article_id}",
+    "/projects/{project_id}/external-selection",
     responses={
         403: {"description": "Only project managers change the external selection"},
-        404: {"description": "No active selection of this article, or not a member"},
+        404: {"description": "An article has no active selection here, or not a member"},
     },
 )
-@limiter.limit("60/minute")
+@limiter.limit("20/minute")
 async def delete_external_selection(
     request: Request,
     project_id: UUID,
-    article_id: UUID,
+    body: ExternalSelectionRemove,
     db: DbSession,
     user_sub: UUID = Depends(_manager),
 ) -> ApiResponse[ExternalSelectionRemoved]:
-    """Remove a selection (soft). This is how an overlap is resolved."""
+    """Remove these selections (soft), all or none. This is how an overlap is resolved."""
     try:
-        await service.remove(db, project_id, article_id, user_sub)
+        removed = await service.remove(db, project_id, body.article_ids, user_sub)
     except service.ExternalSelectionNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="External selection not found"
         ) from exc
     await db.commit()
     return ApiResponse.success(
-        ExternalSelectionRemoved(article_id=article_id),
+        ExternalSelectionRemoved(removed=removed),
         trace_id=getattr(request.state, "trace_id", None),
     )

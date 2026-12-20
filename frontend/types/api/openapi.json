@@ -7032,16 +7032,37 @@
         "title": "ExternalSelectionRead",
         "type": "object"
       },
-      "ExternalSelectionRemoved": {
+      "ExternalSelectionRemove": {
+        "additionalProperties": false,
+        "description": "The reports whose active selection a manager removes; every id must be actively selected.",
         "properties": {
-          "article_id": {
-            "format": "uuid",
-            "title": "Article Id",
-            "type": "string"
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Article Ids",
+            "type": "array"
           }
         },
         "required": [
-          "article_id"
+          "article_ids"
+        ],
+        "title": "ExternalSelectionRemove",
+        "type": "object"
+      },
+      "ExternalSelectionRemoved": {
+        "properties": {
+          "removed": {
+            "description": "Selections removed, one per distinct article.",
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
         ],
         "title": "ExternalSelectionRemoved",
         "type": "object"
@@ -20199,6 +20220,69 @@
       }
     },
     "/api/v1/projects/{project_id}/external-selection": {
+      "delete": {
+        "description": "Remove these selections (soft), all or none. This is how an overlap is resolved.",
+        "operationId": "delete_external_selection_api_v1_projects__project_id__external_selection_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalSelectionRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExternalSelectionRemoved_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change the external selection"
+          },
+          "404": {
+            "description": "An article has no active selection here, or not a member"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Delete External Selection",
+        "tags": [
+          "external-selection"
+        ]
+      },
       "get": {
         "description": "The project's active external selection; the overlap flag is for managers only.",
         "operationId": "get_external_selection_api_v1_projects__project_id__external_selection_get",
@@ -20373,71 +20457,6 @@
           }
         ],
         "summary": "Preview External Selection",
-        "tags": [
-          "external-selection"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/external-selection/{article_id}": {
-      "delete": {
-        "description": "Remove a selection (soft). This is how an overlap is resolved.",
-        "operationId": "delete_external_selection_api_v1_projects__project_id__external_selection__article_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "article_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Article Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ExternalSelectionRemoved_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Only project managers change the external selection"
-          },
-          "404": {
-            "description": "No active selection of this article, or not a member"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Delete External Selection",
         "tags": [
           "external-selection"
         ]

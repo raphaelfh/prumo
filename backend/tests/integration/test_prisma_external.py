@@ -99,7 +99,7 @@ async def test_a_removed_duplicate_and_a_removed_selection_are_not_counted(
 ) -> None:
     scope = await build_review_scope(db_session)
     await _select(db_session, scope.project_id, [scope.never_enrolled])
-    await selection.remove(db_session, scope.project_id, scope.never_enrolled, MANAGER)
+    await selection.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
     await _select(db_session, scope.project_id, [scope.removed_duplicate])  # skipped, not written
     counts = await prisma_counts(db_session, scope.project_id)
     assert counts.externally_selected == 0

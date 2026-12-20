@@ -977,7 +977,11 @@ export interface paths {
          */
         put: operations["put_external_selection_api_v1_projects__project_id__external_selection_put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete External Selection
+         * @description Remove these selections (soft), all or none. This is how an overlap is resolved.
+         */
+        delete: operations["delete_external_selection_api_v1_projects__project_id__external_selection_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -998,26 +1002,6 @@ export interface paths {
          */
         post: operations["preview_external_selection_api_v1_projects__project_id__external_selection_preview_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}/external-selection/{article_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete External Selection
-         * @description Remove a selection (soft). This is how an overlap is resolved.
-         */
-        delete: operations["delete_external_selection_api_v1_projects__project_id__external_selection__article_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5189,13 +5173,21 @@ export interface components {
              */
             overlap_count: number | null;
         };
+        /**
+         * ExternalSelectionRemove
+         * @description The reports whose active selection a manager removes; every id must be actively selected.
+         */
+        ExternalSelectionRemove: {
+            /** Article Ids */
+            article_ids: string[];
+        };
         /** ExternalSelectionRemoved */
         ExternalSelectionRemoved: {
             /**
-             * Article Id
-             * Format: uuid
+             * Removed
+             * @description Selections removed, one per distinct article.
              */
-            article_id: string;
+            removed: number;
         };
         /** ExternalSelectionResult */
         ExternalSelectionResult: {
@@ -11831,6 +11823,55 @@ export interface operations {
             };
         };
     };
+    delete_external_selection_api_v1_projects__project_id__external_selection_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalSelectionRemove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRemoved_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article has no active selection here, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_external_selection_api_v1_projects__project_id__external_selection_preview_post: {
         parameters: {
             query?: never;
@@ -11863,52 +11904,6 @@ export interface operations {
                 content?: never;
             };
             /** @description An article is not in this project, or not a member */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_external_selection_api_v1_projects__project_id__external_selection__article_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                article_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRemoved_"];
-                };
-            };
-            /** @description Only project managers change the external selection */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No active selection of this article, or not a member */
             404: {
                 headers: {
                     [name: string]: unknown;

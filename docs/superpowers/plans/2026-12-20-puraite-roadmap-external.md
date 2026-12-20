@@ -1271,7 +1271,7 @@ seat: backend. Depends on: Task 2. Overlaps: `backend/app/api/v1/router.py` (one
 | `GET /api/v1/projects/{project_id}/external-selection` | any member | `ApiResponse[ExternalSelectionRead]` (`overlap`/`overlap_count` null unless manager) | 403 non-member |
 | `POST /api/v1/projects/{project_id}/external-selection/preview` | manager | `ApiResponse[ExternalPreviewRead]` | 403 reviewer/outsider, 404 foreign article, 422 |
 | `PUT /api/v1/projects/{project_id}/external-selection` | manager | `ApiResponse[ExternalSelectionResult]` | 403, 404 foreign article (nothing written), 422 (blank source, future date, 0 or >5000 ids) |
-| `DELETE /api/v1/projects/{project_id}/external-selection/{article_id}` | manager | `ApiResponse[ExternalSelectionRemoved]` | 403, 404 no active selection (also foreign/removed) |
+| `DELETE /api/v1/projects/{project_id}/external-selection` (body `article_ids`, 1..5000) | manager | `ApiResponse[ExternalSelectionRemoved]` (`removed` count) | 403, 404 if any id has no active selection here (all or none) |
 
 - [ ] **Step 1: Write the failing tests**
 

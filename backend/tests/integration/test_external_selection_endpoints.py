@@ -47,6 +47,12 @@ async def _put(client: AsyncClient, project_id: UUID, ids: list[UUID], **fields:
     return await client.put(_url(project_id), json=_body(ids, **fields))
 
 
+async def _delete(client: AsyncClient, project_id: UUID, ids: list[UUID]):
+    return await client.request(
+        "DELETE", _url(project_id), json={"article_ids": [str(i) for i in ids]}
+    )
+
+
 # ----------------------------- writes: manager only -----------------------------
 
 
@@ -88,7 +94,7 @@ async def test_only_a_manager_may_write_or_preview(db_session: AsyncSession, rol
         preview = await client.post(
             _url(scope.project_id, "/preview"), json={"article_ids": [str(scope.inclusion_a)]}
         )
-        delete = await client.delete(_url(scope.project_id, f"/{scope.never_enrolled}"))
+        delete = await _delete(client, scope.project_id, [scope.never_enrolled])
     assert (put.status_code, preview.status_code, delete.status_code) == (expected,) * 3
     assert await _row_count(db_session, scope.project_id) == 1  # nothing written, nothing removed
 
@@ -154,22 +160,23 @@ async def test_the_preview_counts_what_the_write_will_do(db_session: AsyncSessio
 # ----------------------------- delete -----------------------------
 
 
-async def test_a_manager_removes_a_selection_and_a_second_remove_is_404(
+async def test_a_manager_removes_many_in_one_call_and_a_repeat_is_404(
     db_session: AsyncSession,
 ) -> None:
     scope = await _scope_with_reviewer(db_session)
+    ids = [scope.never_enrolled, scope.inclusion_a, scope.full_text_exclusion]
     async with client_as(str(MANAGER), db_session) as client:
-        await _put(client, scope.project_id, [scope.never_enrolled])
-        first = await client.delete(_url(scope.project_id, f"/{scope.never_enrolled}"))
-        second = await client.delete(_url(scope.project_id, f"/{scope.never_enrolled}"))
+        await _put(client, scope.project_id, ids)
+        first = await _delete(client, scope.project_id, [*ids, ids[0]])
+        second = await _delete(client, scope.project_id, ids)
         got = await client.get(_url(scope.project_id))
     assert first.status_code == 200
-    assert first.json()["data"] == {"article_id": str(scope.never_enrolled)}
+    assert first.json()["data"] == {"removed": 3}
     assert second.status_code == 404
     assert got.json()["data"]["items"] == []
 
 
-async def test_a_manager_cannot_remove_another_projects_selection(
+async def test_a_remove_with_a_foreign_unknown_or_unselected_id_is_404_and_removes_nothing(
     db_session: AsyncSession,
 ) -> None:
     scope = await _scope_with_reviewer(db_session)
@@ -184,9 +191,26 @@ async def test_a_manager_cannot_remove_another_projects_selection(
     )
     await db_session.flush()
     async with client_as(str(MANAGER), db_session) as client:
-        response = await client.delete(_url(scope.project_id, f"/{other_article}"))
-    assert response.status_code == 404
+        await _put(client, scope.project_id, [scope.never_enrolled])
+        foreign = await _delete(client, scope.project_id, [scope.never_enrolled, other_article])
+        unknown = await _delete(client, scope.project_id, [scope.never_enrolled, uuid4()])
+        unselected = await _delete(
+            client, scope.project_id, [scope.never_enrolled, scope.inclusion_a]
+        )
+    assert (foreign.status_code, unknown.status_code, unselected.status_code) == (404, 404, 404)
+    assert foreign.json()["error"] == unknown.json()["error"] == unselected.json()["error"]
     assert await _row_count(db_session, SEED.secondary_project) == 1
+    async with client_as(str(MANAGER), db_session) as client:
+        got = await client.get(_url(scope.project_id))
+    assert [i["article_id"] for i in got.json()["data"]["items"]] == [str(scope.never_enrolled)]
+
+
+async def test_an_empty_or_oversized_remove_is_422(db_session: AsyncSession) -> None:
+    scope = await _scope_with_reviewer(db_session)
+    async with client_as(str(MANAGER), db_session) as client:
+        empty = await _delete(client, scope.project_id, [])
+        huge = await _delete(client, scope.project_id, [uuid4() for _ in range(5001)])
+    assert (empty.status_code, huge.status_code) == (422, 422)
 
 
 # ----------------------------- read -----------------------------

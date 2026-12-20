@@ -107,9 +107,9 @@ guard that drifted or was never made.
   project-scope connection in its project), `pat_service.owned_token` (a
   personal access token or OAuth connection in its owner; `kind` is part
   of the predicate), `screening_review_service.owned_decisions` (screening
-  decisions in their assignment), `external_selection_service.owned_selection`
-  (an ACTIVE external selection of an article in its project; missing, foreign
-  or removed raise `ExternalSelectionNotFoundError`, answered 404). Need a new pair? Add
+  decisions in their assignment), `external_selection_service.owned_selections`
+  (ACTIVE external selections of articles in their project; any missing, foreign
+  or removed raises `ExternalSelectionNotFoundError`, answered 404). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.
