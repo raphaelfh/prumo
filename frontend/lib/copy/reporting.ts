@@ -2,6 +2,7 @@
 export const reporting = {
   tabCounts: 'Counts',
   tabDiagram: 'Diagram',
+  tabAudit: 'Audit log',
 
   // Flow diagram
   diagramTitle: 'PRISMA 2020 flow diagram',
@@ -42,4 +43,27 @@ export const reporting = {
   lineStudiesUnverified: 'Studies: Not verified',
   lineBeforeSelection: 'Screened before selection: Not recorded',
   lineInProgress: 'Full-text screening is in progress',
+
+  // Audit log (manager only)
+  auditTitle: 'Audit log',
+  auditLoading: 'Loading the audit log',
+  auditEmpty: 'No recorded activity yet.',
+  auditEmptyHint: 'Actions from connected clients and AI passes appear here.',
+  auditError: 'Could not load the audit log',
+  auditExportError: 'Could not export the audit log',
+  auditExportTooLarge: 'The audit log is too large to export in one file.',
+  columnWhen: 'When',
+  columnWho: 'Who',
+  columnAction: 'Action',
+  columnOutcome: 'Outcome',
+  columnTarget: 'Target',
+  columnUsage: 'Usage',
+  usageTokens: '{{prompt}} in, {{completion}} out',
+  unknownMember: 'Unknown member',
+  viaClient: '{{who}} via {{client}}',
+  previousPage: 'Previous page',
+  nextPage: 'Next page',
+  pageRange: '{{from}} to {{to}} of {{total}}',
+  exportCsv: 'Export CSV',
+  exportJson: 'Export JSON',
 } as const;

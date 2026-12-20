@@ -10,6 +10,10 @@ vi.mock('@/components/reporting/PrismaDiagramView', () => ({
   PrismaDiagramView: ({projectId}: {projectId: string}) => <div data-testid="diagram-view" data-project-id={projectId} />,
 }));
 
+vi.mock('@/components/reporting/AuditGate', () => ({
+  AuditGate: ({projectId}: {projectId: string}) => <div data-testid="audit-gate" data-project-id={projectId} />,
+}));
+
 import {ReportingTab} from '@/components/reporting/ReportingTab';
 
 function renderAt(search: string) {
@@ -34,6 +38,12 @@ describe('ReportingTab', () => {
   it('shows the diagram for ?reportingTab=diagram', () => {
     renderAt('?tab=prisma&reportingTab=diagram');
     expect(screen.getByTestId('diagram-view')).toHaveAttribute('data-project-id', 'p1');
+    expect(screen.queryByTestId('prisma-panel')).toBeNull();
+  });
+
+  it('shows the audit gate for ?reportingTab=audit', () => {
+    renderAt('?tab=prisma&reportingTab=audit');
+    expect(screen.getByTestId('audit-gate')).toHaveAttribute('data-project-id', 'p1');
     expect(screen.queryByTestId('prisma-panel')).toBeNull();
   });
 });

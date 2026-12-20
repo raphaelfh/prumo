@@ -8,12 +8,14 @@ import type {ComponentType} from 'react';
 import {useSearchParams} from 'react-router';
 
 import {defaultSectionView, getSectionViews} from '@/components/layout/sectionViews';
+import {AuditGate} from '@/components/reporting/AuditGate';
 import {PrismaDiagramView} from '@/components/reporting/PrismaDiagramView';
 import {PrismaCountsPanel} from '@/components/prisma/PrismaCountsPanel';
 
 const VIEWS: Record<string, ComponentType<{projectId: string}>> = {
   counts: PrismaCountsPanel,
   diagram: PrismaDiagramView,
+  audit: AuditGate,
 };
 
 export function ReportingTab({projectId}: {projectId: string}) {

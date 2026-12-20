@@ -31,6 +31,7 @@ const sectionViews: Record<string, SectionView[]> = {
   prisma: [
     { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
     { value: 'diagram', label: t('reporting', 'tabDiagram'), urlParam: 'reportingTab' },
+    { value: 'audit', label: t('reporting', 'tabAudit'), urlParam: 'reportingTab', managerOnly: true },
   ],
 };
 
