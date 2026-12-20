@@ -1324,6 +1324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reporting/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Reconciliation
+         * @description Verify that every grouping of reports is recorded (or withdraw the verification).
+         */
+        put: operations["put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai-prescreen": {
         parameters: {
             query?: never;
@@ -3627,6 +3647,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ReconciliationRead] */
+        ApiResponse_ReconciliationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ReconciliationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7530,6 +7567,26 @@ export interface components {
             screened: number;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
+            /**
+             * Studies Current Reports
+             * @description Included reports now; compare with studies_reconciled_reports. Null while unverified.
+             */
+            studies_current_reports: number | null;
+            /**
+             * Studies Included
+             * @description Distinct studies among the included reports; null until a manager verifies the study links (settings.reporting.studies_reconciled_at).
+             */
+            studies_included: number | null;
+            /**
+             * Studies Reconciled At
+             * @description When a manager verified the study links, or null.
+             */
+            studies_reconciled_at: string | null;
+            /**
+             * Studies Reconciled Reports
+             * @description Included reports when the links were verified; null while unverified.
+             */
+            studies_reconciled_reports: number | null;
             /** Ta Included */
             ta_included: number;
             /** Ta Maybe */
@@ -8230,6 +8287,22 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /** ReconciliationRead */
+        ReconciliationRead: {
+            /** Studies Current Reports */
+            studies_current_reports: number | null;
+            /** Studies Included */
+            studies_included: number | null;
+            /** Studies Reconciled At */
+            studies_reconciled_at: string | null;
+            /** Studies Reconciled Reports */
+            studies_reconciled_reports: number | null;
+        };
+        /** ReconciliationWrite */
+        ReconciliationWrite: {
+            /** Reconciled */
+            reconciled: boolean;
         };
         /**
          * RepublishTemplateVersionRequest
@@ -13625,6 +13698,55 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconciliationWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ReconciliationRead_"];
+                };
+            };
+            /** @description Only project managers verify the study links */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

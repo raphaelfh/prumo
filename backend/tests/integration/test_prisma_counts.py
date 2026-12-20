@@ -20,6 +20,7 @@ from app.models.article_author import ArticleSyncEvent
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.repositories.article_repository import ArticleSyncRunRepository
 from app.schemas.prisma import PrismaCountsRead
+from app.services import study_service
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_import_service import PubmedImportService
 from app.services.screening_config_service import ScreeningConfigService
@@ -253,6 +254,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     x, _y = await enroll_articles(db_session, project_id, articles, by=MANAGER)
     await set_reviewer_count(db_session, project_id, 2)
+    await study_service.set_reconciliation(db_session, project_id, True)
 
     async def decide(user: UUID, decision: str, reason: str | None = None) -> None:
         body: dict[str, Any] = {"decision": decision}
@@ -275,6 +277,9 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
 
     assert snap1["screened"] == 2
     assert snap1 == snap2
+    # The study fields are outcome-only: verified, and nothing a peer decided moves them.
+    assert snap1["studies_included"] == 0 and snap1["studies_reconciled_at"] is not None
+    assert snap1["studies_reconciled_reports"] == snap1["studies_current_reports"] == 0
 
 
 async def test_prisma_route_guard(db_session: AsyncSession) -> None:

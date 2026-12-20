@@ -75,6 +75,10 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "reports_excluded_by_reason",
         "reports_included",
         "full_text_in_progress",
+        "studies_included",
+        "studies_reconciled_at",
+        "studies_reconciled_reports",
+        "studies_current_reports",
     }
     assert not [f for f in fields if "pending" in f or "conflict" in f]
 

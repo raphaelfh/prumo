@@ -2870,6 +2870,54 @@
         "title": "ApiResponse[ProjectOverviewRead]",
         "type": "object"
       },
+      "ApiResponse_ReconciliationRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReconciliationRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ReconciliationRead]",
+        "type": "object"
+      },
       "ApiResponse_RepublishTemplateVersionResponse_": {
         "properties": {
           "data": {
@@ -11709,6 +11757,55 @@
             "title": "Sought For Retrieval",
             "type": "integer"
           },
+          "studies_current_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Included reports now; compare with studies_reconciled_reports. Null while unverified.",
+            "title": "Studies Current Reports"
+          },
+          "studies_included": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct studies among the included reports; null until a manager verifies the study links (settings.reporting.studies_reconciled_at).",
+            "title": "Studies Included"
+          },
+          "studies_reconciled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a manager verified the study links, or null.",
+            "title": "Studies Reconciled At"
+          },
+          "studies_reconciled_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Included reports when the links were verified; null while unverified.",
+            "title": "Studies Reconciled Reports"
+          },
           "ta_included": {
             "title": "Ta Included",
             "type": "integer"
@@ -11738,7 +11835,11 @@
           "reports_assessed",
           "reports_excluded_by_reason",
           "reports_included",
-          "full_text_in_progress"
+          "full_text_in_progress",
+          "studies_included",
+          "studies_reconciled_at",
+          "studies_reconciled_reports",
+          "studies_current_reports"
         ],
         "title": "PrismaCountsRead",
         "type": "object"
@@ -13310,6 +13411,77 @@
           "status"
         ],
         "title": "PubmedImportStarted",
+        "type": "object"
+      },
+      "ReconciliationRead": {
+        "properties": {
+          "studies_current_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Current Reports"
+          },
+          "studies_included": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Included"
+          },
+          "studies_reconciled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Reconciled At"
+          },
+          "studies_reconciled_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Reconciled Reports"
+          }
+        },
+        "required": [
+          "studies_reconciled_at",
+          "studies_included",
+          "studies_reconciled_reports",
+          "studies_current_reports"
+        ],
+        "title": "ReconciliationRead",
+        "type": "object"
+      },
+      "ReconciliationWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "reconciled": {
+            "title": "Reconciled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reconciled"
+        ],
+        "title": "ReconciliationWrite",
         "type": "object"
       },
       "RepublishTemplateVersionRequest": {
@@ -23453,6 +23625,71 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/reporting/reconciliation": {
+      "put": {
+        "description": "Verify that every grouping of reports is recorded (or withdraw the verification).",
+        "operationId": "put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconciliationWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ReconciliationRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers verify the study links"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put Reconciliation",
+        "tags": [
+          "studies"
         ]
       }
     },

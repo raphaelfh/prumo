@@ -116,3 +116,16 @@ class OverlapFlagRead(BaseModel):
 class StudiesRead(BaseModel):
     studies: list[StudyRead]
     overlap_flags: list[OverlapFlagRead]
+
+
+class ReconciliationWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reconciled: bool
+
+
+class ReconciliationRead(BaseModel):
+    studies_reconciled_at: datetime | None
+    studies_included: int | None
+    studies_reconciled_reports: int | None
+    studies_current_reports: int | None

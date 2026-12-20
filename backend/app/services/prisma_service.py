@@ -28,6 +28,7 @@ from app.schemas.prisma import (
     PrismaReasonCount,
     PrismaSourceCount,
 )
+from app.services import study_service
 from app.services.external_selection_service import never_enrolled_groups
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_review_service import assignment_states, full_text_candidates
@@ -261,6 +262,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     groups = await never_enrolled_groups(db, project_id)
     externally_selected = sum(count for _, _, count in groups)
 
+    figure = await study_service.studies_figure(db, project_id, project_settings)
+
     return PrismaCountsRead(
         identified=identified,
         identified_total=identified_total,
@@ -280,5 +283,9 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         sought_for_retrieval=box.sought_for_retrieval,
         ta_included=ta_decisions["include"],
         ta_maybe=ta_decisions["maybe"],
+        studies_included=figure.studies_included,
+        studies_reconciled_at=figure.reconciled_at,
+        studies_reconciled_reports=figure.reports_at_verification,
+        studies_current_reports=figure.reports_now,
         **reports,
     )

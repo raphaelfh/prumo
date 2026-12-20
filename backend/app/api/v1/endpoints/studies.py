@@ -13,6 +13,8 @@ from app.schemas.study import (
     OverlapFlagCreate,
     OverlapFlagRead,
     OverlapFlagStatusWrite,
+    ReconciliationRead,
+    ReconciliationWrite,
     StudiesRead,
     StudyCreate,
     StudyRead,
@@ -179,3 +181,29 @@ async def patch_overlap_flag(
         ) from exc
     await db.commit()
     return ApiResponse.success(flag, trace_id=_trace(request))
+
+
+@router.put(
+    "/projects/{project_id}/reporting/reconciliation",
+    responses={
+        403: {"description": "Only project managers verify the study links"},
+        404: {"description": "Project not found"},
+    },
+)
+@limiter.limit("30/minute")
+async def put_reconciliation(
+    request: Request,
+    project_id: UUID,
+    body: ReconciliationWrite,
+    db: DbSession,
+    _user: UUID = Depends(require_project_manager),
+) -> ApiResponse[ReconciliationRead]:
+    """Verify that every grouping of reports is recorded (or withdraw the verification)."""
+    try:
+        result = await study_service.set_reconciliation(db, project_id, body.reconciled)
+    except StudyNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
+    await db.commit()
+    return ApiResponse.success(result, trace_id=_trace(request))

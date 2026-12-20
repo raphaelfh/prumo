@@ -11,8 +11,10 @@ the live review, so it is hidden from reads, Ruling 2).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, select
@@ -25,10 +27,12 @@ from app.core.integrity import violates_constraint
 from app.models.article import Article
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.project_repository import ProjectRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.study import (
     OverlapFlagCreate,
     OverlapFlagRead,
+    ReconciliationRead,
     StudiesRead,
     StudyCreate,
     StudyRead,
@@ -37,6 +41,7 @@ from app.schemas.study import (
 )
 from app.services.article_read_service import ArticleNotFoundError, owned_articles
 from app.services.profile_names import profile_names
+from app.services.screening_review_service import included_article_ids
 
 _LIVE_ARTICLE_UQ = "uq_study_reports_live_article"
 _LIVE_PRIMARY_UQ = "uq_study_reports_live_primary"
@@ -390,3 +395,90 @@ async def set_flag_status(
     if not reads:  # a flag whose report left the live review is not editable
         raise StudyNotFoundError("Overlap flag not found")
     return reads[0]
+
+
+_REPORTING = "reporting"
+_RECONCILED_KEY = "studies_reconciled_at"
+_RECONCILED_REPORTS_KEY = "studies_reconciled_reports"
+
+
+@dataclass(frozen=True)
+class StudiesFigure:
+    """The PRISMA study figure; every field is ``None`` until a manager verifies the links."""
+
+    studies_included: int | None = None
+    reconciled_at: datetime | None = None
+    reports_at_verification: int | None = None
+    reports_now: int | None = None
+
+
+def _reconciled_at(project_settings: Mapping[str, Any] | None) -> datetime | None:
+    raw = ((project_settings or {}).get(_REPORTING) or {}).get(_RECONCILED_KEY)
+    return datetime.fromisoformat(raw) if isinstance(raw, str) else None
+
+
+def _reports_at_verification(project_settings: Mapping[str, Any] | None) -> int | None:
+    raw = ((project_settings or {}).get(_REPORTING) or {}).get(_RECONCILED_REPORTS_KEY)
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+
+
+async def studies_figure(
+    db: AsyncSession, project_id: UUID, project_settings: Mapping[str, Any] | None
+) -> StudiesFigure:
+    """PRISMA ``studies_included`` and what the manager vouched for.
+
+    Empty until ``settings.reporting.studies_reconciled_at`` is set: an included report with
+    no link is one study only once the manager vouched that every grouping is recorded. Then:
+    included reports with no live link, plus the distinct studies of the included reports
+    that have one. The included set is ``included_article_ids`` (externally selected reports
+    are not unioned); flags, history and reversed links never enter. ``reports_now`` against
+    ``reports_at_verification`` tells the reader how many reports were included since.
+    """
+    reconciled_at = _reconciled_at(project_settings)
+    if reconciled_at is None:
+        return StudiesFigure()
+    included = set((await included_article_ids(db, project_id)).ids)
+    study_of: dict[UUID, UUID] = {}
+    if included:
+        rows = (
+            await db.execute(
+                select(StudyReport.article_id, StudyReport.study_id).where(
+                    _live_report_where(project_id)
+                )
+            )
+        ).all()
+        study_of = {article_id: study_id for article_id, study_id in rows if article_id in included}
+    return StudiesFigure(
+        studies_included=len(included - study_of.keys()) + len(set(study_of.values())),
+        reconciled_at=reconciled_at,
+        reports_at_verification=_reports_at_verification(project_settings),
+        reports_now=len(included),
+    )
+
+
+async def set_reconciliation(
+    db: AsyncSession, project_id: UUID, reconciled: bool
+) -> ReconciliationRead:
+    """Stamp (with the included-report count) or clear the verification; only its keys change."""
+    included_now = len((await included_article_ids(db, project_id)).ids)
+
+    def _update(old: Any) -> dict[str, Any]:
+        reporting = dict(old or {})
+        if reconciled:
+            reporting[_RECONCILED_KEY] = datetime.now(UTC).isoformat()
+            reporting[_RECONCILED_REPORTS_KEY] = included_now
+        else:
+            reporting.pop(_RECONCILED_KEY, None)
+            reporting.pop(_RECONCILED_REPORTS_KEY, None)
+        return reporting
+
+    project = await ProjectRepository(db).update_settings_key(project_id, _REPORTING, _update)
+    if project is None:
+        raise StudyNotFoundError("Project not found")
+    figure = await studies_figure(db, project_id, project.settings)
+    return ReconciliationRead(
+        studies_reconciled_at=figure.reconciled_at,
+        studies_included=figure.studies_included,
+        studies_reconciled_reports=figure.reports_at_verification,
+        studies_current_reports=figure.reports_now,
+    )
