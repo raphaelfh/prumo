@@ -16,22 +16,8 @@ import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {PrismaCountsRead} from '@/services/screeningService';
-
-type SourceKey = 'prismaSourcePubmed' | 'prismaSourceZotero' | 'prismaSourceRis' | 'prismaSourceManual';
-
-const SOURCE_LABEL = new Map<string, SourceKey>([
-  ['pubmed', 'prismaSourcePubmed'],
-  ['zotero', 'prismaSourceZotero'],
-  ['ris', 'prismaSourceRis'],
-  ['manual', 'prismaSourceManual'],
-]);
-
-/** A known source by name; any other source as the server sent it. */
-function sourceLabel(source: string): string {
-  const key = SOURCE_LABEL.get(source);
-  return key ? t('screening', key) : source;
-}
 
 interface Line {
   /** Unique within its section: a reason or a raw source may repeat a label. */
@@ -94,7 +80,7 @@ function externalLines(counts: PrismaCountsRead): Line[] {
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: sourceLabel(source), count, nested: true})),
+    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: prismaSourceLabel(source), count, nested: true})),
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},

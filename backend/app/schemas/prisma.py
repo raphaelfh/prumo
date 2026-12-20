@@ -43,6 +43,10 @@ class PrismaCountsRead(BaseModel):
     )
     externally_selected_groups: list[PrismaExternalGroup]
     screened: int
+    screened_decided: int = Field(
+        description="Title/abstract assignments that have an outcome: "
+        "`excluded + sought_for_retrieval`."
+    )
     excluded: int
     excluded_by_reason: list[PrismaReasonCount]
     excluded_reasons_differ: int
@@ -69,4 +73,7 @@ class PrismaCountsRead(BaseModel):
     studies_current_reports: int | None = Field(
         description="Included reports now; compare with studies_reconciled_reports. "
         "Null while unverified."
+    )
+    invariant_violations: list[str] = Field(
+        description="Names of the arithmetic identities the counts break; empty when consistent."
     )

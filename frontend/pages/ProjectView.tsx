@@ -15,7 +15,7 @@ import {ScreeningTab} from "@/components/screening/ScreeningTab";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
 import {useImportRunTracker} from "@/hooks/screening/usePubmedImport";
-import {PrismaCountsPanel} from "@/components/prisma/PrismaCountsPanel";
+import {ReportingTab} from "@/components/reporting/ReportingTab";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
 import {PubMedImportDialog} from "@/components/screening/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
@@ -319,7 +319,7 @@ export default function ProjectView() {
         return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;
 
       case 'prisma':
-        return <PrismaCountsPanel projectId={projectId || ''} />;
+        return <ReportingTab projectId={projectId || ''} />;
 
       default:
         return null;

@@ -866,6 +866,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audit */
+        get: operations["get_audit_api_v1_projects__project_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Audit */
+        get: operations["export_audit_api_v1_projects__project_id__audit_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/connections": {
         parameters: {
             query?: never;
@@ -1316,6 +1350,40 @@ export interface paths {
         };
         /** Get Prisma Counts */
         get: operations["get_prisma_counts_api_v1_projects__project_id__prisma_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/quality/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quality Summary */
+        get: operations["get_quality_summary_api_v1_projects__project_id__quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/reporting/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Methods Facts */
+        get: operations["get_methods_facts_api_v1_projects__project_id__reporting_methods_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2943,6 +3011,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[AuditPageRead] */
+        ApiResponse_AuditPageRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["AuditPageRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[CloneTemplateResponse] */
         ApiResponse_CloneTemplateResponse_: {
             /** @description Dados da resposta */
@@ -3385,6 +3470,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[MethodsFactsRead] */
+        ApiResponse_MethodsFactsRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["MethodsFactsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[NoneType] */
         ApiResponse_NoneType_: {
             /**
@@ -3647,6 +3749,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[QualitySummaryRead] */
+        ApiResponse_QualitySummaryRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["QualitySummaryRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4754,6 +4873,64 @@ export interface components {
              * @enum {string}
              */
             screening: "configured" | "unconfigured";
+        };
+        /** AuditEntryRead */
+        AuditEntryRead: {
+            /**
+             * Action
+             * @description The tool for an agent row, the pass kind for an AI row.
+             */
+            action: string;
+            /** Actor Name */
+            actor_name: string | null;
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Outcome */
+            outcome: string;
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "agent" | "ai";
+            /**
+             * Target Label
+             * @description Name of the template the action touched.
+             */
+            target_label: string | null;
+            /**
+             * Via
+             * @description Name of the connected client's token, when there was one.
+             */
+            via: string | null;
+        };
+        /** AuditPageRead */
+        AuditPageRead: {
+            /** Items */
+            items: components["schemas"]["AuditEntryRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /**
          * CalibrationFigure
@@ -6720,6 +6897,68 @@ export interface components {
              */
             results: components["schemas"]["FileMatchResult"][];
         };
+        /** MethodsDedupBasis */
+        MethodsDedupBasis: {
+            /**
+             * Basis
+             * @description How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
+             */
+            basis: string;
+            /** Count */
+            count: number;
+        };
+        /** MethodsFactsRead */
+        MethodsFactsRead: {
+            /**
+             * Arbitrators
+             * @description Members who resolve disagreements: manager or consensus.
+             */
+            arbitrators: number;
+            counts: components["schemas"]["PrismaCountsRead"];
+            /**
+             * Dedup Bases
+             * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
+             */
+            dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /** External Groups */
+            external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** Full Text In Progress */
+            full_text_in_progress: boolean | null;
+            /**
+             * Full Text Reviewers
+             * @description Reviewers per record at full text; null when not configured (full text off).
+             */
+            full_text_reviewers: number | null;
+            /** Reports Not Retrieved */
+            reports_not_retrieved: number | null;
+            /** Sources */
+            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Title Abstract Reviewers
+             * @description Reviewers per record at title/abstract; null when not configured.
+             */
+            title_abstract_reviewers: number | null;
+        };
+        /** MethodsSource */
+        MethodsSource: {
+            /**
+             * Count
+             * @description Records identified from this source (`counts.identified`).
+             */
+            count: number;
+            /**
+             * First Imported
+             * @description Earliest created_at of the project's articles from this source; null if none.
+             */
+            first_imported: string | null;
+            /**
+             * Last Imported
+             * @description Latest created_at of the project's articles from this source; null if none.
+             */
+            last_imported: string | null;
+            /** Source */
+            source: string;
+        };
         /**
          * OAuthConnectionRead
          * @description An app the user connected through OAuth; never carries a token.
@@ -7551,6 +7790,11 @@ export interface components {
             identified: components["schemas"]["PrismaSourceCount"][];
             /** Identified Total */
             identified_total: number;
+            /**
+             * Invariant Violations
+             * @description Names of the arithmetic identities the counts break; empty when consistent.
+             */
+            invariant_violations: string[];
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -7565,6 +7809,11 @@ export interface components {
             reports_not_retrieved: number | null;
             /** Screened */
             screened: number;
+            /**
+             * Screened Decided
+             * @description Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.
+             */
+            screened_decided: number;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -8287,6 +8536,75 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /** QualityCell */
+        QualityCell: {
+            /** Label */
+            label: string | null;
+            /**
+             * Tone
+             * @description Traffic-light tone of the label, decided by the server.
+             * @enum {string}
+             */
+            tone: "high" | "unclear" | "low" | "none";
+        };
+        /**
+         * QualitySummaryRead
+         * @description Finalized consensus appraisal of the reports in scope, as the export lays it out.
+         */
+        QualitySummaryRead: {
+            /** Domains */
+            domains: string[];
+            /** In Scope */
+            in_scope: number;
+            /** Instrument */
+            instrument: string | null;
+            /**
+             * Overall Labels
+             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             */
+            overall_labels: string[];
+            /** Rows */
+            rows: components["schemas"]["QualitySummaryRow"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "no_template" | "no_reports";
+            /** Template Id */
+            template_id: string | null;
+            /** Template Name */
+            template_name: string | null;
+            /**
+             * Traffic Light
+             * @description True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.
+             */
+            traffic_light: boolean;
+        };
+        /** QualitySummaryRow */
+        QualitySummaryRow: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Cells
+             * @description One per entry of `domains`.
+             */
+            cells: components["schemas"]["QualityCell"][];
+            /** Label */
+            label: string;
+            /**
+             * Overalls
+             * @description One per entry of `overall_labels`.
+             */
+            overalls: components["schemas"]["QualityCell"][];
         };
         /** ReconciliationRead */
         ReconciliationRead: {
@@ -12556,6 +12874,85 @@ export interface operations {
             };
         };
     };
+    get_audit_api_v1_projects__project_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AuditPageRead_"];
+                };
+            };
+            /** @description Only project managers read the audit log */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_api_v1_projects__project_id__audit_export_get: {
+        parameters: {
+            query?: {
+                format?: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The audit log as an attachment (CSV or JSON) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Only project managers export the audit log */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AUDIT_EXPORT_TOO_LARGE: the log is over the export row cap */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_project_connections_api_v1_projects__project_id__connections_get: {
         parameters: {
             query?: never;
@@ -13700,6 +14097,92 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quality_summary_api_v1_projects__project_id__quality_summary_get: {
+        parameters: {
+            query?: {
+                scope?: "included" | "all" | "external";
+                template_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_QualitySummaryRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is not a quality template of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_methods_facts_api_v1_projects__project_id__reporting_methods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MethodsFactsRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

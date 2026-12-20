@@ -55,7 +55,7 @@ export const sidebarSections: SidebarSection[] = [
             {id: 'screening', label: t('layout', 'navScreening'), icon: ListChecks, shortcut: 'T'},
             {id: 'extraction', label: t('layout', 'navDataExtraction'), icon: ClipboardCheck, shortcut: 'E'},
             {id: 'quality', label: t('layout', 'navQualityAssessment'), icon: ShieldCheck, shortcut: 'Q'},
-            {id: 'prisma', label: t('layout', 'navPrismaReport'), icon: FileBarChart, shortcut: 'R'},
+            {id: 'prisma', label: t('layout', 'navReporting'), icon: FileBarChart, shortcut: 'R'},
         ],
     },
 ];
@@ -71,7 +71,7 @@ export const tabIdToLabel: Record<string, string> = {
     screening: t('layout', 'navScreening'),
     extraction: t('layout', 'navDataExtraction'),
     quality: t('layout', 'navQualityAssessment'),
-    prisma: t('layout', 'navPrismaReport'),
+    prisma: t('layout', 'navReporting'),
     settings: t('layout', 'navSettings'),
 };
 

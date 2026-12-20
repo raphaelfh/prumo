@@ -76,6 +76,15 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   PRISMA tab shows Unique studies as Not verified until a manager verifies the
   links, then the number with the date. Extraction, Quality Assessment and
   export are unchanged: each report keeps its own screening and extraction.
+  Slice `outputs` (reporting outputs) is built in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-outputs.md`](superpowers/plans/2026-12-20-puraite-roadmap-outputs.md):
+  the PRISMA section is now Reporting, with an accessible PRISMA 2020 flow
+  diagram (SVG and PNG export, replaced by a warning when the counts do not
+  add up), a Methods draft assembled only from stored facts, and a
+  manager-only audit log of connected-client actions and AI passes with CSV
+  and JSON export; Quality gains a Summary view of the finalized consensus
+  judgments, with a traffic-light plot for PROBAST, PROBAST+AI and QUADAS-2.
+  No migration.
 
 ## Deferred non-goals of the review-continuity roadmap
 

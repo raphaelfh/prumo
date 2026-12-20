@@ -9,9 +9,10 @@ describe('Sidebar config — Screening tab', () => {
     expect(item).not.toHaveProperty('comingSoon');
   });
 
-  it('PRISMA report is not a coming-soon placeholder', () => {
+  it('Reporting is not a coming-soon placeholder', () => {
     const item = sidebarItems.find((i) => i.id === 'prisma');
     expect(item).toBeDefined();
+    expect(item?.label).toBe('Reporting');
     expect(item).not.toHaveProperty('comingSoon');
   });
 

@@ -1,0 +1,116 @@
+/**
+ * The draft Methods paragraph, assembled only from the stored facts. A fact
+ * with no stored row prints "not recorded"; nothing is estimated or invented.
+ * Every figure is a PRISMA count or a count the same read returns, so the text
+ * and the diagram cannot disagree. No pending or disagreement count is read.
+ */
+import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
+import {fill} from '@/lib/reporting/fill';
+import {prismaSourceLabel} from '@/lib/screening/prismaSource';
+import type {MethodsFactsRead} from '@/services/reportingService';
+
+export type MethodsFacts = MethodsFactsRead;
+
+const BASIS_KEY = {
+  pmid: 'basisPmid',
+  doi: 'basisDoi',
+  title: 'basisTitle',
+  manual: 'basisManual',
+  matched_at_import: 'basisMatchedAtImport',
+} as const;
+
+type Basis = keyof typeof BASIS_KEY;
+
+function basisLabel(basis: string): string {
+  return basis in BASIS_KEY ? t('reporting', BASIS_KEY[basis as Basis]) : basis;
+}
+
+function sourceItem(s: MethodsFacts['sources'][number]): string {
+  const source = prismaSourceLabel(s.source);
+  if (s.first_imported === null || s.last_imported === null) {
+    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count});
+  }
+  const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);
+  return sameDay
+    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, date: formatCalendarDate(s.first_imported)})
+    : fill(t('reporting', 'mSourceItem'), {
+        source,
+        n: s.count,
+        from: formatCalendarDate(s.first_imported),
+        to: formatCalendarDate(s.last_imported),
+      });
+}
+
+function reports(n: number): string {
+  return n === 1 ? t('reporting', 'mReportsOne') : fill(t('reporting', 'mReports'), {n});
+}
+
+function sourcesLine(facts: MethodsFacts): string {
+  return facts.sources.length === 0
+    ? t('reporting', 'mSourcesNone')
+    : fill(t('reporting', 'mSources'), {list: facts.sources.map(sourceItem).join('; ')});
+}
+
+function dedupLine(facts: MethodsFacts): string {
+  const removed = facts.counts.duplicates_removed;
+  if (removed === 0) return t('reporting', 'mDedupNone');
+  if (removed < 0 || facts.dedup_bases.length === 0) return t('reporting', 'mDedupUnrecorded');
+  const bases = facts.dedup_bases
+    .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
+    .join(', ');
+  return fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+}
+
+function reviewerLines(facts: MethodsFacts): string[] {
+  const ta = facts.title_abstract_reviewers;
+  if (ta === null) return [t('reporting', 'mReviewersUnrecorded')];
+  const ft = facts.full_text_reviewers;
+  const lines = [fill(t('reporting', ta === 1 ? 'mReviewersTaOne' : 'mReviewersTa'), {n: ta})];
+  if (ft !== null) lines.push(fill(t('reporting', ft === 1 ? 'mReviewersFtOne' : 'mReviewersFt'), {n: ft}));
+  const several = ta > 1 || (ft ?? 0) > 1;
+  if (several && facts.arbitrators > 0) {
+    lines.push(fill(t('reporting', facts.arbitrators === 1 ? 'mConflictOne' : 'mConflict'), {n: facts.arbitrators}));
+  }
+  return lines;
+}
+
+function retrievalLines(facts: MethodsFacts): string[] {
+  const n = facts.reports_not_retrieved;
+  const line =
+    n === null
+      ? t('reporting', 'mRetrievalUnrecorded')
+      : n === 0
+        ? t('reporting', 'mRetrievalAll')
+        : fill(t('reporting', n === 1 ? 'mRetrievalOne' : 'mRetrieval'), {n});
+  return facts.full_text_in_progress ? [line, t('reporting', 'mInProgress')] : [line];
+}
+
+function externalLines(facts: MethodsFacts): string[] {
+  if (facts.external_groups.length === 0) return [];
+  const list = facts.external_groups
+    .map((g) =>
+      fill(t('reporting', 'mExternalGroup'), {
+        source: g.source,
+        reports: reports(g.count),
+        selected: g.selected_on ? fill(t('reporting', 'mSelectedOn'), {date: formatCalendarDate(g.selected_on)}) : '',
+      }),
+    )
+    .join('; ');
+  const n = facts.counts.externally_selected;
+  return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
+}
+
+/** `aiText` is the AI-use statement, or the sentence saying none is recorded: the caller decides, after both AI reads succeeded. */
+export function buildMethodsText(facts: MethodsFacts, aiText: string): string {
+  return [
+    sourcesLine(facts),
+    fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
+    dedupLine(facts),
+    fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
+    ...reviewerLines(facts),
+    ...retrievalLines(facts),
+    ...externalLines(facts),
+    fill(t('reporting', 'mAi'), {text: aiText}),
+  ].join('\n');
+}

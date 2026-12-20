@@ -1,14 +1,16 @@
 /**
  * Quality Assessment landing — per-project view inside ProjectView.
  *
- * Three tabs synced to ``?qaTab=``:
+ * Four tabs synced to ``?qaTab=``:
  *
  * 1. ``assessment``: ``HITLArticleTable`` showing every article with progress
  *    and status against the active tool; ``HITLActiveTemplateBar`` (switch
  *    between the tools enabled in Configuration) sits in its toolbar, left
  *    of search.
  * 2. ``dashboard``: project-level counters for the active tool.
- * 3. ``configuration``: ``QualityAssessmentConfiguration`` lets the user
+ * 3. ``summary``: the finalized consensus judgments of the reports in scope
+ *    (table, plus a traffic-light plot for PROBAST, PROBAST+AI, QUADAS-2).
+ * 4. ``configuration``: ``QualityAssessmentConfiguration`` lets the user
  *    enable / disable each global QA template independently for the project.
  *
  * Each row's "Open" action navigates to
@@ -39,6 +41,7 @@ import { HITLArticleTable } from "@/components/hitl/HITLArticleTable";
 import {EngineGear} from '@/components/extraction/EngineGear';
 import { HITLExportDialog } from "@/components/hitl/HITLExportDialog";
 import { QualityAssessmentConfiguration } from "@/components/quality/QualityAssessmentConfiguration";
+import { QualitySummaryTab } from "@/components/quality/QualitySummaryTab";
 import { useCallerArticleProgress } from "@/hooks/extraction/useCallerArticleProgress";
 import { useProjectTemplates } from "@/hooks/hitl/useProjectTemplates";
 import { useProjectMemberRole } from "@/hooks/useProjectMemberRole";
@@ -46,7 +49,7 @@ import { useProjectArticlesQuery } from "@/hooks/shared/useProjectArticlesQuery"
 import { useScopeSelection } from "@/hooks/shared/useScopeSelection";
 import { ScopedView } from "@/components/scope/ScopedView";
 
-type QaTab = "assessment" | "dashboard" | "configuration";
+type QaTab = "assessment" | "dashboard" | "summary" | "configuration";
 
 interface Props {
   projectId: string;
@@ -57,7 +60,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
 
   const tabFromUrl = searchParams.get("qaTab") as QaTab | null;
   const activeTab: QaTab =
-    tabFromUrl && ["assessment", "dashboard", "configuration"].includes(tabFromUrl)
+    tabFromUrl && ["assessment", "dashboard", "summary", "configuration"].includes(tabFromUrl)
       ? tabFromUrl
       : "assessment";
 
@@ -112,6 +115,23 @@ export function QualityAssessmentInterface({ projectId }: Props) {
       <div className="flex h-full min-h-0 flex-col" data-testid="hitl-quality_assessment-interface">
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           <QualityAssessmentConfiguration projectId={projectId} />
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === "summary") {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="hitl-quality_assessment-interface">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+          <QualitySummaryTab
+            projectId={projectId}
+            selection={selection}
+            templates={templates}
+            activeTemplate={activeTemplate}
+            onSelectTemplate={selectTemplate}
+            isManager={isManager}
+          />
         </div>
       </div>
     );

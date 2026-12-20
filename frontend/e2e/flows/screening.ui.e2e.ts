@@ -16,7 +16,9 @@
  * the PRISMA tab counts the outcomes of both phases. The last test seeds an AI pre-screen by service
  * role and covers the owner's Calibration sub-view and the one-way visibility switch. The trailing
  * test links two reports into one study from the Related view, reads it as a reviewer and the PRISMA
- * "Unique studies" line, and reverses the link.
+ * "Unique studies" line, and reverses the link. The last test reads the Reporting outputs (diagram,
+ * methods text, audit log, quality summary) on the clean state and proves the audit log is
+ * manager-only.
  *
  * Runs in `local-ui` (CI's "Frontend E2E (ephemeral stack)"). Serial: the
  * second test proves `resetScreeningProject` returns the project to a clean
@@ -613,4 +615,92 @@ test("links related reports into one study, verifies the unique-studies count an
 
   // Leave the project clean for the next run (studies do not cascade from articles).
   await resetScreeningProject();
+});
+
+/**
+ * The Reporting outputs, last of the file and on its own clean state (its own reset first): nothing is
+ * screened, so the counts are the four unenrolled articles. The CI stack has no Celery worker, so
+ * nothing here waits on a job; every step is a read. The server-side facts are asserted through the
+ * API first (a drifting count then names itself, not a locator): the PRISMA read carries no invariant
+ * violation and a `screened_decided`, the Methods facts carry the same identified total, the quality
+ * summary has no finalized report. The owner then opens each view from the "Reporting views" switcher
+ * (the Audit log tab is offered to a manager only, the export is a CSV attachment); a reviewer sees no
+ * Audit log tab, a pasted audit link falls back to the counts, and both audit endpoints answer 403.
+ * The downloads are not clicked: the unit tests drive them, and a download event adds nothing here.
+ */
+test("the Reporting outputs read the same counts and keep the audit log to managers", async ({ browser }) => {
+  test.setTimeout(150_000);
+  await resetScreeningProject();
+  const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
+  const reviewerToken = await login(REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  const get = (token: string, path: string) =>
+    fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
+      headers: authHeaders(token, createTraceId("e2e-outputs")),
+    });
+  interface PrismaOutputs {
+    identified_total: number;
+    screened_decided: number;
+    invariant_violations: string[];
+  }
+
+  // 1. The server's facts, before any UI step.
+  const prisma = await apiGet<PrismaOutputs>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
+  expect(prisma.invariant_violations).toEqual([]);
+  expect(prisma.screened_decided).toBe(0);
+  const methods = await apiGet<{ counts: { identified_total: number } }>(
+    `/projects/${SCREENING_PROJECT_ID}/reporting/methods`,
+    ownerToken,
+  );
+  expect(methods.counts.identified_total).toBe(prisma.identified_total);
+  const quality = await apiGet<{ status: string }>(
+    `/projects/${SCREENING_PROJECT_ID}/quality/summary?scope=all`,
+    ownerToken,
+  );
+  expect(["no_template", "no_reports"]).toContain(quality.status);
+  const exported = await get(ownerToken, `/projects/${SCREENING_PROJECT_ID}/audit/export?format=csv`);
+  expect(exported.status, await exported.clone().text()).toBe(200);
+  expect(exported.headers.get("content-type")).toContain("text/csv");
+
+  // 2. Owner: Diagram, Methods and Audit log from the Reporting views.
+  const ownerContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
+  await owner.goto(PRISMA_URL);
+  const views = owner.getByRole("tablist", { name: "Reporting views", exact: true });
+  await expect(views.getByRole("tab", { name: "Counts", exact: true })).toHaveAttribute("aria-selected", "true");
+  await views.getByRole("tab", { name: "Diagram", exact: true }).click();
+  await expect(owner.getByRole("img", { name: /PRISMA 2020 flow diagram/ })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Download SVG", exact: true })).toBeVisible();
+  await views.getByRole("tab", { name: "Methods", exact: true }).click();
+  await expect(owner.getByRole("heading", { name: "Methods text", exact: true })).toBeVisible();
+  await expect(owner.getByText(/This is a draft built only from/)).toBeVisible();
+  await expect(owner.getByText(new RegExp(`Records identified: ${prisma.identified_total}\\.`))).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Copy methods text", exact: true })).toBeVisible();
+  await views.getByRole("tab", { name: "Audit log", exact: true }).click();
+  await expect(owner.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
+
+  // 3. Owner: the Quality Summary sits in its empty state (no template, or no finalized report).
+  await owner.goto(`/projects/${SCREENING_PROJECT_ID}?tab=quality&qaTab=summary`);
+  await expect(
+    owner.getByText(/No assessment template is active|No reports with finalized assessments/),
+  ).toBeVisible();
+  await ownerContext.close();
+
+  // 4. Reviewer: no Audit log tab, a pasted audit link shows the counts, both endpoints refuse.
+  const reviewerContext = await browser.newContext();
+  const reviewer = await reviewerContext.newPage();
+  await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  await reviewer.goto(PRISMA_URL);
+  const reviewerViews = reviewer.getByRole("tablist", { name: "Reporting views", exact: true });
+  await expect(reviewerViews.getByRole("tab", { name: "Counts", exact: true })).toBeVisible();
+  await expect(reviewerViews.getByRole("tab", { name: "Audit log", exact: true })).toHaveCount(0);
+  await reviewer.goto(`${PRISMA_URL}&reportingTab=audit`);
+  // Nothing is screened after the reset, so the counts render their empty state.
+  await expect(reviewer.getByRole("heading", { name: "No records screened yet" })).toBeVisible();
+  await expect(reviewer.getByRole("heading", { name: "Audit log", exact: true })).toHaveCount(0);
+  await reviewerContext.close();
+  for (const path of ["/audit", "/audit/export?format=csv"]) {
+    const refused = await get(reviewerToken, `/projects/${SCREENING_PROJECT_ID}${path}`);
+    expect(refused.status, `${path}: ${await refused.clone().text()}`).toBe(403);
+  }
 });

@@ -121,3 +121,26 @@ describe('invalidateStudies', () => {
     ]);
   });
 });
+
+describe('screeningKeys.qualitySummary', () => {
+  it('sits under the project prefix and differs by scope and template', async () => {
+    const key = screeningKeys.qualitySummary('p1', 'included', 't1');
+    expect(partialMatchKey(key, screeningKeys.project('p1'))).toBe(true);
+    expect(key).not.toEqual(screeningKeys.qualitySummary('p1', 'all', 't1'));
+    expect(key).not.toEqual(screeningKeys.qualitySummary('p1', 'included', 't2'));
+    const client = new QueryClient();
+    client.setQueryData(key, {ok: true});
+    await invalidateScreening(client, 'p1');
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+});
+
+describe('screeningKeys.methods', () => {
+  it('sits under the project prefix, so every screening write refreshes it', async () => {
+    expect(partialMatchKey(screeningKeys.methods('p1'), screeningKeys.project('p1'))).toBe(true);
+    const client = new QueryClient();
+    client.setQueryData(screeningKeys.methods('p1'), {ok: true});
+    await invalidateScreening(client, 'p1');
+    expect(client.getQueryState(screeningKeys.methods('p1'))?.isInvalidated).toBe(true);
+  });
+});

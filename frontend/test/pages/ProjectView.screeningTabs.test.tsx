@@ -77,7 +77,7 @@ describe('ProjectView screening tab', () => {
         expect(screen.queryByText('Coming soon')).toBeNull();
     });
 
-    it('renders the PRISMA counts for ?tab=prisma', async () => {
+    it('renders the Reporting counts for ?tab=prisma', async () => {
         renderAt('/projects/p1?tab=prisma');
 
         const panel = await screen.findByTestId('prisma-panel');

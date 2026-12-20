@@ -860,6 +860,54 @@
         "title": "ApiResponse[ArticleScopeRead]",
         "type": "object"
       },
+      "ApiResponse_AuditPageRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditPageRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[AuditPageRead]",
+        "type": "object"
+      },
       "ApiResponse_CloneTemplateResponse_": {
         "properties": {
           "data": {
@@ -2108,6 +2156,54 @@
         "title": "ApiResponse[MatchFilesResult]",
         "type": "object"
       },
+      "ApiResponse_MethodsFactsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsFactsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[MethodsFactsRead]",
+        "type": "object"
+      },
       "ApiResponse_NoneType_": {
         "properties": {
           "data": {
@@ -2868,6 +2964,54 @@
           "ok"
         ],
         "title": "ApiResponse[ProjectOverviewRead]",
+        "type": "object"
+      },
+      "ApiResponse_QualitySummaryRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualitySummaryRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[QualitySummaryRead]",
         "type": "object"
       },
       "ApiResponse_ReconciliationRead_": {
@@ -5726,6 +5870,175 @@
           "external_selected"
         ],
         "title": "ArticleScopeRead",
+        "type": "object"
+      },
+      "AuditEntryRead": {
+        "properties": {
+          "action": {
+            "description": "The tool for an agent row, the pass kind for an AI row.",
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "source": {
+            "enum": [
+              "agent",
+              "ai"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "target_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of the template the action touched.",
+            "title": "Target Label"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of the connected client's token, when there was one.",
+            "title": "Via"
+          }
+        },
+        "required": [
+          "id",
+          "occurred_at",
+          "source",
+          "actor_name",
+          "via",
+          "action",
+          "outcome",
+          "error_code",
+          "target_label",
+          "provider",
+          "model",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "AuditEntryRead",
+        "type": "object"
+      },
+      "AuditPageRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AuditPageRead",
         "type": "object"
       },
       "CalibrationFigure": {
@@ -10045,6 +10358,165 @@
         "title": "MatchFilesResult",
         "type": "object"
       },
+      "MethodsDedupBasis": {
+        "properties": {
+          "basis": {
+            "description": "How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.",
+            "title": "Basis",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "basis",
+          "count"
+        ],
+        "title": "MethodsDedupBasis",
+        "type": "object"
+      },
+      "MethodsFactsRead": {
+        "properties": {
+          "arbitrators": {
+            "description": "Members who resolve disagreements: manager or consensus.",
+            "title": "Arbitrators",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PrismaCountsRead"
+          },
+          "dedup_bases": {
+            "description": "Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsDedupBasis"
+            },
+            "title": "Dedup Bases",
+            "type": "array"
+          },
+          "external_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PrismaExternalGroup"
+            },
+            "title": "External Groups",
+            "type": "array"
+          },
+          "full_text_in_progress": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Text In Progress"
+          },
+          "full_text_reviewers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewers per record at full text; null when not configured (full text off).",
+            "title": "Full Text Reviewers"
+          },
+          "reports_not_retrieved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reports Not Retrieved"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/MethodsSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title_abstract_reviewers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewers per record at title/abstract; null when not configured.",
+            "title": "Title Abstract Reviewers"
+          }
+        },
+        "required": [
+          "sources",
+          "dedup_bases",
+          "title_abstract_reviewers",
+          "full_text_reviewers",
+          "arbitrators",
+          "full_text_in_progress",
+          "reports_not_retrieved",
+          "external_groups",
+          "counts"
+        ],
+        "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsSource": {
+        "properties": {
+          "count": {
+            "description": "Records identified from this source (`counts.identified`).",
+            "title": "Count",
+            "type": "integer"
+          },
+          "first_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest created_at of the project's articles from this source; null if none.",
+            "title": "First Imported"
+          },
+          "last_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest created_at of the project's articles from this source; null if none.",
+            "title": "Last Imported"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "count",
+          "first_imported",
+          "last_imported"
+        ],
+        "title": "MethodsSource",
+        "type": "object"
+      },
       "OAuthConnectionRead": {
         "description": "An app the user connected through OAuth; never carries a token.",
         "properties": {
@@ -11694,6 +12166,14 @@
             "title": "Identified Total",
             "type": "integer"
           },
+          "invariant_violations": {
+            "description": "Names of the arithmetic identities the counts break; empty when consistent.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Invariant Violations",
+            "type": "array"
+          },
           "other_removed": {
             "title": "Other Removed",
             "type": "integer"
@@ -11751,6 +12231,11 @@
           },
           "screened": {
             "title": "Screened",
+            "type": "integer"
+          },
+          "screened_decided": {
+            "description": "Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.",
+            "title": "Screened Decided",
             "type": "integer"
           },
           "sought_for_retrieval": {
@@ -11824,6 +12309,7 @@
           "externally_selected",
           "externally_selected_groups",
           "screened",
+          "screened_decided",
           "excluded",
           "excluded_by_reason",
           "excluded_reasons_differ",
@@ -11839,7 +12325,8 @@
           "studies_included",
           "studies_reconciled_at",
           "studies_reconciled_reports",
-          "studies_current_reports"
+          "studies_current_reports",
+          "invariant_violations"
         ],
         "title": "PrismaCountsRead",
         "type": "object"
@@ -13411,6 +13898,177 @@
           "status"
         ],
         "title": "PubmedImportStarted",
+        "type": "object"
+      },
+      "QualityCell": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "tone": {
+            "description": "Traffic-light tone of the label, decided by the server.",
+            "enum": [
+              "high",
+              "unclear",
+              "low",
+              "none"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "tone"
+        ],
+        "title": "QualityCell",
+        "type": "object"
+      },
+      "QualitySummaryRead": {
+        "description": "Finalized consensus appraisal of the reports in scope, as the export lays it out.",
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "in_scope": {
+            "title": "In Scope",
+            "type": "integer"
+          },
+          "instrument": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument"
+          },
+          "overall_labels": {
+            "description": "Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Overall Labels",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/QualitySummaryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "included",
+              "all",
+              "external"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "no_template",
+              "no_reports"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
+          "traffic_light": {
+            "description": "True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.",
+            "title": "Traffic Light",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id",
+          "template_name",
+          "instrument",
+          "status",
+          "traffic_light",
+          "scope",
+          "in_scope",
+          "domains",
+          "overall_labels",
+          "rows"
+        ],
+        "title": "QualitySummaryRead",
+        "type": "object"
+      },
+      "QualitySummaryRow": {
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "cells": {
+            "description": "One per entry of `domains`.",
+            "items": {
+              "$ref": "#/components/schemas/QualityCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "overalls": {
+            "description": "One per entry of `overall_labels`.",
+            "items": {
+              "$ref": "#/components/schemas/QualityCell"
+            },
+            "title": "Overalls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "article_id",
+          "label",
+          "cells",
+          "overalls"
+        ],
+        "title": "QualitySummaryRow",
         "type": "object"
       },
       "ReconciliationRead": {
@@ -21865,6 +22523,136 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/audit": {
+      "get": {
+        "operationId": "get_audit_api_v1_projects__project_id__audit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AuditPageRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers read the audit log"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Audit",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/audit/export": {
+      "get": {
+        "operationId": "export_audit_api_v1_projects__project_id__audit_export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "The audit log as an attachment (CSV or JSON)"
+          },
+          "403": {
+            "description": "Only project managers export the audit log"
+          },
+          "422": {
+            "description": "AUDIT_EXPORT_TOO_LARGE: the log is over the export row cap"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Export Audit",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/connections": {
       "get": {
         "operationId": "list_project_connections_api_v1_projects__project_id__connections_get",
@@ -23630,6 +24418,143 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/quality/summary": {
+      "get": {
+        "operationId": "get_quality_summary_api_v1_projects__project_id__quality_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "included",
+              "enum": [
+                "included",
+                "all",
+                "external"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_QualitySummaryRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "404": {
+            "description": "The template is not a quality template of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Quality Summary",
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/reporting/methods": {
+      "get": {
+        "operationId": "get_methods_facts_api_v1_projects__project_id__reporting_methods_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MethodsFactsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Methods Facts",
+        "tags": [
+          "reporting"
         ]
       }
     },

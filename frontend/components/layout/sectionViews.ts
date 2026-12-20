@@ -18,6 +18,7 @@ const sectionViews: Record<string, SectionView[]> = {
   quality: [
     { value: 'assessment', label: t('qa', 'tabAssessment'), urlParam: 'qaTab' },
     { value: 'dashboard', label: t('qa', 'tabDashboard'), urlParam: 'qaTab' },
+    { value: 'summary', label: t('qa', 'tabSummary'), urlParam: 'qaTab' },
     { value: 'configuration', label: t('qa', 'tabConfiguration'), urlParam: 'qaTab', managerOnly: true },
   ],
   screening: [
@@ -26,6 +27,12 @@ const sectionViews: Record<string, SectionView[]> = {
     { value: 'full_text', label: t('screening', 'tabFullText'), urlParam: 'screeningTab' },
     { value: 'calibration', label: t('screeningAi', 'tabCalibration'), urlParam: 'screeningTab', managerOnly: true },
     { value: 'settings', label: t('screening', 'tabSettings'), urlParam: 'screeningTab', managerOnly: true },
+  ],
+  prisma: [
+    { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
+    { value: 'diagram', label: t('reporting', 'tabDiagram'), urlParam: 'reportingTab' },
+    { value: 'methods', label: t('reporting', 'tabMethods'), urlParam: 'reportingTab' },
+    { value: 'audit', label: t('reporting', 'tabAudit'), urlParam: 'reportingTab', managerOnly: true },
   ],
 };
 
@@ -37,7 +44,11 @@ export function getSectionViews(sectionId: string): SectionView[] {
   return sectionViews[sectionId] ?? [];
 }
 
-export const sectionDescriptionKey: Record<string, 'sectionDescriptionExtraction' | 'sectionDescriptionQuality'> = {
+export const sectionDescriptionKey: Record<
+  string,
+  'sectionDescriptionExtraction' | 'sectionDescriptionQuality' | 'sectionDescriptionReporting'
+> = {
   extraction: 'sectionDescriptionExtraction',
   quality: 'sectionDescriptionQuality',
+  prisma: 'sectionDescriptionReporting',
 };
