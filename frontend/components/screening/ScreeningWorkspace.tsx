@@ -55,6 +55,7 @@ import {
   EnrollAllButton,
   ExportExcludedReportsButton,
   PubMedImportButton,
+  SendBlockerNote,
   SendToFullTextButton,
   StartScreeningButton,
 } from './ScreeningToolbarActions';
@@ -105,10 +106,12 @@ export function ScreeningWorkspace({
   projectId,
   config,
   phase,
+  onOpenPubmedImport,
 }: {
   projectId: string;
   config: ScreeningConfigRead;
   phase: ScreeningPhase;
+  onOpenPubmedImport: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
@@ -300,13 +303,14 @@ export function ScreeningWorkspace({
   const toolbarActions = fullText ? (
     <>
       {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
+      {!config.can_manage && <SendBlockerNote config={config} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
     </>
   ) : (
     <>
       {!readOnly && (
-        <PubMedImportButton projectId={projectId} canManage={config.can_manage} className="shrink-0" />
+        <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
       )}
       {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
         <EnrollAllButton

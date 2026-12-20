@@ -5,8 +5,8 @@
  * records left). Which ones render is the workspace's call.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {useId, useState} from 'react';
+import {Link, useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
 import {
@@ -20,7 +20,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {duplicatesQueryOptions} from '@/hooks/screening/useDuplicates';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
@@ -29,7 +28,6 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {excludedReportsCsv} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
-import {PubMedImportDialog} from './PubMedImportDialog';
 import {downloadCsv} from './ScreeningRecordTable';
 
 interface EnrollAllButtonProps {
@@ -120,26 +118,17 @@ export function EnrollAllButton({projectId, label, disabled = false, size, class
 }
 
 interface PubMedImportButtonProps {
-  projectId: string;
-  canManage: boolean;
+  /** Opens the PubMed dialog (owned by ProjectView). */
+  onOpen: () => void;
   className?: string;
 }
 
 /** Any project member may import (import role is membership); the dialog owns the rest. */
-export function PubMedImportButton({projectId, canManage, className}: PubMedImportButtonProps) {
-  const [importOpen, setImportOpen] = useState(false);
+export function PubMedImportButton({onOpen, className}: PubMedImportButtonProps) {
   return (
-    <>
-      <Button variant="outline" size="sm" className={className} onClick={() => setImportOpen(true)}>
-        {t('screening', 'importOpen')}
-      </Button>
-      <PubMedImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        projectId={projectId}
-        canManage={canManage}
-      />
-    </>
+    <Button variant="outline" size="sm" className={className} onClick={onOpen}>
+      {t('screening', 'importOpen')}
+    </Button>
   );
 }
 
@@ -160,6 +149,31 @@ function sendBlocker(config: ScreeningConfigRead): keyof typeof screening | null
   return null;
 }
 
+const BLOCKER_LINK: Partial<Record<keyof typeof screening, {search: string; label: keyof typeof screening}>> = {
+  sendDisabledOff: {search: '?tab=screening&screeningTab=settings', label: 'sendBlockerOpenSettings'},
+  sendDisabledReasons: {search: '?tab=protocol&section=eligibility', label: 'sendBlockerOpenEligibility'},
+};
+
+/** Why "Send to full text" cannot run, as visible text; a manager also gets the one link that fixes it. */
+export function SendBlockerNote({config, id}: {config: ScreeningConfigRead; id?: string}) {
+  const blocker = sendBlocker(config);
+  if (blocker === null) return null;
+  const link = config.can_manage ? BLOCKER_LINK[blocker] : undefined;
+  return (
+    <span id={id} className="text-[12px] text-muted-foreground">
+      {t('screening', blocker)}
+      {link && (
+        <>
+          {' '}
+          <Link to={{search: link.search}} className="underline-offset-4 hover:text-foreground hover:underline">
+            {t('screening', link.label)}
+          </Link>
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
  * Enrolls every title/abstract include and maybe at full text (`{phase}`, no
  * ids). The toast counts what this call enrolled: a concurrent send may have
@@ -168,6 +182,7 @@ function sendBlocker(config: ScreeningConfigRead): keyof typeof screening | null
 export function SendToFullTextButton({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const enroll = useEnrollArticles(projectId);
   const blocker = sendBlocker(config);
+  const hintId = useId();
   const onClick = () =>
     enroll.mutate(
       {phase: 'full_text'},
@@ -183,21 +198,17 @@ export function SendToFullTextButton({projectId, config}: {projectId: string; co
       onClick={onClick}
       disabled={blocker !== null || enroll.isPending}
       aria-busy={enroll.isPending || undefined}
+      aria-describedby={blocker ? hintId : undefined}
     >
       {t('screening', 'sendToFullText').replace('{{n}}', String(config.full_text_ready))}
     </Button>
   );
   if (blocker === null) return button;
-  // A disabled button takes no pointer events: the tooltip hangs on a span.
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0" tabIndex={0}>
-          {button}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{t('screening', blocker)}</TooltipContent>
-    </Tooltip>
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {button}
+      <SendBlockerNote config={config} id={hintId} />
+    </span>
   );
 }
 

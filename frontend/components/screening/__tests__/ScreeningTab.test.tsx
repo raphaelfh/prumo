@@ -125,7 +125,7 @@ function renderTab(path = '/projects/p1?tab=screening') {
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningTab projectId="p1" />
+          <ScreeningTab projectId="p1" onOpenPubmedImport={vi.fn()} />
           <LocationProbe />
         </MemoryRouter>
       </TooltipProvider>

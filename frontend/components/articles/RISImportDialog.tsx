@@ -1,9 +1,11 @@
 /**
- * Diálogo para importação de artigos a partir de arquivo RIS.
- * Exibe preview dos registros e insere na tabela articles via Supabase.
+ * RIS import dialog: parses the file in the browser, previews the records,
+ * sends them to the typed import endpoint and shows what happened (created,
+ * already in the project, failed rows) with a way on to Screening.
  */
 
 import {useState} from 'react';
+import {Link} from 'react-router';
 import {
     Dialog,
     DialogBody,
@@ -17,9 +19,19 @@ import {Button} from '@/components/ui/button';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
 import {mapRisRecordToArticle, type ParsedRisRecord, parseRisFile} from '@/lib/risParser';
-import {supabase} from '@/integrations/supabase/client';
-import {toast} from 'sonner';
+import {useImportRis} from '@/hooks/articles/useImportRis';
+import type {RisImportResult} from '@/services/articleImportService';
 import {t} from '@/lib/copy';
+
+const MAX_RIS_RECORDS = 5000;
+
+const FAILURE_REASON_KEY = {
+    MISSING_TITLE: 'risReasonMissingTitle',
+    INSERT_FAILED: 'risReasonInsertFailed',
+} as const;
+
+const fill = (template: string, values: Record<string, string | number>) =>
+    template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ''));
 
 interface RISImportDialogProps {
     open: boolean;
@@ -36,13 +48,16 @@ export function RISImportDialog({
                                 }: RISImportDialogProps) {
     const [records, setRecords] = useState<ParsedRisRecord[]>([]);
     const [fileName, setFileName] = useState<string | null>(null);
-    const [importing, setImporting] = useState(false);
+    const [result, setResult] = useState<RisImportResult | null>(null);
+    const importRis = useImportRis(projectId);
+    const importing = importRis.isPending;
     const [error, setError] = useState<string | null>(null);
 
     const reset = () => {
         setRecords([]);
         setFileName(null);
         setError(null);
+        setResult(null);
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -76,48 +91,25 @@ export function RISImportDialog({
         reader.readAsText(file, 'UTF-8');
     };
 
-    const handleImport = async () => {
+    const handleImport = () => {
         if (records.length === 0) return;
-        setImporting(true);
+        if (records.length > MAX_RIS_RECORDS) {
+            setError(fill(t('articles', 'risTooMany'), {max: MAX_RIS_RECORDS}));
+            return;
+        }
         setError(null);
-        let successCount = 0;
-        let failCount = 0;
-        for (const record of records) {
-            try {
-                const payload = mapRisRecordToArticle(record, projectId);
-                const {error: insertError} = await supabase
-                    .from('articles')
-                    .insert(payload)
-                    .select('id')
-                    .single();
-                if (insertError) {
-                    failCount++;
-                    console.error('[RISImport] Error inserting article:', insertError);
-                } else {
-                    successCount++;
-                }
-            } catch (err) {
-                failCount++;
-                console.error('[RISImport] Error inserting article:', err);
-            }
-        }
-        setImporting(false);
-        if (successCount > 0) {
-            toast.success(`${successCount} ${t('articles', 'risSuccessCount')}`);
-            onImportComplete?.();
-            onOpenChange(false);
-            reset();
-        }
-        if (failCount > 0) {
-            toast.error(`${failCount} ${t('articles', 'risFailCount')}`);
-        }
-        if (successCount === 0 && failCount > 0) {
-            setError(t('articles', 'risNoImported'));
-        }
+        importRis.mutate(records.map(mapRisRecordToArticle), {
+            onSuccess: (r) => {
+                setResult(r);
+                if (r.created > 0) onImportComplete?.();
+            },
+            onError: (e) => setError(e.message),
+        });
     };
 
     const handleOpenChange = (next: boolean) => {
-        if (!next && (records.length > 0 || importing)) {
+        if (!next && importing) return;
+        if (!next && records.length > 0 && !result) {
             if (window.confirm(t('articles', 'risCloseConfirm'))) {
                 reset();
                 onOpenChange(false);
@@ -127,6 +119,15 @@ export function RISImportDialog({
         if (!next) reset();
         onOpenChange(next);
     };
+
+    const failedRows = result?.failed.map((f) => {
+        const title = records[f.index]?.fields['TI']?.[0] ?? records[f.index]?.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
+        return fill(t('articles', 'risFailedRow'), {
+            n: f.index + 1,
+            title,
+            reason: t('articles', FAILURE_REASON_KEY[f.reason]),
+        });
+    }) ?? [];
 
     const previewTitles = records.slice(0, 10).map((r, i) => {
         const title = r.fields['TI']?.[0] ?? r.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
@@ -178,7 +179,35 @@ export function RISImportDialog({
                         </p>
                     )}
 
-                    {records.length > 0 && (
+                    {result && (
+                        <div className="space-y-2 text-[13px] text-foreground">
+                            {result.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: result.created})}</p>}
+                            {result.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: result.skipped})}</p>}
+                            {result.failed.length > 0 && (
+                                <>
+                                    <p>{fill(t('articles', 'risResultFailed'), {n: result.failed.length})}</p>
+                                    <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
+                                        <ul className="space-y-1 list-none">
+                                            {failedRows.map((line, i) => (
+                                                <li key={i}>{line}</li>
+                                            ))}
+                                        </ul>
+                                    </ScrollArea>
+                                </>
+                            )}
+                            {result.created > 0 && (
+                                <Link
+                                    to={{search: '?tab=screening'}}
+                                    onClick={() => handleOpenChange(false)}
+                                    className="inline-block text-[13px] underline-offset-4 hover:underline"
+                                >
+                                    {t('articles', 'risGoToScreening')}
+                                </Link>
+                            )}
+                        </div>
+                    )}
+
+                    {!result && records.length > 0 && (
                         <div className="space-y-2">
                             <p className="text-[13px] text-muted-foreground">
                                 {records.length} {t('articles', 'risRecordsFound')}
@@ -195,23 +224,27 @@ export function RISImportDialog({
                 </DialogBody>
 
                 <DialogFooter>
-                    <Button size="sm" variant="outline" onClick={() => handleOpenChange(false)} disabled={importing}>
-                        {t('common', 'cancel')}
-                    </Button>
-                    <Button
-                      size="sm"
-                        onClick={handleImport}
-                        disabled={records.length === 0 || importing}
-                    >
-                        {importing ? (
-                            <>
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin"/>
-                                {t('articles', 'risImporting')}
-                            </>
-                        ) : (
-                            `${t('articles', 'risImportCount')} ${records.length} article(s)`
-                        )}
-                    </Button>
+                    {result ? (
+                        <Button size="sm" onClick={() => handleOpenChange(false)}>
+                            {t('articles', 'risDone')}
+                        </Button>
+                    ) : (
+                        <>
+                            <Button size="sm" variant="outline" onClick={() => handleOpenChange(false)} disabled={importing}>
+                                {t('common', 'cancel')}
+                            </Button>
+                            <Button size="sm" onClick={handleImport} disabled={records.length === 0 || importing}>
+                                {importing ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 mr-2 animate-spin"/>
+                                        {t('articles', 'risImporting')}
+                                    </>
+                                ) : (
+                                    `${t('articles', 'risImportCount')} ${records.length} article(s)`
+                                )}
+                            </Button>
+                        </>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

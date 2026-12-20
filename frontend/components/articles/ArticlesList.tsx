@@ -1,7 +1,7 @@
 import type {CSSProperties} from "react";
 import type {LucideIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
-import {useNavigate} from "react-router";
+import {Link, useNavigate} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
@@ -51,6 +51,7 @@ import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
+import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
 import type {Article} from "@/types/article";
 import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, matchesSourceFilter} from "@/lib/articlesListDisplay";
@@ -60,10 +61,8 @@ interface ArticlesListProps {
   onArticleClick: (articleId: string) => void;
   projectId: string;
   onArticlesChange: () => void;
-    /** Opens the parent-owned Zotero import dialog. */
-    onOpenZoteroDialog: () => void;
-    /** Opens the parent-owned RIS import dialog. */
-    onOpenRisDialog: () => void;
+    /** Opens the dialog of the chosen import method (owned by ProjectView). */
+    onOpenImport: (method: ImportMethod) => void;
     /** Opens the article editor panel (toolbar "Add" and the empty state). */
     onOpenAddArticle: () => void;
 }
@@ -274,8 +273,7 @@ export function ArticlesList({
                                  onArticleClick,
                                  projectId,
                                  onArticlesChange,
-                                 onOpenZoteroDialog,
-                                 onOpenRisDialog,
+                                 onOpenImport,
                                  onOpenAddArticle,
                              }: ArticlesListProps) {
     const isNarrow = useIsNarrow();
@@ -670,8 +668,8 @@ export function ArticlesList({
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
 
-    const openZoteroImport = () =>
-        hasZoteroConfigured ? onOpenZoteroDialog() : navigate('/settings?tab=integrations');
+    const selectImport = (method: ImportMethod) =>
+        method === 'zotero' && !hasZoteroConfigured ? navigate('/settings?tab=integrations') : onOpenImport(method);
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -705,30 +703,30 @@ export function ArticlesList({
             <p className="text-[13px] text-muted-foreground text-center mb-8 max-w-xs mx-auto">
                 {t('articles', 'listStartByImporting')}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button
-                    onClick={onOpenAddArticle}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs"
+            <div className="flex flex-col items-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                    <ImportMenu projectId={projectId} onSelect={selectImport}>
+                        <Button
+                            className="h-10 px-6 text-[13px] font-medium rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs"
+                        >
+                            <Import className="mr-2 h-4 w-4"/>
+                            {t('articles', 'importReferences')}
+                        </Button>
+                    </ImportMenu>
+                    <Button
+                        variant="outline"
+                        onClick={onOpenAddArticle}
+                        className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
+                    >
+                        {t('articles', 'emptyAddManually')}
+                    </Button>
+                </div>
+                <Link
+                    to={{search: '?tab=protocol&section=eligibility'}}
+                    className="text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 >
-                    <Plus className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listAddFirstArticle')}
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={onOpenRisDialog}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
-                >
-                    <FileText className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listImportFromRis')}
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={openZoteroImport}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
-                >
-                    <Import className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listFromZotero')}
-                </Button>
+                    {t('articles', 'emptyPlanEligibility')}
+                </Link>
             </div>
         </div>
     ) : null;
@@ -1210,21 +1208,9 @@ export function ArticlesList({
                             view controls by a hairline: import / export / add. */}
                         <Separator orientation="vertical" className="h-4 bg-border/60"/>
                         <>
-                        <DropdownMenu>
-                            <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
-                                {(button) => <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>}
-                            </ToolbarAction>
-                            <DropdownMenuContent align="end" sideOffset={6} className="min-w-[180px]">
-                                <DropdownMenuItem onClick={openZoteroImport} className="text-xs">
-                                    <Import className="mr-2 h-3.5 w-3.5"/>
-                                    {t('articles', 'listFromZotero')}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={onOpenRisDialog} className="text-xs">
-                                    <FileText className="mr-2 h-3.5 w-3.5"/>
-                                    {t('articles', 'listFromRisFile')}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
+                            {(button) => <ImportMenu projectId={projectId} onSelect={selectImport}>{button}</ImportMenu>}
+                        </ToolbarAction>
                         <ToolbarAction
                             label={t('articles', 'listExportArticles')}
                             icon={FileUp}

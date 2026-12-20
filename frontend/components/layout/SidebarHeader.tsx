@@ -5,7 +5,6 @@
 import React, {useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
 import {useNavigate} from 'react-router';
-import {useQueryClient} from '@tanstack/react-query';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {
@@ -17,10 +16,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {useProjectsList} from '@/hooks/useProjectsList';
-import {projectsListKey} from '@/hooks/useProjectsQuery';
-import {useAuth} from '@/contexts/AuthContext';
-import {toast} from 'sonner';
-import {createProject} from '@/services/projectsService';
+import {useCreateProject} from '@/hooks/useCreateProject';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
 import {t} from '@/lib/copy';
 
@@ -31,30 +27,10 @@ interface SidebarHeaderProps {
 }
 
 export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange}) => {
-  const {user} = useAuth();
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-
-  const handleCreateProject = async (data: {name: string; description?: string}) => {
-    if (!user?.id) {
-      toast.error(t('pages', 'dashboardAuthRequired'));
-      return;
-    }
-    setIsCreating(true);
-    const result = await createProject(data.name, data.description);
-    setIsCreating(false);
-    if (!result.ok) {
-      toast.error(`${t('pages', 'dashboardErrorCreating')}: ${result.error.message}`);
-      return;
-    }
-    toast.success(t('pages', 'dashboardProjectCreated'));
-    setShowAddDialog(false);
-    await queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
-    switchProject(result.data.projectId);
-  };
+  const {create: handleCreateProject, isCreating} = useCreateProject(() => setShowAddDialog(false));
 
   return (
     <div className="h-12 flex items-center px-3 border-b border-border/40">

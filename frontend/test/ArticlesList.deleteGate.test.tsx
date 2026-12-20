@@ -62,8 +62,7 @@ function listElement(list: Article[], onArticlesChange: () => void) {
                 articles={list}
                 onArticleClick={vi.fn()}
                 projectId="p1"
-                onOpenZoteroDialog={vi.fn()}
-                onOpenRisDialog={vi.fn()}
+                onOpenImport={vi.fn()}
                 onOpenAddArticle={vi.fn()}
                 onArticlesChange={onArticlesChange}
             />

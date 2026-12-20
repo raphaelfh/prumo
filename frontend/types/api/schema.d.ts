@@ -806,6 +806,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/import/ris": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Ris Articles
+         * @description Create the new records; skip those already in the project; list the rows that failed.
+         */
+        post: operations["import_ris_articles_api_v1_projects__project_id__articles_import_ris_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/articles/scope": {
         parameters: {
             query?: never;
@@ -3210,6 +3230,23 @@ export interface components {
         ApiResponse_ReviewerDecisionResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ReviewerDecisionResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RisImportResult] */
+        ApiResponse_RisImportResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["RisImportResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7202,6 +7239,93 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * RisArticleRecord
+         * @description One parsed RIS reference. The server adds the project, the provenance and the identity key.
+         */
+        RisArticleRecord: {
+            /** Abstract */
+            abstract?: string | null;
+            /** Article Type */
+            article_type?: string | null;
+            /** Authors */
+            authors?: string[] | null;
+            /** Doi */
+            doi?: string | null;
+            /** Issue */
+            issue?: string | null;
+            /** Journal Issn */
+            journal_issn?: string | null;
+            /** Journal Publisher */
+            journal_publisher?: string | null;
+            /** Journal Title */
+            journal_title?: string | null;
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Language */
+            language?: string | null;
+            /** Pages */
+            pages?: string | null;
+            /** Pmid */
+            pmid?: string | null;
+            /** Publication Day */
+            publication_day?: number | null;
+            /** Publication Month */
+            publication_month?: number | null;
+            /** Publication Year */
+            publication_year?: number | null;
+            /**
+             * Ris Fields
+             * @description The record's RIS tags as parsed, kept as the article's source payload.
+             */
+            ris_fields: {
+                [key: string]: string[];
+            };
+            /** Title */
+            title: string;
+            /** Url Landing */
+            url_landing?: string | null;
+            /** Url Pdf */
+            url_pdf?: string | null;
+            /** Volume */
+            volume?: string | null;
+        };
+        /**
+         * RisImportFailure
+         * @description A record that was not imported.
+         */
+        RisImportFailure: {
+            /**
+             * Index
+             * @description Zero-based position of the record in the request.
+             */
+            index: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "MISSING_TITLE" | "INSERT_FAILED";
+        };
+        /**
+         * RisImportRequest
+         * @description The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.
+         */
+        RisImportRequest: {
+            /** Records */
+            records: components["schemas"]["RisArticleRecord"][];
+        };
+        /**
+         * RisImportResult
+         * @description What an RIS import did: ``skipped`` records already match an article of the project.
+         */
+        RisImportResult: {
+            /** Created */
+            created: number;
+            /** Failed */
+            failed: components["schemas"]["RisImportFailure"][];
+            /** Skipped */
+            skipped: number;
+        };
         /** RunDetailResponse */
         RunDetailResponse: {
             /** Consensus Decisions */
@@ -10816,6 +10940,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    import_ris_articles_api_v1_projects__project_id__articles_import_ris_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RisImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RisImportResult_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty batch, more than 5000 records, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -81,3 +81,16 @@ describe('AddProjectDialog validation feedback', () => {
         );
     });
 });
+
+describe('AddProjectDialog after a failed create', () => {
+    it('keeps the typed values when onProjectCreate resolves false', async () => {
+        onProjectCreate.mockResolvedValue(false);
+        renderDialog();
+
+        await userEvent.type(nameInput(), 'Keep this name');
+        await submit();
+
+        expect(onProjectCreate).toHaveBeenCalledTimes(1);
+        expect(nameInput()).toHaveValue('Keep this name');
+    });
+});

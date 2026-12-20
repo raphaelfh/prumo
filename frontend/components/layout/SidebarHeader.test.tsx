@@ -12,10 +12,10 @@
  * Radix pointer behaviour in jsdom.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, within} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {MemoryRouter} from 'react-router';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
@@ -27,7 +27,15 @@ vi.mock('@/hooks/useProjectsList', () => ({
   useProjectsList: () => ({...listState, retry, switchProject: vi.fn()}),
 }));
 
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/services/projectsService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/projectsService')>()),
+  createProject: vi.fn(),
+}));
+
 import {SidebarHeader} from '@/components/layout/SidebarHeader';
+import {project as projectCopy} from '@/lib/copy/project';
+import {createProject} from '@/services/projectsService';
 
 const ALPHA = {id: 'p1', name: 'Alpha'};
 
@@ -93,5 +101,38 @@ describe('SidebarHeader project switcher', () => {
 
     expect(within(menu).getByRole('menuitem', {name: 'Create new project'})).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', {name: 'Back to projects'})).toBeInTheDocument();
+  });
+});
+
+describe('SidebarHeader create project', () => {
+  it('navigates to the returned project exactly once', async () => {
+    vi.mocked(createProject).mockResolvedValue({ok: true, data: {projectId: 'new-1'}});
+    const visits: string[] = [];
+    function Where() {
+      const location = useLocation();
+      visits.push(location.pathname);
+      return <div data-testid="where">{location.pathname}</div>;
+    }
+    listState = {projects: [], loading: false, isError: false};
+    const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/projects/old']}>
+          <SidebarHeader open onOpenChange={() => {}} />
+          <Routes>
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('menuitem', {name: 'Create new project'}));
+    await user.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'Fresh review');
+    await user.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1'));
+    expect(createProject).toHaveBeenCalledTimes(1);
+    expect(visits.filter((p) => p === '/projects/new-1')).toHaveLength(1);
   });
 });

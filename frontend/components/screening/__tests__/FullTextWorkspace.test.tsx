@@ -10,6 +10,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -30,7 +31,6 @@ vi.mock('@/components/runs/RunPdfContent', () => ({
 import {toast} from 'sonner';
 
 import {SendToFullTextButton} from '@/components/screening/ScreeningToolbarActions';
-import {TooltipProvider} from '@/components/ui/tooltip';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {fetchMainFileInfo} from '@/services/articlesService';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
@@ -399,9 +399,9 @@ describe('Send to full text', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
       <QueryClientProvider client={client}>
-        <TooltipProvider delayDuration={0}>
+        <MemoryRouter>
           <SendToFullTextButton projectId="p1" config={cfg} />
-        </TooltipProvider>
+        </MemoryRouter>
       </QueryClientProvider>,
     );
     return {invalidate};
@@ -412,12 +412,10 @@ describe('Send to full text', () => {
     ['full text is off', {full_text_reviewer_count: null}, 'Full-text screening is off'],
     ['the protocol has no reasons', {exclusion_reasons: []}, 'Add exclusion reasons to the protocol first'],
     ['nothing is ready', {full_text_ready: 0}, 'No records are ready for full text'],
-  ])('disabled with its tooltip when %s', async (_case, overrides, tooltip) => {
-    const user = userEvent.setup();
+  ])('disabled with its reason shown as text when %s', async (_case, overrides, reason) => {
     renderSend(ftConfig({...MANAGER, full_text_ready: 3, ...overrides}));
     expect(sendButton()).toBeDisabled();
-    await user.hover(sendButton().parentElement!);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(tooltip);
+    expect(await screen.findByText(reason, {exact: false})).toBeVisible();
   });
 
   it('busy while sending', async () => {

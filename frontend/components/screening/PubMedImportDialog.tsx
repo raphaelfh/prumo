@@ -18,6 +18,7 @@ import {
   useStartPubmedImport,
   useTrackedImportRunId,
 } from '@/hooks/screening/usePubmedImport';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
@@ -31,7 +32,6 @@ interface PubMedImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  canManage: boolean;
 }
 
 function inputErrorMessage(result: Extract<PmidParseResult, {ok: false}>): string {
@@ -173,8 +173,8 @@ export function PubMedImportDialog({
   open,
   onOpenChange,
   projectId,
-  canManage,
 }: PubMedImportDialogProps) {
+  const {isManager: canManage} = useProjectMemberRole(projectId);
   const [tab, setTab] = useState<InputTab>('csv');
   const [text, setText] = useState('');
   const [csv, setCsv] = useState<{name: string; result: PmidParseResult} | null>(null);
