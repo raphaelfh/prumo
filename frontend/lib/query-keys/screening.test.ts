@@ -81,3 +81,14 @@ describe('screeningKeys.scope', () => {
     expect(client.getQueryState(screeningKeys.scope('p2', 'included'))?.isInvalidated).toBe(false);
   });
 });
+
+describe('screeningKeys.overview', () => {
+  it('sits under the project prefix, so every screening write refreshes it', async () => {
+    expect(screeningKeys.overview('p')).toEqual(['screening', 'project', 'p', 'overview']);
+    expect(partialMatchKey(screeningKeys.overview('p'), screeningKeys.project('p'))).toBe(true);
+    const client = new QueryClient();
+    client.setQueryData(screeningKeys.overview('p'), {ok: true});
+    await invalidateScreening(client, 'p');
+    expect(client.getQueryState(screeningKeys.overview('p'))?.isInvalidated).toBe(true);
+  });
+});

@@ -2,8 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {Link, useParams, useSearchParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/services/projectsService";
-import {LayoutDashboard} from "lucide-react";
-import {ComingSoonPanel} from "@/components/layout/ComingSoonPanel";
+import {OverviewTab} from "@/components/overview/OverviewTab";
 import {ArticlesList} from "@/components/articles/ArticlesList";
 import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
@@ -304,7 +303,13 @@ export default function ProjectView() {
         return <ProjectSettings projectId={projectId || ''} />;
 
       case 'overview':
-        return <ComingSoonPanel title={t('layout', 'navOverview')} icon={LayoutDashboard} />;
+        return (
+            <OverviewTab
+                projectId={projectId || ''}
+                onOpenImport={setImportDialog}
+                onOpenAddArticle={openArticleEditorAdd}
+            />
+        );
 
       case 'screening':
         return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;

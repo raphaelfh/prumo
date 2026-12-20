@@ -31,6 +31,7 @@ import {screening} from './screening';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {external} from './external';
+import {overview} from './overview';
 
 export {
     common,
@@ -73,6 +74,7 @@ const copy = {
     duplicates,
     protocol,
     external,
+    overview,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

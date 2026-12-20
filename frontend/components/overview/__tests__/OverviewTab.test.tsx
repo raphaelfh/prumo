@@ -1,0 +1,187 @@
+/**
+ * OverviewTab: loading, error, forbidden, new project, viewer and the single next action.
+ * One projection request per load; the role-specific figures are the cards' (OverviewCards).
+ */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {delay, http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
+import {describe, expect, it, vi} from 'vitest';
+
+// A session token: apiClient refuses to send a request without one.
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+// PostgREST reads the new-project state's import menu inherits from the Articles empty state.
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
+}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+
+import {OverviewTab} from '@/components/overview/OverviewTab';
+import type {ProjectOverviewRead} from '@/services/projectOverviewService';
+import {overviewFixture} from '@/test/helpers/overviewFixtures';
+import {server} from '@/test/mocks/server';
+
+const ENDPOINT = '*/api/v1/projects/:projectId/overview';
+const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const fail = (status: number, code: string) =>
+  HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
+const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false, next_action: null} as const;
+const NEW_PROJECT = {references: {total: 0, removed_duplicates: 0}} as const;
+
+function renderTab() {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  const onOpenImport = vi.fn();
+  const onOpenAddArticle = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/projects/p1?tab=overview']}>
+        <OverviewTab projectId="p1" onOpenImport={onOpenImport} onOpenAddArticle={onOpenAddArticle}/>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return {onOpenImport, onOpenAddArticle};
+}
+
+const serve = (over: Partial<ProjectOverviewRead> = {}) =>
+  server.use(http.get(ENDPOINT, () => ok(overviewFixture(over))));
+
+describe('OverviewTab states', () => {
+  it('shows a skeleton while the read is in flight, never an empty page', async () => {
+    server.use(http.get(ENDPOINT, async () => {
+      await delay('infinite');
+      return ok(overviewFixture());
+    }));
+    renderTab();
+
+    expect(await screen.findByTestId('overview-loading')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Nothing needs your attention right now.')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('shows the error with Try again, and the data after a retry', async () => {
+    let calls = 0;
+    server.use(http.get(ENDPOINT, () => (++calls === 1 ? fail(500, 'INTERNAL') : ok(overviewFixture()))));
+    renderTab();
+
+    expect(await screen.findByText('Could not load the overview')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+    expect(await screen.findByRole('link', {name: 'Screen titles and abstracts'})).toBeInTheDocument();
+    expect(screen.queryByText('Could not load the overview')).toBeNull();
+  });
+
+  it.each([403, 404])('answers %s with a no-access message and no retry', async (status) => {
+    server.use(http.get(ENDPOINT, () => fail(status, 'FORBIDDEN')));
+    renderTab();
+
+    expect(await screen.findByText('You do not have access to this project.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
+  });
+
+  it('makes exactly one API request per load', async () => {
+    serve();
+    const seen: string[] = [];
+    const onStart = ({request}: {request: Request}) => {
+      if (request.url.includes('/api/v1/')) seen.push(new URL(request.url).pathname);
+    };
+    server.events.on('request:start', onStart);
+    renderTab();
+
+    await screen.findByRole('link', {name: 'Screen titles and abstracts'});
+    server.events.removeListener('request:start', onStart);
+
+    expect(seen).toEqual(['/api/v1/projects/p1/overview']);
+  });
+});
+
+describe('OverviewTab next action', () => {
+  it('renders the single primary action as a link built from the server href', async () => {
+    serve();
+    renderTab();
+
+    const link = await screen.findByRole('link', {name: 'Screen titles and abstracts'});
+
+    expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract&status=to_screen'));
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
+    import_references: 'Import references',
+    plan_eligibility: 'Plan eligibility criteria',
+    set_up_screening: 'Set up screening',
+    enroll_references: 'Enroll references in screening',
+    screen_title_abstract: 'Screen titles and abstracts',
+    screen_full_text: 'Screen full texts',
+    resolve_conflicts: 'Resolve conflicts',
+    send_to_full_text: 'Send to full text',
+    attach_missing_pdfs: 'Attach missing PDFs',
+    set_up_extraction: 'Set up data extraction',
+    open_included_reports: 'Open included reports',
+  };
+
+  it.each(Object.entries(LABELS))('labels %s as "%s"', async (labelKey, label) => {
+    serve({next_action: {label_key: labelKey as keyof typeof LABELS, href: '?tab=articles'}});
+    renderTab();
+
+    expect(await screen.findByRole('link', {name: label})).toHaveAttribute('href', expect.stringContaining('tab=articles'));
+  });
+
+  it('says nothing needs attention when a reviewer has no action', async () => {
+    serve({can_manage: false, can_arbitrate: false, next_action: null});
+    renderTab();
+
+    expect(await screen.findByText('Nothing needs your attention right now.')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('gives a viewer no action and no button, only a note', async () => {
+    serve(VIEWER);
+    renderTab();
+
+    expect(await screen.findByText('You have view-only access to this project.')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Nothing needs your attention right now.')).toBeNull();
+  });
+});
+
+describe('OverviewTab new project', () => {
+  it('shows the three entry actions instead of a next-step block', async () => {
+    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
+    const {onOpenAddArticle} = renderTab();
+
+    expect(await screen.findByText('No references yet')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: 'Import references'})).toHaveLength(1);
+    expect(screen.queryByRole('link', {name: 'Import references'})).toBeNull();
+    expect(screen.getByRole('link', {name: 'Plan eligibility first'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('tab=protocol&section=eligibility'),
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Add manually'}));
+    expect(onOpenAddArticle).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the chosen import method', async () => {
+    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
+    const {onOpenImport} = renderTab();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+
+    expect(onOpenImport).toHaveBeenCalledWith('ris');
+  });
+
+  it('shows a viewer of a new project text only', async () => {
+    serve({...NEW_PROJECT, ...VIEWER});
+    renderTab();
+
+    expect(await screen.findByText('No references yet')).toBeInTheDocument();
+    expect(screen.getByText('References appear here once a team member adds them.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull());
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
