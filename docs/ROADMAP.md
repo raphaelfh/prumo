@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-10-23
+last_reviewed: 2026-12-20
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-10-23 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-20 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -47,6 +47,34 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   PubMed import, human title/abstract screening and PRISMA counts (slice A),
   then an AI pre-screen with on-read calibration (slice B). It narrows the
   05-03 design, which stays background.
+
+- [ ] **Review continuity roadmap** — walk a review from protocol to
+  reporting without losing the thread: one project-section resolver,
+  empty/loading/error states and one import menu, one explicit article scope
+  (Included reports, All articles, Externally selected) shared by Extraction,
+  Quality Assessment, AI batches and export, missing-PDF handling, a
+  role-aware Overview, AI pre-screen, related publications grouped into
+  studies, reporting outputs and an analysis-ready export. Eleven slices, each
+  its own PR, ordered in the spec's §6. Approved 2026-12-20 in
+  [`docs/superpowers/specs/2026-12-20-puraite-roadmap-design.md`](superpowers/specs/2026-12-20-puraite-roadmap-design.md);
+  slice `routing` is planned in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-routing.md`](superpowers/plans/2026-12-20-puraite-roadmap-routing.md).
+
+## Deferred non-goals of the review-continuity roadmap
+
+Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
+
+- [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
+- [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
+- [ ] **Protocol document import and revision diff.**
+- [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
+- [ ] **GRADE certainty assessment.**
+- [ ] **Embedded R or any in-app estimate** — the analysis slice maps roles, previews and exports only.
+- [ ] **Trial-registry (NCT/DRKS) auto-linking.**
+- [ ] **Quick-evidence and standalone statistics entry modes.**
+- [ ] **PRISMA-trAIce toggle and DOCX/PPTX export.**
+- [ ] **MCP tools for screening and deduplication.**
+- [ ] **Fuzzy deduplication.**
 
 ## Recently shipped (2026-Q2)
 
