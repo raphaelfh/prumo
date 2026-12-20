@@ -1,21 +1,38 @@
 /**
- * Reports chosen outside prumo. The preview of a pending selection and the
- * write both sit under `screeningKeys.project`, so a write refreshes every
- * screening read (scope, PRISMA, previews); the project's article lists
- * refresh with it.
+ * Reports chosen outside prumo. The selection and the preview of a pending
+ * one sit under `screeningKeys.project`, so a write refreshes every screening
+ * read (scope, PRISMA, previews, the selection itself); the project's article
+ * lists refresh with it.
  */
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 
 import type {ApiError} from '@/integrations/api/client';
 import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import {
+  deleteExternalSelection,
+  fetchExternalSelection,
   previewExternalSelection,
   putExternalSelection,
   type ExternalPreviewRead,
+  type ExternalSelectionRead,
   type ExternalSelectionResult,
   type ExternalSelectionWrite,
 } from '@/services/externalSelectionService';
+
+/** The project's active external selection: every member reads it, only a manager gets the overlap flags. */
+export function useExternalSelectionList(projectId: string) {
+  return useQuery<ExternalSelectionRead, Error>({
+    queryKey: screeningKeys.externalSelection(projectId),
+    enabled: Boolean(projectId),
+    refetchOnMount: 'always',
+    queryFn: async () => {
+      const result = await fetchExternalSelection(projectId);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+  });
+}
 
 /** What selecting these reports would do. Always refetched: another manager's write moves it. */
 export function useExternalPreview(projectId: string, articleIds: string[]) {
@@ -31,6 +48,11 @@ export function useExternalPreview(projectId: string, articleIds: string[]) {
   });
 }
 
+/** A selection changed: every screening read (scope, PRISMA, previews, this list) and the article lists refetch. */
+function refreshAfterWrite(queryClient: QueryClient, projectId: string) {
+  return Promise.all([invalidateScreening(queryClient, projectId), invalidateProjectArticles(queryClient, projectId)]);
+}
+
 export function useSelectExternal(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<ExternalSelectionResult, ApiError, ExternalSelectionWrite>({
@@ -40,7 +62,23 @@ export function useSelectExternal(projectId: string) {
       return result.data;
     },
     // A refusal means the reports moved under the caller: refetch on failure too.
-    onSettled: () =>
-      Promise.all([invalidateScreening(queryClient, projectId), invalidateProjectArticles(queryClient, projectId)]),
+    onSettled: () => refreshAfterWrite(queryClient, projectId),
+  });
+}
+
+/**
+ * Remove selections one request at a time: the API has no bulk delete. It stops
+ * at the first failure, and the refetch in `onSettled` shows what is left.
+ */
+export function useRemoveExternalSelection(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string[]>({
+    mutationFn: async (articleIds) => {
+      for (const articleId of articleIds) {
+        const result = await deleteExternalSelection(projectId, articleId);
+        if (!result.ok) throw result.error;
+      }
+    },
+    onSettled: () => refreshAfterWrite(queryClient, projectId),
   });
 }

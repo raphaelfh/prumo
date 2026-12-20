@@ -11,6 +11,7 @@ import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import type {PrismaCountsRead} from '@/services/screeningService';
@@ -68,9 +69,6 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
   );
 }
 
-// UTC, so a calendar date the manager typed never shifts a day with the viewer's time zone.
-const EXTERNAL_DATE = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium', timeZone: 'UTC'});
-
 /**
  * Reports chosen outside prumo, by source and date. What was screened before
  * they were selected is never counted here: it is "Not recorded", a literal,
@@ -84,7 +82,7 @@ function externalLines(counts: PrismaCountsRead): Line[] {
         .replace('{{source}}', source)
         .replace(
           '{{date}}',
-          selected_on ? EXTERNAL_DATE.format(new Date(selected_on)) : t('screening', 'prismaExternalDateUnknown'),
+          selected_on ? formatCalendarDate(selected_on) : t('screening', 'prismaExternalDateUnknown'),
         ),
       count,
     })),

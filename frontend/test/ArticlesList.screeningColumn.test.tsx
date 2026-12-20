@@ -19,6 +19,10 @@ vi.mock('@/services/articlesService', () => ({
   fetchArticleIdsWithMainFile: vi.fn(async () => ({ok: true, data: [] as string[]})),
   fetchArticlePdfSignedUrl: vi.fn(),
 }));
+vi.mock('@/services/externalSelectionService', () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
+}));
+
 vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),

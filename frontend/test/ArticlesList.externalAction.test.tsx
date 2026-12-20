@@ -20,6 +20,7 @@ vi.mock("@/services/articlesService", () => ({
 }));
 
 vi.mock("@/services/externalSelectionService", () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
     previewExternalSelection: vi.fn(),
     putExternalSelection: vi.fn(),
 }));

@@ -51,6 +51,7 @@ import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
 import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
+import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
@@ -1208,7 +1209,6 @@ export function ArticlesList({
                         {/* Actions sit on the same row as search, separated from the
                             view controls by a hairline: import / export / add. */}
                         <Separator orientation="vertical" className="h-4 bg-border/60"/>
-                        <>
                         <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
                             {(button) => <ImportMenu projectId={projectId} onSelect={selectImport}>{button}</ImportMenu>}
                         </ToolbarAction>
@@ -1224,7 +1224,7 @@ export function ArticlesList({
                             onClick={onOpenAddArticle}
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
-                        </>
+                        <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
                         <div className="flex items-center gap-2 shrink-0 ml-auto">
                             {selectedArticles.size === 0 ? (
                                 <ListCount
