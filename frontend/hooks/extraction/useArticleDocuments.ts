@@ -9,21 +9,14 @@
  * "requires the document to be indexed" empty state as soon as parsing lands.
  */
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 
 import { articleFileSourceFromStorageKey } from '@prumo/pdf-viewer';
-import { articleKeys } from '@/lib/query-keys';
-import {
-  listArticleFiles,
-  type ArticleFileListItem,
-} from '@/services/articleFilesService';
+import type { ArticleFileListItem } from '@/services/articleFilesService';
+import { PENDING_POLL_MS, useArticleFilesQuery } from './useArticleFilesQuery';
 import {
   useArticleTextBlocks,
   type ArticleTextBlock,
 } from './useArticleTextBlocks';
-
-const FILES_STALE_MS = 60_000;
-const PENDING_POLL_MS = 4000;
 
 type PDFLazySource = ReturnType<typeof articleFileSourceFromStorageKey>;
 
@@ -57,18 +50,7 @@ export interface UseArticleDocumentsResult {
 export function useArticleDocuments(
   articleId: string | null | undefined,
 ): UseArticleDocumentsResult {
-  const filesQuery = useQuery({
-    queryKey: articleKeys.files(articleId ?? ''),
-    enabled: Boolean(articleId),
-    staleTime: FILES_STALE_MS,
-    queryFn: () => listArticleFiles(articleId as string),
-    refetchInterval: (query) => {
-      const data = query.state.data as ArticleFileListItem[] | undefined;
-      return data?.some((f) => f.extractionStatus === 'pending')
-        ? PENDING_POLL_MS
-        : false;
-    },
-  });
+  const filesQuery = useArticleFilesQuery(articleId);
 
   const files = useMemo(() => filesQuery.data ?? [], [filesQuery.data]);
 

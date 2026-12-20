@@ -162,6 +162,11 @@ export const screening = {
   taProvenanceSolo: 'Included at title/abstract · 1 reviewer',
   taProvenanceMaybe: 'Maybe at title/abstract · {{n}} reviewers, {{kind}}',
   taProvenanceMaybeSolo: 'Maybe at title/abstract · 1 reviewer',
+  attachPdf: 'Attach PDF',
+  pdfMissingNotice: 'No PDF yet. Attach one to read the full text beside the decision.',
+  parseFailedNotice: 'The PDF is attached, but its text could not be parsed. Retry the parse, or attach another file.',
+  retryParse: 'Retry parse',
+  notRetrievedAttached: 'A PDF is attached now. The outcome stays Not retrieved until a reviewer changes it.',
   pdfFoundLater: 'PDF found later? Rule on this report.',
 
   // Conflicts and arbitration

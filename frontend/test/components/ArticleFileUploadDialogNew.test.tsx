@@ -51,6 +51,15 @@ async function pickAndSubmit(files: File[]) {
 }
 
 describe('ArticleFileUploadDialogNew invalidation', () => {
+    it('refreshes the project article lists so the Articles PDF badge re-reads', async () => {
+        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined} as never);
+        const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
+
+        await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
+        expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('proj-1')});
+        expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.library('proj-1')});
+    });
+
     it('invalidates the screening family and the article files after an upload', async () => {
         vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined} as never);
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);

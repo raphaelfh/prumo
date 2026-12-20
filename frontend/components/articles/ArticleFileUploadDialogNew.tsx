@@ -37,6 +37,7 @@ import {FILE_ROLE_DESCRIPTIONS, FILE_ROLE_LABELS, FILE_ROLES, FILE_UPLOAD_CONFIG
 import {formatFileSize, generateStorageKey, validateFile} from "@/lib/file-validation";
 import {t} from "@/lib/copy";
 import {articleKeys} from "@/lib/query-keys";
+import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 import {fetchMainFileInfo, uploadArticleFile} from "@/services/articlesService";
 
@@ -350,9 +351,10 @@ export function ArticleFileUploadDialogNew({
     if (failedFiles > 0 && completedFiles === 0) {
       toast.error(t('articles', 'uploadFilesError') + ': ' + (failures.join('; ') || t('articles', 'errorUnknown')));
     } else if (completedFiles > 0) {
-      // The files landed, so `has_pdf` on the screening rows and the article's
-      // files list are stale until they refetch.
+      // The files landed, so `has_pdf` on the screening rows, the article's
+      // files list and the Articles PDF badge are stale until they refetch.
       void invalidateScreening(queryClient, projectId);
+      void invalidateProjectArticles(queryClient, projectId);
       if (articleId) void queryClient.invalidateQueries({queryKey: articleKeys.files(articleId)});
       if (failedFiles > 0) {
         toast.warning(t('articles', 'uploadPartialCount').replace('{{completed}}', String(completedFiles)).replace('{{failed}}', String(failedFiles)));
