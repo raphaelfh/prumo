@@ -56,6 +56,7 @@ from app.services.screening_outcome import (
     Outcome,
     caller_status,
     derive_state,
+    is_exclude,
     is_include,
     record_status,
     reveals_peers,
@@ -238,6 +239,35 @@ async def included_article_ids(db: AsyncSession, project_id: UUID) -> ScopeResol
         else len(await full_text_candidates(db, project_id=project_id, ta_reviewer_count=ta_count))
     )
     return ScopeResolution("configured", ids, awaiting)
+
+
+async def excluded_article_ids(db: AsyncSession, project_id: UUID) -> frozenset[UUID]:
+    """Articles whose CURRENT outcome in a live phase is ``exclude``: THE "internally excluded" rule.
+
+    The sibling of ``included_article_ids``: title/abstract always (when configured),
+    full text only while it is on. Pending, conflict and ``not_retrieved`` have no
+    ``exclude`` outcome, so they never appear here. Outcomes only: no decision,
+    reviewer or conflict leaves this function.
+    """
+    project = await ProjectRepository(db).get_by_id(project_id)
+    project_settings = project.settings if project else None
+    repo = ScreeningRepository(db)
+    excluded: set[UUID] = set()
+    for phase in (TITLE_ABSTRACT, FULL_TEXT):
+        count = reviewer_count_of(project_settings, phase)
+        if count is None:
+            continue
+        snapshots = await assignment_states(
+            db, project_id=project_id, phase=phase, reviewer_count=count
+        )
+        gone = {
+            assignment_id for assignment_id, snap in snapshots.items() if is_exclude(snap.state)
+        }
+        if not gone:
+            continue
+        by_article = await repo.live_assignment_ids_by_article(project_id=project_id, phase=phase)
+        excluded |= {article for article, assignment in by_article.items() if assignment in gone}
+    return frozenset(excluded)
 
 
 def _check_decision_for_phase(

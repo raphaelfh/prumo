@@ -77,6 +77,11 @@ def is_include(state: AssignmentState) -> bool:
     return state.outcome is not None and state.outcome.decision == "include"
 
 
+def is_exclude(state: AssignmentState) -> bool:
+    """THE excluded-outcome test: a decided state whose outcome is ``exclude``."""
+    return state.outcome is not None and state.outcome.decision == "exclude"
+
+
 def derive_state(
     reviewer_count: int,
     decisions: Sequence[CurrentDecision],

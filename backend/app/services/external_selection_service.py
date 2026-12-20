@@ -1,0 +1,234 @@
+"""External selections (spec 5.6): the guard, the write, the preview, the read and the scope rule.
+
+``owned_selection`` is THE selection-in-project guard (`backend/AGENTS.md` § Ownership
+guards): the ACTIVE selection of an article in its project, scope in the WHERE clause;
+a missing, foreign or removed one raise the same error. ``external_scope_ids`` is THE
+external scope rule: the active selection of live articles minus the internally
+excluded (``screening_review_service.excluded_article_ids``). Nothing re-derives either.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from uuid import UUID
+
+from sqlalchemy import Select, and_, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.article import Article
+from app.models.external_selection import ExternalSelection
+from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.external_selection import (
+    ExternalPreviewItem,
+    ExternalPreviewRead,
+    ExternalPreviewStatus,
+    ExternalSelectionItem,
+    ExternalSelectionRead,
+    ExternalSelectionResult,
+    ExternalSelectionWrite,
+    ExternalSkipped,
+)
+from app.services.article_read_service import owned_articles
+from app.services.screening_review_service import excluded_article_ids
+
+_INSERT_CHUNK = 1000
+
+
+class ExternalSelectionNotFoundError(Exception):
+    """No ACTIVE selection of that article in this project (missing, foreign or removed)."""
+
+
+async def owned_selection(
+    db: AsyncSession, *, project_id: UUID, article_id: UUID
+) -> ExternalSelection:
+    stmt = select(ExternalSelection).where(
+        ExternalSelection.project_id == project_id,
+        ExternalSelection.article_id == article_id,
+        ExternalSelection.removed_at.is_(None),
+    )
+    row = (await db.execute(stmt)).scalar_one_or_none()
+    if row is None:
+        raise ExternalSelectionNotFoundError("External selection not found")
+    return row
+
+
+def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
+    """Active selections whose article is still in the project and is not a removed duplicate."""
+    return (
+        select(ExternalSelection)
+        .join(
+            Article,
+            and_(
+                Article.id == ExternalSelection.article_id,
+                Article.project_id == ExternalSelection.project_id,
+            ),
+        )
+        .where(
+            ExternalSelection.project_id == project_id,
+            ExternalSelection.removed_at.is_(None),
+            ~removed_duplicate(Article),
+        )
+    )
+
+
+async def active_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
+    stmt = _active_live(project_id).with_only_columns(ExternalSelection.article_id)
+    return sorted((await db.execute(stmt)).scalars().all())
+
+
+async def active_count(db: AsyncSession, project_id: UUID) -> int:
+    stmt = _active_live(project_id).with_only_columns(func.count())
+    return int((await db.execute(stmt)).scalar_one())
+
+
+async def external_scope_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
+    selected = await active_ids(db, project_id)
+    if not selected:
+        return []
+    excluded = await excluded_article_ids(db, project_id)
+    return [article_id for article_id in selected if article_id not in excluded]
+
+
+async def preview(
+    db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID]
+) -> ExternalPreviewRead:
+    ids = await owned_articles(db, project_id=project_id, article_ids=article_ids)
+    titles = dict(
+        (
+            await db.execute(
+                select(Article.id, Article.title).where(
+                    Article.id.in_(ids), Article.project_id == project_id
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
+    removed = await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=ids)
+    active = set(await active_ids(db, project_id))
+    excluded = await excluded_article_ids(db, project_id)
+    items: list[ExternalPreviewItem] = []
+    for article_id in ids:
+        status: ExternalPreviewStatus
+        if article_id in removed:
+            status = "removed_duplicate"
+        elif article_id in active:
+            status = "already_selected"
+        elif article_id in excluded:
+            status = "overlap"
+        else:
+            status = "will_enter"
+        items.append(
+            ExternalPreviewItem(article_id=article_id, title=titles.get(article_id), status=status)
+        )
+    overlapping = sum(1 for item in items if item.status == "overlap")
+    will_enter = sum(1 for item in items if item.status == "will_enter")
+    return ExternalPreviewRead(
+        items=items,
+        entering=will_enter + overlapping,
+        overlapping=overlapping,
+        already_selected=sum(1 for item in items if item.status == "already_selected"),
+        refused=sum(1 for item in items if item.status == "removed_duplicate"),
+    )
+
+
+async def select_articles(
+    db: AsyncSession, project_id: UUID, user_id: UUID, body: ExternalSelectionWrite
+) -> ExternalSelectionResult:
+    """Select the reports; an ACTIVE selection is left alone, a removed one is re-selected.
+
+    One ``INSERT ... ON CONFLICT DO UPDATE ... WHERE removed_at IS NOT NULL``: the
+    returned ids are exactly the rows written. A foreign or unknown id raises
+    ``ArticleNotFoundError`` for the whole request before anything is written.
+    """
+    ids = await owned_articles(db, project_id=project_id, article_ids=body.article_ids)
+    removed = await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=ids)
+    enterable = [article_id for article_id in ids if article_id not in removed]
+    skipped = [
+        ExternalSkipped(article_id=article_id, reason="removed_duplicate")
+        for article_id in ids
+        if article_id in removed
+    ]
+    written: list[UUID] = []
+    # Chunked: 5,000 ids x 6 columns nears asyncpg's 32,767 bind-parameter limit.
+    for start in range(0, len(enterable), _INSERT_CHUNK):
+        insertion = insert(ExternalSelection).values(
+            [
+                {
+                    "project_id": project_id,
+                    "article_id": article_id,
+                    "source": body.source,
+                    "selected_on": body.selected_on,
+                    "note": body.note,
+                    "created_by": user_id,
+                }
+                for article_id in enterable[start : start + _INSERT_CHUNK]
+            ]
+        )
+        stmt = insertion.on_conflict_do_update(
+            index_elements=["project_id", "article_id"],
+            set_={
+                "source": insertion.excluded.source,
+                "selected_on": insertion.excluded.selected_on,
+                "note": insertion.excluded.note,
+                "created_by": insertion.excluded.created_by,
+                "created_at": func.now(),
+                "removed_at": None,
+                "removed_by": None,
+            },
+            where=ExternalSelection.removed_at.is_not(None),
+        ).returning(ExternalSelection.article_id)
+        written.extend((await db.execute(stmt)).scalars().all())
+    excluded = await excluded_article_ids(db, project_id) if written else frozenset()
+    return ExternalSelectionResult(
+        selected=len(written),
+        already_selected=len(enterable) - len(written),
+        overlapping=sum(1 for article_id in written if article_id in excluded),
+        skipped=skipped,
+    )
+
+
+async def remove(db: AsyncSession, project_id: UUID, article_id: UUID, user_id: UUID) -> None:
+    row = await owned_selection(db, project_id=project_id, article_id=article_id)
+    row.removed_at = func.now()
+    row.removed_by = user_id
+    await db.flush()
+    await db.refresh(row)
+
+
+async def read(
+    db: AsyncSession, project_id: UUID, *, include_overlap: bool
+) -> ExternalSelectionRead:
+    stmt = (
+        _active_live(project_id)
+        .with_only_columns(
+            ExternalSelection.article_id,
+            Article.title,
+            ExternalSelection.source,
+            ExternalSelection.selected_on,
+            ExternalSelection.note,
+            ExternalSelection.created_at,
+        )
+        .order_by(ExternalSelection.created_at.desc(), ExternalSelection.article_id)
+    )
+    rows = (await db.execute(stmt)).all()
+    excluded = await excluded_article_ids(db, project_id) if include_overlap else None
+    items = [
+        ExternalSelectionItem(
+            article_id=row.article_id,
+            title=row.title,
+            source=row.source,
+            selected_on=row.selected_on,
+            note=row.note,
+            selected_at=row.created_at,
+            overlap=None if excluded is None else row.article_id in excluded,
+        )
+        for row in rows
+    ]
+    return ExternalSelectionRead(
+        items=items,
+        count=len(items),
+        overlap_count=None if excluded is None else sum(1 for item in items if item.overlap),
+    )
