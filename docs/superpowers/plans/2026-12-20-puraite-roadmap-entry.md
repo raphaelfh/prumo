@@ -2140,3 +2140,43 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
 | API types regenerated | `git diff` of `frontend/types/api/{openapi.json,schema.d.ts}` in Task 2 commit; `API Contract` CI job |
 | Copy keys / knip / vulture | Step "Verify" of Tasks 3 to 7 and the gate sweep in Task 8 |
 | E2E updated: `projects.e2e.ts`, `screening.ui.e2e.ts` | Task 8 |
+
+## Panel amendments (2026-12-20) — binding, they override the task text
+
+1. **Task 1** — `_write_one` is typed
+   `-> Literal["created", "skipped", "MISSING_TITLE", "INSERT_FAILED"]`
+   (mypy ratchet: a plain `str` cannot feed the `reason` Literal field).
+2. **Task 1** — `RisArticleRecord` caps every free field, not only `title` and
+   `abstract`: `authors` and `keywords` at most 200 items of at most 500
+   characters, `ris_fields` at most 100 keys with values of at most 5000
+   characters. Add one test per cap (422).
+3. **Task 4** — `useLibraryArticlesQuery` sets `structuralSharing: false`:
+   `ArticlesList` recomputes the PDF badge in an effect keyed on the `articles`
+   reference, so an equal refetch must still yield a new array. Add the test
+   "an equal refetch re-reads the main-file ids".
+4. **Task 4 and Task 6** — every new hook call in `ProjectView` goes above its
+   early returns (rules of hooks).
+5. **Task 6** — `ImportMenu` declares `children: ReactNode`, not `ReactElement`
+   (`ToolbarAction` hands its render prop a `ReactNode`).
+6. **Task 6** — no `ImportDialogsContext`. `ProjectView` owns the PubMed dialog
+   state and passes `onOpenPubmedImport` to `ScreeningTab` as a prop, which
+   passes it to `PubMedImportButton`. Delete the context, its provider and its
+   test from the task. Screening tests pass the prop instead of a wrapper.
+7. **Task 6** — `ProjectView` does not call `useProjectMemberRole`; the
+   component that needs the role (`ImportMenu`, `PubMedImportDialog`) reads it
+   itself. Tests that mount those components mock
+   `@/hooks/useProjectMemberRole`.
+8. **Task 6** — its Files list also includes
+   `frontend/test/ArticlesList.toolbar.test.tsx`,
+   `ArticlesList.rowControls.test.tsx`, `ArticlesList.deleteGate.test.tsx` and
+   `ArticlesList.screeningColumn.test.tsx`: rename the props they pass to the
+   new ones and move the menu assertions to the `ImportMenu` item labels.
+9. **Task 3** — add a `SidebarHeader` test: creating a project navigates to
+   the returned id exactly once.
+10. **Task 5** — do not re-export `invalidateProjectArticles` from
+    `query-keys/index.ts` unless a production consumer imports it from there.
+11. **Task 5 then Task 6 run in that order**, never in parallel (both edit
+    `frontend/lib/copy/articles.ts`).
+12. **Task 7** — write the `NotSetUp` regression as real test code before the
+    change. **Task 8** — read `frontend/e2e/screening.ui.e2e.ts` first and
+    change a selector only where this slice changed the rendered text.
