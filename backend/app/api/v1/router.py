@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     ai_context,
     ai_policy,
     article_delete,
+    article_file_match,
     article_files,
     article_ris_import,
     article_scope,
@@ -179,6 +180,12 @@ api_router.include_router(
 
 api_router.include_router(
     article_delete.router,
+    prefix="/projects",
+    tags=["articles"],
+)
+
+api_router.include_router(
+    article_file_match.router,
     prefix="/projects",
     tags=["articles"],
 )

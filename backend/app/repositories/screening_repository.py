@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, select
+from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,7 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
+from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.schemas.screening import ScreeningPhase
 
@@ -75,6 +76,17 @@ _S = TypeVar("_S", bound=Select[Any])
 def _narrowed(stmt: _S, column: QueryableAttribute[UUID], ids: Sequence[UUID] | None) -> _S:
     """Narrow a project-scoped read to ``ids``; ``None`` keeps the whole project."""
     return stmt if ids is None else stmt.where(column.in_(ids))
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityRow:
+    """A live full-text report and the identifiers it can be matched on; nothing of its screening state."""
+
+    article_id: UUID
+    title: str
+    doi_key: str | None
+    pmid: str | None
+    has_main: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,6 +330,28 @@ class ScreeningRepository:
             ScreeningAssignment.id.is_(None), *_QUEUE_ORDER, Article.created_at, Article.id
         )
         return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
+
+    async def full_text_identity_rows(
+        self, *, project_id: UUID, doi_keys: Sequence[str], pmids: Sequence[str]
+    ) -> list[IdentityRow]:
+        """The project's live full-text reports whose DOI (``doi_match_key``) or PMID is listed.
+
+        Same row set as ``record_rows(project_id, FULL_TEXT)``: built from ``live_assignments``
+        (a live full-text assignment, the article still in the project, not a removed
+        duplicate). Oldest first, then id.
+        """
+        if not doi_keys and not pmids:
+            return []
+        doi_key = doi_match_key(Article.doi)
+        stmt = (
+            live_assignments(project_id, FULL_TEXT)
+            .with_only_columns(
+                Article.id, Article.title, doi_key, Article.pmid, has_main_pdf(Article)
+            )
+            .where(or_(doi_key.in_(list(doi_keys)), Article.pmid.in_(list(pmids))))
+            .order_by(Article.created_at, Article.id)
+        )
+        return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def add_decision(
         self,

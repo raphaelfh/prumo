@@ -1,7 +1,8 @@
 /**
  * The workspace toolbar's actions: the PubMed import (every member except a
  * viewer), enrolment and "Send to full text" (manager), "Export excluded
- * reports" (every member, full text) and "Start screening" (a reviewer with
+ * reports" (every member, full text), the "Missing PDFs (n)" shortcut (full
+ * text) and "Start screening" (a reviewer with
  * records left). Which ones render is the workspace's call.
  */
 import {useQueryClient} from '@tanstack/react-query';
@@ -24,6 +25,7 @@ import {duplicatesQueryOptions} from '@/hooks/screening/useDuplicates';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import type {screening} from '@/lib/copy/screening';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {excludedReportsCsv} from '@/lib/screening/records';
@@ -234,6 +236,21 @@ export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}
       onClick={() => downloadCsv(excludedReportsCsv(rows), 'excluded-reports.csv')}
     >
       {t('screening', 'exportExcludedReports')}
+    </Button>
+  );
+}
+
+/** Filters the full-text list to the reports without a PDF; the count is over every row. */
+export function MissingPdfsShortcut({count, active, onToggle}: {count: number; active: boolean; onToggle: () => void}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className={cn('shrink-0', active && 'bg-accent')}
+      aria-pressed={active}
+      onClick={onToggle}
+    >
+      {t('screening', 'missingPdfsShortcut').replace('{{n}}', String(count))}
     </Button>
   );
 }

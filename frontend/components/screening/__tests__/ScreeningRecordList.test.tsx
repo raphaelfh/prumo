@@ -184,6 +184,8 @@ function Host({
       onVisibleRowsChange={onVisibleRowsChange}
       keepArticleIds={keepArticleIds}
       onFiltersChange={onFiltersChange}
+      pdfFilter={null}
+      onPdfFilterChange={vi.fn()}
       maximized={maximized}
       onOpenFullText={onOpenFullText}
     />

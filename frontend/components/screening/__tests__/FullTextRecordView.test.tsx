@@ -345,3 +345,119 @@ describe('FullTextRecordView provenance', () => {
     expect(await screen.findByText(line)).toBeInTheDocument();
   });
 });
+
+const REPARSE_URL = '*/api/v1/article-files/:fileId/reparse';
+const FAILED_FILE = {...MAIN_FILE, extractionStatus: 'parse_failed', extractionError: 'bad xref table'};
+const READ_ONLY = {can_review: false, can_manage: false, can_arbitrate: false};
+
+describe('FullTextRecordView file states', () => {
+  it('offers Attach PDF in the Abstract view when no PDF is attached', async () => {
+    const files = {current: [] as unknown[]};
+    serve(assignment(), files);
+    vi.mocked(uploadArticleFile).mockImplementation(async () => {
+      files.current = [MAIN_FILE];
+      return {ok: true, data: undefined} as never;
+    });
+    const user = userEvent.setup();
+    const {rerender} = renderPanel();
+
+    expect(await screen.findByText('An abstract about sepsis.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: 'Attach PDF'}));
+    await user.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'a.pdf', {type: 'application/pdf'}));
+    await user.click(screen.getByRole('button', {name: /Upload 1 file/}));
+    await waitFor(() => expect(uploadArticleFile).toHaveBeenCalledTimes(1));
+    rerender(row({has_pdf: true}));
+
+    expect(await screen.findByTestId('pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+  });
+
+  it('shows no attach action to a read-only member', async () => {
+    serve(assignment({status: 'awaiting_others'}), {current: []});
+    renderPanel({config: config(READ_ONLY)});
+
+    expect(await screen.findByText(/No PDF yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+  });
+
+  it('a failed parse is its own state with Retry parse, not "no PDF", and never prints the raw error', async () => {
+    serve(assignment(), {current: [FAILED_FILE]});
+    let reparsed: string | null = null;
+    server.use(
+      http.post(REPARSE_URL, ({params}) => {
+        reparsed = params.fileId as string;
+        return ok({...FAILED_FILE, extractionStatus: 'pending'});
+      }),
+    );
+    const user = userEvent.setup();
+    renderPanel({row: row({has_pdf: true})});
+
+    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(screen.queryByText(/bad xref table/)).toBeNull();
+    expect(screen.queryByText(/No PDF yet/)).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Retry parse'}));
+    await waitFor(() => expect(reparsed).toBe('f1'));
+  });
+
+  it('a Not retrieved report whose attached PDF failed to parse says both: parse failed with Retry, outcome unchanged', async () => {
+    serve(assignment({status: 'decided'}), {current: [FAILED_FILE]});
+    renderPanel({row: row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus', has_pdf: true})});
+
+    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(screen.getByText(/outcome stays Not retrieved/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry parse'})).toBeInTheDocument();
+  });
+
+  it('hides Retry parse from a read-only member but still says the parse failed', async () => {
+    serve(assignment({status: 'awaiting_others'}), {current: [FAILED_FILE]});
+    renderPanel({row: row({has_pdf: true}), config: config(READ_ONLY)});
+
+    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry parse'})).toBeNull();
+  });
+
+  it('a failed files read renders neither "no PDF" nor Retry parse', async () => {
+    server.use(
+      http.get(ASSIGNMENT_URL, () => ok(assignment())),
+      http.get(FILES_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 500})),
+      http.get(TEXT_BLOCKS_URL, () => ok([])),
+    );
+    renderPanel();
+
+    expect(await screen.findByText('An abstract about sepsis.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText(/No PDF yet/)).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Retry parse'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+  });
+
+  it('attaching after Not retrieved leaves the outcome and says so', async () => {
+    const files = {current: [] as unknown[]};
+    serve(assignment({status: 'decided'}), files);
+    let decided = 0;
+    server.use(
+      http.post(DECIDE_URL, () => {
+        decided += 1;
+        return ok(assignment());
+      }),
+    );
+    vi.mocked(uploadArticleFile).mockImplementation(async () => {
+      files.current = [MAIN_FILE];
+      return {ok: true, data: undefined} as never;
+    });
+    const notRetrieved = row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus'});
+    const user = userEvent.setup();
+    const {rerender} = renderPanel({row: notRetrieved});
+
+    await user.click(await screen.findByRole('button', {name: 'Attach PDF'}));
+    await user.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'late.pdf', {type: 'application/pdf'}));
+    await user.click(screen.getByRole('button', {name: /Upload 1 file/}));
+    await waitFor(() => expect(uploadArticleFile).toHaveBeenCalledTimes(1));
+    rerender({...notRetrieved, has_pdf: true});
+
+    expect(await screen.findByText(/outcome stays Not retrieved/)).toBeInTheDocument();
+    expect(screen.getAllByText('Not retrieved').length).toBeGreaterThan(0);
+    expect(decided).toBe(0);
+  });
+});
