@@ -985,6 +985,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/extraction-export/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview what an extraction export would include
+         * @description Same authorization, scope resolution and eligibility as the export; writes nothing.
+         */
+        post: operations["preview_extraction_export_api_v1_projects__project_id__extraction_export_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/extraction-export/reviewers": {
         parameters: {
             query?: never;
@@ -2798,6 +2818,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ExtractionExportPreviewRead] */
+        ApiResponse_ExtractionExportPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExtractionExportPreviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ExtractionExportStatusResponse] */
         ApiResponse_ExtractionExportStatusResponse_: {
             /** @description Dados da resposta */
@@ -4375,6 +4412,8 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /** Scope */
+            scope?: ("included" | "all" | "external") | null;
             /**
              * Skip Articles With Ai Suggestions
              * @default true
@@ -4841,6 +4880,22 @@ export interface components {
             cancelled: boolean;
         };
         /**
+         * ExportOmittedRead
+         * @description One article an export would leave out, with the reason.
+         */
+        ExportOmittedRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "outside_scope" | "no_run" | "pending" | "extract" | "consensus" | "cancelled" | "no_decisions_from_reviewer";
+        };
+        /**
          * ExportProgress
          * @description Progresso do export (optional).
          */
@@ -4910,12 +4965,6 @@ export interface components {
              */
             status: string;
         };
-        /**
-         * ExtractionArticleScope
-         * @description Universe of candidate articles to consider before mode eligibility.
-         * @enum {string}
-         */
-        ExtractionArticleScope: "current_list" | "selected_only";
         /** ExtractionBatchCounts */
         ExtractionBatchCounts: {
             /** Done */
@@ -5108,6 +5157,57 @@ export interface components {
          */
         ExtractionExportMode: "consensus" | "single_user" | "all_users";
         /**
+         * ExtractionExportPreviewRead
+         * @description Counts, and optionally the omitted articles, of a would-be export.
+         */
+        ExtractionExportPreviewRead: {
+            /**
+             * Exportable Count
+             * @description Of those, the reports the mode would write.
+             */
+            exportable_count: number;
+            /** Omitted */
+            omitted: components["schemas"]["ExportOmittedRead"][];
+            /**
+             * Resolved Count
+             * @description Reports in the scope after intersecting article_ids.
+             */
+            resolved_count: number;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+        };
+        /**
+         * ExtractionExportPreviewRequest
+         * @description What an export would include; the same ids and eligibility the export itself uses.
+         */
+        ExtractionExportPreviewRequest: {
+            /** Article Ids */
+            article_ids?: string[];
+            /**
+             * Include Omitted
+             * @description When false only the counts are returned and omitted stays empty.
+             * @default false
+             */
+            include_omitted: boolean;
+            /** @default consensus */
+            mode: components["schemas"]["ExtractionExportMode"];
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+        };
+        /**
          * ExtractionExportRequest
          * @description Start an extraction export.
          */
@@ -5120,14 +5220,9 @@ export interface components {
             anonymize_reviewer_names: boolean;
             /**
              * Article Ids
-             * @description Candidate article ids (resolved by the caller per article_scope). May be empty only when shape=dictionary.
+             * @description Candidate article ids. Optional when scope is set or shape=dictionary; ids outside the scope are omitted.
              */
-            article_ids: string[];
-            /**
-             * @description Article universe before mode eligibility.
-             * @default current_list
-             */
-            article_scope: components["schemas"]["ExtractionArticleScope"];
+            article_ids?: string[];
             /**
              * Include Ai Metadata
              * @description Adds the AI proposals sheet and, in All users mode, an AI column in Verification.
@@ -5144,6 +5239,11 @@ export interface components {
              * @description Required when mode=single_user. Caller may only target other reviewers if they hold the project manager role.
              */
             reviewer_id?: string | null;
+            /**
+             * Scope
+             * @description Review scope the server resolves itself (included, all, external). When set it is intersected with article_ids; an empty article_ids then means every article in scope.
+             */
+            scope?: ("included" | "all" | "external") | null;
             /**
              * @description Which sheets the workbook carries. Defaults to every sheet.
              * @default complete
@@ -9822,6 +9922,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ExtractionBatchDetail_"];
                 };
             };
+            /** @description An AI batch is already running for this tool, or reports left the review scope */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -11363,6 +11470,48 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_extraction_export_api_v1_projects__project_id__extraction_export_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractionExportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExtractionExportPreviewRead_"];
+                };
+            };
+            /** @description The scope is not available yet (scope=external) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

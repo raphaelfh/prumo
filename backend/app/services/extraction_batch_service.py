@@ -26,6 +26,7 @@ from app.schemas.llm_target import EngineIdentity
 from app.services import engine_credentials
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_read_service import ArticleNotFoundError, owned_articles
+from app.services.article_scope_service import resolve_scope
 from app.services.extraction_batch_view import BatchWork, batch_work, derive_batch
 from app.services.project_template_active_service import (
     ProjectTemplateNotFoundError,
@@ -60,7 +61,13 @@ class BatchNotFoundError(Exception):
 
 
 class BatchScopeError(Exception):
-    """The template or an article is missing or outside the project (one error, G2/G3)."""
+    """A template or article is missing or outside the project (``left_scope`` empty: one
+    oracle-free error, G2/G3), or owned articles are no longer in the requested review scope
+    (``left_scope`` names them; the caller owns them, so naming them leaks nothing)."""
+
+    def __init__(self, message: str, *, left_scope: tuple[UUID, ...] = ()) -> None:
+        super().__init__(message)
+        self.left_scope = left_scope
 
 
 class QueueUnavailableError(Exception):
@@ -267,6 +274,12 @@ class ExtractionBatchService:
             )
         except (ProjectTemplateNotFoundError, ArticleNotFoundError) as exc:
             raise BatchScopeError("template_id or article_ids do not belong to project_id") from exc
+
+        if request.scope is not None:
+            in_scope = set((await resolve_scope(self.db, request.project_id, request.scope)).ids)
+            left = tuple(a for a in article_ids if a not in in_scope)
+            if left:
+                raise BatchScopeError("articles left the review scope", left_scope=left)
 
         await take_advisory_xact_lock(self.db, owner_id, request.template_id)
         # G5b reads the same bounded "in flight" the dispatcher counts slots

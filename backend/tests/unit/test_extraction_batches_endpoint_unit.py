@@ -18,6 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.v1.endpoints import extraction_batches as ep
+from app.core.error_handler import AppError
 from app.schemas.extraction_batch import (
     CreateExtractionBatchRequest,
     ExtractionBatchCounts,
@@ -174,6 +175,22 @@ async def test_start_scope_error_is_400_without_commit(monkeypatch: pytest.Monke
         await _start(_request(), _payload(), world.db, OWNER)
 
     assert exc.value.status_code == 400
+    world.db.commit.assert_not_awaited()
+    assert world.kicks == []
+
+
+@pytest.mark.asyncio
+async def test_start_scope_changed_is_409_with_the_ids_and_no_commit_or_kick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = uuid4()
+    world = _World(monkeypatch, start_error=BatchScopeError("left", left_scope=(left,)))
+
+    with pytest.raises(AppError) as exc:
+        await _start(_request(), _payload(), world.db, OWNER)
+
+    assert (exc.value.status_code, exc.value.code) == (409, "BATCH_SCOPE_CHANGED")
+    assert exc.value.details == {"article_ids": [str(left)]}
     world.db.commit.assert_not_awaited()
     assert world.kicks == []
 
