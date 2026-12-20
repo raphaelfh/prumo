@@ -703,3 +703,21 @@ owner: '@raphaelfh'
   ```
 
 **Done when:** `GET /api/v1/projects/{id}/articles/scope` serves `included|all|external` per the acceptance map, every row of that map names a passing test, `check_scope_guards.py` and the fitness suite pass with the guard enumerated in `backend/AGENTS.md`, the generated types are committed, baselines are untouched, and nothing was pushed.
+
+## Panel amendments (2026-12-20) — binding on every task
+
+1. In `tests/unit/test_article_scope_endpoint_unit.py`, the fake resolver's
+   first parameter is `_db`, not `db` (ruff ARG001).
+2. Before every lint run in every task:
+   `cd backend && uv run ruff check --fix . && uv run ruff format .`, then
+   `make lint-backend` from the worktree root. `ruff format --check .` covers
+   the whole backend, not only the fixtures directory.
+3. Local environment: neither the main checkout nor this worktree has a
+   `backend/.env`, and the local Supabase database starts with no app schema.
+   Task 1 preflight creates `backend/.env` from `backend/.env.example` with
+   the local stack's values (`supabase status -o env` in `supabase/`), then
+   runs `uv run alembic upgrade head` from `backend/`. Never `db-fresh` or
+   `reset-db`. `backend/.env` is gitignored and is never committed.
+4. `awaiting_full_text` counts title/abstract `include` and `maybe` not yet
+   in full text (the existing `full_text_candidates` rule); `scope-ui` labels
+   it "awaiting full text".
