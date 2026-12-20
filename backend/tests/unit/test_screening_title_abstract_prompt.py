@@ -47,3 +47,29 @@ def test_step_output_bounds_confidence() -> None:
     StepOutput(**ok, confidence=1)
     with pytest.raises(ValidationError):
         StepOutput(**ok, confidence=1.2)
+
+
+def test_user_prompt_numbers_criteria_and_carries_only_title_and_abstract() -> None:
+    text = prompt.render_user_prompt(
+        review_question="Does early warning reduce mortality?",
+        criteria=CRITERIA,
+        title="A title",
+        abstract="An abstract",
+    )
+    assert "1. [inclusion] Adults" in text
+    assert "3. [exclusion] Animal study" in text
+    assert "Does early warning reduce mortality?" in text
+    assert prompt.render_input_text("A title", "An abstract") in text
+    assert "journal" not in text.lower() and "author" not in text.lower()
+
+
+def test_input_text_is_title_then_abstract_and_caps_the_abstract() -> None:
+    assert prompt.render_input_text("T", "A") == "T\n\nA"
+    capped = prompt.render_input_text("T", "x" * (prompt.MAX_ABSTRACT_CHARS + 500))
+    assert capped == "T\n\n" + "x" * prompt.MAX_ABSTRACT_CHARS
+
+
+def test_capped_abstract_is_the_text_the_quote_check_must_use() -> None:
+    long = "y" * (prompt.MAX_ABSTRACT_CHARS + 10)
+    assert prompt.cap_abstract(long) == "y" * prompt.MAX_ABSTRACT_CHARS
+    assert prompt.cap_abstract("short") == "short"

@@ -15,7 +15,11 @@ makes from scripted data, keyed by the prompt that asked:
   default) does not set it;
 - entry identification answers ``entries``;
 - the verify pass answers ``verdicts`` (field name -> verdict);
-- the entailment judge answers ``entailment``.
+- the entailment judge answers ``entailment``;
+- the title/abstract pre-screen answers ``screens`` (a record TITLE found in the
+  user prompt -> a ``StepOutput``, a dict validated into one, or an exception to
+  raise), else ``screen_default``; a prompt no entry matches is a test bug and
+  raises ``AssertionError``.
 
 Usage is ``usages[prompt_name]`` or ``usage``; its ``request_ids`` are the
 scripted ones, or — when the script names none — one deterministic id per
@@ -37,7 +41,7 @@ from pydantic import BaseModel
 
 from app.llm import entailment, verify
 from app.llm.extractor import LlmUsage
-from app.llm.prompts import entry_identification
+from app.llm.prompts import entry_identification, screening_title_abstract
 
 #: The field-level answer for a field the script does not name.
 NOT_FOUND: dict[str, Any] = {
@@ -113,6 +117,8 @@ class RecordedLlm:
     usage: LlmUsage = field(default_factory=lambda: LlmUsage(prompt_tokens=10, completion_tokens=5))
     #: Per-prompt usage overriding ``usage`` (e.g. a cheaper verify pass).
     usages: dict[str, LlmUsage] = field(default_factory=dict)
+    screens: dict[str, Any] = field(default_factory=dict)
+    screen_default: Any = None
     fail: dict[str, BaseException] = field(default_factory=dict)
     during: Callable[[Call], Awaitable[None]] | None = None
     calls: list[Call] = field(default_factory=list)
@@ -148,8 +154,24 @@ class RecordedLlm:
 
     def field_calls(self) -> list[Call]:
         """The field-extraction calls (extraction or quality-assessment prompt)."""
-        own = {entry_identification.NAME, verify.NAME, entailment.NAME}
+        own = {
+            entry_identification.NAME,
+            verify.NAME,
+            entailment.NAME,
+            screening_title_abstract.NAME,
+        }
         return [c for c in self.calls if c.prompt_name not in own]
+
+    def _screen_reply(self, call: Call) -> Any:
+        reply = next(
+            (r for title, r in self.screens.items() if title in call.user_prompt),
+            self.screen_default,
+        )
+        if reply is None:
+            raise AssertionError(f"no scripted screen answer for: {call.user_prompt[-160:]!r}")
+        if isinstance(reply, BaseException):
+            raise reply
+        return reply
 
     def _reply(self, call: Call) -> dict[str, Any]:
         if call.prompt_name == entry_identification.NAME:
@@ -164,6 +186,8 @@ class RecordedLlm:
             }
         if call.prompt_name == entailment.NAME:
             return {"label": self.entailment, "rationale": None}
+        if call.prompt_name == screening_title_abstract.NAME:
+            return self._screen_reply(call)
         script = self.fields(call) if callable(self.fields) else self.fields
         reply: dict[str, Any] = {}
         for attr, info in call.output_model.model_fields.items():
