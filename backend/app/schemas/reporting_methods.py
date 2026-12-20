@@ -1,0 +1,52 @@
+"""Facts behind the Methods paragraph: stored rows only, never a pending or conflict signal.
+
+A fact with no stored row is ``None`` or an empty list; the client prints "not
+recorded". The nested ``counts`` is the one ``prisma_counts`` read, so every
+number in the paragraph is the diagram's number.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup
+
+
+class MethodsSource(BaseModel):
+    source: str
+    count: int = Field(description="Records identified from this source (`counts.identified`).")
+    first_imported: datetime | None = Field(
+        description="Earliest created_at of the project's articles from this source; null if none."
+    )
+    last_imported: datetime | None = Field(
+        description="Latest created_at of the project's articles from this source; null if none."
+    )
+
+
+class MethodsDedupBasis(BaseModel):
+    basis: str = Field(
+        description="How a duplicate was matched: a manager verdict basis (pmid, doi, title, "
+        "manual), or `matched_at_import` for removals no verdict row explains."
+    )
+    count: int
+
+
+class MethodsFactsRead(BaseModel):
+    sources: list[MethodsSource]
+    dedup_bases: list[MethodsDedupBasis] = Field(
+        description="Removed duplicates by decision basis; sums to `counts.duplicates_removed` "
+        "while that figure is not negative."
+    )
+    title_abstract_reviewers: int | None = Field(
+        description="Reviewers per record at title/abstract; null when not configured."
+    )
+    full_text_reviewers: int | None = Field(
+        description="Reviewers per record at full text; null when not configured (full text off)."
+    )
+    arbitrators: int = Field(description="Members who resolve disagreements: manager or consensus.")
+    full_text_in_progress: bool | None
+    reports_not_retrieved: int | None
+    external_groups: list[PrismaExternalGroup]
+    counts: PrismaCountsRead

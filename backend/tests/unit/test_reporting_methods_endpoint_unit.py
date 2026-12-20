@@ -1,0 +1,73 @@
+"""The GET /projects/{id}/reporting/methods handler coroutine, called directly."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+
+from app.api.v1.endpoints import reporting_methods
+from app.schemas.prisma import PrismaCountsRead
+from app.schemas.reporting_methods import MethodsFactsRead
+
+_handler = reporting_methods.get_methods_facts.__wrapped__
+
+
+def _counts() -> PrismaCountsRead:
+    return PrismaCountsRead(
+        identified=[],
+        identified_total=0,
+        duplicates_removed=0,
+        records_not_found=0,
+        other_removed=0,
+        externally_selected=0,
+        externally_selected_groups=[],
+        screened=0,
+        screened_decided=0,
+        excluded=0,
+        excluded_by_reason=[],
+        excluded_reasons_differ=0,
+        excluded_without_reason=0,
+        sought_for_retrieval=0,
+        ta_included=0,
+        ta_maybe=0,
+        reports_not_retrieved=None,
+        reports_assessed=None,
+        reports_excluded_by_reason=None,
+        reports_included=None,
+        full_text_in_progress=None,
+        studies_included=None,
+        studies_reconciled_at=None,
+        studies_reconciled_reports=None,
+        studies_current_reports=None,
+        invariant_violations=[],
+    )
+
+
+async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> None:
+    facts = MethodsFactsRead(
+        sources=[],
+        dedup_bases=[],
+        title_abstract_reviewers=None,
+        full_text_reviewers=None,
+        arbitrators=1,
+        full_text_in_progress=None,
+        reports_not_retrieved=None,
+        external_groups=[],
+        counts=_counts(),
+    )
+    patched = AsyncMock(return_value=facts)
+    monkeypatch.setattr(reporting_methods.reporting_methods_service, "methods_facts", patched)
+    project_id, db = uuid4(), object()
+
+    response = await _handler(
+        request=SimpleNamespace(state=SimpleNamespace(trace_id="t-1")),
+        project_id=project_id,
+        db=db,
+        _user_sub=uuid4(),
+    )
+
+    assert response.ok is True and response.data == facts
+    patched.assert_awaited_once_with(db, project_id)

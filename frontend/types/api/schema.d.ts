@@ -1375,6 +1375,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reporting/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Methods Facts */
+        get: operations["get_methods_facts_api_v1_projects__project_id__reporting_methods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/reporting/reconciliation": {
         parameters: {
             query?: never;
@@ -3440,6 +3457,23 @@ export interface components {
         ApiResponse_MatchFilesResult_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["MatchFilesResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MethodsFactsRead] */
+        ApiResponse_MethodsFactsRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["MethodsFactsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6862,6 +6896,68 @@ export interface components {
              * @description One entry per requested file, in request order.
              */
             results: components["schemas"]["FileMatchResult"][];
+        };
+        /** MethodsDedupBasis */
+        MethodsDedupBasis: {
+            /**
+             * Basis
+             * @description How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
+             */
+            basis: string;
+            /** Count */
+            count: number;
+        };
+        /** MethodsFactsRead */
+        MethodsFactsRead: {
+            /**
+             * Arbitrators
+             * @description Members who resolve disagreements: manager or consensus.
+             */
+            arbitrators: number;
+            counts: components["schemas"]["PrismaCountsRead"];
+            /**
+             * Dedup Bases
+             * @description Removed duplicates by decision basis; sums to `counts.duplicates_removed` while that figure is not negative.
+             */
+            dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /** External Groups */
+            external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** Full Text In Progress */
+            full_text_in_progress: boolean | null;
+            /**
+             * Full Text Reviewers
+             * @description Reviewers per record at full text; null when not configured (full text off).
+             */
+            full_text_reviewers: number | null;
+            /** Reports Not Retrieved */
+            reports_not_retrieved: number | null;
+            /** Sources */
+            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Title Abstract Reviewers
+             * @description Reviewers per record at title/abstract; null when not configured.
+             */
+            title_abstract_reviewers: number | null;
+        };
+        /** MethodsSource */
+        MethodsSource: {
+            /**
+             * Count
+             * @description Records identified from this source (`counts.identified`).
+             */
+            count: number;
+            /**
+             * First Imported
+             * @description Earliest created_at of the project's articles from this source; null if none.
+             */
+            first_imported: string | null;
+            /**
+             * Last Imported
+             * @description Latest created_at of the project's articles from this source; null if none.
+             */
+            last_imported: string | null;
+            /** Source */
+            source: string;
         };
         /**
          * OAuthConnectionRead
@@ -14045,6 +14141,44 @@ export interface operations {
             };
             /** @description The template is not a quality template of this project */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_methods_facts_api_v1_projects__project_id__reporting_methods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MethodsFactsRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

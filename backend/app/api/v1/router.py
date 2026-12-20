@@ -41,6 +41,7 @@ from app.api.v1.endpoints import (
     project_templates,
     pubmed_import,
     quality_summary,
+    reporting_methods,
     screening,
     screening_ai,
     section_extraction,
@@ -64,6 +65,7 @@ api_router.include_router(external_selection.router, tags=["external-selection"]
 api_router.include_router(studies.router, tags=["studies"])
 api_router.include_router(prisma.router, tags=["prisma"])
 api_router.include_router(quality_summary.router, tags=["quality"])
+api_router.include_router(reporting_methods.router, tags=["reporting"])
 api_router.include_router(audit.router, tags=["audit"])
 api_router.include_router(project_overview.router, tags=["projects"])
 api_router.include_router(article_scope.router, tags=["articles"])
