@@ -32,13 +32,14 @@ export const screeningAi = {
   runStarted: 'Started {{when}}',
   runCancelled: 'Cancelled',
   runProgress: '{{done}} of {{total}} records processed',
+  runProgressOne: '{{done}} of {{n}} record processed',
+  runCountsLabel: 'AI pre-screen outcomes',
   runProgressLabel: 'Pre-screen progress',
   runLegend:
     'Done: suggestion recorded. Needs attention: the call failed. Skipped: no abstract. Not run: not processed yet.',
   visibleLabel: 'Show AI suggestions to reviewers',
   visibleHint: 'Read the calibration report first. While this is off, reviewers decide without seeing a suggestion.',
   visibleOnSince: 'Visible to reviewers since {{date}}. It cannot be turned off again.',
-  visibleOnLocked: 'Visible to reviewers. It cannot be turned off again.',
   visibleConfirmTitle: 'Show AI suggestions to reviewers?',
   visibleConfirmBody:
     'Reviewers will see the AI suggestion beside each record they screen. This cannot be undone: once it is on, it stays on. Decisions made from then on are recorded as made with the suggestion visible.',

@@ -70,7 +70,7 @@ describe('CalibrationView run panel', () => {
   it('shows the four run statuses separately in the batch vocabulary', async () => {
     serve(state());
     renderView();
-    const table = await screen.findByRole('table', {name: 'AI pre-screen'});
+    const table = await screen.findByRole('table', {name: 'AI pre-screen outcomes'});
     expect(within(table).getByRole('row', {name: 'Done 6'})).toBeInTheDocument();
     expect(within(table).getByRole('row', {name: 'Needs attention 2'})).toBeInTheDocument();
     expect(within(table).getByRole('row', {name: 'Skipped 1'})).toBeInTheDocument();
@@ -140,6 +140,33 @@ describe('CalibrationView run panel', () => {
     expect(screen.getByText('9 of 10 records processed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Cancel pre-screen'}));
     await waitFor(() => expect(cancelled).toBe(1));
+  });
+
+  it('says "1 of 1 record processed" in the singular', async () => {
+    serve(state({run: {...RUN, active: true, counts: {total: 1, ok: 1, failed: 0, no_abstract: 0, unprocessed: 0}}}));
+    renderView();
+    expect(await screen.findByText('1 of 1 record processed')).toBeInTheDocument();
+  });
+
+  it('clears a failed cancel when a later start succeeds', async () => {
+    let current = state({run: {...RUN, active: true}});
+    server.use(
+      http.get(STATE_URL, () => ok(current)),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.post(CANCEL_URL, () => {
+        current = state();
+        return fail(409, 'SCREENING_AI_NO_ACTIVE_RUN');
+      }),
+      http.post(START_URL, () => ok(state({run: {...RUN, active: true}}))),
+    );
+    const user = userEvent.setup();
+    renderView();
+    await user.click(await screen.findByRole('button', {name: 'Cancel pre-screen'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no AI pre-screen to cancel/i);
+
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole('button', {name: 'Start pre-screen'}));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('says a pre-screen was cancelled', async () => {
@@ -255,6 +282,13 @@ describe('AiVisibilitySwitch', () => {
     expect(toggle).toBeDisabled();
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText(/Visible to reviewers since Dec 2, 2026/)).toBeInTheDocument();
+  });
+
+  it('invents no date when it is on without one', async () => {
+    serve(state({ai_visible: true, ai_visible_since: null}));
+    renderView();
+    expect(await screen.findByRole('switch', {name: 'Show AI suggestions to reviewers'})).toBeDisabled();
+    expect(screen.queryByText(/Visible to reviewers/)).toBeNull();
   });
 
   it('words a refusal to turn it on', async () => {

@@ -28,6 +28,12 @@ export function AiVisibilitySwitch({projectId, state}: {projectId: string; state
   const switchId = useId();
   const hintId = useId();
   const on = state.ai_visible;
+  // The server stamps `ai_visible_since` on the first flip, so "on" always has a date.
+  const hint = !on
+    ? t('screeningAi', 'visibleHint')
+    : state.ai_visible_since
+      ? t('screeningAi', 'visibleOnSince').replace('{{date}}', formatCalendarDate(state.ai_visible_since))
+      : null;
 
   return (
     <section className="flex flex-col gap-1.5">
@@ -46,11 +52,7 @@ export function AiVisibilitySwitch({projectId, state}: {projectId: string; state
         </label>
       </div>
       <p id={hintId} className="text-xs text-muted-foreground">
-        {on
-          ? state.ai_visible_since
-            ? t('screeningAi', 'visibleOnSince').replace('{{date}}', formatCalendarDate(state.ai_visible_since))
-            : t('screeningAi', 'visibleOnLocked')
-          : t('screeningAi', 'visibleHint')}
+        {hint}
       </p>
       {setVisibility.error && (
         <p role="alert" className="text-[13px] text-destructive">

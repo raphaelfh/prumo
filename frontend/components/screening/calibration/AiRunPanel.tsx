@@ -34,7 +34,7 @@ function RunCounts({run}: {run: ScreeningAiRunRead}) {
   ] as const;
   return (
     <div className="flex flex-col gap-1.5">
-      <table aria-label={t('screeningAi', 'calibrationTitle')} className="w-full max-w-sm text-[13px]">
+      <table aria-label={t('screeningAi', 'runCountsLabel')} className="w-full max-w-sm text-[13px]">
         <tbody>
           {rows.map(([label, count]) => (
             <tr key={label} className="border-b border-border/40">
@@ -59,7 +59,10 @@ function RunProgress({run}: {run: ScreeningAiRunRead}) {
     <div className="flex flex-col gap-1">
       <Progress value={percent} aria-valuenow={percent} aria-label={t('screeningAi', 'runProgressLabel')} className="h-1.5" />
       <p className="text-xs text-muted-foreground">
-        {t('screeningAi', 'runProgress').replace('{{done}}', String(done)).replace('{{total}}', String(total))}
+        {t('screeningAi', total === 1 ? 'runProgressOne' : 'runProgress')
+          .replace('{{done}}', String(done))
+          .replace('{{total}}', String(total))
+          .replace('{{n}}', String(total))}
       </p>
     </div>
   );
@@ -109,7 +112,10 @@ export function AiRunPanel({
           {start.isPending ? t('screeningAi', 'runStarting') : t('screeningAi', 'runStart')}
         </Button>
         {active && (
-          <Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+          <Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => {
+              start.reset();
+              cancel.mutate();
+            }}>
             {cancel.isPending ? t('screeningAi', 'runCancelling') : t('screeningAi', 'runCancel')}
           </Button>
         )}
@@ -132,7 +138,10 @@ export function AiRunPanel({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('screeningAi', 'dialogCancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => start.mutate()}>{t('screeningAi', 'runConfirmAction')}</AlertDialogAction>
+            <AlertDialogAction onClick={() => {
+                cancel.reset();
+                start.mutate();
+              }}>{t('screeningAi', 'runConfirmAction')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

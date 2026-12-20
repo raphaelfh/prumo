@@ -2,7 +2,7 @@
  * The AI pre-screen's state read and its three writes. The state is polled only while a run is
  * active; every write settles by refetching the screening family (the state, the config and every
  * list sit under `screeningKeys.project`), on success and on a refusal alike: a 409 means the
- * server's state moved. Services return results; the hooks throw `result.error` so TanStack sees it.
+ * server's state moved. When a polled read sees the run end, the calibration is refetched too. Services return results; the hooks throw `result.error` so TanStack sees it.
  */
 import {useMutation, useQuery, useQueryClient, type Query} from '@tanstack/react-query';
 
@@ -21,6 +21,7 @@ import {
 export const AI_RUN_POLL_MS = 2000;
 
 export function useAiState(projectId: string) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: screeningKeys.aiState(projectId),
     enabled: Boolean(projectId),
@@ -29,8 +30,14 @@ export function useAiState(projectId: string) {
     refetchInterval: (query: Query<ScreeningAiStateRead>) =>
       !query.state.error && query.state.data?.run?.active ? AI_RUN_POLL_MS : false,
     queryFn: async (): Promise<ScreeningAiStateRead> => {
+      const wasActive = queryClient.getQueryData<ScreeningAiStateRead>(screeningKeys.aiState(projectId))?.run?.active;
       const result = await fetchAiState(projectId);
       if (!result.ok) throw result.error;
+      // The run just ended (this read is the one that saw it): the report and the PRISMA statement,
+      // which read the calibration, are now stale. Fires on the transition only, never per poll.
+      if (wasActive && !result.data.run?.active) {
+        void queryClient.invalidateQueries({queryKey: screeningKeys.calibration(projectId)});
+      }
       return result.data;
     },
   });

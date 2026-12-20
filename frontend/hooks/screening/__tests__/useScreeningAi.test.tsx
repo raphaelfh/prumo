@@ -12,7 +12,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {AI_RUN_POLL_MS, useAiState, useCancelAiRun, useSetAiVisibility, useStartAiPrescreen} from '@/hooks/screening/useScreeningAi';
+import {AI_RUN_POLL_MS, useAiState, useCalibration, useCancelAiRun, useSetAiVisibility, useStartAiPrescreen} from '@/hooks/screening/useScreeningAi';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {server} from '@/test/mocks/server';
 
@@ -59,6 +59,38 @@ describe('useAiState', () => {
     expect(interval({state: {data: {run: {active: false}}, error: null}})).toBe(false);
     expect(interval({state: {data: {run: null}, error: null}})).toBe(false);
     expect(interval({state: {data: {run: {active: true}}, error: new Error('x')}})).toBe(false);
+  });
+
+  it('refetches the calibration once when the run flips from active to idle', async () => {
+    const calls = {calibration: 0};
+    let active = true;
+    server.use(
+      http.get(STATE_URL, () => HttpResponse.json({ok: true, data: {...STATE, run: {active}}})),
+      http.get('*/api/v1/projects/:projectId/screening/calibration', () => {
+        calls.calibration += 1;
+        return HttpResponse.json({ok: true, data: {prefix_size: 0, prefix_by_enrollment: [], keys: []}});
+      }),
+    );
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const wrapper = ({children}: {children: ReactNode}) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const hook = renderHook(() => ({state: useAiState('p1'), calibration: useCalibration('p1')}), {wrapper});
+    await waitFor(() => expect(hook.result.current.calibration.isSuccess).toBe(true));
+    await waitFor(() => expect(hook.result.current.state.data?.run?.active).toBe(true));
+    expect(calls.calibration).toBe(1);
+
+    // Still active: a poll changes nothing.
+    await act(async () => void (await hook.result.current.state.refetch()));
+    expect(calls.calibration).toBe(1);
+
+    active = false;
+    await act(async () => void (await hook.result.current.state.refetch()));
+    await waitFor(() => expect(calls.calibration).toBe(2));
+
+    // Idle to idle: no further refetch.
+    await act(async () => void (await hook.result.current.state.refetch()));
+    expect(calls.calibration).toBe(2);
   });
 
   it('keys the read under the project, so every screening write refreshes it', () => {

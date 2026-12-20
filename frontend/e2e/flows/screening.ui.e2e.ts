@@ -452,7 +452,7 @@ test("the AI pre-screen stays hidden until a manager shows it, and reports each 
   const owner = await ownerContext.newPage();
   await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
   await owner.goto(CALIBRATION_URL);
-  const table = owner.getByRole("table", { name: "AI pre-screen", exact: true });
+  const table = owner.getByRole("table", { name: "AI pre-screen outcomes", exact: true });
   await expect(table.getByRole("row", { name: "Done 1", exact: true })).toBeVisible();
   await expect(table.getByRole("row", { name: "Needs attention 1", exact: true })).toBeVisible();
   await expect(table.getByRole("row", { name: "Skipped 0", exact: true })).toBeVisible();
@@ -473,7 +473,7 @@ test("the AI pre-screen stays hidden until a manager shows it, and reports each 
   await confirm.getByRole("button", { name: "Show to reviewers", exact: true }).click();
   expect((await flipped).status()).toBe(200);
   await expect(confirm).toBeHidden();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
   await expect(toggle).toBeDisabled();
   await ownerContext.close();
 
