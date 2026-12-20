@@ -6,6 +6,7 @@ export const analysis = {
   errorTitle: 'Could not load the analysis dataset',
   errorBody: 'The mapped values could not be read.',
   forbiddenBody: 'You do not have access to this project.',
+  notFoundBody: 'This template was not found in this project.',
   setupTitle: 'No fields are mapped yet',
   setupManager: 'Map fields to analysis roles in Configuration, then republish the template.',
   setupMember: 'Ask a project manager to map fields to analysis roles.',
@@ -20,7 +21,7 @@ export const analysis = {
   omittedCountOne: '1 omitted row',
   evaluated: '{{n}} reports evaluated',
   evaluatedOne: '1 report evaluated',
-  truncated: 'Showing the first 5000 rows. Export to get every row.',
+  truncated: 'The list is cut to the first rows. Export to get every row.',
   versionDiffersNote:
     'Some rows were extracted with a template version older than the current mapping. Their values are shown as stored.',
   tableLabel: 'Analysis rows',
@@ -35,6 +36,8 @@ export const analysis = {
   gapAbsent: 'Marked absent',
   gapRejected: 'Rejected',
   gapCleared: 'Cleared',
+  gapAmbiguousSiblings:
+    'Several estimate fields in this section; prumo does not guess which one this value belongs to',
   gapNonconforming: 'Does not fit the field',
   flagMissingUncertainty: 'No uncertainty reported',
   flagUnitMismatch: 'Units differ in this comparison',
@@ -43,6 +46,7 @@ export const analysis = {
   flagOpenOverlap: 'Possible overlapping data (open flag)',
   flagVersionDiffers: 'Extracted with an older template version',
   missingTitle: 'What is missing',
+  missingAllRows: 'Counts cover all returned rows, not only the filtered ones.',
   missingNone: 'Every mapped value is present in these rows.',
   missingRows: 'Rows with a gap: {{m}} of {{n}}',
   missingRole: '{{role}}: {{n}} rows',

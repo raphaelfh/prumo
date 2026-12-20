@@ -37,11 +37,12 @@ function count(n: number, one: 'rowCountOne' | 'omittedCountOne' | 'evaluatedOne
   return n === 1 ? t('analysis', one) : t('analysis', many).replace('{{n}}', String(n));
 }
 
-function MissingSummary({missing}: {missing: AnalysisPreview['missing']}) {
+function MissingSummary({missing, filtered}: {missing: AnalysisPreview['missing']; filtered: boolean}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="rounded-md border border-border/50 px-3 py-2 text-[13px]">
       <h3 id={headingId} className="text-[12px] font-medium text-foreground">{t('analysis', 'missingTitle')}</h3>
+      {filtered && <p className="text-[12px] text-muted-foreground">{t('analysis', 'missingAllRows')}</p>}
       {missing.rows_with_gaps === 0 ? (
         <p className="text-muted-foreground">{t('analysis', 'missingNone')}</p>
       ) : (
@@ -77,7 +78,11 @@ function OmittedList({projectId, omitted}: {projectId: string; omitted: Analysis
             <Link className="underline" to={`/projects/${projectId}/extraction/${item.article_id}`}>
               {item.article_label}
             </Link>
-            <span className="text-muted-foreground">{t('analysis', OMIT_COPY[item.reason])}</span>
+            <span className="text-muted-foreground">
+              {(OMIT_COPY as Record<string, (typeof OMIT_COPY)[AnalysisOmitted['reason']]>)[item.reason]
+                ? t('analysis', OMIT_COPY[item.reason])
+                : item.reason}
+            </span>
             {item.detail && <span className="text-[12px] text-muted-foreground">{item.detail}</span>}
           </li>
         ))}
@@ -102,7 +107,13 @@ export function AnalysisView({projectId, templateId, scope, isManager}: Analysis
     return (
       <ErrorState
         title={t('analysis', 'errorTitle')}
-        message={status === 403 || status === 404 ? t('analysis', 'forbiddenBody') : t('analysis', 'errorBody')}
+        message={
+          status === 403
+            ? t('analysis', 'forbiddenBody')
+            : status === 404
+              ? t('analysis', 'notFoundBody')
+              : t('analysis', 'errorBody')
+        }
         onRetry={() => void query.refetch()}
       />
     );
@@ -147,7 +158,7 @@ export function AnalysisView({projectId, templateId, scope, isManager}: Analysis
       {versionDiffers && (
         <p role="note" className="rounded-md border border-border/50 px-3 py-1.5 text-[13px]">{t('analysis', 'versionDiffersNote')}</p>
       )}
-      <MissingSummary missing={data.missing} />
+      <MissingSummary missing={data.missing} filtered={Object.values(selection).some((v) => v !== '')} />
       <AnalysisFacets
         facets={data.facets}
         selection={selection}

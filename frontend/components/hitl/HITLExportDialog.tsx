@@ -32,6 +32,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Label} from "@/components/ui/label";
 import {RadioGroup, RadioGroupItem} from "@/components/ui/radio-group";
+import {ExportShapeSelector} from "./ExportShapeSelector";
 import {
     Select,
     SelectContent,
@@ -100,33 +101,6 @@ const OMIT_REASON_COPY = {
 
 /** Mirror of the backend SYNC_EXPORT_MAX_ARTICLES (research.md §3). */
 const SYNC_EXPORT_MAX_ARTICLES = 50;
-
-const SHAPES: {
-    value: ExtractionExportShape;
-    label: string;
-    description: string;
-}[] = [
-    {
-        value: "complete",
-        label: t("extraction", "exportShapeComplete"),
-        description: t("extraction", "exportShapeCompleteDesc"),
-    },
-    {
-        value: "dictionary",
-        label: t("extraction", "exportShapeDictionary"),
-        description: t("extraction", "exportShapeDictionaryDesc"),
-    },
-    {
-        value: "publication",
-        label: t("extraction", "exportShapePublication"),
-        description: t("extraction", "exportShapePublicationDesc"),
-    },
-    {
-        value: "analysis",
-        label: t("extraction", "exportShapeAnalysis"),
-        description: t("extraction", "exportShapeAnalysisDesc"),
-    },
-];
 
 /**
  * The message to show for one failed tool.
@@ -606,43 +580,7 @@ export function HITLExportDialog({
                     )}
 
                     {/* 3. Sheets to include */}
-                    <div className="space-y-3">
-                        <Label>{t("extraction", "exportShapeLabel")}</Label>
-                        <RadioGroup
-                            value={shape}
-                            onValueChange={(v) => setShape(v as ExtractionExportShape)}
-                            className="flex flex-col gap-2"
-                        >
-                            {SHAPES.map((option) => (
-                                <div
-                                    key={option.value}
-                                    className="flex items-start space-x-2"
-                                >
-                                    <RadioGroupItem
-                                        value={option.value}
-                                        id={`shape-${option.value}`}
-                                        className="mt-0.5"
-                                    />
-                                    <div className="space-y-0.5">
-                                        <Label
-                                            htmlFor={`shape-${option.value}`}
-                                            className="text-sm font-normal"
-                                        >
-                                            {option.label}
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            {option.description}
-                                        </p>
-                                    </div>
-                                </div>
-                            ))}
-                        </RadioGroup>
-                        {analysisShape && (
-                            <p className="text-xs text-muted-foreground">
-                                {t("extraction", "exportAnalysisLocked")}
-                            </p>
-                        )}
-                    </div>
+                    <ExportShapeSelector shape={shape} onChange={setShape}/>
 
                     {/* 4. Additional content */}
                     <div className="space-y-3">
@@ -692,7 +630,7 @@ export function HITLExportDialog({
                     </div>
 
                     {/* Live preview line (FR-027) */}
-                    {articleCount > 0 && !noEligibleReviewers && (
+                    {articleCount > 0 && !noEligibleReviewers && !analysisShape && (
                         <p
                             className="text-xs text-muted-foreground"
                             aria-live="polite"

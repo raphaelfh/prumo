@@ -630,6 +630,14 @@ describe("HITLExportDialog", () => {
         });
     });
 
+    it("hides the 'articles x fields' preview line for the analysis dataset", async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        expect(screen.getByTestId("extraction-export-preview")).toBeInTheDocument();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        expect(screen.queryByTestId("extraction-export-preview")).not.toBeInTheDocument();
+    });
+
     it("locks the options the analysis dataset ignores and says why", async () => {
         const user = userEvent.setup();
         renderDialog();

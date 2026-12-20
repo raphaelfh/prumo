@@ -144,6 +144,13 @@ describe('AnalysisView states', () => {
     expect(await screen.findByText('You do not have access to this project.')).toBeInTheDocument();
   });
 
+  it('says the template is missing on a 404, not that access is missing', async () => {
+    server.use(http.get(URL_, () => HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'no'}}, {status: 404})));
+    view();
+    expect(await screen.findByText('This template was not found in this project.')).toBeInTheDocument();
+    expect(screen.queryByText('You do not have access to this project.')).not.toBeInTheDocument();
+  });
+
   it('shows the setup state with a full link to Configuration for a manager', async () => {
     serve(preview({mapped: false, rows: [], omitted: [], roles_present: []}));
     view(true);
@@ -261,7 +268,7 @@ describe('AnalysisView dataset', () => {
   it('warns when the preview is truncated', async () => {
     serve(preview({truncated: true}));
     view();
-    expect(await screen.findByText('Showing the first 5000 rows. Export to get every row.')).toBeInTheDocument();
+    expect(await screen.findByText('The list is cut to the first rows. Export to get every row.')).toBeInTheDocument();
   });
 
   it('filters by facet on the client without another request', async () => {
@@ -273,5 +280,46 @@ describe('AnalysisView dataset', () => {
     expect(within(table).getByText('Smith 2020')).toBeInTheDocument();
     expect(within(table).queryByText('Jones 2021')).not.toBeInTheDocument();
     await waitFor(() => expect(calls).toBe(1));
+  });
+});
+
+describe('AnalysisView gaps and unknown values', () => {
+  it('shows an ambiguous-siblings gap with its own copy', async () => {
+    serve(preview({rows: [row({gaps: [{role: 'lower', reason: 'ambiguous_siblings'}]})]}));
+    view();
+    expect(await screen.findByText(/Several estimate fields in this section/)).toBeInTheDocument();
+  });
+
+  it('shows a gap on an identity cell', async () => {
+    serve(preview({rows: [row({gaps: [{role: 'outcome', reason: 'nonconforming'}]})]}));
+    view();
+    const table = await screen.findByRole('table');
+    const cell = within(table).getByText('Mortality').closest('td') as HTMLElement;
+    expect(within(cell).getByText('Does not fit the field')).toBeInTheDocument();
+  });
+
+  it('shows unknown gap, flag and omit values as sent', async () => {
+    const unknown = (v: string) => v as never;
+    serve(
+      preview({
+        rows: [row({gaps: [{role: 'se', reason: unknown('future_gap')}], flags: [unknown('future_flag')]})],
+        omitted: [{article_id: ART_B, article_label: 'Brown 2019', unit_key: null, detail: null, reason: unknown('future_omit')}],
+      }),
+    );
+    view();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('future_gap')).toBeInTheDocument();
+    expect(within(table).getByText('future_flag')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('1 omitted row'));
+    expect(screen.getByText('future_omit')).toBeInTheDocument();
+  });
+
+  it('labels the missing summary as covering all rows once a facet filters', async () => {
+    serve(preview());
+    view();
+    await screen.findByRole('table');
+    expect(screen.queryByText(/Counts cover all returned rows/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', {name: 'Outcome'}), 'Mortality');
+    expect(screen.getByText('Counts cover all returned rows, not only the filtered ones.')).toBeInTheDocument();
   });
 });

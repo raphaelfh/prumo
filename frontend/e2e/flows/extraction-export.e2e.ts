@@ -27,6 +27,7 @@ import { APIRequestContext, Locator, Page, expect, test } from "@playwright/test
 import { authHeaders, parseEnvelope } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
 import { createTraceId, loadE2EEnv, missingEnvKeys } from "../_fixtures/env";
+import { resolveActiveExtractionTemplateId } from "../_fixtures/supabase-admin";
 
 /**
  * Log in, open the Data Extraction tab, and return the (visible) export toolbar
@@ -443,56 +444,9 @@ test.describe("Extraction export — UI flow", () => {
     // One template = no picker, so the extraction dialog is unchanged (§2).
     await expect(page.getByTestId("export-template-picker")).toHaveCount(0);
   });
-});
-
-// ---------------------------------------------------------------------
-// 3. Analysis dataset — preview endpoint, Analysis view, export option
-//
-// Serial like the UI flow above: the UI cases log the same owner in. Nothing
-// here creates data or starts a job (no Celery worker in CI): the seeded
-// template has no analysis roles, so the preview reports `mapped: false`.
-// ---------------------------------------------------------------------
-
-test.describe("Extraction export - analysis dataset", () => {
-  test.describe.configure({ mode: "serial" });
-
-  test("the preview endpoint reports an unmapped template, and a non-member is refused", async ({ request }) => {
-    const env = loadE2EEnv();
-    const required = missingEnvKeys(["E2E_AUTH_TOKEN", "E2E_PROJECT_ID", "E2E_TEMPLATE_ID"]);
-    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
-
-    const openapi = await request.get(`${env.apiUrl}/api/v1/openapi.json`);
-    expect(openapi.ok()).toBeTruthy();
-    expect(Object.keys((await openapi.json()).paths ?? {})).toContain(
-      "/api/v1/projects/{project_id}/extraction-analysis",
-    );
-
-    const query = `template_id=${env.templateId}&scope=all`;
-    const res = await request.get(
-      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-analysis?${query}`,
-      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-unmapped")) },
-    );
-    expect(res.status()).toBe(200);
-    const body = await parseEnvelope<{ mapped: boolean; template_id: string; rows: unknown[] }>(res);
-    expect(body.ok).toBe(true);
-    expect(body.data.template_id).toBe(env.templateId);
-    expect(body.data.mapped).toBe(false);
-    expect(body.data.rows).toEqual([]);
-
-    const stranger = "00000000-0000-0000-0000-deadbeef0000"; // not a project we belong to
-    const refused = await request.get(
-      `${env.apiUrl}/api/v1/projects/${stranger}/extraction-analysis?${query}`,
-      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-403")) },
-    );
-    expect(refused.status()).toBe(403);
-    expect((await refused.json()).ok).toBe(false);
-  });
 
   test("the Analysis view shows the not-mapped state and links to Configuration", async ({ page }) => {
     const env = loadE2EEnv();
-    const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD", "E2E_PROJECT_ID"]);
-    test.skip(required.length > 0, `Missing required env for UI flow: ${required.join(", ")}`);
-
     await loginViaUi(page);
     // `scope=all` makes the view independent of how the seeded project screens its reports.
     await page.goto(
@@ -511,14 +465,58 @@ test.describe("Extraction export - analysis dataset", () => {
 
   test("the export dialog lists the analysis dataset shape", async ({ page }) => {
     const env = loadE2EEnv();
-    const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD", "E2E_PROJECT_ID"]);
-    test.skip(required.length > 0, `Missing required env for UI flow: ${required.join(", ")}`);
-
     const exportBtn = await openExportTab(page, env);
     await exportBtn.click();
     const shape = page.getByRole("radio", { name: "Analysis dataset", exact: true });
     await expect(shape).toBeVisible();
     await shape.check();
     await expect(shape).toBeChecked();
+  });
+});
+
+// ---------------------------------------------------------------------
+// 3. Analysis dataset - preview endpoint. Plain API test, no UI login.
+//    Creates nothing: the seeded template has no analysis roles, so the
+//    preview reports `mapped: false`. The Analysis view and export-shape
+//    cases live in the serial UI flow above.
+// ---------------------------------------------------------------------
+
+test.describe("Extraction export - analysis dataset API", () => {
+  test("the preview endpoint reports an unmapped template, and a non-member is refused", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const openapi = await request.get(`${env.apiUrl}/api/v1/openapi.json`);
+    expect(openapi.ok()).toBeTruthy();
+    expect(Object.keys((await openapi.json()).paths ?? {})).toContain(
+      "/api/v1/projects/{project_id}/extraction-analysis",
+    );
+
+    // Resolved at run time like the other flows: E2E_TEMPLATE_ID is never set in CI.
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
+    const query = `template_id=${templateId}&scope=all`;
+    const res = await request.get(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-analysis?${query}`,
+      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-unmapped")) },
+    );
+    expect(res.status()).toBe(200);
+    const body = await parseEnvelope<{ mapped: boolean; template_id: string; rows: unknown[] }>(res);
+    expect(body.ok).toBe(true);
+    expect(body.data.template_id).toBe(templateId);
+    expect(body.data.mapped).toBe(false);
+    expect(body.data.rows).toEqual([]);
+
+    const stranger = "00000000-0000-0000-0000-deadbeef0000"; // not a project we belong to
+    const refused = await request.get(
+      `${env.apiUrl}/api/v1/projects/${stranger}/extraction-analysis?${query}`,
+      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-403")) },
+    );
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).ok).toBe(false);
   });
 });

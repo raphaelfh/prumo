@@ -16,6 +16,7 @@ const IDENTITY_COLUMNS = ['outcome', 'timepoint', 'model', 'cohort'] as const;
 
 const GAP_COPY = {
   not_extracted: 'gapNotExtracted',
+  ambiguous_siblings: 'gapAmbiguousSiblings',
   absent: 'gapAbsent',
   rejected: 'gapRejected',
   cleared: 'gapCleared',
@@ -50,6 +51,16 @@ function evidenceTitle(evidence: Evidence): string {
     .join(' - ');
 }
 
+/** A gap as a text badge. An unknown reason (a newer server) shows as sent, never as an empty badge. */
+function GapBadge({gap}: {gap: Gap}) {
+  const key = (GAP_COPY as Record<string, (typeof GAP_COPY)[Gap['reason']]>)[gap.reason];
+  return (
+    <Badge variant="outline" className="font-normal text-muted-foreground">
+      {key ? t('analysis', key) : gap.reason}
+    </Badge>
+  );
+}
+
 function ValueCell({projectId, row, role}: {projectId: string; row: AnalysisRow; role: string}) {
   const gap = row.gaps.find((g) => g.role === role);
   const value = row.values.find((v) => v.role === role);
@@ -57,11 +68,7 @@ function ValueCell({projectId, row, role}: {projectId: string; row: AnalysisRow;
   return (
     <td className="px-2 py-1 align-top tabular-nums">
       {text !== '' && <span>{text}</span>}
-      {gap && (
-        <Badge variant="outline" className="font-normal text-muted-foreground">
-          {t('analysis', GAP_COPY[gap.reason])}
-        </Badge>
-      )}
+      {gap && <GapBadge gap={gap} />}
       {value && (
         <Link
           className="ml-1.5 text-[11px] text-muted-foreground underline"
@@ -103,9 +110,15 @@ export function AnalysisTable({projectId, rows}: {projectId: string; rows: Analy
                   {row.article_label}
                 </Link>
               </th>
-              {IDENTITY_COLUMNS.map((role) => (
-                <td key={role} className="px-2 py-1 align-top">{row[role] ?? ''}</td>
-              ))}
+              {IDENTITY_COLUMNS.map((role) => {
+                const gap = row.gaps.find((g) => g.role === role);
+                return (
+                  <td key={role} className="px-2 py-1 align-top">
+                    {row[role] ?? ''}
+                    {gap && <GapBadge gap={gap} />}
+                  </td>
+                );
+              })}
               <td className="px-2 py-1 align-top">{row.measure ?? ''}</td>
               {VALUE_COLUMNS.map((role) => (
                 <ValueCell key={role} projectId={projectId} row={row} role={role} />
@@ -113,11 +126,14 @@ export function AnalysisTable({projectId, rows}: {projectId: string; rows: Analy
               <td className="px-2 py-1 align-top">{row.unit ?? ''}</td>
               <td className="px-2 py-1 align-top">
                 <div className="flex flex-wrap gap-1">
-                  {row.flags.map((flag) => (
-                    <Badge key={flag} variant="outline" className="font-normal">
-                      {t('analysis', FLAG_COPY[flag])}
-                    </Badge>
-                  ))}
+                  {row.flags.map((flag) => {
+                    const key = (FLAG_COPY as Record<string, (typeof FLAG_COPY)[Flag]>)[flag];
+                    return (
+                      <Badge key={flag} variant="outline" className="font-normal">
+                        {key ? t('analysis', key) : flag}
+                      </Badge>
+                    );
+                  })}
                 </div>
               </td>
             </tr>
