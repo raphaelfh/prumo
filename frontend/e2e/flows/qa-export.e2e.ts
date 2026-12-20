@@ -62,10 +62,11 @@ test.describe("Quality assessment export — UI flow", () => {
   test("the shared dialog opens with the review workbook selected", async ({ page }) => {
     const env = loadE2EEnv();
     const exportBtn = await openQaExportButton(page, env);
-    // The scope selector sits above the list. Assert on it BEFORE the dialog
-    // opens: an open Radix dialog makes the page behind it aria-hidden.
+    // The scope selector (a Radix single ToggleGroup, so `radiogroup`) sits above
+    // the list. Assert on it BEFORE the dialog opens: an open Radix dialog makes
+    // the page behind it aria-hidden. Pinned by ScopedView.test.tsx.
     await expect(
-      page.getByRole("group", { name: /articles in scope/i }),
+      page.getByRole("radiogroup", { name: /articles in scope/i }),
     ).toBeVisible();
     await exportBtn.click();
 

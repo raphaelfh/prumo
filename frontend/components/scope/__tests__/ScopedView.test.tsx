@@ -55,6 +55,13 @@ describe('ScopedView states', () => {
     expect(screen.queryByRole('button', {name: t('scope', 'showAll')})).toBeNull();
   });
 
+  it('the selector is a radiogroup named for the scope, with both options (the e2e relies on it)', () => {
+    view(ready({scope: 'all', unconfigured: true}));
+    const group = screen.getByRole('radiogroup', {name: t('scope', 'groupAria')});
+    expect(group).toBeVisible();
+    expect(screen.getByRole('radio', {name: t('scope', 'all')})).toBeChecked();
+  });
+
   it('unconfigured screening: note, a manager link, Included disabled', () => {
     view(ready({scope: 'all', unconfigured: true}));
     expect(screen.getByText(t('scope', 'unconfiguredNote'), {exact: false})).toBeInTheDocument();
