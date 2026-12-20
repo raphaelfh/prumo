@@ -812,6 +812,54 @@
         "title": "ApiResponse[ArticleProgressRead]",
         "type": "object"
       },
+      "ApiResponse_ArticleScopeRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArticleScopeRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ArticleScopeRead]",
+        "type": "object"
+      },
       "ApiResponse_CloneTemplateResponse_": {
         "properties": {
           "data": {
@@ -4949,6 +4997,57 @@
           "run_id"
         ],
         "title": "ArticleRunRef",
+        "type": "object"
+      },
+      "ArticleScopeRead": {
+        "description": "Article ids in a scope. Outcomes only: no decision, reviewer or conflict.",
+        "properties": {
+          "awaiting_full_text": {
+            "description": "Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.",
+            "title": "Awaiting Full Text",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Length of ``ids``.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "ids": {
+            "description": "Article ids in the scope, sorted.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "included",
+              "all",
+              "external"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "screening": {
+            "description": "``unconfigured`` while title/abstract screening has no reviewer count.",
+            "enum": [
+              "configured",
+              "unconfigured"
+            ],
+            "title": "Screening",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "ids",
+          "count",
+          "screening",
+          "awaiting_full_text"
+        ],
+        "title": "ArticleScopeRead",
         "type": "object"
       },
       "ChangeTier": {
@@ -18361,6 +18460,75 @@
           }
         ],
         "summary": "Delete Articles",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/articles/scope": {
+      "get": {
+        "description": "Article ids in a scope: the included reports, every non-removed article, or externally selected.",
+        "operationId": "get_article_scope_api_v1_projects__project_id__articles_scope_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "included, all or external",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "included",
+              "description": "included, all or external",
+              "enum": [
+                "included",
+                "all",
+                "external"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ArticleScopeRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The scope is not available yet (scope=external)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Article Scope",
         "tags": [
           "articles"
         ]
