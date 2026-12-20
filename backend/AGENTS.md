@@ -78,6 +78,14 @@ guard that drifted or was never made.
   `screening_review_service.assignment_states` and
   `screening_repository.live_assignments`, whose article join also matches
   `articles.project_id`.
+- **An article in the project's review scope** →
+  `screening_review_service.included_article_ids` (the ONE included-set rule,
+  built on `assignment_states`; `article_scope_service.resolve_scope` wraps it
+  for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
+  and export ask it for "is this article in scope" — never re-derive the rule
+  from `assignment_states`, a client-supplied id list or `articleStage.ts`.
+  Include is `screening_outcome.is_include`; PRISMA's `reports_box` uses the
+  same test. Outcomes only: nothing a peer decided leaves it.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,

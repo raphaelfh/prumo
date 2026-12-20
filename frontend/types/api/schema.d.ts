@@ -826,6 +826,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Article Scope
+         * @description Article ids in a scope: the included reports, every non-removed article, or externally selected.
+         */
+        get: operations["get_article_scope_api_v1_projects__project_id__articles_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/connections": {
         parameters: {
             query?: never;
@@ -2574,6 +2594,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ArticleScopeRead] */
+        ApiResponse_ArticleScopeRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ArticleScopeRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[CloneTemplateResponse] */
         ApiResponse_CloneTemplateResponse_: {
             /** @description Dados da resposta */
@@ -4127,6 +4164,38 @@ export interface components {
             article_id: string;
             /** Run Id */
             run_id: string | null;
+        };
+        /**
+         * ArticleScopeRead
+         * @description Article ids in a scope. Outcomes only: no decision, reviewer or conflict.
+         */
+        ArticleScopeRead: {
+            /**
+             * Awaiting Full Text
+             * @description Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.
+             */
+            awaiting_full_text: number;
+            /**
+             * Count
+             * @description Length of ``ids``.
+             */
+            count: number;
+            /**
+             * Ids
+             * @description Article ids in the scope, sorted.
+             */
+            ids: string[];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Screening
+             * @description ``unconfigured`` while title/abstract screening has no reviewer count.
+             * @enum {string}
+             */
+            screening: "configured" | "unconfigured";
         };
         /**
          * ChangeTier
@@ -10918,6 +10987,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_article_scope_api_v1_projects__project_id__articles_scope_get: {
+        parameters: {
+            query?: {
+                /** @description included, all or external */
+                scope?: "included" | "all" | "external";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ArticleScopeRead_"];
+                };
+            };
+            /** @description The scope is not available yet (scope=external) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

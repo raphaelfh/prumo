@@ -10,7 +10,8 @@ an in-flight decision, the assignment lock serializes decisions on one record
 so the reviewer cap holds and a ruling sees the decisions it rules on.
 
 ``owned_decisions`` is THE decision-in-assignment guard: a ruling's decision
-ids reach the database only through it.
+ids reach the database only through it. ``included_article_ids`` is THE
+included-set rule; no consumer re-derives it.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,6 +56,7 @@ from app.services.screening_outcome import (
     Outcome,
     caller_status,
     derive_state,
+    is_include,
     record_status,
     reveals_peers,
 )
@@ -189,6 +192,52 @@ async def full_text_candidates(
         project_id=project_id, phase=TITLE_ABSTRACT, assignment_ids=sendable
     )
     return [article.id for _, article in queue if article.id not in sent]
+
+
+@dataclass(frozen=True, slots=True)
+class ScopeResolution:
+    """The included set and what the caller needs to explain it; outcomes only."""
+
+    screening: Literal["configured", "unconfigured"]
+    ids: tuple[UUID, ...]
+    awaiting_full_text: int
+
+
+async def included_article_ids(db: AsyncSession, project_id: UUID) -> ScopeResolution:
+    """THE included-set rule, built on ``assignment_states``.
+
+    Full text on (``full_text_reviewer_count`` set): the full-text outcome is
+    ``include``. Off: the title/abstract outcome is. Never included: a removed
+    duplicate or moved article (``assignment_states`` drops them), ``maybe``,
+    pending, conflict, ``not_retrieved``, a never-enrolled article, and a
+    title/abstract include still awaiting full text. An unconfigured project
+    (no title/abstract reviewer count) resolves to no ids. Ids are sorted; no
+    decision, reviewer or conflict leaves this function. The phases are read
+    without a shared snapshot, so a transition committed between them can show
+    for one fetch only.
+    """
+    project = await ProjectRepository(db).get_by_id(project_id)
+    project_settings = project.settings if project else None
+    ta_count = reviewer_count_of(project_settings, TITLE_ABSTRACT)
+    if ta_count is None:
+        return ScopeResolution("unconfigured", (), 0)
+    ft_count = reviewer_count_of(project_settings, FULL_TEXT)
+    phase: ScreeningPhase = TITLE_ABSTRACT if ft_count is None else FULL_TEXT
+    count = ta_count if ft_count is None else ft_count
+    snapshots = await assignment_states(
+        db, project_id=project_id, phase=phase, reviewer_count=count
+    )
+    included = {aid for aid, snap in snapshots.items() if is_include(snap.state)}
+    by_article = await ScreeningRepository(db).live_assignment_ids_by_article(
+        project_id=project_id, phase=phase
+    )
+    ids = tuple(sorted(a for a, assignment in by_article.items() if assignment in included))
+    awaiting = (
+        0
+        if ft_count is None
+        else len(await full_text_candidates(db, project_id=project_id, ta_reviewer_count=ta_count))
+    )
+    return ScopeResolution("configured", ids, awaiting)
 
 
 def _check_decision_for_phase(
