@@ -52,10 +52,8 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const [showExportDialog, setShowExportDialog] = useState(false);
   // One query definition with the QA dashboard: one shared cache entry (R18).
   const selection = useScopeSelection(projectId);
-  const articlesQuery = useProjectArticlesQuery(
-    projectId,
-    selection.status === 'ready' ? selection.scope : null,
-  );
+  const listScope = selection.status === 'ready' ? selection.scope : null;
+  const articlesQuery = useProjectArticlesQuery(projectId, listScope);
   const articles = articlesQuery.data ?? [];
 
     // The project's templates: one cached query, shared with the "switch
@@ -294,7 +292,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
       <IconButton
         label={t('extraction', 'exportButton')}
         onClick={() => setShowExportDialog(true)}
-        disabled={articles.length === 0}
+        disabled={listScope === null || articles.length === 0}
         data-testid="extraction-export-button"
         icon={<FileUp strokeWidth={1.5}/>}
       />
@@ -478,13 +476,14 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
       />
 
       {/* Dialog to export extraction data as .xlsx (009-extraction-excel-export) */}
-      {activeTemplate && (
+      {activeTemplate && listScope && (
         <HITLExportDialog
           open={showExportDialog}
           onOpenChange={setShowExportDialog}
           projectId={projectId}
           templates={[{id: activeTemplate.id, name: activeTemplate.name}]}
           currentListIds={articles.map((a) => a.id)}
+          scope={listScope}
           isManager={isManager}
         />
       )}

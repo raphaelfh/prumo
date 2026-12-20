@@ -228,7 +228,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
       <IconButton
         label={t("extraction", "exportButton")}
         onClick={() => setShowExportDialog(true)}
-        disabled={exportIds.length === 0}
+        disabled={listScope === null || exportIds.length === 0}
         data-testid="qa-export-button"
         icon={<FileUp strokeWidth={1.5} />}
       />
@@ -270,7 +270,9 @@ export function QualityAssessmentInterface({ projectId }: Props) {
         </ScopedView>
       </div>
 
-      {/* The active tool leads the list: it is the dialog's default tick. */}
+      {/* The active tool leads the list: it is the dialog's default tick.
+          Mounted only once the scope is known: never a silent `all`. */}
+      {listScope && (
       <HITLExportDialog
         open={showExportDialog}
         onOpenChange={setShowExportDialog}
@@ -282,8 +284,10 @@ export function QualityAssessmentInterface({ projectId }: Props) {
             .map((tpl) => ({ id: tpl.id, name: tpl.name })),
         ]}
         currentListIds={exportIds}
+        scope={listScope}
         isManager={isManager}
       />
+      )}
     </div>
   );
 }
