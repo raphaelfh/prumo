@@ -14,7 +14,9 @@
  * retrieved"; the same reviewer opens the Missing PDFs deep link and attaches
  * a PDF to the not-retrieved report from its Abstract view (the outcome stays);
  * the PRISMA tab counts the outcomes of both phases. The last test seeds an AI pre-screen by service
- * role and covers the owner's Calibration sub-view and the one-way visibility switch.
+ * role and covers the owner's Calibration sub-view and the one-way visibility switch. The trailing
+ * test links two reports into one study from the Related view, reads it as a reviewer and the PRISMA
+ * "Unique studies" line, and reverses the link.
  *
  * Runs in `local-ui` (CI's "Frontend E2E (ephemeral stack)"). Serial: the
  * second test proves `resetScreeningProject` returns the project to a clean
@@ -492,4 +494,123 @@ test("the AI pre-screen stays hidden until a manager shows it, and reports each 
     ai_suggestion_id: "00000000-0000-4000-8000-000000000000",
   });
   expect(stale.status, stale.text).toBe(409);
+});
+
+/**
+ * Related publications, last of the file and on its own clean state (its own reset first, which also
+ * clears the studies and `settings.reporting`). The owner opens Alpha's panel, links Beta to it from
+ * the Related view, and the study lists both reports. A reviewer reads the same study and is offered
+ * no write: asserted in the panel and through the API (403 on both writes). The PRISMA line says "Not
+ * verified" until the manager verifies; that write, the reviewer's refusal and the number are asserted
+ * through the API (the unit tests drive the button), and the UI is read back after a reload. The owner
+ * then reverses Beta's link and the history names it. The project is not screened here, so the PRISMA
+ * line sits in the empty-state notice and verifies to 0. Nothing is asserted on the page behind an
+ * open dialog: every assertion waits for it to be hidden first.
+ */
+test("links related reports into one study, verifies the unique-studies count and reverses the link", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  await resetScreeningProject();
+  const relatedUrl = (articleId: string) =>
+    `/projects/${SCREENING_PROJECT_ID}?tab=articles&articleEditor=edit&articleId=${articleId}`;
+  const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
+  const reviewerToken = await login(REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  const write = async (token: string, method: string, path: string, body: unknown) => {
+    const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
+      method,
+      headers: authHeaders(token, createTraceId("e2e-studies")),
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, text: await res.clone().text() };
+  };
+  interface StudiesResponse {
+    studies: Array<{ label: string; reports: Array<{ article_id: string; role: string; removed_at: string | null }> }>;
+  }
+  interface PrismaStudies {
+    studies_included: number | null;
+    studies_reconciled_at: string | null;
+    studies_current_reports: number | null;
+  }
+  const studiesPath = `/projects/${SCREENING_PROJECT_ID}/studies`;
+  const reconciliationPath = `/projects/${SCREENING_PROJECT_ID}/reporting/reconciliation`;
+
+  // 1. Owner: Alpha has no study; link Beta from the Related view.
+  const ownerContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
+  await owner.goto(relatedUrl(ALPHA.id));
+  await owner.getByRole("button", { name: "Related", exact: true }).click();
+  await expect(owner.getByText("Not linked to a study", { exact: true })).toBeVisible();
+  await owner.getByRole("button", { name: "Link a related report", exact: true }).click();
+  const link = owner.getByRole("dialog", { name: "Link a related report", exact: true });
+  await link.getByRole("searchbox", { name: "Search the project reports", exact: true }).fill("Beta");
+  await link.getByRole("button", { name: BETA.title, exact: true }).click();
+  await expect(link.getByRole("table", { name: "Compare the two reports", exact: true })).toBeVisible();
+  await link.getByRole("textbox", { name: "Why are these one study?", exact: true }).fill("Same cohort and arms");
+  await link.getByRole("button", { name: "Link reports", exact: true }).click();
+  await expect(link).toBeHidden();
+  const reports = owner.getByRole("list", { name: "Reports of this study", exact: true });
+  await expect(reports.getByRole("listitem")).toHaveCount(2);
+  await expect(reports.getByText(BETA.title, { exact: true })).toBeVisible();
+
+  // 2. Reviewer: reads the study, no write action in the panel, 403 on both writes.
+  const reviewerContext = await browser.newContext();
+  const reviewer = await reviewerContext.newPage();
+  await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  await reviewer.goto(`${relatedUrl(BETA.id)}&articleView=related`);
+  await expect(
+    reviewer.getByRole("list", { name: "Reports of this study", exact: true }).getByText(ALPHA.title, { exact: true }),
+  ).toBeVisible();
+  await expect(reviewer.getByText("Only project managers can link reports.", { exact: true })).toBeVisible();
+  await expect(reviewer.getByRole("button", { name: "Link a related report", exact: true })).toHaveCount(0);
+  await reviewerContext.close();
+  const seenByReviewer = await apiGet<StudiesResponse>(studiesPath, reviewerToken);
+  expect(seenByReviewer.studies).toHaveLength(1);
+  expect(seenByReviewer.studies[0].reports.filter((r) => r.removed_at === null).map((r) => r.article_id).sort()).toEqual(
+    [ALPHA.id, BETA.id].sort(),
+  );
+  const refusedStudy = await write(reviewerToken, "POST", studiesPath, {
+    label: "Not allowed",
+    reports: [{ article_id: GAMMA.id, role: "primary", justification: "Not allowed" }],
+  });
+  expect(refusedStudy.status, refusedStudy.text).toBe(403);
+  const refusedVerify = await write(reviewerToken, "PUT", reconciliationPath, { reconciled: true });
+  expect(refusedVerify.status, refusedVerify.text).toBe(403);
+
+  // 3. PRISMA: not verified until a manager verifies (null, then a number, through the API).
+  await owner.goto(PRISMA_URL);
+  await expect(owner.getByRole("row", { name: "Unique studies Not verified", exact: true })).toBeVisible();
+  const before = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
+  expect(before.studies_included).toBeNull();
+  expect(before.studies_reconciled_at).toBeNull();
+  const verified = await write(ownerToken, "PUT", reconciliationPath, { reconciled: true });
+  expect(verified.status, verified.text).toBe(200);
+  const after = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
+  expect(after.studies_included).toBe(0); // nothing is included here: the study has no included report
+  expect(after.studies_reconciled_at).not.toBeNull();
+  await owner.reload();
+  await expect(owner.getByRole("row", { name: "Unique studies 0", exact: true })).toBeVisible();
+  await expect(owner.getByText(/^Links verified on \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
+  const withdrawn = await write(ownerToken, "PUT", reconciliationPath, { reconciled: false });
+  expect(withdrawn.status, withdrawn.text).toBe(200);
+  const cleared = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
+  expect(cleared.studies_included).toBeNull();
+
+  // 4. Owner reverses Beta's link: Alpha stays in the study, the history names Beta.
+  await owner.goto(`${relatedUrl(ALPHA.id)}&articleView=related`);
+  await owner.getByRole("button", { name: `Reverse link of ${BETA.title}`, exact: true }).click();
+  const confirm = owner.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: "Reverse link", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(reports.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    owner.getByRole("list", { name: "History", exact: true }).getByText(BETA.title, { exact: true }),
+  ).toBeVisible();
+  await ownerContext.close();
+  const reversed = await apiGet<StudiesResponse>(studiesPath, ownerToken);
+  expect(reversed.studies[0].reports.find((r) => r.article_id === BETA.id)?.removed_at).not.toBeNull();
+
+  // Leave the project clean for the next run (studies do not cascade from articles).
+  await resetScreeningProject();
 });

@@ -69,6 +69,13 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   [`docs/superpowers/specs/2026-12-20-puraite-roadmap-design.md`](superpowers/specs/2026-12-20-puraite-roadmap-design.md);
   slice `routing` is planned in
   [`docs/superpowers/plans/2026-12-20-puraite-roadmap-routing.md`](superpowers/plans/2026-12-20-puraite-roadmap-routing.md).
+  Slice `studies` (related publications) is built in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-studies.md`](superpowers/plans/2026-12-20-puraite-roadmap-studies.md):
+  a manager links reports of one study from the Related view of an article, can
+  reverse a link (the history is kept) and flag a suspected shared dataset; the
+  PRISMA tab shows Unique studies as Not verified until a manager verifies the
+  links, then the number with the date. Extraction, Quality Assessment and
+  export are unchanged: each report keeps its own screening and extraction.
 
 ## Deferred non-goals of the review-continuity roadmap
 
