@@ -85,7 +85,10 @@ guard that drifted or was never made.
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
   Include is `screening_outcome.is_include`; PRISMA's `reports_box` uses the
-  same test. Outcomes only: nothing a peer decided leaves it. Export
+  same test. The external scope is `external_selection_service.external_scope_ids`
+  (selected, still in the project, minus `screening_review_service.excluded_article_ids`,
+  whose test is `screening_outcome.is_exclude`). Outcomes only: nothing a peer
+  decided leaves it. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
@@ -104,7 +107,9 @@ guard that drifted or was never made.
   project-scope connection in its project), `pat_service.owned_token` (a
   personal access token or OAuth connection in its owner; `kind` is part
   of the predicate), `screening_review_service.owned_decisions` (screening
-  decisions in their assignment). Need a new pair? Add
+  decisions in their assignment), `external_selection_service.owned_selections`
+  (ACTIVE external selections of articles in their project; any missing, foreign
+  or removed raises `ExternalSelectionNotFoundError`, answered 404). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.

@@ -1292,6 +1292,198 @@
         "title": "ApiResponse[ExportStatusResponse]",
         "type": "object"
       },
+      "ApiResponse_ExternalPreviewRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalPreviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ExternalPreviewRead]",
+        "type": "object"
+      },
+      "ApiResponse_ExternalSelectionRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalSelectionRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ExternalSelectionRead]",
+        "type": "object"
+      },
+      "ApiResponse_ExternalSelectionRemoved_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalSelectionRemoved"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ExternalSelectionRemoved]",
+        "type": "object"
+      },
+      "ApiResponse_ExternalSelectionResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalSelectionResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ExternalSelectionResult]",
+        "type": "object"
+      },
       "ApiResponse_ExtractionBatchDetail_": {
         "properties": {
           "data": {
@@ -5156,6 +5348,11 @@
             "title": "Count",
             "type": "integer"
           },
+          "external_selected": {
+            "description": "Active, live external selections, overlaps included; the selector offers the external scope when above zero.",
+            "title": "External Selected",
+            "type": "integer"
+          },
           "ids": {
             "description": "Article ids in the scope, sorted.",
             "items": {
@@ -5189,7 +5386,8 @@
           "ids",
           "count",
           "screening",
-          "awaiting_full_text"
+          "awaiting_full_text",
+          "external_selected"
         ],
         "title": "ArticleScopeRead",
         "type": "object"
@@ -6672,6 +6870,356 @@
           "status"
         ],
         "title": "ExportStatusResponse",
+        "type": "object"
+      },
+      "ExternalPreviewItem": {
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "`overlap` enters but is left out of the scope until resolved; `removed_duplicate` is refused.",
+            "enum": [
+              "will_enter",
+              "overlap",
+              "already_selected",
+              "removed_duplicate"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "status"
+        ],
+        "title": "ExternalPreviewItem",
+        "type": "object"
+      },
+      "ExternalPreviewRead": {
+        "description": "Exactly which reports a selection would add. Advisory: the write recomputes it.",
+        "properties": {
+          "already_selected": {
+            "title": "Already Selected",
+            "type": "integer"
+          },
+          "entering": {
+            "description": "`will_enter` plus `overlap`.",
+            "title": "Entering",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPreviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "overlapping": {
+            "description": "The part of `entering` that is internally excluded.",
+            "title": "Overlapping",
+            "type": "integer"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "entering",
+          "overlapping",
+          "already_selected",
+          "refused"
+        ],
+        "title": "ExternalPreviewRead",
+        "type": "object"
+      },
+      "ExternalPreviewRequest": {
+        "additionalProperties": false,
+        "description": "The reports a manager is about to select.",
+        "properties": {
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Article Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "article_ids"
+        ],
+        "title": "ExternalPreviewRequest",
+        "type": "object"
+      },
+      "ExternalSelectionItem": {
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "overlap": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Internally excluded, so out of the external scope. Managers only; null otherwise.",
+            "title": "Overlap"
+          },
+          "selected_at": {
+            "format": "date-time",
+            "title": "Selected At",
+            "type": "string"
+          },
+          "selected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected On"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "source",
+          "selected_on",
+          "note",
+          "selected_at",
+          "overlap"
+        ],
+        "title": "ExternalSelectionItem",
+        "type": "object"
+      },
+      "ExternalSelectionRead": {
+        "description": "The project's active external selection, newest first.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalSelectionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "overlap_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Managers only; null otherwise.",
+            "title": "Overlap Count"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "overlap_count"
+        ],
+        "title": "ExternalSelectionRead",
+        "type": "object"
+      },
+      "ExternalSelectionRemove": {
+        "additionalProperties": false,
+        "description": "The reports whose active selection a manager removes; every id must be actively selected.",
+        "properties": {
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Article Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "article_ids"
+        ],
+        "title": "ExternalSelectionRemove",
+        "type": "object"
+      },
+      "ExternalSelectionRemoved": {
+        "properties": {
+          "removed": {
+            "description": "Selections removed, one per distinct article.",
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "ExternalSelectionRemoved",
+        "type": "object"
+      },
+      "ExternalSelectionResult": {
+        "properties": {
+          "already_selected": {
+            "title": "Already Selected",
+            "type": "integer"
+          },
+          "overlapping": {
+            "description": "The part of `selected` that is internally excluded.",
+            "title": "Overlapping",
+            "type": "integer"
+          },
+          "selected": {
+            "description": "Rows written, re-selections included.",
+            "title": "Selected",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "selected",
+          "already_selected",
+          "overlapping",
+          "skipped"
+        ],
+        "title": "ExternalSelectionResult",
+        "type": "object"
+      },
+      "ExternalSelectionWrite": {
+        "additionalProperties": false,
+        "description": "Select reports as chosen outside prumo: one source, one optional date, one optional note.",
+        "properties": {
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Article Ids",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "selected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they were chosen.",
+            "title": "Selected On"
+          },
+          "source": {
+            "description": "Where the reports were chosen.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_ids",
+          "source"
+        ],
+        "title": "ExternalSelectionWrite",
+        "type": "object"
+      },
+      "ExternalSkipped": {
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "reason": {
+            "const": "removed_duplicate",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "reason"
+        ],
+        "title": "ExternalSkipped",
         "type": "object"
       },
       "ExtractionBatchCounts": {
@@ -10082,6 +10630,18 @@
             "title": "Excluded Without Reason",
             "type": "integer"
           },
+          "externally_selected": {
+            "description": "Active selections of live reports never enrolled in screening; taken out of other_removed.",
+            "title": "Externally Selected",
+            "type": "integer"
+          },
+          "externally_selected_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PrismaExternalGroup"
+            },
+            "title": "Externally Selected Groups",
+            "type": "array"
+          },
           "full_text_in_progress": {
             "anyOf": [
               {
@@ -10182,6 +10742,8 @@
           "duplicates_removed",
           "records_not_found",
           "other_removed",
+          "externally_selected",
+          "externally_selected_groups",
           "screened",
           "excluded",
           "excluded_by_reason",
@@ -10197,6 +10759,39 @@
           "full_text_in_progress"
         ],
         "title": "PrismaCountsRead",
+        "type": "object"
+      },
+      "PrismaExternalGroup": {
+        "description": "Reports selected outside prumo with the same source and date.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "selected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the manager recorded no date.",
+            "title": "Selected On"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "selected_on",
+          "count"
+        ],
+        "title": "PrismaExternalGroup",
         "type": "object"
       },
       "PrismaReasonCount": {
@@ -19379,9 +19974,6 @@
             },
             "description": "Successful Response"
           },
-          "409": {
-            "description": "The scope is not available yet (scope=external)"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -19872,6 +20464,249 @@
         "summary": "Post Duplicate Verdicts",
         "tags": [
           "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/external-selection": {
+      "delete": {
+        "description": "Remove these selections (soft), all or none. This is how an overlap is resolved.",
+        "operationId": "delete_external_selection_api_v1_projects__project_id__external_selection_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalSelectionRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExternalSelectionRemoved_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change the external selection"
+          },
+          "404": {
+            "description": "An article has no active selection here, or not a member"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Delete External Selection",
+        "tags": [
+          "external-selection"
+        ]
+      },
+      "get": {
+        "description": "The project's active external selection; the overlap flag is for managers only.",
+        "operationId": "get_external_selection_api_v1_projects__project_id__external_selection_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExternalSelectionRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not a member of this project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get External Selection",
+        "tags": [
+          "external-selection"
+        ]
+      },
+      "put": {
+        "description": "Select these reports as chosen outside prumo. An active selection is left alone.",
+        "operationId": "put_external_selection_api_v1_projects__project_id__external_selection_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalSelectionWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExternalSelectionResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change the external selection"
+          },
+          "404": {
+            "description": "An article is not in this project, or not a member"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put External Selection",
+        "tags": [
+          "external-selection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/external-selection/preview": {
+      "post": {
+        "description": "Which of these reports a selection would add, flag or refuse. Writes nothing.",
+        "operationId": "preview_external_selection_api_v1_projects__project_id__external_selection_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExternalPreviewRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change the external selection"
+          },
+          "404": {
+            "description": "An article is not in this project, or not a member"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Preview External Selection",
+        "tags": [
+          "external-selection"
         ]
       }
     },

@@ -27,6 +27,10 @@ vi.mock("@/services/articleListService", () => ({
     deleteArticles: vi.fn(),
 }));
 
+vi.mock("@/services/externalSelectionService", () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
+}));
+
 vi.mock("@/hooks/useZoteroIntegration", () => ({
     useZoteroIntegration: () => ({isConfigured: true}),
 }));

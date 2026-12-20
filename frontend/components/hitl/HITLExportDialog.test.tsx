@@ -177,6 +177,19 @@ describe("HITLExportDialog", () => {
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });
 
+    it("sends the external scope to the server, which resolves it and intersects it with the list", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["fake xlsx"]),
+            filename: "demo.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog({scope: "external", currentListIds: ["a1"]});
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalledTimes(1));
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({scope: "external", article_ids: ["a1"]});
+    });
+
     it("dispatches a background job on async (202) response", async () => {
         startExportMock.mockResolvedValueOnce({
             kind: "async",

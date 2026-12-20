@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AuthorizationError, NotFoundError
 from app.main import app
+from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.extraction_export import ExtractionExportRequest
-from app.services.article_scope_service import ScopeUnavailableError
+from app.services import external_selection_service as selection
 from app.services.exports.extraction import run as run_module
 from app.services.exports.extraction.run import (
     ExportRequest,
@@ -86,12 +87,23 @@ async def test_all_scope_excludes_the_removed_duplicate(db_session: AsyncSession
     assert set(scoped.ids) == scope.non_removed
 
 
-async def test_external_scope_is_unavailable(db_session: AsyncSession) -> None:
+async def _select(db: AsyncSession, scope: ReviewScope, *ids: UUID) -> None:
+    await selection.select_articles(
+        db,
+        scope.project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=list(ids), source="Registry"),
+    )
+
+
+async def test_external_scope_exports_only_the_selection(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    with pytest.raises(ScopeUnavailableError):
-        await authorize_export(
-            db_session, _req(scope, tpl, scope_name="external"), user_id=str(MANAGER)
-        )
+    await _select(db_session, scope, scope.never_enrolled)
+    scoped = await authorize_export(
+        db_session, _req(scope, tpl, scope_name="external"), user_id=str(MANAGER)
+    )
+    assert scoped.ids == (scope.never_enrolled,)
+    assert scoped.omitted == ()
 
 
 async def test_a_foreign_article_is_404_even_with_a_scope(db_session: AsyncSession) -> None:
@@ -146,12 +158,27 @@ async def test_http_dictionary_export_with_a_scope_and_no_ids_is_200(
     assert response.status_code == 200, response.text
 
 
-async def test_http_external_scope_is_a_409_envelope(db_session: AsyncSession) -> None:
+async def test_http_external_scope_exports_the_selection(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
+    await _select(db_session, scope, scope.never_enrolled)
     body = {"template_id": str(tpl), "scope": "external", "shape": "dictionary"}
     response = await _post(db_session, MANAGER, scope.project_id, body)
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "SCOPE_UNAVAILABLE"
+    assert response.status_code == 200, response.text
+    preview = await _post_preview(db_session, scope.project_id, tpl)
+    assert preview["resolved_count"] == 1
+
+
+async def _post_preview(db: AsyncSession, project_id: UUID, tpl: UUID) -> dict[str, Any]:
+    try:
+        async with client_as(str(MANAGER), db) as client:
+            response = await client.post(
+                f"/api/v1/projects/{project_id}/extraction-export/preview",
+                json={"template_id": str(tpl), "scope": "external"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
 
 
 async def test_article_scope_is_gone_from_the_contract() -> None:

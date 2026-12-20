@@ -22,7 +22,13 @@ from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.prisma import PrismaCountsRead, PrismaReasonCount, PrismaSourceCount
+from app.schemas.prisma import (
+    PrismaCountsRead,
+    PrismaExternalGroup,
+    PrismaReasonCount,
+    PrismaSourceCount,
+)
+from app.services.external_selection_service import never_enrolled_groups
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_review_service import assignment_states, full_text_candidates
 from app.services.screening_settings import reviewer_count_of
@@ -226,7 +232,7 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
-    + screened``. Invariant: identified >= total - removed while no PMID is
+    + externally_selected + screened``. Invariant: identified >= total - removed while no PMID is
     linked by PubMed sync events to two project articles (``articles`` has no
     unique (project_id, pmid)), so ``duplicates_removed`` is never negative;
     it is not clamped, so a break of the invariant shows.
@@ -252,13 +258,20 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
     reports = await _reports_fields(db, project_id, project_settings, ta_reviewer_count)
+    groups = await never_enrolled_groups(db, project_id)
+    externally_selected = sum(count for _, _, count in groups)
 
     return PrismaCountsRead(
         identified=identified,
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - enrolled - removed,
+        other_removed=total - enrolled - removed - externally_selected,
+        externally_selected=externally_selected,
+        externally_selected_groups=[
+            PrismaExternalGroup(source=source, selected_on=on, count=count)
+            for source, on, count in groups
+        ],
         screened=box.screened,
         excluded=box.excluded,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),

@@ -29,6 +29,10 @@ export const screeningKeys = {
   /** What an export of `request` would include; refreshed with every screening write. */
   exportPreview: (projectId: string, request: unknown) =>
     [...screeningKeys.project(projectId), 'export-preview', request] as const,
+  /** Reports chosen outside prumo: the selection read and, under it, the preview of a pending write. */
+  externalSelection: (projectId: string) => [...screeningKeys.project(projectId), 'external-selection'] as const,
+  externalPreview: (projectId: string, articleIds: string[]) =>
+    [...screeningKeys.externalSelection(projectId), 'preview', articleIds] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
 

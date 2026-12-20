@@ -18,6 +18,7 @@ from app.api.v1.endpoints import (
     articles,
     articles_export,
     duplicates,
+    external_selection,
     extraction_batches,
     extraction_export,
     extraction_instances,
@@ -53,6 +54,7 @@ api_router.include_router(template_catalogue.router, tags=["template-catalogue"]
 api_router.include_router(pubmed_import.router, tags=["imports"])
 api_router.include_router(screening.router, tags=["screening"])
 api_router.include_router(duplicates.router, tags=["duplicates"])
+api_router.include_router(external_selection.router, tags=["external-selection"])
 api_router.include_router(prisma.router, tags=["prisma"])
 api_router.include_router(article_scope.router, tags=["articles"])
 

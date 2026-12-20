@@ -11,6 +11,7 @@ import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import type {PrismaCountsRead} from '@/services/screeningService';
@@ -66,6 +67,27 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
       </table>
     </section>
   );
+}
+
+/**
+ * Reports chosen outside prumo, by source and date. What was screened before
+ * they were selected is never counted here: it is "Not recorded", a literal,
+ * never a number from the server and never zero.
+ */
+function externalLines(counts: PrismaCountsRead): Line[] {
+  return [
+    ...counts.externally_selected_groups.map(({source, selected_on, count}) => ({
+      id: `external:${source}:${selected_on ?? ''}`,
+      label: t('screening', 'prismaExternalLine')
+        .replace('{{source}}', source)
+        .replace(
+          '{{date}}',
+          selected_on ? formatCalendarDate(selected_on) : t('screening', 'prismaExternalDateUnknown'),
+        ),
+      count,
+    })),
+    {id: 'external-screened-before', label: t('screening', 'prismaScreenedBefore'), count: t('screening', 'prismaNotRecorded')},
+  ];
 }
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
@@ -155,6 +177,9 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
             <span className="font-medium tabular-nums text-foreground">{counts.other_removed}</span>
           </p>
         )}
+        {counts.externally_selected > 0 && (
+          <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
+        )}
       </Notice>
     );
   }
@@ -163,6 +188,9 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
       <h2 className="text-sm font-medium text-foreground">{t('screening', 'prismaTitle')}</h2>
       <CountsSection title={t('screening', 'prismaIdentification')} lines={identificationLines(counts)} />
+      {counts.externally_selected > 0 && (
+        <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
+      )}
       <CountsSection title={t('screening', 'prismaScreening')} lines={screeningLines(counts)} />
       {counts.reports_assessed !== null && (
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />

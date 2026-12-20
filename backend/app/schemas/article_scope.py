@@ -23,3 +23,7 @@ class ArticleScopeRead(BaseModel):
         description="Reports whose title/abstract outcome is include or maybe and that are "
         "not yet in full text; 0 with full text off."
     )
+    external_selected: int = Field(
+        description="Active, live external selections, overlaps included; the selector "
+        "offers the external scope when above zero."
+    )

@@ -8,7 +8,9 @@ yet sent) and is never split.
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from datetime import date
+
+from pydantic import BaseModel, Field
 
 
 class PrismaSourceCount(BaseModel):
@@ -21,12 +23,25 @@ class PrismaReasonCount(BaseModel):
     count: int
 
 
+class PrismaExternalGroup(BaseModel):
+    """Reports selected outside prumo with the same source and date."""
+
+    source: str
+    selected_on: date | None = Field(description="Null when the manager recorded no date.")
+    count: int
+
+
 class PrismaCountsRead(BaseModel):
     identified: list[PrismaSourceCount]
     identified_total: int
     duplicates_removed: int
     records_not_found: int
     other_removed: int
+    externally_selected: int = Field(
+        description="Active selections of live reports never enrolled in screening; "
+        "taken out of other_removed."
+    )
+    externally_selected_groups: list[PrismaExternalGroup]
     screened: int
     excluded: int
     excluded_by_reason: list[PrismaReasonCount]

@@ -3,8 +3,8 @@ import {describe, expect, it} from 'vitest';
 import {parseScopeParam, withScopeParam} from '@/lib/scope';
 
 describe('parseScopeParam', () => {
-  it.each(['included', 'all'])('accepts %s', (v) => expect(parseScopeParam(v)).toBe(v));
-  it.each([null, '', 'external', 'INCLUDED', '__proto__', 'all '])('rejects %j', (v) =>
+  it.each(['included', 'all', 'external'])('accepts %s', (v) => expect(parseScopeParam(v)).toBe(v));
+  it.each([null, '', 'INCLUDED', '__proto__', 'all '])('rejects %j', (v) =>
     expect(parseScopeParam(v)).toBeNull());
 });
 

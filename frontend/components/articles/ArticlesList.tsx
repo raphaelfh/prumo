@@ -50,6 +50,8 @@ import {useIsNarrow} from '@/hooks/use-mobile';
 import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
+import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
+import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
@@ -508,16 +510,16 @@ export function ArticlesList({
   };
 
   // The selection can outlive its rows (deleted from a row menu, removed by a refetch);
-  // the server refuses a batch with an unknown id, so bulk delete sends only ids still listed.
+  // the server refuses a batch with an unknown id, so bulk actions send only ids still listed.
   const listedIds = new Set(articles.map(a => a.id));
-  const bulkDeleteIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
+  const selectedListedIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
 
   // Delete multiple articles
   const handleBulkDelete = async () => {
-    if (bulkDeleteIds.length === 0) return;
+    if (selectedListedIds.length === 0) return;
 
     setDeleting(true);
-    const result = await deleteArticles(projectId, {mode: 'ids', ids: bulkDeleteIds});
+    const result = await deleteArticles(projectId, {mode: 'ids', ids: selectedListedIds});
     setDeleting(false);
     setBulkDeleteDialogOpen(false);
 
@@ -1207,7 +1209,6 @@ export function ArticlesList({
                         {/* Actions sit on the same row as search, separated from the
                             view controls by a hairline: import / export / add. */}
                         <Separator orientation="vertical" className="h-4 bg-border/60"/>
-                        <>
                         <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
                             {(button) => <ImportMenu projectId={projectId} onSelect={selectImport}>{button}</ImportMenu>}
                         </ToolbarAction>
@@ -1223,7 +1224,7 @@ export function ArticlesList({
                             onClick={onOpenAddArticle}
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
-                        </>
+                        <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
                         <div className="flex items-center gap-2 shrink-0 ml-auto">
                             {selectedArticles.size === 0 ? (
                                 <ListCount
@@ -1232,23 +1233,11 @@ export function ArticlesList({
                                     label={articles.length === 1 ? t('articles', 'listArticle') : t('articles', 'listArticles')}
                                 />
                             ) : (
-                                <div className="flex items-center gap-2 animate-in fade-in duration-200">
-                                    <span className="text-[11px] font-medium text-foreground tabular-nums">
-                                        {t('articles', 'listSelectedCount').replace('{{n}}', String(selectedArticles.size))}
-                                    </span>
-                                    {isManager && (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => setBulkDeleteDialogOpen(true)}
-                                            disabled={deleting}
-                                            className="h-6 text-[11px] text-destructive hover:text-destructive hover:bg-destructive/10"
-                                        >
-                                            <Trash2 className="mr-1 h-3 w-3"/>
-                                            {t('articles', 'listDelete')}
-                                        </Button>
-                                    )}
-                                </div>
+                                <ArticlesSelectionBar
+                                    projectId={projectId} articleIds={selectedListedIds} selectedCount={selectedArticles.size}
+                                    isManager={isManager} deleting={deleting} onDelete={() => setBulkDeleteDialogOpen(true)}
+                                    onSelected={() => { setSelectedArticles(new Set()); onArticlesChange(); }}
+                                />
                             )}
                         </div>
                     </div>
@@ -1292,7 +1281,7 @@ export function ArticlesList({
         bulkOpen={bulkDeleteDialogOpen}
         onBulkOpenChange={setBulkDeleteDialogOpen}
         onConfirmBulkDelete={handleBulkDelete}
-        bulkCount={bulkDeleteIds.length}
+        bulkCount={selectedListedIds.length}
         deleting={deleting}
       />
 

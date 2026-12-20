@@ -47,6 +47,7 @@ function ScopeBar({projectId, selection, templateId, isManager}: {
         value={selection.scope}
         onChange={selection.setScope}
         includedDisabled={selection.unconfigured}
+        externalAvailable={selection.externalSelected > 0}
         describedBy={selection.unconfigured ? 'scope-note' : undefined}
       />
       <span className="text-[12px] tabular-nums text-muted-foreground">{`${count}${exportable}`}</span>
@@ -90,10 +91,20 @@ export function ScopedView({projectId, selection, templateId, emptyActions, chil
     );
   }
   const empty = selection.scope === 'included' && selection.count === 0;
+  const externalEmpty = selection.scope === 'external' && selection.count === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ScopeBar projectId={projectId} selection={selection} templateId={templateId} isManager={isManager} />
-      {empty ? (
+      {externalEmpty ? (
+        <div className="flex flex-col items-center gap-2 px-4 py-16 text-center">
+          <h3 className="text-[15px] font-medium">{t('scope', 'externalEmptyTitle')}</h3>
+          <p className="max-w-sm text-[13px] text-muted-foreground">{t('scope', 'externalEmptyBody')}</p>
+          {isManager && (
+            <p className="max-w-sm text-[13px] text-muted-foreground">{t('scope', 'externalEmptyManagerHint')}</p>
+          )}
+          <Button variant="outline" onClick={() => selection.setScope('all')}>{t('scope', 'showAllReports')}</Button>
+        </div>
+      ) : empty ? (
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center">
           {emptyActions && <div className="flex items-center gap-2">{emptyActions}</div>}
           <h3 className="text-[15px] font-medium">{t('scope', 'emptyTitle')}</h3>

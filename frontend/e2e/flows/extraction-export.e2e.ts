@@ -210,7 +210,7 @@ test.describe("Extraction export — API surface", () => {
     expect(buf.slice(0, 4).toString("hex")).toBe("504b0304");
   });
 
-  test("scope=external is a 409 SCOPE_UNAVAILABLE envelope", async ({ request }) => {
+  test("scope=external with an empty selection exports an empty dictionary (200)", async ({ request }) => {
     const env = loadE2EEnv();
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
@@ -231,10 +231,10 @@ test.describe("Extraction export — API surface", () => {
         },
       },
     );
-    expect(res.status()).toBe(409);
-    const body = await res.json();
-    expect(body.ok).toBe(false);
-    expect(body.error?.code).toBe("SCOPE_UNAVAILABLE");
+    // Empty selection + dictionary shape: shape_needs_articles is false, so the
+    // 422 EMPTY_ELIGIBLE_ARTICLES branch (backend/app/services/exports/extraction/run.py:170) does not fire.
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain(XLSX_MIME);
   });
 
   test("scope=all with no article_ids and shape=dictionary is accepted", async ({ request }) => {

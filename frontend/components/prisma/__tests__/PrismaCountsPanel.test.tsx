@@ -3,7 +3,7 @@
  * no pending or in-conflict count, and the panel never shows one.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
@@ -42,6 +42,8 @@ const COUNTS = {
   duplicates_removed: 1,
   records_not_found: 1,
   other_removed: 2,
+  externally_selected: 0,
+  externally_selected_groups: [],
   screened: 3,
   excluded: 2,
   excluded_by_reason: [{reason: 'Not ML', count: 1}],
@@ -85,6 +87,8 @@ const EMPTY = {
   duplicates_removed: 0,
   records_not_found: 0,
   other_removed: 3,
+  externally_selected: 0,
+  externally_selected_groups: [],
   screened: 0,
   excluded: 0,
   excluded_by_reason: [],
@@ -146,6 +150,71 @@ describe('PrismaCountsPanel', () => {
       /^Records removed for other reasons\s*3$/,
     );
     expect(screen.queryByText('Records screened')).toBeNull();
+  });
+
+  const EXTERNAL = {
+    ...COUNTS,
+    other_removed: 1,
+    externally_selected: 3,
+    externally_selected_groups: [
+      {source: 'Hand search', selected_on: '2026-03-12', count: 2},
+      {source: 'Registry', selected_on: null, count: 1},
+    ],
+  };
+
+  it('shows each external group with its source, date and count', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EXTERNAL)));
+    renderPanel();
+    const section = await screen.findByRole('region', {name: 'Selected outside prumo'});
+    const rows = within(section).getAllByRole('row').map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Selected outside prumo (Hand search, Mar 12, 2026)2',
+      'Selected outside prumo (Registry, date not recorded)1',
+      'Screened before selectionNot recorded',
+    ]);
+  });
+
+  it('does not let a UTC calendar date drift with the local time zone', async () => {
+    server.use(
+      http.get(PRISMA_URL, () =>
+        ok({...EXTERNAL, externally_selected_groups: [{source: 'Hand search', selected_on: '2026-01-01', count: 3}]})),
+    );
+    renderPanel();
+    expect(await screen.findByText('Selected outside prumo (Hand search, Jan 1, 2026)')).toBeInTheDocument();
+  });
+
+  it('says "Not recorded" for the screening done before selection, never zero', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EXTERNAL)));
+    renderPanel();
+    const row = await screen.findByRole('row', {name: 'Screened before selection Not recorded'});
+    expect(within(row).getByRole('cell')).toHaveTextContent(/^Not recorded$/);
+    expect(within(row).queryByText('0')).not.toBeInTheDocument();
+  });
+
+  it('keeps the external section when nothing was screened inside prumo', async () => {
+    server.use(
+      http.get(PRISMA_URL, () =>
+        ok({
+          ...EMPTY,
+          other_removed: 0,
+          externally_selected: 3,
+          externally_selected_groups: [{source: 'Registry', selected_on: null, count: 3}],
+        }),
+      ),
+    );
+    renderPanel();
+    expect(await screen.findByText('No records screened yet')).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Selected outside prumo (Registry, date not recorded) 3'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Screened before selection Not recorded'})).toBeInTheDocument();
+  });
+
+  it('renders no external section when nothing was selected outside', async () => {
+    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, externally_selected: 0, externally_selected_groups: []})));
+    renderPanel();
+    await screen.findByText('Records screened');
+    expect(screen.queryByText('Selected outside prumo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Not recorded')).not.toBeInTheDocument();
+    expect(screen.queryByText('Screened before selection')).not.toBeInTheDocument();
   });
 
   it('renders identification and screening numbers', async () => {

@@ -2,7 +2,9 @@
  * What a list in Extraction or Quality shows: `?scope=` + the included read,
  * resolved to one effective scope, or a loading/error state. Default (no or an
  * invalid `?scope=`): `included` when the resolver returns at least one id,
- * else `all`; unconfigured screening is always `all`.
+ * else `all`; unconfigured screening is always `all`. `?scope=external` holds
+ * only while the project has an external selection (the included read carries
+ * the count); without one it falls back to the default instead of an empty list.
  */
 import {useSearchParams} from 'react-router';
 
@@ -19,6 +21,8 @@ export type ScopeSelection =
       requested: ListScope | null;
       unconfigured: boolean;
       count: number;
+      /** Active external selections, overlaps included: the selector offers the option above zero. */
+      externalSelected: number;
       awaitingFullText: number;
       setScope: (scope: ListScope) => void;
     };
@@ -28,13 +32,19 @@ export function useScopeSelection(projectId: string): ScopeSelection {
   const requested = parseScopeParam(params.get(SCOPE_PARAM));
   const included = useArticleScopeQuery(projectId, 'included');
   const unconfigured = included.data?.screening === 'unconfigured';
+  const externalSelected = included.data?.external_selected ?? 0;
   const effective: ListScope | null =
-    requested === 'all' || unconfigured
+    requested === 'all'
       ? 'all'
-      : included.data === undefined
-        ? null
-        : (requested ?? (included.data.count > 0 ? 'included' : 'all'));
+      : requested === 'external' && externalSelected > 0
+        ? 'external'
+        : unconfigured
+          ? 'all'
+          : included.data === undefined
+            ? null
+            : (requested === 'included' || included.data.count > 0 ? 'included' : 'all');
   const all = useArticleScopeQuery(projectId, 'all', {enabled: effective === 'all'});
+  const external = useArticleScopeQuery(projectId, 'external', {enabled: effective === 'external'});
 
   const setScope = (next: ListScope) =>
     setParams(
@@ -61,7 +71,7 @@ export function useScopeSelection(projectId: string): ScopeSelection {
   if (effective === null) {
     return included.isError ? failed(included.error, included.refetch, true) : {status: 'loading'};
   }
-  const read = effective === 'all' ? all : included;
+  const read = effective === 'all' ? all : effective === 'external' ? external : included;
   if (read.data === undefined) {
     return read.isError ? failed(read.error, read.refetch, effective !== 'all') : {status: 'loading'};
   }
@@ -71,6 +81,7 @@ export function useScopeSelection(projectId: string): ScopeSelection {
     requested,
     unconfigured,
     count: read.data.count,
+    externalSelected,
     awaitingFullText: included.data?.awaiting_full_text ?? 0,
     setScope,
   };

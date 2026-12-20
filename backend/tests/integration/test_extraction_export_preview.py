@@ -150,7 +150,7 @@ async def test_authorization_and_refusals(db_session: AsyncSession) -> None:
     outsider = await _preview(db_session, SEED.outsider_profile, scope.project_id, body)
     assert outsider.status_code == 403
     external = await _preview(db_session, MANAGER, scope.project_id, {**body, "scope": "external"})
-    assert external.status_code == 409
-    assert external.json()["error"]["code"] == "SCOPE_UNAVAILABLE"
+    assert external.status_code == 200, external.text
+    assert external.json()["data"]["resolved_count"] == 0  # an empty selection, not an error
     bogus = await _preview(db_session, MANAGER, scope.project_id, {**body, "bogus": 1})
     assert bogus.status_code == 422

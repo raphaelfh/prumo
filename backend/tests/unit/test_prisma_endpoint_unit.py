@@ -26,6 +26,8 @@ async def test_prisma_handler_returns_counts(monkeypatch: pytest.MonkeyPatch) ->
         duplicates_removed=0,
         records_not_found=1,
         other_removed=0,
+        externally_selected=0,
+        externally_selected_groups=[],
         screened=3,
         excluded=1,
         excluded_by_reason=[PrismaReasonCount(reason="Not ML", count=1)],

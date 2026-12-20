@@ -32,6 +32,22 @@ describe('screeningKeys.duplicates', () => {
   });
 });
 
+describe('screeningKeys.externalSelection', () => {
+  it('sits under the project prefix, with the preview under it', () => {
+    expect(screeningKeys.externalSelection('p')).toEqual(['screening', 'project', 'p', 'external-selection']);
+    expect(screeningKeys.externalPreview('p', ['a'])).toEqual([
+      'screening',
+      'project',
+      'p',
+      'external-selection',
+      'preview',
+      ['a'],
+    ]);
+    expect(partialMatchKey(screeningKeys.externalPreview('p', ['a']), screeningKeys.externalSelection('p'))).toBe(true);
+    expect(partialMatchKey(screeningKeys.externalSelection('p'), screeningKeys.project('p'))).toBe(true);
+  });
+});
+
 describe('invalidateScreening', () => {
   it('invalidates a cached records query of the project', async () => {
     const client = new QueryClient();

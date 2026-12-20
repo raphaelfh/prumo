@@ -1,15 +1,12 @@
 import type {components} from '@/types/api/schema';
 
-/**
- * The scopes the UI offers. `external` arrives with its own slice and is never
- * requested here.
- */
-export type ListScope = Exclude<components['schemas']['ArticleScopeRead']['scope'], 'external'>;
+/** The scopes the UI offers: included reports, every article, externally selected reports. */
+export type ListScope = components['schemas']['ArticleScopeRead']['scope'];
 
 export const SCOPE_PARAM = 'scope';
-const LIST_SCOPES: readonly ListScope[] = ['included', 'all'];
+const LIST_SCOPES: readonly ListScope[] = ['included', 'all', 'external'];
 
-/** The scope a URL names, or null: an unknown value (including `external`) means "no choice made". */
+/** The scope a URL names, or null: an unknown value means "no choice made". */
 export function parseScopeParam(raw: string | null): ListScope | null {
   return LIST_SCOPES.find((s) => s === raw) ?? null;
 }

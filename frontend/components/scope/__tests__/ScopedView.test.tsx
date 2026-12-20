@@ -15,7 +15,7 @@ import {t} from '@/lib/copy';
 
 const setScope = vi.fn();
 const ready = (over: Partial<Extract<ScopeSelection, {status: 'ready'}>> = {}): ScopeSelection => ({
-  status: 'ready', scope: 'included', requested: null, unconfigured: false, count: 2, awaitingFullText: 0, setScope, ...over,
+  status: 'ready', scope: 'included', requested: null, unconfigured: false, count: 2, awaitingFullText: 0, externalSelected: 0, setScope, ...over,
 });
 const view = (selection: ScopeSelection, templateId?: string, emptyActions?: React.ReactNode) =>
   render(
@@ -85,6 +85,37 @@ describe('ScopedView states', () => {
     expect(screen.queryByTestId('child')).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: t('scope', 'showAll')}));
     expect(setScope).toHaveBeenCalledWith('all');
+  });
+
+  it('an external selection that is all overlap explains itself and offers All articles', async () => {
+    view(ready({scope: 'external', count: 0, externalSelected: 2}));
+    expect(screen.getByText(t('scope', 'externalEmptyTitle'))).toBeInTheDocument();
+    expect(screen.getByText(t('scope', 'externalEmptyBody'), {exact: false})).toBeInTheDocument();
+    expect(screen.getByText(t('scope', 'externalEmptyManagerHint'))).toBeInTheDocument();
+    expect(screen.queryByTestId('child')).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: t('scope', 'showAllReports')}));
+    expect(setScope).toHaveBeenCalledWith('all');
+  });
+
+  it('the external empty state hides the manager hint from a non-manager', () => {
+    m.isManager = false;
+    view(ready({scope: 'external', count: 0, externalSelected: 2}));
+    expect(screen.getByText(t('scope', 'externalEmptyTitle'))).toBeInTheDocument();
+    expect(screen.queryByText(t('scope', 'externalEmptyManagerHint'))).toBeNull();
+  });
+
+  it('offers the external option only when the project has a selection, and the toolbar passes the choice up', async () => {
+    const {unmount} = view(ready());
+    expect(screen.queryByRole('radio', {name: t('scope', 'external')})).toBeNull();
+    unmount();
+    view(ready({externalSelected: 2}));
+    await userEvent.click(screen.getByRole('radio', {name: t('scope', 'external')}));
+    expect(setScope).toHaveBeenCalledWith('external');
+  });
+
+  it('an external scope with reports renders the child', () => {
+    view(ready({scope: 'external', count: 1, externalSelected: 1}));
+    expect(screen.getByTestId('child')).toHaveTextContent('external');
   });
 
   it('an empty all set renders the child (its own empty state)', () => {

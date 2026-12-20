@@ -303,3 +303,76 @@ test("a reset after the full flow starts clean", async () => {
   expect(prisma.screened).toBe(0);
   expect(prisma.other_removed).toBe(4); // total - enrolled - removed = 4 - 0 - 0
 });
+
+/**
+ * External selection, on the clean state the reset test above just proved:
+ * the four articles exist, none is enrolled, excluded or removed, so Beta
+ * previews as "will enter". The owner marks it with a source, the Articles
+ * toolbar shows "External selection (1)", PRISMA lists it on its own line
+ * with the literal "Not recorded"; reviewer B sees the entry but no mark
+ * action; the owner removes it from the sheet and the entry disappears. Placed
+ * after every other test of this file so no PRISMA count asserted above sees
+ * it; removing the selection leaves nothing behind, and the next run's
+ * `beforeAll` reset deletes the articles (the selection cascades).
+ * Nothing is asserted on the page behind an open dialog or sheet.
+ */
+test("marks a report as selected outside prumo, shows it, and removes it", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const articlesUrl = `/projects/${SCREENING_PROJECT_ID}?tab=articles`;
+  const entry = (n: number) => `External selection (${n})`;
+
+  const ownerContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
+  await owner.goto(articlesUrl);
+  // No selection yet: the entry renders nothing at zero.
+  await expect(owner.getByRole("checkbox", { name: `Select ${BETA.title}`, exact: true })).toBeVisible();
+  await expect(owner.getByRole("button", { name: entry(0), exact: true })).toHaveCount(0);
+
+  // Mark Beta. The date input is type="date": ISO text fills it.
+  await owner.getByRole("checkbox", { name: `Select ${BETA.title}`, exact: true }).check();
+  await owner.getByRole("button", { name: "Mark as externally selected", exact: true }).click();
+  const mark = owner.getByRole("dialog", { name: "Mark as externally selected", exact: true });
+  await expect(mark.getByText("1 report will be selected", { exact: true })).toBeVisible();
+  await expect(
+    mark.getByRole("list", { name: "Reports that will enter the external scope" }).getByText(BETA.title, { exact: true }),
+  ).toBeVisible();
+  await mark.getByRole("textbox", { name: "Source", exact: true }).fill("Hand search");
+  await mark.getByRole("textbox", { name: "Selection date", exact: true }).fill("2026-03-12");
+  await mark.getByRole("button", { name: "Select reports", exact: true }).click();
+  await expect(mark).toBeHidden();
+  await expect(owner.getByRole("button", { name: entry(1), exact: true })).toBeVisible();
+
+  // PRISMA: nothing is screened here, so the section sits in the empty-state notice.
+  await owner.goto(PRISMA_URL);
+  await expect(owner.getByRole("heading", { name: "Selected outside prumo", exact: true })).toBeVisible();
+  await expect(owner.getByRole("row", { name: /^Selected outside prumo \(Hand search, .+\) 1$/ })).toBeVisible();
+  await expect(owner.getByRole("row", { name: "Screened before selection Not recorded", exact: true })).toBeVisible();
+
+  // Reviewer B reads the entry but is offered no mark action.
+  const reviewerContext = await browser.newContext();
+  const reviewer = await reviewerContext.newPage();
+  await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  await reviewer.goto(articlesUrl);
+  await expect(reviewer.getByRole("button", { name: entry(1), exact: true })).toBeVisible();
+  await reviewer.getByRole("checkbox", { name: `Select ${GAMMA.title}`, exact: true }).check();
+  await expect(reviewer.getByText("1 selected", { exact: true })).toBeVisible();
+  await expect(reviewer.getByRole("button", { name: "Mark as externally selected", exact: true })).toHaveCount(0);
+  await reviewerContext.close();
+
+  // Owner removes it from the sheet; the alert dialog confirms.
+  await owner.goto(articlesUrl);
+  await owner.getByRole("button", { name: entry(1), exact: true }).click();
+  const sheet = owner.getByRole("dialog", { name: "External selection", exact: true });
+  await expect(sheet.getByText("Source: Hand search", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: `Remove ${BETA.title}`, exact: true }).click();
+  const confirm = owner.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(sheet.getByText("No reports are externally selected.", { exact: true })).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(owner.getByRole("button", { name: entry(0), exact: true })).toHaveCount(0);
+  await expect(owner.getByRole("button", { name: /^External selection \(/ })).toHaveCount(0);
+  await ownerContext.close();
+});
