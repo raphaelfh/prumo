@@ -125,6 +125,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
         <LinkRelatedReportDialog
           projectId={projectId}
           current={current}
+          study={found?.live ? found.study : null}
           linkedLabels={linkedStudyLabels(query.data.studies)}
           open
           onOpenChange={setLinking}

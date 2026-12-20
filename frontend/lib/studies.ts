@@ -40,6 +40,9 @@ export function searchReports(articles: Article[], query: string, excludeIds: Re
   return articles.filter((article) => !excludeIds.has(article.id) && matches(article)).slice(0, MAX_SEARCH_RESULTS);
 }
 
+export const primaryOf = (study: StudyRead): StudyReportRead | undefined =>
+  liveReports(study).find((report) => report.role === 'primary');
+
 /** Each article with a live link, mapped to the label of its study (the server refuses a second link). */
 export function linkedStudyLabels(studies: StudyRead[]): Map<string, string> {
   return new Map(

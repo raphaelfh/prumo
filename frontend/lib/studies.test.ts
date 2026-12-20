@@ -4,6 +4,7 @@ import {
   identityOfArticle,
   identityOfReport,
   linkedStudyLabels,
+  primaryOf,
   liveReports,
   reversedReports,
   searchReports,
@@ -135,5 +136,16 @@ describe('report identities', () => {
       doi: 'd',
       pmid: 'p',
     });
+  });
+});
+
+describe('primaryOf', () => {
+  it('finds the live primary of a study, ignoring a reversed one', () => {
+    const s = study('s1', [
+      report('a', {role: 'primary', removed_at: '2026-03-13T00:00:00Z', removed_by: 'u1'}),
+      report('b', {role: 'primary'}),
+    ]);
+    expect(primaryOf(s)?.article_id).toBe('b');
+    expect(primaryOf(study('s2', [report('c')]))).toBeUndefined();
   });
 });

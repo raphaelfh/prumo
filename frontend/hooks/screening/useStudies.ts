@@ -1,11 +1,21 @@
 /**
  * Related publications. The read sits under `screeningKeys.project`, so the existing
- * `invalidateScreening` refreshes it too.
+ * `invalidateScreening` refreshes it too; the writes here invalidate exactly the studies
+ * read and the PRISMA counts (`invalidateStudies`).
  */
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {screeningKeys} from '@/lib/query-keys/screening';
-import {fetchStudies, type StudiesRead} from '@/services/studiesService';
+import type {ApiError} from '@/integrations/api/client';
+import {invalidateStudies, screeningKeys} from '@/lib/query-keys/screening';
+import {
+  fetchStudies,
+  postStudy,
+  postStudyReport,
+  type StudiesRead,
+  type StudyCreate,
+  type StudyRead,
+  type StudyReportWrite,
+} from '@/services/studiesService';
 
 export function useStudies(projectId: string) {
   return useQuery<StudiesRead, Error>({
@@ -17,5 +27,32 @@ export function useStudies(projectId: string) {
       if (!result.ok) throw result.error;
       return result.data;
     },
+  });
+}
+
+/** A new study with its first reports. */
+export function useCreateStudy(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<StudyRead, ApiError, StudyCreate>({
+    mutationFn: async (body) => {
+      const result = await postStudy(projectId, body);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    // A refusal means the links moved under the caller: refetch on failure too.
+    onSettled: () => invalidateStudies(queryClient, projectId),
+  });
+}
+
+/** One more report for an existing study. */
+export function useLinkReport(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<StudyRead, ApiError, {studyId: string; body: StudyReportWrite}>({
+    mutationFn: async ({studyId, body}) => {
+      const result = await postStudyReport(projectId, studyId, body);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateStudies(queryClient, projectId),
   });
 }

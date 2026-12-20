@@ -1,7 +1,11 @@
 /**
- * Link a related report: choose it from the project's reports and compare the identifiers
- * side by side. Managers only (the panel mounts it for a manager; the server answers 403 to
- * anyone else).
+ * Link a related report: choose it from the project's reports, compare the identifiers side
+ * by side, set its role, give the justification, write. Managers only (the panel mounts it
+ * for a manager; the server answers 403 to anyone else).
+ *
+ * A report with no study yet starts one with both reports: the report this panel is on takes
+ * the role the chosen one does not. A report with a study adds to it, and cannot be made a
+ * second primary. Each refusal has its own message; nothing is retried on its own.
  */
 import {useState} from 'react';
 
@@ -9,25 +13,82 @@ import {ReportCompareTable} from '@/components/articles/ReportCompareTable';
 import {ReportPicker} from '@/components/articles/ReportPicker';
 import {Button} from '@/components/ui/button';
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {Input} from '@/components/ui/input';
+import {Label} from '@/components/ui/label';
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
+import {Textarea} from '@/components/ui/textarea';
+import {useCreateStudy, useLinkReport} from '@/hooks/screening/useStudies';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {identityOfArticle, type ReportIdentity} from '@/lib/studies';
+import {identityOfArticle, primaryOf, type ReportIdentity} from '@/lib/studies';
+import type {StudyRead} from '@/services/studiesService';
 import type {Article} from '@/types/article';
+
+type Role = 'primary' | 'secondary';
+type ErrorKey = 'errorAlreadyLinked' | 'errorPrimaryExists' | 'errorNotFound' | 'errorGeneric';
+
+function errorKeyOf(error: Error): ErrorKey {
+  if (!(error instanceof ApiError)) return 'errorGeneric';
+  if (error.code === 'STUDY_ARTICLE_ALREADY_LINKED') return 'errorAlreadyLinked';
+  if (error.code === 'STUDY_PRIMARY_EXISTS') return 'errorPrimaryExists';
+  if (error.status === 404) return 'errorNotFound';
+  return 'errorGeneric';
+}
 
 interface Props {
   projectId: string;
   /** The report whose panel this is. */
   current: ReportIdentity;
+  /** Its study, or null when it has none yet. */
+  study: StudyRead | null;
   /** Article id -> label of the study it is already in (not offered). */
   linkedLabels: ReadonlyMap<string, string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function LinkRelatedReportDialog({projectId, current, linkedLabels, open, onOpenChange}: Props) {
+export function LinkRelatedReportDialog({projectId, current, study, linkedLabels, open, onOpenChange}: Props) {
+  const create = useCreateStudy(projectId);
+  const add = useLinkReport(projectId);
   const [selected, setSelected] = useState<Article | null>(null);
+  const [role, setRole] = useState<Role>('secondary');
+  const [justification, setJustification] = useState('');
+  const [label, setLabel] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
+
+  const pending = create.isPending || add.isPending;
+  const hasPrimary = study !== null && primaryOf(study) !== undefined;
+  const effectiveLabel = (label ?? current.title).trim();
+  const ready = selected !== null && justification.trim() !== '' && (study !== null || effectiveLabel !== '') && !pending;
+
+  const outcome = {
+    onSuccess: () => onOpenChange(false),
+    onError: (error: Error) => setErrorKey(errorKeyOf(error)),
+  };
+
+  const submit = () => {
+    if (!selected) return;
+    setErrorKey(null);
+    const text = justification.trim();
+    if (study) {
+      add.mutate({studyId: study.id, body: {article_id: selected.id, role, justification: text}}, outcome);
+      return;
+    }
+    const currentRole: Role = role === 'primary' ? 'secondary' : 'primary';
+    create.mutate(
+      {
+        label: effectiveLabel,
+        reports: [
+          {article_id: current.id, role: currentRole, justification: text},
+          {article_id: selected.id, role, justification: text},
+        ],
+      },
+      outcome,
+    );
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t('studies', 'linkDialogTitle')}</DialogTitle>
@@ -39,14 +100,68 @@ export function LinkRelatedReportDialog({projectId, current, linkedLabels, open,
           currentId={current.id}
           linkedLabels={linkedLabels}
           selectedId={selected?.id ?? null}
-          onSelect={setSelected}
+          onSelect={(next) => {
+            setSelected(next);
+            setErrorKey(null);
+          }}
         />
 
-        {selected && <ReportCompareTable current={current} selected={identityOfArticle(selected)} />}
+        {selected && (
+          <div className="flex flex-col gap-3">
+            <ReportCompareTable current={current} selected={identityOfArticle(selected)} />
+
+            {!study && (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="study-label">{t('studies', 'labelLabel')}</Label>
+                <Input
+                  id="study-label"
+                  value={label ?? current.title}
+                  maxLength={200}
+                  disabled={pending}
+                  onChange={(event) => setLabel(event.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="study-role">{t('studies', 'roleLabel')}</Label>
+              <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as Role)}>
+                <SelectTrigger id="study-role" aria-label={t('studies', 'roleLabel')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {!hasPrimary && <SelectItem value="primary">{t('studies', 'rolePrimary')}</SelectItem>}
+                  <SelectItem value="secondary">{t('studies', 'roleSecondary')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="study-justification">{t('studies', 'justificationLabel')}</Label>
+              <Textarea
+                id="study-justification"
+                value={justification}
+                maxLength={2000}
+                disabled={pending}
+                onChange={(event) => setJustification(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">{t('studies', 'justificationHint')}</p>
+            </div>
+          </div>
+        )}
+
+        {errorKey && (
+          <p role="alert" className="text-[13px] text-destructive">
+            {t('studies', errorKey)}
+          </p>
+        )}
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             {t('studies', 'cancel')}
+          </Button>
+          <Button type="button" disabled={!ready} onClick={submit}>
+            {pending ? t('studies', 'linking') : t('studies', 'confirmLink')}
           </Button>
         </DialogFooter>
       </DialogContent>

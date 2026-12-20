@@ -18,3 +18,23 @@ const base = (projectId: string) => `/api/v1/projects/${projectId}/studies`;
 export function fetchStudies(projectId: string): Promise<ErrorResult<StudiesRead>> {
   return toResult(() => apiClient<StudiesRead>(base(projectId)), 'studiesService.fetchStudies');
 }
+
+export type StudyCreate = components['schemas']['StudyCreate'];
+export type StudyReportWrite = components['schemas']['StudyReportWrite'];
+
+/** A new study with its first reports, all or none. Manager only. */
+export function postStudy(projectId: string, body: StudyCreate): Promise<ErrorResult<StudyRead>> {
+  return toResult(() => apiClient<StudyRead>(base(projectId), {method: 'POST', body}), 'studiesService.postStudy');
+}
+
+/** Link one more report to a study. Manager only; 409 when it is already linked or the study has a primary. */
+export function postStudyReport(
+  projectId: string,
+  studyId: string,
+  body: StudyReportWrite,
+): Promise<ErrorResult<StudyRead>> {
+  return toResult(
+    () => apiClient<StudyRead>(`${base(projectId)}/${studyId}/reports`, {method: 'POST', body}),
+    'studiesService.postStudyReport',
+  );
+}
