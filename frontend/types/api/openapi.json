@@ -5582,6 +5582,18 @@
             ],
             "title": "Disagreements"
           },
+          "disagreements_withheld": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).",
+            "title": "Disagreements Withheld"
+          },
           "engine": {
             "$ref": "#/components/schemas/ScreeningAiEngineRead"
           },
@@ -5722,7 +5734,8 @@
           "no_abstract",
           "failed",
           "not_run",
-          "disagreements"
+          "disagreements",
+          "disagreements_withheld"
         ],
         "title": "CalibrationKeyRead",
         "type": "object"
@@ -6243,7 +6256,7 @@
         "type": "string"
       },
       "DisagreementRead": {
-        "description": "A prefix record where the human outcome and the AI suggestion differ (managers only).",
+        "description": "A prefix record where the human outcome and the AI suggestion differ (managers only).\n\nListed only once nobody can still change the outcome.",
         "properties": {
           "ai_reason": {
             "title": "Ai Reason",

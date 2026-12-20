@@ -194,7 +194,9 @@ class CalibrationFigure(BaseModel):
 
 
 class DisagreementRead(BaseModel):
-    """A prefix record where the human outcome and the AI suggestion differ (managers only)."""
+    """A prefix record where the human outcome and the AI suggestion differ (managers only).
+
+    Listed only once nobody can still change the outcome."""
 
     assignment_id: UUID
     article_id: UUID
@@ -228,6 +230,12 @@ class CalibrationKeyRead(BaseModel):
     failed: int | None
     not_run: int | None
     disagreements: list[DisagreementRead] | None
+    disagreements_withheld: int | None = Field(
+        description=(
+            "Disagreements not listed because the record can still be changed "
+            "(a solo decision, or a ruling that can be redone)."
+        )
+    )
 
 
 class ScreeningCalibrationRead(BaseModel):

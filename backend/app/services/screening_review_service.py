@@ -112,6 +112,37 @@ class AssignmentSnapshot:
 _UNCONFIGURED = AssignmentState("pending", None)
 
 
+def may_redecide(snapshot: AssignmentSnapshot, reviewer_count: int) -> bool:
+    """A seated reviewer may replace their decision: solo, and no ruling yet (§6.3)."""
+    return reviewer_count == 1 and snapshot.ruling is None
+
+
+def may_rule(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
+    """An unseated arbitrator may rule: in conflict, a re-ruling, or a full-text PDF found later."""
+    outcome = snapshot.state.outcome
+    return (
+        snapshot.state.phase == "conflict"
+        or (outcome is not None and outcome.kind == "arbitrated")
+        or (phase == FULL_TEXT and outcome is not None and outcome.decision == "not_retrieved")
+    )
+
+
+def outcome_is_final(
+    snapshot: AssignmentSnapshot, reviewer_count: int, phase: ScreeningPhase
+) -> bool:
+    """THE "nobody can still change this outcome" predicate.
+
+    Decided, and neither write path is open: ``decide`` (``may_redecide``) and ``arbitrate``
+    (``may_rule``) use the same two rules, so this cannot drift from them. A solo record
+    counts as open even once sent to full text (that needs a query; the conservative read).
+    """
+    return (
+        snapshot.state.phase == "decided"
+        and not may_redecide(snapshot, reviewer_count)
+        and not may_rule(snapshot, phase)
+    )
+
+
 def _current_decision(row: ScreeningDecision) -> CurrentDecision:
     return CurrentDecision(
         id=row.id,
@@ -527,7 +558,7 @@ class ScreeningReviewService:
             and await self._sent_to_full_text(ref)
         ):
             raise _phase_advanced()
-        if re_deciding and (reviewer_count != 1 or snapshot.ruling is not None):
+        if re_deciding and not may_redecide(snapshot, reviewer_count):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_DECISION_FINAL, "You already decided on this record."
             )
@@ -589,15 +620,7 @@ class ScreeningReviewService:
         )
         if snapshot.seats(arbitrator_id):
             raise ScreeningSelfArbitrationError
-        outcome = snapshot.state.outcome
-        pdf_found_later = (
-            ref.phase == FULL_TEXT and outcome is not None and outcome.decision == "not_retrieved"
-        )
-        if (
-            snapshot.state.phase != "conflict"
-            and not pdf_found_later
-            and (outcome is None or outcome.kind != "arbitrated")
-        ):
+        if not may_rule(snapshot, ref.phase):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
             )

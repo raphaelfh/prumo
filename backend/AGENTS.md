@@ -95,6 +95,13 @@ guard that drifted or was never made.
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
+- **"Nobody can still change this outcome"** →
+  `screening_review_service.outcome_is_final`, built on `may_redecide` (the
+  `decide` guard: solo, no ruling) and `may_rule` (the `arbitrate` guard:
+  conflict, re-ruling, full-text PDF found later). Anything that shows a
+  manager AI-derived data about a decided record (calibration disagreements)
+  asks it; never re-derive it. Blind review: a record a manager can still
+  re-decide must not have shown them the AI verdict.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,

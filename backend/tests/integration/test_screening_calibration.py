@@ -75,12 +75,13 @@ async def _world(
     exposed: tuple[int, ...] = (),
     version: str = "v1",
     reviewer_count: int = 1,
+    reviewer_role: str = "reviewer",
 ) -> World:
     """One enrolled record per ``human`` entry, ``enrolled_at`` increasing so the queue order is
     the list order. ``human[i]`` None = undecided; ``ai[i]`` None = no row, a verdict = an ``ok``
     row, ``failed`` / ``no_abstract`` = that row. ``exposed`` records were decided with the AI visible."""
     project_id = await make_project(db)
-    reviewer = await add_member(db, project_id, "reviewer")
+    reviewer = await add_member(db, project_id, reviewer_role)
     assignments: list[UUID] = []
     for i in range(len(human)):
         article = await make_screening_article(db, project_id, title=f"Title {i}", abstract="A")
@@ -248,10 +249,32 @@ async def test_each_run_key_is_reported_separately(db_session: AsyncSession) -> 
     assert (by_version["v2"]["fn"], by_version["v2"]["tn"]) == (1, 1)
 
 
+async def _dual_world(db: AsyncSession, ai: list[str], human: list[str]) -> World:
+    """Two reviewers who agree on every record (a final, consensus outcome), AI hidden."""
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    assignments: list[UUID] = []
+    for i in range(len(human)):
+        article = await make_screening_article(db, project_id, title=f"Title {i}", abstract="A")
+        assignments += await enroll_articles(
+            db, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
+        )
+    await set_reviewer_count(db, project_id, 2)
+    run_id = await make_run(db, project_id, MANAGER, assignments)
+    for assignment, verdict, decision in zip(assignments, ai, human, strict=True):
+        await add_suggestion(db, run_id, assignment, suggestion=verdict)
+        await add_decision(db, assignment, a, decision)
+        await add_decision(db, assignment, b, decision)
+    await db.commit()
+    return World(project_id, a, assignments)
+
+
 async def test_disagreements_are_manager_only(db_session: AsyncSession) -> None:
-    world = await _world(db_session, ["include", "exclude"], ["exclude", "exclude"])
+    world = await _dual_world(db_session, ["exclude", "exclude"], ["include", "exclude"])
     (key,) = (await _get(db_session, MANAGER, world.project_id))["keys"]
     (disagreement,) = key["disagreements"]
+    assert key["disagreements_withheld"] == 0
     assert disagreement["title"] == "Title 0"
     assert (
         disagreement["human_decision"] == "include" and disagreement["ai_suggestion"] == "exclude"
@@ -261,6 +284,66 @@ async def test_disagreements_are_manager_only(db_session: AsyncSession) -> None:
         "assignment_id", "article_id", "title", "human_decision", "human_reasons",
         "ai_suggestion", "ai_reason",
     }  # fmt: skip
+
+
+async def test_a_solo_record_is_counted_but_never_listed(db_session: AsyncSession) -> None:
+    """A solo reviewer can still re-decide: listing the AI's verdict would unblind that re-decision."""
+    world = await _world(db_session, ["include", "exclude"], ["exclude", "exclude"])
+    (key,) = (await _get(db_session, MANAGER, world.project_id))["keys"]
+    assert (key["tp"], key["fn"], key["fp"], key["tn"]) == (0, 1, 0, 1)
+    assert key["disagreements"] == [] and key["disagreements_withheld"] == 1
+    assert "because" not in json.dumps(key)
+
+
+async def test_a_re_rulable_arbitrated_record_is_counted_but_never_listed(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    b = await add_member(db_session, project_id, "reviewer")
+    arbitrator = await add_member(db_session, project_id, "consensus")
+    article = await make_screening_article(db_session, project_id, title="T0", abstract="A")
+    (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await set_reviewer_count(db_session, project_id, 2)
+    run_id = await make_run(db_session, project_id, MANAGER, [assignment])
+    await add_suggestion(db_session, run_id, assignment, suggestion="exclude")
+    d_a = await add_decision(db_session, assignment, a, "include")
+    await add_decision(db_session, assignment, b, "exclude")
+    await add_ruling(db_session, assignment, arbitrator, "include", selected=d_a)
+    await db_session.commit()
+    (key,) = (await _get(db_session, MANAGER, project_id))["keys"]
+    assert key["fn"] == 1
+    assert key["disagreements"] == [] and key["disagreements_withheld"] == 1
+
+
+async def test_reading_the_calibration_gives_a_manager_nothing_to_unblind_a_solo_re_decision(
+    db_session: AsyncSession,
+) -> None:
+    """The scenario: a manager-reviewer reads calibration, then re-decides a solo record with
+    the AI hidden. The read carried no AI-derived record data, and the stored flag stays false."""
+    world = await _world(db_session, ["include"], ["exclude"], reviewer_role="manager")
+    manager_reviewer = world.reviewer
+    data = await _get(db_session, manager_reviewer, world.project_id)
+    (key,) = data["keys"]
+    text = json.dumps(data)
+    assert key["disagreements"] == [] and "because" not in text
+    assert str(world.assignments[0]) not in text and "Title 0" not in text
+    response = await request(
+        db_session,
+        manager_reviewer,
+        "POST",
+        f"/api/v1/screening/assignments/{world.assignments[0]}/decisions",
+        {"decision": "exclude"},
+    )
+    assert response.status_code == 200, response.text
+    flags = (
+        await db_session.scalars(
+            select(ScreeningDecision.ai_visible_at_decision).where(
+                ScreeningDecision.assignment_id == world.assignments[0]
+            )
+        )
+    ).all()
+    assert flags and not any(flags)
 
 
 async def test_prefix_fields_are_manager_only(db_session: AsyncSession) -> None:

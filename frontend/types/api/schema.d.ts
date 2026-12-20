@@ -4588,6 +4588,11 @@ export interface components {
         CalibrationKeyRead: {
             /** Disagreements */
             disagreements: components["schemas"]["DisagreementRead"][] | null;
+            /**
+             * Disagreements Withheld
+             * @description Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).
+             */
+            disagreements_withheld: number | null;
             engine: components["schemas"]["ScreeningAiEngineRead"];
             /** Failed */
             failed: number | null;
@@ -4868,6 +4873,8 @@ export interface components {
         /**
          * DisagreementRead
          * @description A prefix record where the human outcome and the AI suggestion differ (managers only).
+         *
+         *     Listed only once nobody can still change the outcome.
          */
         DisagreementRead: {
             /** Ai Reason */

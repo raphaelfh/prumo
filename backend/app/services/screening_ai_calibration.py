@@ -35,7 +35,11 @@ from app.schemas.screening_ai import (
     ScreeningAiPromptRead,
     ScreeningCalibrationRead,
 )
-from app.services.screening_review_service import AssignmentSnapshot, assignment_states
+from app.services.screening_review_service import (
+    AssignmentSnapshot,
+    assignment_states,
+    outcome_is_final,
+)
 from app.services.screening_settings import reviewer_count_of
 
 _Z = 1.959964
@@ -106,6 +110,7 @@ def _provenance(row: RunKeyRow) -> CalibrationKeyRead:
         failed=None,
         not_run=None,
         disagreements=None,
+        disagreements_withheld=None,
     )
 
 
@@ -157,7 +162,8 @@ class ScreeningCalibrationService:
         rows = await self.repo.suggestions_by_key(project_id, [e.assignment_id for e in prefix])
         by_key = _latest_per_assignment(rows)
         keys = [
-            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {})) for row in key_rows
+            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {}), count)
+            for row in key_rows
         ]
         return ScreeningCalibrationRead(
             prefix_size=len(prefix), prefix_by_enrollment=_by_enrollment(queue, prefix), keys=keys
@@ -169,9 +175,11 @@ class ScreeningCalibrationService:
         prefix: list[QueueEntry],
         snapshots: dict[UUID, AssignmentSnapshot],
         latest: dict[UUID, KeyedSuggestion],
+        reviewer_count: int,
     ) -> CalibrationKeyRead:
         pairs: list[tuple[str, str]] = []
         disagreements: list[DisagreementRead] = []
+        withheld = 0
         outcomes: Counter[str] = Counter()
         for entry in prefix:
             suggestion = latest.get(entry.assignment_id)
@@ -183,7 +191,15 @@ class ScreeningCalibrationService:
                 outcome = snapshots[entry.assignment_id].state.outcome
                 assert outcome is not None and suggestion.suggestion is not None  # prefix: decided
                 pairs.append((outcome.decision, suggestion.suggestion))
-                if (outcome.decision in _POSITIVE) != (suggestion.suggestion in _POSITIVE):
+                if (outcome.decision in _POSITIVE) == (suggestion.suggestion in _POSITIVE):
+                    continue
+                # The list shows the AI's verdict: only on records nobody can still change,
+                # else a manager who read it could re-decide with the AI hidden (blind).
+                if not outcome_is_final(
+                    snapshots[entry.assignment_id], reviewer_count, TITLE_ABSTRACT
+                ):
+                    withheld += 1
+                else:
                     disagreements.append(
                         DisagreementRead(
                             assignment_id=entry.assignment_id,
@@ -211,6 +227,7 @@ class ScreeningCalibrationService:
                 "failed": outcomes["failed"],
                 "not_run": outcomes["not_run"],
                 "disagreements": disagreements,
+                "disagreements_withheld": withheld,
             }
         )
 
