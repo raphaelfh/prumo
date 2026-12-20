@@ -8,12 +8,11 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 
 import {t} from '@/lib/copy';
-import {generateStorageKey} from '@/lib/file-validation';
 import {articleKeys} from '@/lib/query-keys';
 import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening} from '@/lib/query-keys/screening';
-import {BATCH_CONCURRENCY, runPool, type UploadItem} from '@/lib/screening/batchAttach';
-import {uploadArticleFile} from '@/services/articlesService';
+import type {UploadItem} from '@/lib/screening/batchAttach';
+import {uploadBatch} from '@/services/batchAttachService';
 
 export type FileOutcome = {state: 'uploading'} | {state: 'done'} | {state: 'failed'; message: string};
 
@@ -21,36 +20,41 @@ export function useBatchAttach(projectId: string) {
   const queryClient = useQueryClient();
   const [outcomes, setOutcomes] = useState<Record<string, FileOutcome>>({});
   const [running, setRunning] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
 
   const run = async (items: UploadItem[]) => {
     setRunning(true);
-    await runPool(items, BATCH_CONCURRENCY, async (item) => {
-      setOutcomes((prev) => ({...prev, [item.id]: {state: 'uploading'}}));
-      const result = await uploadArticleFile({
-        projectId,
-        articleId: item.articleId,
-        storageKey: generateStorageKey(projectId, item.articleId, item.file.name),
-        file: item.file,
-        role: item.role,
-      });
-      setOutcomes((prev) => ({
-        ...prev,
-        [item.id]: result.ok
-          ? {state: 'done'}
-          : {state: 'failed', message: result.error.message || t('articles', 'errorUnknown')},
-      }));
+    setBatchError(null);
+    const result = await uploadBatch({
+      projectId,
+      items,
+      onOutcome: (id, outcome) =>
+        setOutcomes((prev) => ({
+          ...prev,
+          [id]:
+            outcome.state === 'failed'
+              ? {state: 'failed', message: outcome.error.message || t('articles', 'errorUnknown')}
+              : outcome,
+        })),
+      refresh: () =>
+        Promise.all([
+          invalidateScreening(queryClient, projectId),
+          invalidateProjectArticles(queryClient, projectId),
+          ...[...new Set(items.map((item) => item.articleId))].map((articleId) =>
+            queryClient.invalidateQueries({queryKey: articleKeys.files(articleId)}),
+          ),
+        ]),
     });
-    await Promise.all([
-      invalidateScreening(queryClient, projectId),
-      invalidateProjectArticles(queryClient, projectId),
-      ...[...new Set(items.map((item) => item.articleId))].map((articleId) =>
-        queryClient.invalidateQueries({queryKey: articleKeys.files(articleId)}),
-      ),
-    ]);
+    if (!result.ok) {
+      setBatchError(`${t('screening', 'batchError')}: ${result.error.message || t('articles', 'errorUnknown')}`);
+    }
     setRunning(false);
   };
 
-  const reset = () => setOutcomes({});
+  const reset = () => {
+    setOutcomes({});
+    setBatchError(null);
+  };
 
-  return {outcomes, running, run, reset};
+  return {outcomes, running, batchError, run, reset};
 }

@@ -126,7 +126,7 @@ describe('BatchPdfAttachDialog', () => {
     await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
     await pick(user, 'Report for f.pdf', 'Alpha');
 
-    expect(screen.getAllByText('Already has a main PDF')).toHaveLength(1);
+    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
     expect(screen.getAllByText('Another file is attached to this report')).toHaveLength(2);
     await user.click(screen.getByRole('button', {name: 'Attach 4 PDFs'}));
 
@@ -157,10 +157,45 @@ describe('BatchPdfAttachDialog', () => {
       pdf('ok.pdf'),
       new File(['x'], 'notes.txt', {type: 'text/plain'}),
     ]);
-    expect(await screen.findByText('1 files skipped (not PDFs or too large)')).toBeInTheDocument();
+    expect(await screen.findByText('1 file skipped (not a PDF or too large)')).toBeInTheDocument();
     expect(screen.queryByText('Pick at most 100 PDFs')).toBeNull();
     expect(screen.getByRole('combobox', {name: 'Report for ok.pdf'})).toBeInTheDocument();
     expect(screen.queryByRole('combobox', {name: 'Report for notes.txt'})).toBeNull();
+
+    await user.upload(screen.getByLabelText('Select PDFs'), [
+      pdf('ok.pdf'),
+      new File(['x'], 'a.txt', {type: 'text/plain'}),
+      new File(['x'], 'b.txt', {type: 'text/plain'}),
+    ]);
+    expect(await screen.findByText('2 files skipped (not PDFs or too large)')).toBeInTheDocument();
+  });
+
+  it('keeps the dialog usable when an upload throws: the row fails and the buttons unlock', async () => {
+    vi.mocked(uploadArticleFile).mockRejectedValue(new Error('network down'));
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha'));
+    await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
+    await pickFiles(user, 'a.pdf');
+    await pick(user, 'Report for a.pdf', 'Alpha');
+    await user.click(screen.getByRole('button', {name: 'Attach 1 PDF'}));
+
+    expect(await screen.findByText('network down')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Done'})).toBeEnabled());
+    expect(screen.getByRole('button', {name: 'Retry failed (1)'})).toBeEnabled();
+  });
+
+  it('unlocks the dialog and shows a batch error when the refresh after the run throws', async () => {
+    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined});
+    const user = userEvent.setup();
+    const {invalidate} = renderButton(rowsFor('Alpha'));
+    invalidate.mockRejectedValue(new Error('refresh failed'));
+    await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
+    await pickFiles(user, 'a.pdf');
+    await pick(user, 'Report for a.pdf', 'Alpha');
+    await user.click(screen.getByRole('button', {name: 'Attach 1 PDF'}));
+
+    expect(await screen.findByText('Could not finish the upload: refresh failed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Done'})).toBeEnabled());
   });
 
   it('disables the trigger and the close button while uploading', async () => {
@@ -399,7 +434,7 @@ describe('BatchPdfAttachDialog', () => {
     // proposals and flags, before anything is uploaded
     expect(screen.getByRole('combobox', {name: 'Report for f1.pdf'})).toHaveTextContent('Alpha');
     expect(screen.getByRole('combobox', {name: 'Report for f4.pdf'})).toHaveTextContent('Delta');
-    expect(screen.getAllByText('Already has a main PDF')).toHaveLength(1);
+    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
     expect(screen.getAllByText('Another file is attached to this report')).toHaveLength(2);
     expect(screen.getAllByText('Pick one of 2 matching reports')).toHaveLength(1);
     expect(screen.getAllByText('No report matched')).toHaveLength(1);

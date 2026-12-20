@@ -162,7 +162,7 @@ function BatchPdfAttachDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const {outcomes, running, run, reset} = useBatchAttach(projectId);
+  const {outcomes, running, batchError, run, reset} = useBatchAttach(projectId);
   const match = useMatchArticleFiles(projectId);
   const [entries, setEntries] = useState<BatchEntry[]>([]);
   const [matching, setMatching] = useState(false);
@@ -302,7 +302,16 @@ function BatchPdfAttachDialog({
           )}
           {skipped > 0 && (
             <Alert>
-              <AlertDescription>{t('screening', 'batchSkipped').replace('{{n}}', String(skipped))}</AlertDescription>
+              <AlertDescription>
+                {skipped === 1
+                  ? t('screening', 'batchSkippedOne')
+                  : t('screening', 'batchSkipped').replace('{{n}}', String(skipped))}
+              </AlertDescription>
+            </Alert>
+          )}
+          {batchError && (
+            <Alert variant="destructive">
+              <AlertDescription>{batchError}</AlertDescription>
             </Alert>
           )}
           {matching && (
