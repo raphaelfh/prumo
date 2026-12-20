@@ -29,7 +29,7 @@ export const layout = {
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',
     navQualityAssessment: 'Quality assessment',
-    navPrismaReport: 'PRISMA report',
+    navReporting: 'Reporting',
     navSettings: 'Configuration',
 
     // Coming soon placeholder

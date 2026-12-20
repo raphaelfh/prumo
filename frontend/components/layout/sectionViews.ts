@@ -27,6 +27,9 @@ const sectionViews: Record<string, SectionView[]> = {
     { value: 'calibration', label: t('screeningAi', 'tabCalibration'), urlParam: 'screeningTab', managerOnly: true },
     { value: 'settings', label: t('screening', 'tabSettings'), urlParam: 'screeningTab', managerOnly: true },
   ],
+  prisma: [
+    { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
+  ],
 };
 
 export function defaultSectionView(views: SectionView[]): SectionView {
@@ -37,7 +40,11 @@ export function getSectionViews(sectionId: string): SectionView[] {
   return sectionViews[sectionId] ?? [];
 }
 
-export const sectionDescriptionKey: Record<string, 'sectionDescriptionExtraction' | 'sectionDescriptionQuality'> = {
+export const sectionDescriptionKey: Record<
+  string,
+  'sectionDescriptionExtraction' | 'sectionDescriptionQuality' | 'sectionDescriptionReporting'
+> = {
   extraction: 'sectionDescriptionExtraction',
   quality: 'sectionDescriptionQuality',
+  prisma: 'sectionDescriptionReporting',
 };

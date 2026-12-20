@@ -38,6 +38,7 @@ const FT_OFF = {
   studies_reconciled_at: null,
   studies_reconciled_reports: null,
   studies_current_reports: null,
+  invariant_violations: [] as string[],
 };
 
 const COUNTS = {
@@ -52,6 +53,7 @@ const COUNTS = {
   externally_selected: 0,
   externally_selected_groups: [],
   screened: 3,
+  screened_decided: 3,
   excluded: 2,
   excluded_by_reason: [{reason: 'Not ML', count: 1}],
   excluded_reasons_differ: 1,
@@ -99,6 +101,7 @@ const EMPTY = {
   externally_selected: 0,
   externally_selected_groups: [],
   screened: 0,
+  screened_decided: 0,
   excluded: 0,
   excluded_by_reason: [],
   excluded_reasons_differ: 0,
