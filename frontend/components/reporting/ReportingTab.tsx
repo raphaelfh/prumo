@@ -9,12 +9,14 @@ import {useSearchParams} from 'react-router';
 
 import {defaultSectionView, getSectionViews} from '@/components/layout/sectionViews';
 import {AuditGate} from '@/components/reporting/AuditGate';
+import {MethodsView} from '@/components/reporting/MethodsView';
 import {PrismaDiagramView} from '@/components/reporting/PrismaDiagramView';
 import {PrismaCountsPanel} from '@/components/prisma/PrismaCountsPanel';
 
 const VIEWS: Record<string, ComponentType<{projectId: string}>> = {
   counts: PrismaCountsPanel,
   diagram: PrismaDiagramView,
+  methods: MethodsView,
   audit: AuditGate,
 };
 

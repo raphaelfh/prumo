@@ -17,11 +17,13 @@ const fetchPrismaCounts = vi.fn();
 const fetchScreeningRecords = vi.fn();
 const fetchQualitySummary = vi.fn();
 const fetchAuditPage = vi.fn();
+const fetchMethodsFacts = vi.fn();
 vi.mock('@/services/qualitySummaryService', () => ({
   fetchQualitySummary: (...args: unknown[]) => fetchQualitySummary(...args),
 }));
 vi.mock('@/services/reportingService', () => ({
   fetchAuditPage: (...args: unknown[]) => fetchAuditPage(...args),
+  fetchMethodsFacts: (...args: unknown[]) => fetchMethodsFacts(...args),
 }));
 vi.mock('@/services/screeningService', () => ({
   fetchScreeningConfig: (...args: unknown[]) => fetchScreeningConfig(...args),
@@ -32,6 +34,7 @@ vi.mock('@/services/screeningService', () => ({
 }));
 
 import {useAuditPage} from '@/hooks/reporting/useAuditPage';
+import {useMethodsFacts} from '@/hooks/reporting/useMethodsFacts';
 import {useQualitySummary} from '@/hooks/quality/useQualitySummary';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {useImportRun} from '@/hooks/screening/usePubmedImport';
@@ -56,6 +59,7 @@ const ROWS: Row[] = [
   ['usePrismaCounts', () => usePrismaCounts('p1'), fetchPrismaCounts],
   ['useQualitySummary', () => useQualitySummary('p1', 'included', 't1'), fetchQualitySummary],
   ['useAuditPage', () => useAuditPage('p1', 0), fetchAuditPage],
+  ['useMethodsFacts', () => useMethodsFacts('p1'), fetchMethodsFacts],
   ['useScreeningRecords', () => useScreeningRecords('p1', 'title_abstract', true), fetchScreeningRecords],
 ];
 

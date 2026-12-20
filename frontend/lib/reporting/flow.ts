@@ -4,6 +4,7 @@
  * the server's `invariant_violations`, checked before this runs.
  */
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {PrismaCountsRead} from '@/services/screeningService';
 
@@ -39,10 +40,6 @@ const PAD = 12;
 const GAP = 28;
 /** Widest label that fits the narrow column at 12px; the count is never clipped. */
 const MAX_LABEL = 36;
-
-function fill(template: string, vars: Record<string, string | number>): string {
-  return Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{{${k}}}`, String(v)), template);
-}
 
 function clip(label: string): string {
   return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;

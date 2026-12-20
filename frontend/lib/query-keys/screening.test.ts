@@ -134,3 +134,13 @@ describe('screeningKeys.qualitySummary', () => {
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 });
+
+describe('screeningKeys.methods', () => {
+  it('sits under the project prefix, so every screening write refreshes it', async () => {
+    expect(partialMatchKey(screeningKeys.methods('p1'), screeningKeys.project('p1'))).toBe(true);
+    const client = new QueryClient();
+    client.setQueryData(screeningKeys.methods('p1'), {ok: true});
+    await invalidateScreening(client, 'p1');
+    expect(client.getQueryState(screeningKeys.methods('p1'))?.isInvalidated).toBe(true);
+  });
+});

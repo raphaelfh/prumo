@@ -32,6 +32,8 @@ export const screeningKeys = {
   /** The consensus quality summary of a scope and template: under `project`, so every screening write refreshes it. */
   qualitySummary: (projectId: string, scope: ListScope, templateId: string | null) =>
     [...screeningKeys.project(projectId), 'quality-summary', scope, templateId] as const,
+  /** The facts the Methods text is built from: under `project`, so every screening write refreshes it. */
+  methods: (projectId: string) => [...screeningKeys.project(projectId), 'methods'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
