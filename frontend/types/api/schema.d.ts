@@ -826,6 +826,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/match-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match Article Files
+         * @description One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.
+         */
+        post: operations["match_article_files_api_v1_projects__project_id__articles_match_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/articles/scope": {
         parameters: {
             query?: never;
@@ -2938,6 +2958,23 @@ export interface components {
         ApiResponse_ManagerReviewVisibilityRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ManagerReviewVisibilityRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MatchFilesResult] */
+        ApiResponse_MatchFilesResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["MatchFilesResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -5334,6 +5371,56 @@ export interface components {
             total_results?: number | null;
         };
         /**
+         * FileMatchCandidate
+         * @description A full-text report a file may belong to. Nothing about its screening state.
+         */
+        FileMatchCandidate: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Has Main
+             * @description The report already has a MAIN file.
+             */
+            has_main: boolean;
+            /** Title */
+            title: string;
+        };
+        /**
+         * FileMatchItem
+         * @description One picked file: its name (echoed back) and the identifiers read from its metadata.
+         */
+        FileMatchItem: {
+            /** Doi */
+            doi?: string | null;
+            /** Filename */
+            filename: string;
+            /** Pmid */
+            pmid?: string | null;
+        };
+        /**
+         * FileMatchResult
+         * @description ``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.
+         */
+        FileMatchResult: {
+            /** Candidates */
+            candidates: components["schemas"]["FileMatchCandidate"][];
+            /** Filename */
+            filename: string;
+            /**
+             * Index
+             * @description Zero-based position of the file in the request.
+             */
+            index: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "ambiguous" | "unmatched";
+        };
+        /**
          * FormRunsRequest
          * @description Request body for POST /api/v1/articles/form-runs.
          *
@@ -5793,6 +5880,19 @@ export interface components {
              * @default true
              */
             ready: boolean;
+        };
+        /** MatchFilesRequest */
+        MatchFilesRequest: {
+            /** Files */
+            files: components["schemas"]["FileMatchItem"][];
+        };
+        /** MatchFilesResult */
+        MatchFilesResult: {
+            /**
+             * Results
+             * @description One entry per requested file, in request order.
+             */
+            results: components["schemas"]["FileMatchResult"][];
         };
         /**
          * OAuthConnectionRead
@@ -10982,6 +11082,53 @@ export interface operations {
                 content?: never;
             };
             /** @description Empty batch, more than 5000 records, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    match_article_files_api_v1_projects__project_id__articles_match_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MatchFilesResult_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No files, more than 200, a blank file name, or an unknown or oversized field */
             422: {
                 headers: {
                     [name: string]: unknown;
