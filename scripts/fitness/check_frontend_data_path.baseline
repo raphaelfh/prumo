@@ -2,7 +2,6 @@
 # and VITE_API_URL wiring still in browser code, as `file|table:count`.
 # May shrink (run --update-baseline to tighten), never grow. A read moved
 # to another file is a new key.
-frontend/components/articles/RISImportDialog.tsx|articles:1
 frontend/hooks/extraction/helpers/getModelChildSections.ts|extraction_instances:1
 frontend/hooks/extraction/helpers/queryEntityTypes.ts|extraction_entity_types:2
 frontend/hooks/extraction/useTemplateEntityTypes.ts|extraction_entity_types:1
