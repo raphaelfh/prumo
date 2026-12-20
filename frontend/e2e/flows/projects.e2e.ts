@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv, missingEnvKeys } from "../_fixtures/env";
+import { adminDelete } from "../_fixtures/supabase-admin";
 
 test.describe("Projects navigation flows", () => {
   test("lands on the hub inside the unified shell", async ({ page }) => {
@@ -81,6 +82,38 @@ test.describe("Projects navigation flows", () => {
     await page.getByRole("button", { name: "Import references" }).click();
     for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    }
+  });
+
+  test("a new project's Overview offers the entry actions and no placeholder", async ({ page }) => {
+    const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD"]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    await loginViaUi(page);
+    await page.getByRole("button", { name: "New Project" }).first().click();
+    await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(`E2E overview ${Date.now()}`);
+    await page.getByRole("button", { name: "Create Project" }).click();
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+    const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())?.[1];
+
+    try {
+      // `exact`: "Overview" is a substring of other labels; the rail item is a Button named by its label.
+      await page.getByTestId("app-shell").getByRole("button", { name: "Overview", exact: true }).click();
+      await expect(page).toHaveURL(/tab=overview/);
+      await expect(page.getByText("No references yet")).toBeVisible();
+      await expect(page.getByText("Coming soon")).toHaveCount(0);
+      // Asserted before the menu opens: an open Radix menu hides the rest of the page.
+      await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add manually" })).toBeVisible();
+      await page.getByRole("button", { name: "Import references", exact: true }).click();
+      for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
+        await expect(page.getByRole("menuitem", { name })).toBeVisible();
+      }
+    } finally {
+      // Best effort: this test owns the project it created.
+      if (projectId) {
+        await adminDelete("projects", `id=eq.${projectId}`).catch(() => undefined);
+      }
     }
   });
 });

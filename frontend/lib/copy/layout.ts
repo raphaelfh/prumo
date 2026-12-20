@@ -34,7 +34,6 @@ export const layout = {
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',
-    comingSoonBody: 'This area is being built and will be available shortly.',
 
     // Theme toggle
     themeToggleLight: 'Switch to dark theme',

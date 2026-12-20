@@ -44,7 +44,7 @@ describe('Sidebar config — Quality Assessment tab', () => {
 
   it('is not a coming-soon placeholder (the area is implemented)', () => {
     const qaItem = sidebarItems.find((i) => i.id === 'quality');
-    expect(qaItem?.comingSoon).not.toBe(true);
+    expect(qaItem).not.toHaveProperty('comingSoon');
   });
 
   it('SidebarTabId stays in sync with the runtime tab ids', () => {
