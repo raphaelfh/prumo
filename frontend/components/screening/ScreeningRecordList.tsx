@@ -5,7 +5,7 @@
  * sort UI state; the workspace owns the status view, selection, check set and
  * the decided-this-session ids it passes as `keepArticleIds`.
  */
-import {Search} from 'lucide-react';
+import {FileText, Search} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 
 import {
@@ -24,6 +24,8 @@ import {useIsNarrow} from '@/hooks/use-mobile';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
+import type {PdfFilter} from '@/lib/screening/pdfFilter';
+import {missingPdfCount} from '@/lib/screening/pdfFilter';
 import {
   filterRecords,
   myDecisionValuesFor,
@@ -58,6 +60,9 @@ export interface ScreeningRecordListProps {
   maximized: boolean;
   /** The progress strip's "K to full text →" link (title/abstract, full text on, K > 0). */
   onOpenFullText?: () => void;
+  /** `?pdf=` (full text): owned by the workspace so a deep link reproduces it. */
+  pdfFilter: PdfFilter | null;
+  onPdfFilterChange: (next: PdfFilter | null) => void;
 }
 
 type CopyKey = keyof typeof screening;
@@ -149,12 +154,16 @@ export function ScreeningRecordList({
   onFiltersChange,
   maximized,
   onOpenFullText,
+  pdfFilter,
+  onPdfFilterChange,
 }: ScreeningRecordListProps) {
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<FilterValues>({});
+  const [localFilters, setLocalFilters] = useState<FilterValues>({});
   const [sortField, setSortField] = useState<RecordSortField>('queue');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const fullText = read.phase === 'full_text';
+  // The PDF filter is the URL's; every other filter is local state.
+  const filters: FilterValues = fullText && pdfFilter ? {...localFilters, pdf: [pdfFilter]} : localFilters;
   // Full text is where reasons matter (PRISMA's reports excluded): on by default there.
   const [showReason, setShowReason] = useState(fullText);
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
@@ -183,12 +192,15 @@ export function ScreeningRecordList({
     onFiltersChange();
   };
   const changeFilters = (values: FilterValues) => {
-    setFilters(values);
+    const {pdf, ...rest} = values;
+    setLocalFilters(rest);
+    if (fullText) onPdfFilterChange(Array.isArray(pdf) && pdf.length === 1 ? (pdf[0] as PdfFilter) : null);
     onFiltersChange();
   };
   const clearFilters = () => {
     setSearch('');
-    setFilters({});
+    setLocalFilters({});
+    onPdfFilterChange(null);
     onFiltersChange();
   };
   const clearField = (column: string) => {
@@ -318,6 +330,14 @@ export function ScreeningRecordList({
             onCheckedChange={onCheckedChange}
             onToggleRow={onToggleRow}
             onOpenRow={onOpenRow}
+          />
+        ) : pdfFilter === 'missing' && missingPdfCount(read.rows) === 0 ? (
+          <EmptyListState
+            icon={FileText}
+            title={t('screening', 'missingPdfsNone')}
+            actionLabel={t('screening', 'showAllReports')}
+            onAction={() => onPdfFilterChange(null)}
+            className="flex flex-col items-center justify-center px-4 py-16"
           />
         ) : hasActiveFilters ? (
           <EmptyListState

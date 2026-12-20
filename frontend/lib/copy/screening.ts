@@ -169,6 +169,11 @@ export const screening = {
   notRetrievedAttached: 'A PDF is attached now. The outcome stays Not retrieved until a reviewer changes it.',
   pdfFoundLater: 'PDF found later? Rule on this report.',
 
+  // Missing PDFs
+  missingPdfsShortcut: 'Missing PDFs ({{n}})',
+  missingPdfsNone: 'Every full-text report has a PDF attached.',
+  showAllReports: 'Show all reports',
+
   // Conflicts and arbitration
   useDecisionOf: "Use {{name}}'s decision",
   decideDifferently: 'Decide differently',
