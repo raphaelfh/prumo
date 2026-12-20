@@ -11,9 +11,10 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {ApiError} from '@/integrations/api/client';
 import {articleKeys} from '@/lib/query-keys/articles';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {ExternalPreviewRead} from '@/services/externalSelectionService';
+import {MAX_EXTERNAL_SELECTION_IDS, type ExternalPreviewRead} from '@/services/externalSelectionService';
 
-vi.mock('@/services/externalSelectionService', () => ({
+vi.mock('@/services/externalSelectionService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/externalSelectionService')>()),
   previewExternalSelection: vi.fn(),
   putExternalSelection: vi.fn(),
 }));
@@ -47,14 +48,14 @@ const PREVIEW = {
 };
 const WRITE_RESULT = {selected: 2, already_selected: 1, overlapping: 1, skipped: []};
 
-function renderDialog(onSelected = vi.fn(), onOpenChange = vi.fn()) {
+function renderDialog(onSelected = vi.fn(), onOpenChange = vi.fn(), articleIds: string[] = IDS) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(
     <QueryClientProvider client={client}>
       <ExternalSelectionDialog
         projectId="p1"
-        articleIds={IDS}
+        articleIds={articleIds}
         open
         onOpenChange={onOpenChange}
         onSelected={onSelected}
@@ -137,6 +138,31 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(previewExternalSelection).mockResolvedValue(ok({...PREVIEW, refused: 2}));
     renderDialog();
     expect(await screen.findByText('2 removed duplicates cannot be selected')).toBeInTheDocument();
+  });
+
+  it('names the limit, asks nothing and keeps confirm disabled above the cap', async () => {
+    const many = Array.from({length: MAX_EXTERNAL_SELECTION_IDS + 1}, (_, i) => `r${i}`);
+    const user = userEvent.setup();
+    renderDialog(vi.fn(), vi.fn(), many);
+    expect(
+      await screen.findByText(
+        `Select at most ${MAX_EXTERNAL_SELECTION_IDS} reports at a time. ${many.length} are selected: narrow the selection and try again.`,
+      ),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Source'), 'Hand search');
+    expect(confirm()).toBeDisabled();
+    expect(previewExternalSelection).not.toHaveBeenCalled();
+    expect(putExternalSelection).not.toHaveBeenCalled();
+  });
+
+  it('allows exactly the cap', async () => {
+    const exact = Array.from({length: MAX_EXTERNAL_SELECTION_IDS}, (_, i) => `r${i}`);
+    vi.mocked(previewExternalSelection).mockResolvedValue(ok(PREVIEW));
+    const user = userEvent.setup();
+    renderDialog(vi.fn(), vi.fn(), exact);
+    await screen.findByText('2 reports will be selected');
+    await user.type(screen.getByLabelText('Source'), 'Hand search');
+    expect(confirm()).toBeEnabled();
   });
 
   it('requires a source before it can confirm', async () => {

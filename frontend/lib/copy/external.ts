@@ -7,6 +7,8 @@ export const external = {
   sourceLabel: 'Source',
   dateLabel: 'Selection date',
   noteLabel: 'Note',
+  overLimit:
+    'Select at most {{max}} reports at a time. {{n}} are selected: narrow the selection and try again.',
   checking: 'Checking the selected reports...',
   previewErrorTitle: 'Could not check these reports',
   nothingNew: 'Nothing new to select: every report is already selected or cannot be selected.',

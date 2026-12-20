@@ -27,7 +27,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {useExternalPreview, useSelectExternal} from '@/hooks/screening/useExternalSelection';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import type {ExternalPreviewRead} from '@/services/externalSelectionService';
+import {MAX_EXTERNAL_SELECTION_IDS, type ExternalPreviewRead} from '@/services/externalSelectionService';
 
 interface ExternalSelectionDialogProps {
   projectId: string;
@@ -94,13 +94,15 @@ function ExternalSelectionForm({
   const [source, setSource] = useState('');
   const [selectedOn, setSelectedOn] = useState('');
   const [note, setNote] = useState('');
-  const preview = useExternalPreview(projectId, articleIds);
+  // Above the server's cap preview and write answer 422: do not ask, say why.
+  const overLimit = articleIds.length > MAX_EXTERNAL_SELECTION_IDS;
+  const preview = useExternalPreview(projectId, overLimit ? [] : articleIds);
   const select = useSelectExternal(projectId);
 
   const today = new Date().toISOString().slice(0, 10);
   const checking = preview.isPending || preview.isFetching;
   const canConfirm =
-    source.trim() !== '' && !checking && !preview.isError && (preview.data?.entering ?? 0) > 0 && !select.isPending;
+    !overLimit && source.trim() !== '' && !checking && !preview.isError && (preview.data?.entering ?? 0) > 0 && !select.isPending;
 
   const confirm = () =>
     select.mutate(
@@ -115,7 +117,15 @@ function ExternalSelectionForm({
     );
 
   let previewBody;
-  if (checking) {
+  if (overLimit) {
+    previewBody = (
+      <p role="alert" className="text-sm text-destructive">
+        {t('external', 'overLimit')
+          .replace('{{max}}', String(MAX_EXTERNAL_SELECTION_IDS))
+          .replace('{{n}}', String(articleIds.length))}
+      </p>
+    );
+  } else if (checking) {
     previewBody = (
       <div role="status" className="space-y-2">
         <Skeleton className="h-4 w-1/2" />

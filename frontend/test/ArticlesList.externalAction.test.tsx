@@ -19,7 +19,8 @@ vi.mock("@/services/articlesService", () => ({
     fetchArticlePdfSignedUrl: vi.fn(),
 }));
 
-vi.mock("@/services/externalSelectionService", () => ({
+vi.mock("@/services/externalSelectionService", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/services/externalSelectionService")>()),
     fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
     previewExternalSelection: vi.fn(),
     putExternalSelection: vi.fn(),

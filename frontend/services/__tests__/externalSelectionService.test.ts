@@ -9,7 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {previewExternalSelection, putExternalSelection} from '@/services/externalSelectionService';
+import {previewExternalSelection, putExternalSelection, removeExternalSelections} from '@/services/externalSelectionService';
 
 const A1 = '00000000-0000-0000-0000-0000000000a1';
 
@@ -55,5 +55,18 @@ describe('externalSelectionService', () => {
     const result = await putExternalSelection('p1', {article_ids: [A1], source: 'Registry'});
     expect(result.ok).toBe(false);
     if (!result.ok) expect((result.error as ApiError).status).toBe(403);
+  });
+
+  it('deletes with the ids in the body and returns the removed count', async () => {
+    let body: unknown;
+    server.use(
+      http.delete('*/api/v1/projects/p1/external-selection', async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: {removed: 1}});
+      }),
+    );
+    const result = await removeExternalSelections('p1', [A1]);
+    expect(body).toEqual({article_ids: [A1]});
+    expect(result).toEqual({ok: true, data: {removed: 1}});
   });
 });

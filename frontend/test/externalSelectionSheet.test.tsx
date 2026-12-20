@@ -11,15 +11,16 @@ import {ApiError} from '@/integrations/api/client';
 import {articleKeys} from '@/lib/query-keys/articles';
 import {screeningKeys} from '@/lib/query-keys/screening';
 
-vi.mock('@/services/externalSelectionService', () => ({
+vi.mock('@/services/externalSelectionService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/externalSelectionService')>()),
   fetchExternalSelection: vi.fn(),
-  deleteExternalSelection: vi.fn(),
+  removeExternalSelections: vi.fn(),
   previewExternalSelection: vi.fn(),
   putExternalSelection: vi.fn(),
 }));
 
 import {ExternalSelectionEntry} from '@/components/articles/ExternalSelectionEntry';
-import {deleteExternalSelection, fetchExternalSelection} from '@/services/externalSelectionService';
+import {removeExternalSelections, fetchExternalSelection} from '@/services/externalSelectionService';
 
 const ok = <T,>(data: T) => ({ok: true as const, data});
 const fail = (error: Error) => ({ok: false as const, error});
@@ -69,7 +70,7 @@ const rowOf = (sheet: HTMLElement, title: string) => within(sheet).getByText(tit
 describe('ExternalSelectionEntry and sheet', () => {
   beforeEach(() => {
     vi.mocked(fetchExternalSelection).mockReset();
-    vi.mocked(deleteExternalSelection).mockReset();
+    vi.mocked(removeExternalSelections).mockReset();
   });
 
   it('renders nothing at zero selections', async () => {
@@ -128,15 +129,15 @@ describe('ExternalSelectionEntry and sheet', () => {
     vi.mocked(fetchExternalSelection)
       .mockResolvedValueOnce(listing())
       .mockResolvedValue(listing([ITEMS[0]], 0));
-    vi.mocked(deleteExternalSelection).mockResolvedValue(ok({article_id: 'a2'}));
+    vi.mocked(removeExternalSelections).mockResolvedValue(ok({removed: 1}));
     const user = userEvent.setup();
     const {invalidate} = renderEntry(true);
     const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole('button', {name: 'Remove Excluded trial'}));
-    expect(deleteExternalSelection).not.toHaveBeenCalled();
+    expect(removeExternalSelections).not.toHaveBeenCalled();
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', {name: 'Remove'}));
-    expect(deleteExternalSelection).toHaveBeenCalledWith('p1', 'a2');
+    expect(removeExternalSelections).toHaveBeenCalledWith('p1', ['a2']);
     await waitFor(() => expect(within(sheet).queryByText('Excluded trial')).not.toBeInTheDocument());
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
@@ -150,13 +151,13 @@ describe('ExternalSelectionEntry and sheet', () => {
     await user.click(within(sheet).getByRole('button', {name: 'Remove Excluded trial'}));
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', {name: 'Cancel'}));
-    expect(deleteExternalSelection).not.toHaveBeenCalled();
+    expect(removeExternalSelections).not.toHaveBeenCalled();
     expect(within(sheet).getByText('Excluded trial')).toBeInTheDocument();
   });
 
   it('disables the row and says Removing... while the request is in flight', async () => {
     vi.mocked(fetchExternalSelection).mockResolvedValue(listing());
-    vi.mocked(deleteExternalSelection).mockReturnValue(new Promise<never>(() => {}));
+    vi.mocked(removeExternalSelections).mockReturnValue(new Promise<never>(() => {}));
     const user = userEvent.setup();
     renderEntry(true);
     const sheet = await openSheet(user);
@@ -168,7 +169,7 @@ describe('ExternalSelectionEntry and sheet', () => {
 
   it('reports a failed removal on its row and lets the manager retry', async () => {
     vi.mocked(fetchExternalSelection).mockResolvedValue(listing());
-    vi.mocked(deleteExternalSelection).mockResolvedValue(fail(new ApiError('FORBIDDEN', 'No', 403)));
+    vi.mocked(removeExternalSelections).mockResolvedValue(fail(new ApiError('FORBIDDEN', 'No', 403)));
     const user = userEvent.setup();
     renderEntry(true);
     const sheet = await openSheet(user);
@@ -180,37 +181,47 @@ describe('ExternalSelectionEntry and sheet', () => {
     expect(within(rowOf(sheet, 'Excluded trial')).queryByText('Could not remove this selection')).not.toBeInTheDocument();
   });
 
-  it('removes every selection one by one after a confirm', async () => {
+  it('removes every selection in one request after a confirm', async () => {
     vi.mocked(fetchExternalSelection)
       .mockResolvedValueOnce(listing())
       .mockResolvedValue(listing([], 0));
-    vi.mocked(deleteExternalSelection).mockResolvedValue(ok({article_id: 'x'}));
+    vi.mocked(removeExternalSelections).mockResolvedValue(ok({removed: 2}));
     const user = userEvent.setup();
-    renderEntry(true);
+    const {invalidate} = renderEntry(true);
     const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole('button', {name: 'Remove all'}));
     const confirm = await screen.findByRole('alertdialog');
     expect(within(confirm).getByText('Remove all 2 selections?')).toBeInTheDocument();
     await user.click(within(confirm).getByRole('button', {name: 'Remove all'}));
-    await waitFor(() => expect(deleteExternalSelection).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(deleteExternalSelection).mock.calls).toEqual([
-      ['p1', 'a1'],
-      ['p1', 'a2'],
-    ]);
+    await waitFor(() => expect(removeExternalSelections).toHaveBeenCalledTimes(1));
+    expect(removeExternalSelections).toHaveBeenCalledWith('p1', ['a1', 'a2']);
     expect(await within(sheet).findByText('No reports are externally selected.')).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
   });
 
-  it('stops at the first failure when removing all and says so', async () => {
+  it('removes 100 selections with a single request', async () => {
+    const many = Array.from({length: 100}, (_, i) => ({...ITEMS[0], article_id: `m${i}`, title: `Trial ${i}`}));
+    vi.mocked(fetchExternalSelection).mockResolvedValue(listing(many, 0));
+    vi.mocked(removeExternalSelections).mockResolvedValue(ok({removed: 100}));
+    const user = userEvent.setup();
+    renderEntry(true);
+    const sheet = await openSheet(user, 100);
+    await user.click(within(sheet).getByRole('button', {name: 'Remove all'}));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Remove all'}));
+    await waitFor(() => expect(removeExternalSelections).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(removeExternalSelections).mock.calls[0][1]).toHaveLength(100);
+  });
+
+  it('says so when removing all fails, and removes nothing locally', async () => {
     vi.mocked(fetchExternalSelection).mockResolvedValue(listing());
-    vi.mocked(deleteExternalSelection)
-      .mockResolvedValueOnce(ok({article_id: 'a1'}))
-      .mockResolvedValueOnce(fail(new ApiError('RATE_LIMITED', 'Slow down', 429)));
+    vi.mocked(removeExternalSelections).mockResolvedValue(fail(new ApiError('NOT_FOUND', 'Gone', 404)));
     const user = userEvent.setup();
     renderEntry(true);
     const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole('button', {name: 'Remove all'}));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Remove all'}));
     expect(await within(sheet).findByText('Could not remove every selection')).toBeInTheDocument();
-    expect(deleteExternalSelection).toHaveBeenCalledTimes(2);
+    expect(removeExternalSelections).toHaveBeenCalledTimes(1);
   });
 });

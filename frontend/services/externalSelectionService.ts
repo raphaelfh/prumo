@@ -15,6 +15,9 @@ export type ExternalSelectionWrite = components['schemas']['ExternalSelectionWri
 export type ExternalSelectionRemoved = components['schemas']['ExternalSelectionRemoved'];
 export type ExternalSelectionResult = components['schemas']['ExternalSelectionResult'];
 
+/** The most reports one preview, write or removal request carries; the server answers 422 above it. */
+export const MAX_EXTERNAL_SELECTION_IDS = 5000;
+
 const base = (projectId: string) => `/api/v1/projects/${projectId}/external-selection`;
 
 /** The active selection. The overlap flag is for managers only: it is null for everyone else. */
@@ -50,13 +53,13 @@ export function putExternalSelection(
   );
 }
 
-/** Remove one selection (soft): the report leaves the external scope, and an overlap is resolved. */
-export function deleteExternalSelection(
+/** Remove these selections (soft), all or none: the report leaves the external scope and an overlap is resolved. */
+export function removeExternalSelections(
   projectId: string,
-  articleId: string,
+  articleIds: string[],
 ): Promise<ErrorResult<ExternalSelectionRemoved>> {
   return toResult(
-    () => apiClient<ExternalSelectionRemoved>(`${base(projectId)}/${articleId}`, {method: 'DELETE'}),
-    'externalSelectionService.deleteExternalSelection',
+    () => apiClient<ExternalSelectionRemoved>(base(projectId), {method: 'DELETE', body: {article_ids: articleIds}}),
+    'externalSelectionService.removeExternalSelections',
   );
 }

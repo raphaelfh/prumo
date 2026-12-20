@@ -10,10 +10,11 @@ import type {ApiError} from '@/integrations/api/client';
 import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import {
-  deleteExternalSelection,
   fetchExternalSelection,
+  MAX_EXTERNAL_SELECTION_IDS,
   previewExternalSelection,
   putExternalSelection,
+  removeExternalSelections,
   type ExternalPreviewRead,
   type ExternalSelectionRead,
   type ExternalSelectionResult,
@@ -67,15 +68,19 @@ export function useSelectExternal(projectId: string) {
 }
 
 /**
- * Remove selections one request at a time: the API has no bulk delete. It stops
- * at the first failure, and the refetch in `onSettled` shows what is left.
+ * Remove selections in one request (all or none). Only a list above the
+ * server's cap goes in several; each is atomic, and the refetch in
+ * `onSettled` shows what is left after a failure.
  */
 export function useRemoveExternalSelection(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string[]>({
     mutationFn: async (articleIds) => {
-      for (const articleId of articleIds) {
-        const result = await deleteExternalSelection(projectId, articleId);
+      for (let start = 0; start < articleIds.length; start += MAX_EXTERNAL_SELECTION_IDS) {
+        const result = await removeExternalSelections(
+          projectId,
+          articleIds.slice(start, start + MAX_EXTERNAL_SELECTION_IDS),
+        );
         if (!result.ok) throw result.error;
       }
     },
