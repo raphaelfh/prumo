@@ -10,7 +10,7 @@
 
 import type {CSSProperties, ReactNode} from 'react';
 import {useEffect, useRef, useState} from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useNavigate} from 'react-router';
 import {Button} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
 import {
@@ -27,7 +27,6 @@ import {
     Search,
     User
 } from 'lucide-react';
-import {toast} from 'sonner';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -60,7 +59,8 @@ import {
 } from '@/components/shared/list';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useQueryClient} from '@tanstack/react-query';
-import {loadExtractionTableArticles} from '@/services/articlesService';
+import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
+import {withScopeParam, type ListScope} from '@/lib/scope';
 import {useActiveTemplateStructure} from '@/hooks/extraction/useActiveTemplateStructure';
 import {resolveProgressGate, useCallerArticleProgress} from '@/hooks/extraction/useCallerArticleProgress';
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -89,6 +89,8 @@ interface ArticleExtractionTableProps {
    * action so it shares the dense toolbar instead of a separate band.
    */
   toolbarActions?: ReactNode;
+  /** The effective review scope: which articles the table lists. */
+  scope: ListScope;
 }
 
 type SortField = 'title' | 'publication_year' | 'extraction_progress' | 'created_at';
@@ -161,14 +163,18 @@ function HeaderCheckbox({
   );
 }
 
-export function ArticleExtractionTable({ projectId, templateId, toolbarActions }: ArticleExtractionTableProps) {
+export function ArticleExtractionTable({ projectId, templateId, toolbarActions, scope }: ArticleExtractionTableProps) {
   const navigate = useNavigate();
-  const location = useLocation();
     const isNarrow = useIsNarrow();
     const searchInputRef = useRef<HTMLInputElement>(null);
-  const [articles, setArticles] = useState<ArticleWithExtraction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const articlesQuery = useProjectArticlesQuery(projectId, scope);
+  const articles: ArticleWithExtraction[] = (articlesQuery.data ?? []).map((a) => ({
+    ...a,
+    title: a.title ?? t('qa', 'untitledArticle'),
+    isLoading: false,
+  }));
+  const loading = articlesQuery.isPending;
+  const error = articlesQuery.isError ? (articlesQuery.error?.message ?? '') : null;
 
     // Filter and sort state
   const [globalFilter, setGlobalFilter] = useState('');
@@ -184,7 +190,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
   const {entityTypes} = structure;
   // Per-article values and the progress user id, through the ONE shared gate (R37).
   const progress = useCallerArticleProgress(projectId, templateId);
-  const {valuesByArticle, userId} = progress;
+  const {valuesByArticle} = progress;
   const queryClient = useQueryClient();
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
         if (typeof window === 'undefined') return {...EXTRACTION_DEFAULT_COLUMN_WIDTHS};
@@ -204,111 +210,16 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
         storageKey: EXTRACTION_COLUMN_WIDTHS_KEY,
     });
 
-    // Ref to track last visited route (avoid unnecessary refresh)
-  const lastPathRef = useRef<string>('');
-  const loadArticlesRef = useRef<(() => Promise<void>) | undefined>(undefined);
-
   // Batch-run state: the caller's active batch for this tool + per-row
   // queued/running status (server batch, spec 2026-09-15 §11).
   const [batchIdForSheet, setBatchIdForSheet] = useState<string | null>(null);
   const {activeBatch, rowStatus} = useBatchRowStatus(projectId, templateId);
 
-    // Declare loadArticles before any use to avoid TDZ
-  const loadArticles = async () => {
-    if (!projectId || !templateId || !userId) {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    const result = await loadExtractionTableArticles(projectId);
-
-    if (!result.ok) {
-      setError(result.error.message);
-      toast.error(`${t('extraction', 'tableErrorLoadArticles')}: ${result.error.message}`);
-      setLoading(false);
-      return;
-    }
-
-    const articlesData = result.data;
-
-    if (!articlesData || articlesData.length === 0) {
-      setArticles([]);
-      setLoading(false);
-      return;
-    }
-
-      // Per-article instances + values come from useArticleExtractionValues
-      // (shared, run-scoped). This effect loads only the article rows and
-      // invalidates the values query so a refresh (route change, AI
-      // extraction onSuccess) re-reads progress too.
-    const rows: ArticleWithExtraction[] = articlesData.map((article) => ({
-      ...article,
-      isLoading: false,
-    }));
-    setArticles(rows);
-    await queryClient.invalidateQueries({ queryKey: articleExtractionValuesKeys.all });
-    setLoading(false);
-    // queryClient is referentially stable across renders (useQueryClient).
-  };
-
-    // Update loadArticles ref when it changes (must be before any use)
+    // Progress is re-read when the table mounts (returning from a run screen
+    // remounts it), as the old article load did.
   useEffect(() => {
-    loadArticlesRef.current = loadArticles;
-  }, [loadArticles]);
-
-    // Load project articles. Depend ONLY on the primitive identifiers — never
-    // on `loadArticles`. Its identity changes on every render (it is a plain
-    // async function the React Compiler does not stabilise for dependency
-    // arrays), and it calls setArticles/setLoading, so listing it here re-fired
-    // the effect every render and looped the fetch forever, pinning
-    // `loading === true` so the skeleton never cleared. Call through the ref,
-    // which the effect above refreshes before this one runs in the same commit
-    // (same pattern as the auto-refresh effect below).
-  useEffect(() => {
-    if (projectId && templateId && userId) {
-      void loadArticlesRef.current?.();
-    }
-  }, [projectId, templateId, userId]);
-
-    // Auto-refresh when returning to page (after finishing extraction)
-    // Ensures data is updated after changes made on other pages
-  useEffect(() => {
-    const currentPath = location.pathname;
-
-      // Only reload if:
-      // 1. We're on project route (but not extraction fullscreen)
-      // 2. Route changed (not first render)
-      // 3. We came back from extraction fullscreen (had articleId before, don't now)
-    const isProjectExtractionRoute = currentPath.includes('/projects/') &&
-        !currentPath.match(/\/extraction\/[^/]+$/); // Not on specific extraction route
-      const cameFromExtractionFullscreen = lastPathRef.current.match(/\/extraction\/[^/]+$/); // Came from specific extraction route
-    
-    if (
-      projectId && 
-      templateId && 
-      userId && 
-      isProjectExtractionRoute &&
-      currentPath !== lastPathRef.current &&
-      cameFromExtractionFullscreen &&
-      loadArticlesRef.current
-    ) {
-      lastPathRef.current = currentPath;
-
-        // Short delay to ensure navigation completed
-      const timer = setTimeout(() => {
-        if (loadArticlesRef.current) {
-          loadArticlesRef.current();
-        }
-      }, 300);
-      
-      return () => clearTimeout(timer);
-    } else if (currentPath !== lastPathRef.current) {
-        // Update ref even if not reloading
-      lastPathRef.current = currentPath;
-    }
-  }, [location.pathname, projectId, templateId, userId]); // Reload when route changes
+    void queryClient.invalidateQueries({ queryKey: articleExtractionValuesKeys.all });
+  }, [projectId, templateId, queryClient]);
 
     // Compute extraction progress
   // Per-article completion %, computed once per render. Uses the canonical
@@ -423,6 +334,8 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
     // Article selection
   const allArticleIds = articles.map(a => a.id);
   const visibleArticleIds = filteredAndSortedArticles.map(a => a.id);
+  const articleIdSet = new Set(articles.map(a => a.id));
+  const titleById = new Map(articles.map(a => [a.id, a.title]));
   
   const {
     selectedIds,
@@ -450,11 +363,11 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
   };
 
   const handleStartExtraction = (articleId: string) => {
-    navigate(`/projects/${projectId}/extraction/${articleId}`);
+    navigate(withScopeParam(`/projects/${projectId}/extraction/${articleId}`, scope));
   };
 
   const handleContinueExtraction = (articleId: string) => {
-    navigate(`/projects/${projectId}/extraction/${articleId}`);
+    navigate(withScopeParam(`/projects/${projectId}/extraction/${articleId}`, scope));
   };
 
     const getColumnStyle = (columnId: string): CSSProperties => {
@@ -572,11 +485,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
           </div>
         </div>
         <Button 
-          onClick={() => {
-            if (loadArticlesRef.current) {
-              loadArticlesRef.current();
-            }
-          }} 
+          onClick={() => void articlesQuery.refetch()}
           variant="outline" 
           className="mt-4"
         >
@@ -660,7 +569,9 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions }
                           <BatchSelectionBar
                               projectId={projectId}
                               templateId={templateId}
-                              selectedIds={selectedIds}
+                              selectedIds={new Set([...selectedIds].filter((id) => articleIdSet.has(id)))}
+                              scope={scope}
+                              titleById={titleById}
                               onClear={deselectAll}
                               activeBatch={activeBatch}
                               onViewBatch={setBatchIdForSheet}

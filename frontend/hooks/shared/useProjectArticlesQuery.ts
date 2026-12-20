@@ -1,38 +1,49 @@
 /**
- * The project's article list for the extraction and QA dashboards: one query
- * definition over one cache entry (`articleKeys.byProject`).
+ * The project's article list for Extraction, Quality, the run screens and
+ * export: the ONE loader. Rows are one cache entry (`articleKeys.byProject`);
+ * the review scope is a second (`screeningKeys.scope`); the list is their
+ * intersection, in row order (`created_at` desc). `scope: null` means "not
+ * resolved yet": the scope read is not requested and `data` stays undefined.
  */
 import {useQuery} from '@tanstack/react-query';
 
+import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {t} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
+import type {ListScope} from '@/lib/scope';
 import {fetchProjectArticles, type ArticleListItem} from '@/services/articlesService';
 
-interface UseProjectArticlesQueryOptions<TData> {
-  enabled?: boolean;
-  /** Narrows the cached rows for one reader. Module-level, so the observer's
-   * `select` identity is stable across renders. */
-  select?: (rows: ArticleListItem[]) => TData;
-}
-
-export function useProjectArticlesQuery<TData = ArticleListItem[]>(
+export function useProjectArticlesQuery(
   projectId: string,
-  {enabled = true, select}: UseProjectArticlesQueryOptions<TData> = {},
+  scope: ListScope | null,
+  {enabled = true}: {enabled?: boolean} = {},
 ) {
-  return useQuery<ArticleListItem[], Error, TData>({
+  const rows = useQuery<ArticleListItem[], Error>({
     queryKey: articleKeys.byProject(projectId),
     enabled: enabled && !!projectId,
     // Replaces loaders that reloaded on every mount, and no article writer
     // (import, create, delete) invalidates this key: under the app's 5-minute
     // staleTime a remount would otherwise keep a pre-import or pre-delete list.
     refetchOnMount: 'always',
-    select,
     queryFn: async () => {
       const result = await fetchProjectArticles(projectId);
       if (!result.ok) throw result.error;
       return result.data;
     },
   });
+  const ids = useArticleScopeQuery(projectId, scope ?? 'all', {enabled: enabled && scope !== null});
+  const inScope = scope !== null && ids.data ? new Set(ids.data.ids) : null;
+  const data = rows.data && inScope ? rows.data.filter((a) => inScope.has(a.id)) : undefined;
+  const isError = rows.isError || ids.isError;
+  const isPending = data === undefined && !isError;
+  return {
+    data,
+    isPending,
+    isLoading: isPending && (rows.isFetching || ids.isFetching),
+    isError,
+    error: rows.error ?? ids.error,
+    refetch: () => Promise.all([rows.refetch(), ...(scope === null ? [] : [ids.refetch()])]),
+  };
 }
 
 /** What the run headers' article pager and ⌘K palette navigate by. */
@@ -44,8 +55,10 @@ export interface WorklistItem {
 // `articles.title` is nullable in the schema. The pager and the palette both
 // NAME the article they navigate to, so an untitled row gets the same
 // placeholder the QA article table already shows it under.
-const TO_WORKLIST = (rows: ArticleListItem[]): WorklistItem[] =>
-  rows.map((a) => ({id: a.id, title: a.title ?? t('qa', 'untitledArticle')}));
+const toWorklistItem = (a: ArticleListItem): WorklistItem => ({
+  id: a.id,
+  title: a.title ?? t('qa', 'untitledArticle'),
+});
 
 const EMPTY_WORKLIST: WorklistItem[] = [];
 
@@ -62,10 +75,10 @@ const EMPTY_WORKLIST: WorklistItem[] = [];
  * `error` means "no list": a failed background refetch keeps the rows already
  * loaded and reports none.
  */
-export function useProjectWorklist(projectId: string | undefined) {
-  const query = useProjectArticlesQuery(projectId ?? '', {select: TO_WORKLIST});
+export function useProjectWorklist(projectId: string | undefined, scope: ListScope | null) {
+  const query = useProjectArticlesQuery(projectId ?? '', scope);
   return {
-    worklist: query.data ?? EMPTY_WORKLIST,
+    worklist: query.data ? query.data.map(toWorklistItem) : EMPTY_WORKLIST,
     isLoading: query.isLoading,
     error: query.data === undefined ? query.error : null,
   };

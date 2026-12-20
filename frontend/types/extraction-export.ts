@@ -5,9 +5,13 @@
  * Contract: specs/009-extraction-excel-export/contracts/extraction-export.openapi.yaml
  */
 
-export type ExtractionExportMode = "consensus" | "single_user" | "all_users";
+import type {ListScope} from "@/lib/scope";
+import type {components} from "@/types/api/schema";
 
-export type ExtractionArticleScope = "current_list" | "selected_only";
+export type ExtractionExportPreviewRequest = components["schemas"]["ExtractionExportPreviewRequest"];
+export type ExtractionExportPreview = components["schemas"]["ExtractionExportPreviewRead"];
+
+export type ExtractionExportMode = "consensus" | "single_user" | "all_users";
 
 /** Which sheets the produced workbook carries. Mirrors the backend enum. */
 export type ExtractionExportShape = "complete" | "dictionary" | "publication";
@@ -16,7 +20,8 @@ export interface ExtractionExportRequest {
     template_id: string;
     mode: ExtractionExportMode;
     reviewer_id?: string | null;
-    article_scope: ExtractionArticleScope;
+    /** The review scope the server resolves itself; intersected with `article_ids`. */
+    scope?: ListScope;
     article_ids: string[];
     include_ai_metadata?: boolean;
     anonymize_reviewer_names?: boolean;

@@ -85,7 +85,10 @@ guard that drifted or was never made.
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
   Include is `screening_outcome.is_include`; PRISMA's `reports_box` uses the
-  same test. Outcomes only: nothing a peer decided leaves it.
+  same test. Outcomes only: nothing a peer decided leaves it. Export
+  (`exports/extraction/run.resolve_request_ids`) and batch start
+  (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
+  batch `scope` fields are the only client inputs.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,

@@ -81,7 +81,7 @@ export default function ExtractionFullScreen() {
   });
   // Null when the article is not in the project (or not visible to the
   // caller): the page renders its "not found" state with a Back affordance.
-  const article = worklist.articles.find((a) => a.id === articleId) ?? null;
+  const article = worklist.currentArticle;
   const loading = templatesQuery.isLoading || worklist.isLoading;
   // A failed read, or a project with no active extraction template, surfaces
   // one toast and bounces to the project's extraction tab (effect below).

@@ -71,6 +71,9 @@ vi.mock("@/integrations/api", () => ({
   apiClient: vi.fn(async () => ({})),
 }));
 
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderExtractionPage } from "./helpers/runScreenRender";
 import { apiClient } from "@/integrations/api";
 import { pages } from "@/lib/copy/pages";

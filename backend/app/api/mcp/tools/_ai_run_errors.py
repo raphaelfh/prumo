@@ -140,6 +140,8 @@ def start_error(exc: Exception, plan: PlanCore | None) -> McpToolError | None:
         return _not_configured("LLM_ENDPOINT_UNAVAILABLE")
     if isinstance(exc, QueueUnavailableError):
         return _unavailable()
+    if isinstance(exc, BatchScopeError) and exc.left_scope:
+        return plan_stale("changed", changes=["articles"])
     if isinstance(exc, BatchScopeError):
         return McpToolError(McpErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE)
     if isinstance(exc, DBAPIError) and is_deadlock(exc):

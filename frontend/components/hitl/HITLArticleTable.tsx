@@ -17,10 +17,9 @@
  * and the structural parity the user asked for.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  AlertCircle,
   Calendar,
   CheckCircle,
   Edit,
@@ -28,7 +27,6 @@ import {
   PlayCircle,
   User,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { IconButton } from "@/components/patterns/IconButton";
 import { ErrorState } from "@/components/patterns/ErrorState";
@@ -65,7 +63,9 @@ import { useBatchRowStatus } from "@/components/extraction/batch/useBatchRowStat
 import { useArticleSelection } from "@/hooks/extraction/useArticleSelection";
 import { useIsNarrow } from "@/hooks/use-mobile";
 import { useListKeyboardShortcuts } from "@/hooks/useListKeyboardShortcuts";
-import { fetchProjectArticles, type ArticleListItem } from "@/services/articlesService";
+import { useProjectArticlesQuery } from "@/hooks/shared/useProjectArticlesQuery";
+import { withScopeParam, type ListScope } from "@/lib/scope";
+import type { ArticleListItem } from "@/services/articlesService";
 import { t } from "@/lib/copy";
 import { TABLE_CELL_CLASS } from "@/lib/table-constants";
 import type { HITLKind } from "@/hooks/hitl/useHITLProjectTemplates";
@@ -87,6 +87,8 @@ interface Props {
   kind: HITLKind;
   projectId: string;
   templateId: string;
+  /** The scope the list shows; row links carry it to the run screen. */
+  scope: ListScope;
   rowActionHref: (articleId: string, templateId: string) => string;
   /**
    * The active template's declared data. Only `scope_rules` is read, to drop
@@ -115,6 +117,7 @@ export function HITLArticleTable({
   kind,
   projectId,
   templateId,
+  scope,
   rowActionHref,
   templateSchema,
   emptyTitle,
@@ -129,9 +132,10 @@ export function HITLArticleTable({
       ? t("qa", "tableOpenRowAria")
       : t("extraction", "tableOpenRowAria");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const articlesQuery = useProjectArticlesQuery(projectId, scope);
+  const articles: Article[] = articlesQuery.data ?? [];
+  const loading = articlesQuery.isPending;
+  const error = articlesQuery.isError ? (articlesQuery.error?.message ?? "") : null;
   const [batchIdForSheet, setBatchIdForSheet] = useState<string | null>(null);
   const { activeBatch, rowStatus } = useBatchRowStatus(projectId, templateId);
 
@@ -150,46 +154,7 @@ export function HITLArticleTable({
   const { entityTypes } = structure;
   // Per-article values and the progress user id, through the ONE shared gate (R37).
   const progress = useCallerArticleProgress(projectId, templateId, kind);
-  const { valuesByArticle, userId } = progress;
-
-  // Restart the loading state when the query coordinates change (during
-  // render, so the fetch effect below never sets state synchronously).
-  const [prevQueryKey, setPrevQueryKey] = useState({ projectId, templateId, userId });
-  if (
-    projectId !== prevQueryKey.projectId ||
-    templateId !== prevQueryKey.templateId ||
-    userId !== prevQueryKey.userId
-  ) {
-    setPrevQueryKey({ projectId, templateId, userId });
-    if (projectId && templateId && userId) {
-      setLoading(true);
-      setError(null);
-    }
-  }
-
-  useEffect(() => {
-    if (!projectId || !templateId || !userId) return;
-    let cancelled = false;
-
-    // Per-article instances + values come from ``useCallerArticleProgress``
-    // (the one progress gate shared with the extraction table and the
-    // dashboards); this effect only loads the article rows themselves.
-    void fetchProjectArticles(projectId).then((result) => {
-      if (cancelled) return;
-      if (result.ok) {
-        setArticles(result.data);
-      } else {
-        const message = result.error.message;
-        setError(message);
-        toast.error(`${t("extraction", "tableErrorLoadArticles")}: ${message}`);
-      }
-      setLoading(false);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, templateId, userId]);
+  const { valuesByArticle } = progress;
 
   // Per-article completion %, computed once per render.
   // getProgress is read in the sort comparator and several render paths.
@@ -290,6 +255,8 @@ export function HITLArticleTable({
     return visible;
   })();
 
+  const articleIdSet = new Set(articles.map((a) => a.id));
+  const titleById = new Map(articles.map((a) => [a.id, a.title ?? t("qa", "untitledArticle")]));
   const {
     selectedIds,
     isAllSelected,
@@ -391,17 +358,11 @@ export function HITLArticleTable({
 
   if (error) {
     return withLeading(
-      <div className="rounded-lg border border-destructive bg-destructive/10 p-6">
-        <div className="flex items-center gap-3 text-destructive">
-          <AlertCircle className="h-5 w-5" />
-          <div>
-            <p className="font-medium">
-              {t("extraction", "tableErrorLoadArticles")}
-            </p>
-            <p className="mt-1 text-sm">{error}</p>
-          </div>
-        </div>
-      </div>,
+      <ErrorState
+        title={t("extraction", "tableErrorLoadArticles")}
+        message={error}
+        onRetry={() => void articlesQuery.refetch()}
+      />,
     );
   }
 
@@ -488,7 +449,9 @@ export function HITLArticleTable({
               <BatchSelectionBar
                 projectId={projectId}
                 templateId={templateId}
-                selectedIds={selectedIds}
+                selectedIds={new Set([...selectedIds].filter((id) => articleIdSet.has(id)))}
+                scope={scope}
+                titleById={titleById}
                 onClear={deselectAll}
                 activeBatch={activeBatch}
                 onViewBatch={setBatchIdForSheet}
@@ -602,7 +565,7 @@ export function HITLArticleTable({
                     (valuesByArticle.get(article.id)?.instances.length ?? 0) > 0;
                   const title = article.title ?? t("qa", "untitledArticle");
                   const openRow = () =>
-                    navigate(rowActionHref(article.id, templateId));
+                    navigate(withScopeParam(rowActionHref(article.id, templateId), scope));
 
                   return (
                     <TableRow
@@ -712,7 +675,7 @@ export function HITLArticleTable({
                   (valuesByArticle.get(article.id)?.instances.length ?? 0) > 0;
                 const title = article.title ?? t("qa", "untitledArticle");
                 const openRow = () =>
-                  navigate(rowActionHref(article.id, templateId));
+                  navigate(withScopeParam(rowActionHref(article.id, templateId), scope));
 
                 return (
                   <ListRowCard

@@ -77,6 +77,9 @@ import {
   makeQaRunView,
   qaApi,
 } from "./helpers/runScreenFixtures";
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderQaPage } from "./helpers/runScreenRender";
 
 // A per-test apiClient override answers its own URLs and hands every other

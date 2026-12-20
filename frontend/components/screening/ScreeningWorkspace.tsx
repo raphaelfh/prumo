@@ -54,6 +54,7 @@ import {ScreeningRecordPanel} from './ScreeningRecordPanel';
 import {
   EnrollAllButton,
   ExportExcludedReportsButton,
+  OpenIncludedReportsLink,
   PubMedImportButton,
   SendBlockerNote,
   SendToFullTextButton,
@@ -302,6 +303,7 @@ export function ScreeningWorkspace({
   const myLeft = rows ? progress(rows).myLeft : 0;
   const toolbarActions = fullText ? (
     <>
+      <OpenIncludedReportsLink projectId={projectId} />
       {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
       {!config.can_manage && <SendBlockerNote config={config} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
@@ -309,6 +311,7 @@ export function ScreeningWorkspace({
     </>
   ) : (
     <>
+      <OpenIncludedReportsLink projectId={projectId} />
       {!readOnly && (
         <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
       )}

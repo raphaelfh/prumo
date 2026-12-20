@@ -1,6 +1,6 @@
 ---
 status: draft
-last_reviewed: 2026-10-30
+last_reviewed: 2026-12-20
 owner: '@raphaelfh'
 ---
 
@@ -473,3 +473,7 @@ The first draft went through an adversarial builder check with three lenses: bui
 - Canonicalization is pinned to the run's version.
 - The pandas reading contract is corrected.
 - PR test ordering is fixed.
+
+## Amendment 2026-12-20: article_scope replaced by scope
+
+`article_scope` (`current_list`/`selected_only`) was a logged-only UI flag and is deleted. `scope: included|all|external` is resolved by the server in `authorize_export` and again in `build_export`, intersected with `article_ids`. `POST .../extraction-export/preview` returns `resolved_count`, `exportable_count` and, on request (`include_omitted`), `omitted` (reasons `outside_scope`, `no_run`, a run stage, `no_decisions_from_reviewer`).

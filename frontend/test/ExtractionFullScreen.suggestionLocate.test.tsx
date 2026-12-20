@@ -69,6 +69,9 @@ vi.mock("@prumo/pdf-viewer", async () => {
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 
 import { apiClient } from "@/integrations/api";
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderExtractionPage } from "./helpers/runScreenRender";
 import { extractionApi, instance, makeRunView, section, textField } from "./helpers/runScreenFixtures";
 

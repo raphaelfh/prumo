@@ -4,6 +4,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/services/articleScopeService', async () =>
+  (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['article-1', 'article-2']));
+
 import { QualityAssessmentInterface } from '@/components/quality/QualityAssessmentInterface';
 import { articleKeys } from '@/lib/query-keys';
 import { t } from '@/lib/copy';
@@ -295,6 +298,24 @@ describe('QualityAssessmentInterface dashboard', () => {
 
   it('counts articles with progress data against the project total', async () => {
     seedTwoArticlesOneStarted();
+    renderInterface(DASHBOARD);
+
+    expect(await screen.findByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+  });
+
+  it('counts only in-scope articles on both sides of the figure', async () => {
+    // The scope mock answers article-1 and article-2; article-3 is a project row outside it.
+    db.rows.articles = [
+      ARTICLE_1,
+      { ...ARTICLE_1, id: 'article-2', title: 'Second' },
+      { ...ARTICLE_1, id: 'article-3', title: 'Third' },
+    ];
+    progress.valuesByArticle = new Map([
+      ['article-1', { instances: [{ id: 'inst-1', entity_type_id: 'et-1' }], values: [] }],
+      ['article-9', { instances: [{ id: 'inst-9', entity_type_id: 'et-1' }], values: [] }],
+    ]);
     renderInterface(DASHBOARD);
 
     expect(await screen.findByText('50%')).toBeInTheDocument();

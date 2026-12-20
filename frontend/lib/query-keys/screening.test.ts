@@ -54,3 +54,14 @@ describe('invalidateScreening', () => {
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   });
 });
+
+describe('screeningKeys.scope', () => {
+  it('sits under the project key, so every screening invalidation refreshes it', async () => {
+    const client = new QueryClient();
+    client.setQueryData(screeningKeys.scope('p1', 'included'), {ids: []});
+    client.setQueryData(screeningKeys.scope('p2', 'included'), {ids: []});
+    await invalidateScreening(client, 'p1');
+    expect(client.getQueryState(screeningKeys.scope('p1', 'included'))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(screeningKeys.scope('p2', 'included'))?.isInvalidated).toBe(false);
+  });
+});
