@@ -5,6 +5,7 @@ import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/serv
 import {OverviewTab} from "@/components/overview/OverviewTab";
 import {ArticlesList} from "@/components/articles/ArticlesList";
 import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
+import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
 import {ProjectProtocol} from "@/components/project/ProjectProtocol";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
@@ -65,7 +66,7 @@ export default function ProjectView() {
         );
     };
 
-    const setArticleView = (view: 'details' | 'document') => {
+    const setArticleView = (view: ArticleSidePanelView) => {
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
@@ -240,6 +241,9 @@ export default function ProjectView() {
 
     const articleEditorMode = searchParams.get('articleEditor');
     const editorArticleIdFromUrl = searchParams.get('articleId');
+    const articleViewParam = searchParams.get('articleView');
+    const articleView: ArticleSidePanelView =
+        articleViewParam === 'document' || articleViewParam === 'related' ? articleViewParam : 'details';
 
     // Render content based on active tab
   const renderContent = () => {
@@ -256,7 +260,7 @@ export default function ProjectView() {
                           : null
                 }
                 articleId={articleEditorMode === 'edit' ? editorArticleIdFromUrl : null}
-                view={searchParams.get('articleView') === 'document' ? 'document' : 'details'}
+                view={articleView}
                 onViewChange={setArticleView}
                 onSelectArticle={openArticleEditorEdit}
                 onDismiss={closeArticleEditor}

@@ -333,6 +333,7 @@ export const articles = {
     // Side panel (docked article panel in the Articles tab)
     panelViewDetails: 'Details',
     panelViewDocument: 'Document',
+    panelViewRelated: 'Related',
     panelViewDocumentAfterSave: 'Available once the article is saved',
     panelNoDocumentTitle: 'No file attached',
     panelNoDocumentBody: 'Attach a PDF to read it beside the list.',

@@ -119,7 +119,15 @@ guard that drifted or was never made.
   of the predicate), `screening_review_service.owned_decisions` (screening
   decisions in their assignment), `external_selection_service.owned_selections`
   (ACTIVE external selections of articles in their project; any missing, foreign
-  or removed raises `ExternalSelectionNotFoundError`, answered 404). Need a new pair? Add
+  or removed raises `ExternalSelectionNotFoundError`, answered 404),
+  `study_service.owned_study` (a study in its project) and
+  `study_service.owned_report` (the LIVE link of an article in its study, in the
+  project; `for_update` locks it for the writer; missing, foreign or reversed
+  raise `StudyNotFoundError`, answered 404; the predicates `_study_where` and
+  `_live_report_where` are the only copies) and
+  `study_service.owned_overlap_flag` (a suspected-overlap flag in its project;
+  missing or foreign raise `StudyNotFoundError`, answered 404; `_flag_where` is
+  the only copy of the predicate). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.

@@ -39,8 +39,22 @@ export const screeningKeys = {
   externalSelection: (projectId: string) => [...screeningKeys.project(projectId), 'external-selection'] as const,
   externalPreview: (projectId: string, articleIds: string[]) =>
     [...screeningKeys.externalSelection(projectId), 'preview', articleIds] as const,
+  /** Every study of the project with its links and overlap flags. */
+  studies: (projectId: string) => [...screeningKeys.project(projectId), 'studies'] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
+
+/**
+ * A study link was written: only the studies read and the PRISMA counts refetch. Grouping
+ * reports changes no scope id, export preview, record list, article list or Overview figure,
+ * so none of those is invalidated.
+ */
+export function invalidateStudies(queryClient: QueryClient, projectId: string): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({queryKey: screeningKeys.studies(projectId)}),
+    queryClient.invalidateQueries({queryKey: screeningKeys.prisma(projectId)}),
+  ]);
+}
 
 /** Refetch every screening read of the project: an article was created, edited, deleted or imported. */
 export function invalidateScreening(queryClient: QueryClient, projectId: string): Promise<void> {

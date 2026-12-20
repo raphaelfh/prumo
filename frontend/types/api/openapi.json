@@ -2342,6 +2342,54 @@
         "title": "ApiResponse[OpenHITLSessionResponse]",
         "type": "object"
       },
+      "ApiResponse_OverlapFlagRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlapFlagRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[OverlapFlagRead]",
+        "type": "object"
+      },
       "ApiResponse_ParserSettingsRead_": {
         "properties": {
           "data": {
@@ -2820,6 +2868,54 @@
           "ok"
         ],
         "title": "ApiResponse[ProjectOverviewRead]",
+        "type": "object"
+      },
+      "ApiResponse_ReconciliationRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReconciliationRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ReconciliationRead]",
         "type": "object"
       },
       "ApiResponse_RepublishTemplateVersionResponse_": {
@@ -3684,6 +3780,102 @@
           "ok"
         ],
         "title": "ApiResponse[SectionRead]",
+        "type": "object"
+      },
+      "ApiResponse_StudiesRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudiesRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[StudiesRead]",
+        "type": "object"
+      },
+      "ApiResponse_StudyRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[StudyRead]",
         "type": "object"
       },
       "ApiResponse_TakeOverDraftLockResponse_": {
@@ -10207,6 +10399,167 @@
         "title": "OptionItem",
         "type": "object"
       },
+      "OverlapFlagCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "article_a": {
+            "format": "uuid",
+            "title": "Article A",
+            "type": "string"
+          },
+          "article_b": {
+            "format": "uuid",
+            "title": "Article B",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_a",
+          "article_b",
+          "reason"
+        ],
+        "title": "OverlapFlagCreate",
+        "type": "object"
+      },
+      "OverlapFlagRead": {
+        "description": "A suspected shared dataset; it merges and counts nothing.",
+        "properties": {
+          "article_a": {
+            "format": "uuid",
+            "title": "Article A",
+            "type": "string"
+          },
+          "article_b": {
+            "format": "uuid",
+            "title": "Article B",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "dismissed",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title_a": {
+            "title": "Title A",
+            "type": "string"
+          },
+          "title_b": {
+            "title": "Title B",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "article_a",
+          "article_b",
+          "title_a",
+          "title_b",
+          "reason",
+          "status",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "decided_by",
+          "decided_by_name",
+          "decided_at"
+        ],
+        "title": "OverlapFlagRead",
+        "type": "object"
+      },
+      "OverlapFlagStatusWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "open",
+              "dismissed",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "OverlapFlagStatusWrite",
+        "type": "object"
+      },
       "OverviewFullText": {
         "properties": {
           "awaiting_send": {
@@ -11404,6 +11757,55 @@
             "title": "Sought For Retrieval",
             "type": "integer"
           },
+          "studies_current_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Included reports now; compare with studies_reconciled_reports. Null while unverified.",
+            "title": "Studies Current Reports"
+          },
+          "studies_included": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct studies among the included reports; null until a manager verifies the study links (settings.reporting.studies_reconciled_at).",
+            "title": "Studies Included"
+          },
+          "studies_reconciled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a manager verified the study links, or null.",
+            "title": "Studies Reconciled At"
+          },
+          "studies_reconciled_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Included reports when the links were verified; null while unverified.",
+            "title": "Studies Reconciled Reports"
+          },
           "ta_included": {
             "title": "Ta Included",
             "type": "integer"
@@ -11433,7 +11835,11 @@
           "reports_assessed",
           "reports_excluded_by_reason",
           "reports_included",
-          "full_text_in_progress"
+          "full_text_in_progress",
+          "studies_included",
+          "studies_reconciled_at",
+          "studies_reconciled_reports",
+          "studies_current_reports"
         ],
         "title": "PrismaCountsRead",
         "type": "object"
@@ -13005,6 +13411,77 @@
           "status"
         ],
         "title": "PubmedImportStarted",
+        "type": "object"
+      },
+      "ReconciliationRead": {
+        "properties": {
+          "studies_current_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Current Reports"
+          },
+          "studies_included": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Included"
+          },
+          "studies_reconciled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Reconciled At"
+          },
+          "studies_reconciled_reports": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studies Reconciled Reports"
+          }
+        },
+        "required": [
+          "studies_reconciled_at",
+          "studies_included",
+          "studies_reconciled_reports",
+          "studies_current_reports"
+        ],
+        "title": "ReconciliationRead",
+        "type": "object"
+      },
+      "ReconciliationWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "reconciled": {
+            "title": "Reconciled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reconciled"
+        ],
+        "title": "ReconciliationWrite",
         "type": "object"
       },
       "RepublishTemplateVersionRequest": {
@@ -16263,6 +16740,57 @@
         "title": "SkippedFileEntry",
         "type": "object"
       },
+      "StudiesRead": {
+        "properties": {
+          "overlap_flags": {
+            "items": {
+              "$ref": "#/components/schemas/OverlapFlagRead"
+            },
+            "title": "Overlap Flags",
+            "type": "array"
+          },
+          "studies": {
+            "items": {
+              "$ref": "#/components/schemas/StudyRead"
+            },
+            "title": "Studies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "studies",
+          "overlap_flags"
+        ],
+        "title": "StudiesRead",
+        "type": "object"
+      },
+      "StudyCreate": {
+        "additionalProperties": false,
+        "description": "A new study with its first reports, written all-or-none.",
+        "properties": {
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/StudyReportWrite"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "reports"
+        ],
+        "title": "StudyCreate",
+        "type": "object"
+      },
       "StudyDesign": {
         "additionalProperties": false,
         "properties": {
@@ -16302,6 +16830,238 @@
           }
         },
         "title": "StudyDesignRead",
+        "type": "object"
+      },
+      "StudyRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "hidden_reports": {
+            "title": "Hidden Reports",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/StudyReportRead"
+            },
+            "title": "Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "reports",
+          "hidden_reports"
+        ],
+        "title": "StudyRead",
+        "type": "object"
+      },
+      "StudyReportRead": {
+        "description": "A link and the report's identifying fields; never a decision or a reviewer.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "journal_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Title"
+          },
+          "justification": {
+            "title": "Justification",
+            "type": "string"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid"
+          },
+          "publication_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Year"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "removed_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed By"
+          },
+          "removed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed By Name"
+          },
+          "role": {
+            "enum": [
+              "primary",
+              "secondary"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "doi",
+          "pmid",
+          "publication_year",
+          "journal_title",
+          "role",
+          "justification",
+          "created_by",
+          "created_by_name",
+          "created_at",
+          "removed_at",
+          "removed_by",
+          "removed_by_name"
+        ],
+        "title": "StudyReportRead",
+        "type": "object"
+      },
+      "StudyReportWrite": {
+        "additionalProperties": false,
+        "description": "One report to link, with the role and the manager's justification.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "justification": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Justification",
+            "type": "string"
+          },
+          "role": {
+            "default": "secondary",
+            "enum": [
+              "primary",
+              "secondary"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "justification"
+        ],
+        "title": "StudyReportWrite",
         "type": "object"
       },
       "SyncCollectionResponse": {
@@ -22873,6 +23633,71 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/reporting/reconciliation": {
+      "put": {
+        "description": "Verify that every grouping of reports is recorded (or withdraw the verification).",
+        "operationId": "put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconciliationWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ReconciliationRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers verify the study links"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put Reconciliation",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/screening/ai-prescreen": {
       "post": {
         "description": "Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.",
@@ -23404,6 +24229,420 @@
         "summary": "Get Screening Records",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/studies": {
+      "get": {
+        "description": "Every study with all its links (reversed ones too), for any project member.",
+        "operationId": "get_studies_api_v1_projects__project_id__studies_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudiesRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Studies",
+        "tags": [
+          "studies"
+        ]
+      },
+      "post": {
+        "description": "Create a study with its first reports; one report missing or foreign writes nothing.",
+        "operationId": "post_study_api_v1_projects__project_id__studies_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers group reports"
+          },
+          "404": {
+            "description": "A report is not in this project"
+          },
+          "409": {
+            "description": "A report is already linked to a study"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Study",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports": {
+      "post": {
+        "description": "Link one more report to the study.",
+        "operationId": "post_study_report_api_v1_projects__project_id__studies__study_id__reports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyReportWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers group reports"
+          },
+          "404": {
+            "description": "The study or the report is not in this project"
+          },
+          "409": {
+            "description": "The report is already linked, or the study has a primary report"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Study Report",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports/{article_id}": {
+      "delete": {
+        "description": "Reverse a link; the history keeps it with who reversed it and when.",
+        "operationId": "delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Study Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers reverse a link"
+          },
+          "404": {
+            "description": "That report is not linked to this study"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Delete Study Report",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/study-overlap-flags": {
+      "post": {
+        "description": "Flag two reports that may share a dataset; the flag merges and counts nothing.",
+        "operationId": "post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlapFlagCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OverlapFlagRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers flag overlaps"
+          },
+          "404": {
+            "description": "A report is not in this project"
+          },
+          "409": {
+            "description": "These two reports are already flagged"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Overlap Flag",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/study-overlap-flags/{flag_id}": {
+      "patch": {
+        "description": "Dismiss, confirm or re-open a flag.",
+        "operationId": "patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Flag Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlapFlagStatusWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OverlapFlagRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers decide a flag"
+          },
+          "404": {
+            "description": "That flag is not in this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Patch Overlap Flag",
+        "tags": [
+          "studies"
         ]
       }
     },

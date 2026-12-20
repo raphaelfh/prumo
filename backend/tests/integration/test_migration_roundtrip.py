@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0099_screening_ai"
+    expected_head = "0100_related_publications"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3096,3 +3096,44 @@ async def test_0099_screening_ai_roundtrip(
 
     assert tuple((await session.execute(_R99_STATE)).one()) == (True, True, 4, True)
     await session.rollback()
+
+
+# --- 0100: related publications -------------------------------------------------
+_STUDIES_POSTURE = text(
+    "SELECT t.name, to_regclass('public.' || t.name) IS NOT NULL, "
+    "COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.' || t.name)), "
+    "false), "
+    "COALESCE((SELECT array_agg(policyname::text ORDER BY policyname) FROM pg_policies "
+    "WHERE schemaname = 'public' AND tablename = t.name), ARRAY[]::text[]), "
+    "CASE WHEN to_regclass('public.' || t.name) IS NOT NULL "
+    "THEN has_table_privilege('authenticated', 'public.' || t.name, 'INSERT') END "
+    "FROM unnest(ARRAY['studies', 'study_reports', 'study_overlap_flags']) AS t(name) "
+    "ORDER BY t.name"
+)
+
+
+@pytest.mark.asyncio
+async def test_0100_related_publications_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the three tables exist with RLS on, ONE member-read policy each and no client
+    INSERT; the downgrade to 0099 drops them (rows included); the re-upgrade restores it."""
+    session = migration_session
+    expected = [
+        ("studies", True, True, ["studies_select"], False),
+        ("study_overlap_flags", True, True, ["study_overlap_flags_select"], False),
+        ("study_reports", True, True, ["study_reports_select"], False),
+    ]
+
+    async def posture() -> list[tuple[object, ...]]:
+        rows = [tuple(row) for row in (await session.execute(_STUDIES_POSTURE)).all()]
+        await session.rollback()
+        return rows
+
+    assert await posture() == expected
+    try:
+        _run_alembic("downgrade", "0099_screening_ai", database_url=migration_db_url)
+        assert [row[1] for row in await posture()] == [False, False, False]
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await posture() == expected

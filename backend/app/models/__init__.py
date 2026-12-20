@@ -66,6 +66,7 @@ from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.study import Study, StudyOverlapFlag, StudyReport
 
 # Modelos sem dependencias (ou with dependencias minimas)
 from app.models.user import Profile
@@ -125,6 +126,9 @@ __all__ = [
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "Study",
+    "StudyOverlapFlag",
+    "StudyReport",
     # User
     "Profile",
     # Project

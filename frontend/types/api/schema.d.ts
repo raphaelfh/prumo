@@ -1324,6 +1324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reporting/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Reconciliation
+         * @description Verify that every grouping of reports is recorded (or withdraw the verification).
+         */
+        put: operations["put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai-prescreen": {
         parameters: {
             query?: never;
@@ -1481,6 +1501,110 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studies
+         * @description Every study with all its links (reversed ones too), for any project member.
+         */
+        get: operations["get_studies_api_v1_projects__project_id__studies_get"];
+        put?: never;
+        /**
+         * Post Study
+         * @description Create a study with its first reports; one report missing or foreign writes nothing.
+         */
+        post: operations["post_study_api_v1_projects__project_id__studies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Study Report
+         * @description Link one more report to the study.
+         */
+        post: operations["post_study_report_api_v1_projects__project_id__studies__study_id__reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports/{article_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Study Report
+         * @description Reverse a link; the history keeps it with who reversed it and when.
+         */
+        delete: operations["delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/study-overlap-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Overlap Flag
+         * @description Flag two reports that may share a dataset; the flag merges and counts nothing.
+         */
+        post: operations["post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/study-overlap-flags/{flag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Overlap Flag
+         * @description Dismiss, confirm or re-open a flag.
+         */
+        patch: operations["patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/templates": {
@@ -3349,6 +3473,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[OverlapFlagRead] */
+        ApiResponse_OverlapFlagRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["OverlapFlagRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ParserSettingsRead] */
         ApiResponse_ParserSettingsRead_: {
             /** @description Dados da resposta */
@@ -3506,6 +3647,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ReconciliationRead] */
+        ApiResponse_ReconciliationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ReconciliationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3812,6 +3970,40 @@ export interface components {
         ApiResponse_SectionRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["SectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudiesRead] */
+        ApiResponse_StudiesRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudiesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudyRead] */
+        ApiResponse_StudyRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6745,6 +6937,79 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** OverlapFlagCreate */
+        OverlapFlagCreate: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * OverlapFlagRead
+         * @description A suspected shared dataset; it merges and counts nothing.
+         */
+        OverlapFlagRead: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+            /** Title A */
+            title_a: string;
+            /** Title B */
+            title_b: string;
+        };
+        /** OverlapFlagStatusWrite */
+        OverlapFlagStatusWrite: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+        };
         /** OverviewFullText */
         OverviewFullText: {
             /**
@@ -7302,6 +7567,26 @@ export interface components {
             screened: number;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
+            /**
+             * Studies Current Reports
+             * @description Included reports now; compare with studies_reconciled_reports. Null while unverified.
+             */
+            studies_current_reports: number | null;
+            /**
+             * Studies Included
+             * @description Distinct studies among the included reports; null until a manager verifies the study links (settings.reporting.studies_reconciled_at).
+             */
+            studies_included: number | null;
+            /**
+             * Studies Reconciled At
+             * @description When a manager verified the study links, or null.
+             */
+            studies_reconciled_at: string | null;
+            /**
+             * Studies Reconciled Reports
+             * @description Included reports when the links were verified; null while unverified.
+             */
+            studies_reconciled_reports: number | null;
             /** Ta Included */
             ta_included: number;
             /** Ta Maybe */
@@ -8002,6 +8287,22 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /** ReconciliationRead */
+        ReconciliationRead: {
+            /** Studies Current Reports */
+            studies_current_reports: number | null;
+            /** Studies Included */
+            studies_included: number | null;
+            /** Studies Reconciled At */
+            studies_reconciled_at: string | null;
+            /** Studies Reconciled Reports */
+            studies_reconciled_reports: number | null;
+        };
+        /** ReconciliationWrite */
+        ReconciliationWrite: {
+            /** Reconciled */
+            reconciled: boolean;
         };
         /**
          * RepublishTemplateVersionRequest
@@ -9361,6 +9662,23 @@ export interface components {
             /** Storage Key */
             storage_key: string;
         };
+        /** StudiesRead */
+        StudiesRead: {
+            /** Overlap Flags */
+            overlap_flags: components["schemas"]["OverlapFlagRead"][];
+            /** Studies */
+            studies: components["schemas"]["StudyRead"][];
+        };
+        /**
+         * StudyCreate
+         * @description A new study with its first reports, written all-or-none.
+         */
+        StudyCreate: {
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportWrite"][];
+        };
         /** StudyDesign */
         StudyDesign: {
             /**
@@ -9383,6 +9701,97 @@ export interface components {
             notes: string;
             /** Types */
             types?: string[];
+        };
+        /** StudyRead */
+        StudyRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Hidden Reports */
+            hidden_reports: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportRead"][];
+        };
+        /**
+         * StudyReportRead
+         * @description A link and the report's identifying fields; never a decision or a reviewer.
+         */
+        StudyReportRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Doi */
+            doi: string | null;
+            /** Journal Title */
+            journal_title: string | null;
+            /** Justification */
+            justification: string;
+            /** Pmid */
+            pmid: string | null;
+            /** Publication Year */
+            publication_year: number | null;
+            /** Removed At */
+            removed_at: string | null;
+            /** Removed By */
+            removed_by: string | null;
+            /** Removed By Name */
+            removed_by_name: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
+            /** Title */
+            title: string;
+        };
+        /**
+         * StudyReportWrite
+         * @description One report to link, with the role and the manager's justification.
+         */
+        StudyReportWrite: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Justification */
+            justification: string;
+            /**
+             * Role
+             * @default secondary
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
         };
         /** SyncCollectionResponse */
         SyncCollectionResponse: {
@@ -13303,6 +13712,55 @@ export interface operations {
             };
         };
     };
+    put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconciliationWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ReconciliationRead_"];
+                };
+            };
+            /** @description Only project managers verify the study links */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post: {
         parameters: {
             query?: never;
@@ -13690,6 +14148,310 @@ export interface operations {
             };
             /** @description Screening is not set up for this project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studies_api_v1_projects__project_id__studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudiesRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_study_api_v1_projects__project_id__studies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers group reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is already linked to a study */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_study_report_api_v1_projects__project_id__studies__study_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyReportWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers group reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The study or the report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The report is already linked, or the study has a primary report */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers reverse a link */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That report is not linked to this study */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers flag overlaps */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description These two reports are already flagged */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagStatusWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers decide a flag */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That flag is not in this project */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

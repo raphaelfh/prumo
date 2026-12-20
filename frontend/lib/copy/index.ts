@@ -32,6 +32,7 @@ import {screeningAi} from './screeningAi';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {external} from './external';
+import {studies} from './studies';
 import {overview} from './overview';
 
 export {
@@ -76,6 +77,7 @@ const copy = {
     duplicates,
     protocol,
     external,
+    studies,
     overview,
 } as const;
 

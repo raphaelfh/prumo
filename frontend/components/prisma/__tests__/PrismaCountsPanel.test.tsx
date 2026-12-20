@@ -9,6 +9,9 @@ import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 // A session token: apiClient refuses to send a request without one.
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
@@ -31,6 +34,10 @@ const FT_OFF = {
   reports_included: null,
   reports_not_retrieved: null,
   full_text_in_progress: null,
+  studies_included: null,
+  studies_reconciled_at: null,
+  studies_reconciled_reports: null,
+  studies_current_reports: null,
 };
 
 const COUNTS = {
@@ -272,6 +279,40 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
     expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Records screened 3'})).toBeInTheDocument();
+  });
+
+  it('shows the unique-studies line in the counts and in the empty state', async () => {
+    const verified = {
+      studies_included: 4,
+      studies_reconciled_at: '2026-03-12T10:00:00Z',
+      studies_reconciled_reports: 5,
+      studies_current_reports: 5,
+    };
+    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...verified})));
+    const {unmount} = renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
+    expect(screen.getByText('Links verified on Mar 12, 2026')).toBeInTheDocument();
+    unmount();
+    server.use(http.get(PRISMA_URL, () => ok({...EMPTY, ...verified})));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
+  });
+
+  it('shows not verified when nothing is screened yet', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EMPTY)));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
+  });
+
+  it('puts the unique-studies line above the method line and the AI-use statement', async () => {
+    server.use(
+      http.get(PRISMA_URL, () => ok(COUNTS)),
+      http.get(CONFIG_URL, () => ok(CONFIG)),
+    );
+    renderPanel();
+    const line = await screen.findByRole('row', {name: 'Unique studies Not verified'});
+    const method = await screen.findByText(/independent reviewers at title\/abstract/);
+    expect(line.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('full text off: records included at title/abstract and maybe, no reports box', async () => {
