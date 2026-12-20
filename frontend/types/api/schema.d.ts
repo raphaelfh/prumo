@@ -1547,6 +1547,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/study-overlap-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Overlap Flag
+         * @description Flag two reports that may share a dataset; the flag merges and counts nothing.
+         */
+        post: operations["post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/study-overlap-flags/{flag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Overlap Flag
+         * @description Dismiss, confirm or re-open a flag.
+         */
+        patch: operations["patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch"];
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/templates": {
         parameters: {
             query?: never;
@@ -3400,6 +3440,23 @@ export interface components {
         ApiResponse_OpenHITLSessionResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["OpenHITLSessionResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[OverlapFlagRead] */
+        ApiResponse_OverlapFlagRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["OverlapFlagRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6843,6 +6900,79 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** OverlapFlagCreate */
+        OverlapFlagCreate: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * OverlapFlagRead
+         * @description A suspected shared dataset; it merges and counts nothing.
+         */
+        OverlapFlagRead: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+            /** Title A */
+            title_a: string;
+            /** Title B */
+            title_b: string;
+        };
+        /** OverlapFlagStatusWrite */
+        OverlapFlagStatusWrite: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+        };
         /** OverviewFullText */
         OverviewFullText: {
             /**
@@ -9461,6 +9591,8 @@ export interface components {
         };
         /** StudiesRead */
         StudiesRead: {
+            /** Overlap Flags */
+            overlap_flags: components["schemas"]["OverlapFlagRead"][];
             /** Studies */
             studies: components["schemas"]["StudyRead"][];
         };
@@ -14089,6 +14221,112 @@ export interface operations {
                 content?: never;
             };
             /** @description That report is not linked to this study */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers flag overlaps */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description These two reports are already flagged */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagStatusWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers decide a flag */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That flag is not in this project */
             404: {
                 headers: {
                     [name: string]: unknown;

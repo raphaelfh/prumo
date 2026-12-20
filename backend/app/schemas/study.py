@@ -71,5 +71,48 @@ class StudyRead(BaseModel):
     reports: list[StudyReportRead]
 
 
+FlagStatus = Literal["open", "dismissed", "confirmed"]
+_Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class OverlapFlagCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    article_a: UUID
+    article_b: UUID
+    reason: _Reason
+
+    @model_validator(mode="after")
+    def _two_articles(self) -> OverlapFlagCreate:
+        if self.article_a == self.article_b:
+            raise ValueError("A flag names two different reports")
+        return self
+
+
+class OverlapFlagStatusWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: FlagStatus
+
+
+class OverlapFlagRead(BaseModel):
+    """A suspected shared dataset; it merges and counts nothing."""
+
+    id: UUID
+    article_a: UUID
+    article_b: UUID
+    title_a: str
+    title_b: str
+    reason: str
+    status: FlagStatus
+    created_by: UUID
+    created_by_name: str | None
+    created_at: datetime
+    decided_by: UUID | None
+    decided_by_name: str | None
+    decided_at: datetime | None
+
+
 class StudiesRead(BaseModel):
     studies: list[StudyRead]
+    overlap_flags: list[OverlapFlagRead]

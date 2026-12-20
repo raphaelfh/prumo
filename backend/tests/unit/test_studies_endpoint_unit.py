@@ -11,7 +11,15 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.v1.endpoints import studies as module
-from app.schemas.study import StudiesRead, StudyCreate, StudyRead, StudyReportWrite
+from app.schemas.study import (
+    OverlapFlagCreate,
+    OverlapFlagRead,
+    OverlapFlagStatusWrite,
+    StudiesRead,
+    StudyCreate,
+    StudyRead,
+    StudyReportWrite,
+)
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.study_service import StudyNotFoundError
 
@@ -59,7 +67,7 @@ def _body() -> StudyCreate:
 
 
 async def test_get_studies_wraps_the_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    read = StudiesRead(studies=[])
+    read = StudiesRead(studies=[], overlap_flags=[])
     _patch(monkeypatch, "read_studies", read)
     response = await module.get_studies.__wrapped__(_REQUEST, uuid4(), _Db(), uuid4())
     assert response.data == read and response.trace_id == "t-1"
@@ -118,5 +126,58 @@ async def test_delete_study_report_commits_and_maps_a_miss_to_404(
     with pytest.raises(HTTPException) as caught:
         await module.delete_study_report.__wrapped__(
             _REQUEST, uuid4(), uuid4(), uuid4(), _Db(), uuid4()
+        )
+    assert caught.value.status_code == 404
+
+
+def _flag() -> OverlapFlagRead:
+    return OverlapFlagRead(
+        id=uuid4(),
+        article_a=uuid4(),
+        article_b=uuid4(),
+        title_a="A",
+        title_b="B",
+        reason="Shared cohort",
+        status="open",
+        created_by=uuid4(),
+        created_by_name=None,
+        created_at=datetime.now(UTC),
+        decided_by=None,
+        decided_by_name=None,
+        decided_at=None,
+    )
+
+
+async def test_post_overlap_flag_commits_and_maps_a_foreign_article(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flag = _flag()
+    body = OverlapFlagCreate(article_a=uuid4(), article_b=uuid4(), reason="Shared cohort")
+    _patch(monkeypatch, "create_flag", flag)
+    db = _Db()
+    response = await module.post_overlap_flag.__wrapped__(_REQUEST, uuid4(), body, db, uuid4())
+    assert response.data == flag and db.commits == 1
+    _patch(monkeypatch, "create_flag", error=ArticleNotFoundError("x"))
+    failing = _Db()
+    with pytest.raises(HTTPException) as caught:
+        await module.post_overlap_flag.__wrapped__(_REQUEST, uuid4(), body, failing, uuid4())
+    assert caught.value.status_code == 404 and failing.commits == 0
+
+
+async def test_patch_overlap_flag_commits_and_maps_a_miss_to_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flag = _flag()
+    body = OverlapFlagStatusWrite(status="dismissed")
+    _patch(monkeypatch, "set_flag_status", flag)
+    db = _Db()
+    response = await module.patch_overlap_flag.__wrapped__(
+        _REQUEST, uuid4(), uuid4(), body, db, uuid4()
+    )
+    assert response.data == flag and db.commits == 1
+    _patch(monkeypatch, "set_flag_status", error=StudyNotFoundError("x"))
+    with pytest.raises(HTTPException) as caught:
+        await module.patch_overlap_flag.__wrapped__(
+            _REQUEST, uuid4(), uuid4(), body, _Db(), uuid4()
         )
     assert caught.value.status_code == 404

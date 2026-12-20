@@ -18,14 +18,17 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
 from app.models.article import Article
-from app.models.study import Study, StudyReport
+from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.schemas.common import ApiErrorCode
 from app.schemas.study import (
+    OverlapFlagCreate,
+    OverlapFlagRead,
     StudiesRead,
     StudyCreate,
     StudyRead,
@@ -37,6 +40,7 @@ from app.services.profile_names import profile_names
 
 _LIVE_ARTICLE_UQ = "uq_study_reports_live_article"
 _LIVE_PRIMARY_UQ = "uq_study_reports_live_primary"
+_FLAG_PAIR_UQ = "uq_study_overlap_flags_pair"
 
 
 class StudyNotFoundError(Exception):
@@ -71,16 +75,15 @@ async def _linked_article_ids(
 
 
 async def _live_review_articles(
-    db: AsyncSession, project_id: UUID, items: Sequence[StudyReportWrite]
+    db: AsyncSession, project_id: UUID, requested: Sequence[UUID]
 ) -> list[UUID]:
-    """The articles to link: each in the project and none a removed duplicate.
+    """The articles to link or flag: each in the project and none a removed duplicate.
 
-    A removed duplicate is not part of the live review (Ruling 2); linking one would meet a
-    hidden link as an untraceable 409, so it answers the same 404 as a missing article.
+    A removed duplicate is not part of the live review (Ruling 2); linking or flagging one
+    would meet a hidden row as an untraceable 409, so it answers the same 404 as a missing
+    article.
     """
-    article_ids = await owned_articles(
-        db, project_id=project_id, article_ids=[item.article_id for item in items]
-    )
+    article_ids = await owned_articles(db, project_id=project_id, article_ids=list(requested))
     hidden = (
         await db.execute(
             select(Article.id).where(
@@ -197,14 +200,19 @@ async def _study_reads(
 
 async def read_studies(db: AsyncSession, project_id: UUID) -> StudiesRead:
     """Every study of the project with all its links, reversed ones included."""
-    return StudiesRead(studies=await _study_reads(db, project_id))
+    return StudiesRead(
+        studies=await _study_reads(db, project_id),
+        overlap_flags=await _flag_reads(db, project_id),
+    )
 
 
 async def create_study(
     db: AsyncSession, project_id: UUID, user_id: UUID, body: StudyCreate
 ) -> StudyRead:
     """A study and its first links, all or none (one savepoint, one 404, one 409)."""
-    article_ids = await _live_review_articles(db, project_id, body.reports)
+    article_ids = await _live_review_articles(
+        db, project_id, [item.article_id for item in body.reports]
+    )
     if await _linked_article_ids(db, project_id, article_ids):
         raise StudyConflictError(
             ApiErrorCode.STUDY_ARTICLE_ALREADY_LINKED, "A report is already linked to a study"
@@ -258,7 +266,7 @@ async def link_report(
 ) -> StudyRead:
     """Add one report to a study; 404 for a foreign study or article, 409 for a live conflict."""
     await owned_study(db, project_id=project_id, study_id=study_id)
-    article_ids = await _live_review_articles(db, project_id, [item])
+    article_ids = await _live_review_articles(db, project_id, [item.article_id])
     if await _linked_article_ids(db, project_id, article_ids):
         raise StudyConflictError(
             ApiErrorCode.STUDY_ARTICLE_ALREADY_LINKED, "A report is already linked to a study"
@@ -279,3 +287,106 @@ async def reverse_report(
     link.removed_by = user_id
     await db.flush()
     return (await _study_reads(db, project_id, study_id))[0]
+
+
+def _flag_where(project_id: UUID, flag_id: UUID | None = None) -> ColumnElement[bool]:
+    """THE flag predicate: the project's flags, narrowed to one id when given."""
+    scope = StudyOverlapFlag.project_id == project_id
+    return scope if flag_id is None else and_(StudyOverlapFlag.id == flag_id, scope)
+
+
+async def owned_overlap_flag(
+    db: AsyncSession, *, project_id: UUID, flag_id: UUID
+) -> StudyOverlapFlag:
+    """THE flag-in-project guard (same 404-class answer for a foreign and a missing id)."""
+    flag = (
+        await db.execute(select(StudyOverlapFlag).where(_flag_where(project_id, flag_id)))
+    ).scalar_one_or_none()
+    if flag is None:
+        raise StudyNotFoundError("Overlap flag not found")
+    return flag
+
+
+async def _flag_reads(
+    db: AsyncSession, project_id: UUID, flag_id: UUID | None = None
+) -> list[OverlapFlagRead]:
+    first, second = aliased(Article), aliased(Article)
+    rows = (
+        await db.execute(
+            select(StudyOverlapFlag, first.title, second.title)
+            .join(first, first.id == StudyOverlapFlag.article_a)
+            .join(second, second.id == StudyOverlapFlag.article_b)
+            .where(
+                _flag_where(project_id, flag_id),
+                first.project_id == project_id,
+                second.project_id == project_id,
+                ~removed_duplicate(first),
+                ~removed_duplicate(second),
+            )
+            .order_by(StudyOverlapFlag.created_at, StudyOverlapFlag.id)
+        )
+    ).all()
+    actors = {flag.created_by for flag, _, _ in rows} | {
+        flag.decided_by for flag, _, _ in rows if flag.decided_by is not None
+    }
+    names = await profile_names(db, actors)
+    return [
+        OverlapFlagRead(
+            id=flag.id,
+            article_a=flag.article_a,
+            article_b=flag.article_b,
+            title_a=title_a,
+            title_b=title_b,
+            reason=flag.reason,
+            status=flag.status,
+            created_by=flag.created_by,
+            created_by_name=names.get(flag.created_by),
+            created_at=flag.created_at,
+            decided_by=flag.decided_by,
+            decided_by_name=names.get(flag.decided_by) if flag.decided_by else None,
+            decided_at=flag.decided_at,
+        )
+        for flag, title_a, title_b in rows
+    ]
+
+
+async def create_flag(
+    db: AsyncSession, project_id: UUID, user_id: UUID, body: OverlapFlagCreate
+) -> OverlapFlagRead:
+    """Flag one unordered pair; 404 for a foreign article, 409 when the pair is already flagged."""
+    await _live_review_articles(db, project_id, [body.article_a, body.article_b])
+    low, high = sorted((body.article_a, body.article_b))
+    flag = StudyOverlapFlag(
+        project_id=project_id,
+        article_a=low,
+        article_b=high,
+        reason=body.reason,
+        status="open",
+        created_by=user_id,
+    )
+    try:
+        async with db.begin_nested():
+            db.add(flag)
+            await db.flush()
+    except IntegrityError as exc:
+        if violates_constraint(exc, _FLAG_PAIR_UQ):
+            raise StudyConflictError(
+                ApiErrorCode.STUDY_FLAG_EXISTS, "These reports are already flagged"
+            ) from exc
+        raise
+    return (await _flag_reads(db, project_id, flag.id))[0]
+
+
+async def set_flag_status(
+    db: AsyncSession, project_id: UUID, flag_id: UUID, user_id: UUID, status: str
+) -> OverlapFlagRead:
+    """Move a flag between open, dismissed and confirmed; ``open`` clears the decider."""
+    flag = await owned_overlap_flag(db, project_id=project_id, flag_id=flag_id)
+    flag.status = status
+    flag.decided_by = None if status == "open" else user_id
+    flag.decided_at = None if status == "open" else datetime.now(UTC)
+    await db.flush()
+    reads = await _flag_reads(db, project_id, flag.id)
+    if not reads:  # a flag whose report left the live review is not editable
+        raise StudyNotFoundError("Overlap flag not found")
+    return reads[0]

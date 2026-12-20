@@ -9,7 +9,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.api.deps.security import require_project_manager, require_project_scope
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.study import StudiesRead, StudyCreate, StudyRead, StudyReportWrite
+from app.schemas.study import (
+    OverlapFlagCreate,
+    OverlapFlagRead,
+    OverlapFlagStatusWrite,
+    StudiesRead,
+    StudyCreate,
+    StudyRead,
+    StudyReportWrite,
+)
 from app.services import study_service
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.study_service import StudyNotFoundError
@@ -117,3 +125,57 @@ async def delete_study_report(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_STUDY_NOT_FOUND) from exc
     await db.commit()
     return ApiResponse.success(study, trace_id=_trace(request))
+
+
+@router.post(
+    "/projects/{project_id}/study-overlap-flags",
+    responses={
+        403: {"description": "Only project managers flag overlaps"},
+        404: {"description": "A report is not in this project"},
+        409: {"description": "These two reports are already flagged"},
+    },
+)
+@limiter.limit("30/minute")
+async def post_overlap_flag(
+    request: Request,
+    project_id: UUID,
+    body: OverlapFlagCreate,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[OverlapFlagRead]:
+    """Flag two reports that may share a dataset; the flag merges and counts nothing."""
+    try:
+        flag = await study_service.create_flag(db, project_id, user_sub, body)
+    except ArticleNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
+        ) from exc
+    await db.commit()
+    return ApiResponse.success(flag, trace_id=_trace(request))
+
+
+@router.patch(
+    "/projects/{project_id}/study-overlap-flags/{flag_id}",
+    responses={
+        403: {"description": "Only project managers decide a flag"},
+        404: {"description": "That flag is not in this project"},
+    },
+)
+@limiter.limit("60/minute")
+async def patch_overlap_flag(
+    request: Request,
+    project_id: UUID,
+    flag_id: UUID,
+    body: OverlapFlagStatusWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[OverlapFlagRead]:
+    """Dismiss, confirm or re-open a flag."""
+    try:
+        flag = await study_service.set_flag_status(db, project_id, flag_id, user_sub, body.status)
+    except StudyNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Overlap flag not found"
+        ) from exc
+    await db.commit()
+    return ApiResponse.success(flag, trace_id=_trace(request))

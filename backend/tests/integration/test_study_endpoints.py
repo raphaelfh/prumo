@@ -287,3 +287,11 @@ async def test_a_removed_duplicate_cannot_be_linked_and_writes_nothing(
         )
     assert response.status_code == 404
     assert await _counts(db_session, project_id) == (1, 1)
+
+
+async def test_the_read_has_exactly_studies_and_overlap_flags(db_session: AsyncSession) -> None:
+    project_id, _ = await _project_with_articles(db_session)
+    async with client_as(str(MANAGER), db_session) as client:
+        data = (await client.get(_url(project_id))).json()["data"]
+    assert set(data) == {"studies", "overlap_flags"}
+    assert data == {"studies": [], "overlap_flags": []}
