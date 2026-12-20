@@ -78,6 +78,28 @@ export const screeningAi = {
   outcomeInclude: 'include',
   outcomeExclude: 'exclude',
   outcomeMaybe: 'maybe',
+  statementTitle: 'AI use statement',
+  statementCopy: 'Copy statement',
+  statementCopied: 'Copied',
+  statementNone: 'No AI pre-screening is recorded.',
+  statementNotYet: 'An AI pre-screen has started. The statement appears once it has recorded suggestions.',
+  statementLoadError: 'The AI-use statement could not be loaded.',
+  statementIntroOne: 'Titles and abstracts were screened by one human reviewer per record.',
+  statementIntroMany: 'Titles and abstracts were screened by {{n}} human reviewers per record.',
+  statementConflicts: 'Disagreements between reviewers were resolved by an arbitrator.',
+  statementAiRange:
+    'An AI model ({{model}}, {{provider}}) was prompted with the review\'s eligibility criteria (prompt "{{name}}", version {{version}}, protocol revision {{revision}}) between {{from}} and {{to}} to propose include, exclude or maybe, with a supporting quote for each criterion, for each record.',
+  statementAiDay:
+    'An AI model ({{model}}, {{provider}}) was prompted with the review\'s eligibility criteria (prompt "{{name}}", version {{version}}, protocol revision {{revision}}) on {{date}} to propose include, exclude or maybe, with a supporting quote for each criterion, for each record.',
+  statementPurposeHidden:
+    'The suggestions were not shown to reviewers; they were used only to estimate the AI\'s agreement with human screening, and no record was excluded by the AI.',
+  statementPurposeShown:
+    'The suggestions were hidden from reviewers until {{date}} and shown from then on, as a proposal only; every decision was made by a human and no record was excluded by the AI.',
+  statementCalibration:
+    'On a blind sample of {{prefix}} records screened with the suggestions hidden, the AI\'s recall was {{recall}} (95% interval {{rlow}} to {{rhigh}}; {{humanPositive}} {{includes}}) and its specificity was {{spec}} (95% interval {{slow}} to {{shigh}}).',
+  statementIncludesOne: 'human include',
+  statementIncludesMany: 'human includes',
+  statementNoCalibration: 'No blind sample was available to estimate the AI\'s recall and specificity for this configuration.',
   errAiRunTooLarge: 'This pre-screen would cover {{n}} records, and one pre-screen covers at most {{limit}}.',
   errAiQueueUnavailable: 'The background queue is unavailable, so the pre-screen was not started. Try again later.',
 } as const;

@@ -6,6 +6,7 @@
  */
 import {useId} from 'react';
 
+import {AiUseStatement} from '@/components/prisma/AiUseStatement';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
@@ -196,6 +197,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
       {method && <p className="text-xs text-muted-foreground">{method}</p>}
+      <AiUseStatement projectId={projectId} reviewerCount={config?.reviewer_count ?? null} />
     </div>
   );
 }
