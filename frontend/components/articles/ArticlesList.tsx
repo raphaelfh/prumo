@@ -50,6 +50,7 @@ import {useIsNarrow} from '@/hooks/use-mobile';
 import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
+import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
@@ -1232,23 +1233,12 @@ export function ArticlesList({
                                     label={articles.length === 1 ? t('articles', 'listArticle') : t('articles', 'listArticles')}
                                 />
                             ) : (
-                                <div className="flex items-center gap-2 animate-in fade-in duration-200">
-                                    <span className="text-[11px] font-medium text-foreground tabular-nums">
-                                        {t('articles', 'listSelectedCount').replace('{{n}}', String(selectedArticles.size))}
-                                    </span>
-                                    {isManager && (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => setBulkDeleteDialogOpen(true)}
-                                            disabled={deleting}
-                                            className="h-6 text-[11px] text-destructive hover:text-destructive hover:bg-destructive/10"
-                                        >
-                                            <Trash2 className="mr-1 h-3 w-3"/>
-                                            {t('articles', 'listDelete')}
-                                        </Button>
-                                    )}
-                                </div>
+                                <ArticlesSelectionBar
+                                    selectedCount={selectedArticles.size}
+                                    isManager={isManager}
+                                    onDelete={() => setBulkDeleteDialogOpen(true)}
+                                    deleting={deleting}
+                                />
                             )}
                         </div>
                     </div>
