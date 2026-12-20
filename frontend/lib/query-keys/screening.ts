@@ -27,6 +27,8 @@ export const screeningKeys = {
   overview: (projectId: string) => [...screeningKeys.project(projectId), 'overview'] as const,
   /** The AI pre-screen state (active or latest run, visibility): under `project`, so every screening write refreshes it. */
   aiState: (projectId: string) => [...screeningKeys.project(projectId), 'ai-state'] as const,
+  /** The calibration read: under `project`, so every screening write (a decision, a run) refreshes it. */
+  calibration: (projectId: string) => [...screeningKeys.project(projectId), 'calibration'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,

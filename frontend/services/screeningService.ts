@@ -19,6 +19,8 @@ export type PubmedImportStarted = components['schemas']['PubmedImportStarted'];
 export type ImportRunRead = components['schemas']['ImportRunRead'];
 export type ScreeningAssignmentRead = components['schemas']['ScreeningAssignmentRead'];
 export type ScreeningAiSuggestionRead = components['schemas']['ScreeningAiSuggestionRead'];
+export type ScreeningCalibrationRead = components['schemas']['ScreeningCalibrationRead'];
+export type CalibrationKeyRead = components['schemas']['CalibrationKeyRead'];
 export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead'];
 export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
 export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
@@ -210,5 +212,16 @@ export function setAiVisibility(projectId: string, aiVisible: boolean): Promise<
         body: {ai_visible: aiVisible},
       }),
     'screeningService.setAiVisibility',
+  );
+}
+
+/**
+ * Calibration of every AI run key against the blind prefix. A member gets provenance only (every
+ * figure null); a manager gets the figures and the disagreements nobody can still change.
+ */
+export function fetchCalibration(projectId: string): Promise<ErrorResult<ScreeningCalibrationRead>> {
+  return toResult(
+    () => apiClient<ScreeningCalibrationRead>(`/api/v1/projects/${projectId}/screening/calibration`),
+    'screeningService.fetchCalibration',
   );
 }

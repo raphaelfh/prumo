@@ -10,10 +10,12 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   cancelAiRun,
   fetchAiState,
+  fetchCalibration,
   setAiVisibility,
   startAiPrescreen,
   type ScreeningAiRunRead,
   type ScreeningAiStateRead,
+  type ScreeningCalibrationRead,
 } from '@/services/screeningService';
 
 export const AI_RUN_POLL_MS = 2000;
@@ -28,6 +30,20 @@ export function useAiState(projectId: string) {
       !query.state.error && query.state.data?.run?.active ? AI_RUN_POLL_MS : false,
     queryFn: async (): Promise<ScreeningAiStateRead> => {
       const result = await fetchAiState(projectId);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+  });
+}
+
+export function useCalibration(projectId: string) {
+  return useQuery({
+    queryKey: screeningKeys.calibration(projectId),
+    enabled: Boolean(projectId),
+    // A co-reviewer's decision made elsewhere moves the figures; never serve a remount from cache.
+    refetchOnMount: 'always',
+    queryFn: async (): Promise<ScreeningCalibrationRead> => {
+      const result = await fetchCalibration(projectId);
       if (!result.ok) throw result.error;
       return result.data;
     },

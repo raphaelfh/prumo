@@ -21,6 +21,7 @@ import {server} from '@/test/mocks/server';
 const STATE_URL = '*/api/v1/projects/:projectId/screening/ai-run';
 const START_URL = '*/api/v1/projects/:projectId/screening/ai-prescreen';
 const CANCEL_URL = '*/api/v1/projects/:projectId/screening/ai-run/cancel';
+const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
 const VISIBILITY_URL = '*/api/v1/projects/:projectId/screening/ai-visibility';
 
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
@@ -54,7 +55,10 @@ function renderView(enrolled = 12) {
 }
 
 function serve(s: ScreeningAiStateRead) {
-  server.use(http.get(STATE_URL, () => ok(s)));
+  server.use(
+    http.get(STATE_URL, () => ok(s)),
+    http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+  );
 }
 
 async function openStart(user: ReturnType<typeof userEvent.setup>) {
