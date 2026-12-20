@@ -85,8 +85,10 @@ export function useRunWorklist(p: {
     selection.status === 'ready' ? selection.requested : parseScopeParam(searchParams.get(SCOPE_PARAM));
   const scoped = useProjectWorklist(p.projectId, listScope);
   // The open article is named from the whole project: a report outside the
-  // scope still opens (it just has no pager).
-  const everything = useProjectWorklist(p.projectId, listScope === null ? null : 'all');
+  // scope still opens (it just has no pager). A failed selection read leaves no
+  // list scope but must not strand a deep link: the open article still resolves
+  // from `all`, which is only held back while the selection is loading.
+  const everything = useProjectWorklist(p.projectId, selection.status === 'loading' ? null : 'all');
   const currentId = p.articleId ?? '';
   const keep = (path: string) => (requested ? withScopeParam(path, requested) : path);
   const exitRoute = keep(`/projects/${p.projectId}?tab=${runScreenSpec(p.kind).projectTab}`);
@@ -94,7 +96,7 @@ export function useRunWorklist(p: {
     articles: scoped.worklist,
     currentArticle: everything.worklist.find((a) => a.id === currentId) ?? null,
     isLoading: selection.status === 'loading' || scoped.isLoading || everything.isLoading,
-    error: scoped.error ?? everything.error ?? (selection.status === 'error' ? selection.error : null),
+    error: scoped.error ?? everything.error,
     currentId,
     exitRoute,
     goToArticle: (articleId: string) => navigate(keep(p.articleRoute(articleId))),

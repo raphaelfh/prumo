@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {ids} = vi.hoisted(() => ({ids: {included: ['a1', 'a3'] as string[]}}));
+const {ids} = vi.hoisted(() => ({ids: {included: ['a1', 'a3'] as string[], failIncluded: false}}));
 
 vi.mock('@/services/articlesService', () => ({
   fetchProjectArticles: async () => ({
@@ -16,6 +16,7 @@ vi.mock('@/services/articlesService', () => ({
 }));
 vi.mock('@/services/articleScopeService', () => ({
   fetchArticleScope: async (_p: string, scope: string) => {
+    if (scope === 'included' && ids.failIncluded) return {ok: false, error: new Error('scope read failed')};
     const list = scope === 'included' ? ids.included : ['a1', 'a2', 'a3'];
     return {ok: true, data: {scope, ids: list, count: list.length, screening: 'configured', awaiting_full_text: 0}};
   },
@@ -46,6 +47,7 @@ function setup(search: string, articleId = 'a1') {
 
 beforeEach(() => {
   ids.included = ['a1', 'a3'];
+  ids.failIncluded = false;
 });
 
 describe('useRunWorklist scope', () => {
@@ -82,5 +84,14 @@ describe('useRunWorklist scope', () => {
     expect(result.current.wl.currentArticle?.id).toBe('a2');
     act(() => result.current.wl.goToNextArticle());
     expect(result.current.loc.pathname + result.current.loc.search).toBe('/projects/p1?tab=extraction&scope=included');
+  });
+
+  it('a failed scope selection still resolves the open article from the whole project, with no pager and no error', async () => {
+    ids.failIncluded = true;
+    const {result} = setup('', 'a2');
+    await waitFor(() => expect(result.current.wl.currentArticle?.id).toBe('a2'));
+    expect(result.current.wl.error).toBeNull();
+    expect(result.current.wl.articles).toEqual([]);
+    expect(result.current.loc.pathname).toBe('/projects/p1/extraction/a2');
   });
 });
