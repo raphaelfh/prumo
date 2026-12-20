@@ -13849,6 +13849,61 @@
         "title": "ScreeningAiCountsRead",
         "type": "object"
       },
+      "ScreeningAiCriterionRead": {
+        "description": "One criterion's verdict, with its text from the run's frozen snapshot.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "inclusion",
+              "exclusion"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "quote_verified": {
+            "title": "Quote Verified",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "met",
+              "not_met",
+              "unclear"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "kind",
+          "text",
+          "verdict",
+          "quote",
+          "quote_verified"
+        ],
+        "title": "ScreeningAiCriterionRead",
+        "type": "object"
+      },
       "ScreeningAiEngineRead": {
         "description": "The engine a run was pinned to (never the connection or the key).",
         "properties": {
@@ -13980,6 +14035,64 @@
         "title": "ScreeningAiStateRead",
         "type": "object"
       },
+      "ScreeningAiSuggestionRead": {
+        "description": "The AI's suggestion for one record, as a reviewer who may see it reads it.",
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningAiCriterionRead"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "suggestion": {
+            "enum": [
+              "include",
+              "exclude",
+              "maybe"
+            ],
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "suggestion",
+          "confidence",
+          "reason",
+          "created_at",
+          "engine",
+          "prompt_version",
+          "criteria"
+        ],
+        "title": "ScreeningAiSuggestionRead",
+        "type": "object"
+      },
       "ScreeningAiVisibilityUpdate": {
         "additionalProperties": false,
         "description": "Turn the switch on. Turning it off again is refused once it was on.",
@@ -13999,6 +14112,19 @@
         "additionalProperties": false,
         "description": "A ruling on the decisions the arbitrator saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
         "properties": {
+          "ai_suggestion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "title": "Ai Suggestion Id"
+          },
           "decision": {
             "anyOf": [
               {
@@ -14221,6 +14347,16 @@
       "ScreeningAssignmentRead": {
         "description": "One record as the caller may see it: peers stay hidden until there is an outcome.",
         "properties": {
+          "ai_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiSuggestionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
           },
@@ -14287,7 +14423,8 @@
           "my_decision",
           "outcome",
           "peer_decisions",
-          "exclusion_reasons"
+          "exclusion_reasons",
+          "ai_suggestion"
         ],
         "title": "ScreeningAssignmentRead",
         "type": "object"
@@ -14417,6 +14554,19 @@
         "additionalProperties": false,
         "description": "One reviewer decision; an exclusion reason only on ``exclude``.",
         "properties": {
+          "ai_suggestion_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "title": "Ai Suggestion Id"
+          },
           "decision": {
             "enum": [
               "include",

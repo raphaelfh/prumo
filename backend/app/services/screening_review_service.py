@@ -48,6 +48,7 @@ from app.schemas.screening import (
 )
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
+from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
 from app.services.screening_errors import ScreeningSelfArbitrationError, ScreeningStateError
 from app.services.screening_outcome import (
     AssignmentState,
@@ -119,6 +120,7 @@ def _current_decision(row: ScreeningDecision) -> CurrentDecision:
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
         rationale=row.rationale,
+        ai_visible_at_decision=row.ai_visible_at_decision,
     )
 
 
@@ -128,6 +130,7 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
         decision=row.decision,  # type: ignore[arg-type]  # CHECK-constrained text
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
+        ai_visible_at_decision=row.ai_visible_at_decision,
     )
 
 
@@ -532,8 +535,24 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_REVIEWER_CAP, "This record already has all its reviewers."
             )
+        ai_id = await suggestion_to_record(
+            self.db,
+            assignment=ref,
+            caller=Caller.of(
+                reviewer_id,
+                await screening_roles(self.db, ref.project_id, reviewer_id),
+                seated=re_deciding,
+            ),
+            claimed_id=body.ai_suggestion_id,
+        )
         await self.screening.add_decision(
-            assignment_id, reviewer_id, body.decision, body.exclusion_reason, body.rationale
+            assignment_id,
+            reviewer_id,
+            body.decision,
+            body.exclusion_reason,
+            body.rationale,
+            ai_suggestion_id=ai_id,
+            ai_visible_at_decision=ai_id is not None,
         )
         return await self._read(ref, reviewer_id, reviewer_count)
 
@@ -601,6 +620,18 @@ class ScreeningReviewService:
                     ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
                     "The protocol's exclusion reasons changed. Reload and pick again.",
                 )
+        # Never seated here (a seated arbitrator was refused above): a manager-arbitrator is
+        # blinded by the predicate, so their ruling is stored hidden.
+        ai_id = await suggestion_to_record(
+            self.db,
+            assignment=ref,
+            caller=Caller.of(
+                arbitrator_id,
+                await screening_roles(self.db, ref.project_id, arbitrator_id),
+                seated=False,
+            ),
+            claimed_id=body.ai_suggestion_id,
+        )
         await self.screening.add_arbitration(
             assignment_id,
             decision,
@@ -608,6 +639,8 @@ class ScreeningReviewService:
             body.selected_decision_id,
             body.rationale,
             decided_by=arbitrator_id,
+            ai_suggestion_id=ai_id,
+            ai_visible_at_decision=ai_id is not None,
         )
         return await self.get_assignment(assignment_id, arbitrator_id)
 
@@ -646,6 +679,9 @@ class ScreeningReviewService:
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
+        ai_suggestion = await visible_suggestion(
+            self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=seated)
+        )
         return ScreeningAssignmentRead(
             id=assignment_id,
             project_id=project_id,
@@ -669,4 +705,5 @@ class ScreeningReviewService:
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            ai_suggestion=ai_suggestion,
         )

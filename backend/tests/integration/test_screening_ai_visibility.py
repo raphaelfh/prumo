@@ -218,3 +218,109 @@ async def test_switching_off_is_refused_once_on(db_session: AsyncSession) -> Non
     assert await _flip(db_session, project_id, True) == 200  # idempotent: keeps the first flip
     state = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"]
     assert state["ai_visible"] is True and state["ai_visible_since"] == since
+
+
+# ---- the assignment read (Task 5 wiring) and the blind-review guarantees -----------------------
+
+ASSIGNMENT = "/api/v1/screening/assignments/{}"
+
+
+async def _read(db: AsyncSession, user: UUID, assignment: UUID) -> dict:
+    response = await request(db, user, "GET", ASSIGNMENT.format(assignment))
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def test_the_read_carries_no_suggestion_while_ai_visible_is_off(
+    db_session: AsyncSession,
+) -> None:
+    _p, assignment, reviewer, _ = await _setup(db_session)
+    assert (await _read(db_session, reviewer, assignment))["ai_suggestion"] is None
+    assert (await _read(db_session, MANAGER, assignment))["ai_suggestion"] is None
+
+
+async def test_the_read_shows_a_reviewer_the_suggestion_once_it_is_on(
+    db_session: AsyncSession,
+) -> None:
+    project_id, assignment, reviewer, suggestion = await _setup(db_session)
+    await _flip(db_session, project_id, True)
+    seen = (await _read(db_session, reviewer, assignment))["ai_suggestion"]
+    assert seen["id"] == str(suggestion) and seen["suggestion"] == "include"
+    assert set(seen) == {
+        "id",
+        "suggestion",
+        "confidence",
+        "reason",
+        "created_at",
+        "engine",
+        "prompt_version",
+        "criteria",
+    }
+    assert set(seen["criteria"][0]) == {"n", "kind", "text", "verdict", "quote", "quote_verified"}
+    assert set(seen["engine"]) == {"provider", "model"}
+
+
+async def test_the_read_blinds_a_manager_until_they_decide(db_session: AsyncSession) -> None:
+    project_id, assignment, _reviewer, _ = await _setup(db_session)
+    await _flip(db_session, project_id, True)
+    assert (await _read(db_session, MANAGER, assignment))["ai_suggestion"] is None
+    decided = await request(
+        db_session,
+        MANAGER,
+        "POST",
+        f"/api/v1/screening/assignments/{assignment}/decisions",
+        {"decision": "include"},
+    )
+    assert decided.status_code == 200, decided.text
+    assert decided.json()["data"]["ai_suggestion"] is not None
+
+
+async def test_the_suggestion_never_reveals_a_peer_decision_or_a_conflict(
+    db_session: AsyncSession,
+) -> None:
+    """Two reviewers, the suggestion visible: a reviewer's payload is the same whether the peer
+    has decided (even into a conflict) or not, apart from the reviewer's own decision."""
+    from tests.integration.helpers.screening_fixtures import add_decision
+
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    b = await add_member(db_session, project_id, "reviewer")
+    article = await make_screening_article(db_session, project_id, title="T", abstract="A")
+    (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await set_reviewer_count(db_session, project_id, 2)
+    run_id = await make_run(db_session, project_id, MANAGER, [assignment])
+    await add_suggestion(db_session, run_id, assignment)
+    await db_session.commit()
+    await _flip(db_session, project_id, True)
+    await add_decision(db_session, assignment, a, "include")
+    await db_session.commit()
+    before = await _read(db_session, a, assignment)
+    await add_decision(db_session, assignment, b, "exclude")  # a conflict
+    await db_session.commit()
+    after = await _read(db_session, a, assignment)
+    assert after["peer_decisions"] == [] and after["outcome"] is None
+    assert after["ai_suggestion"] == before["ai_suggestion"] and after["ai_suggestion"] is not None
+    assert after["status"] == before["status"]
+
+
+async def test_no_other_read_gains_ai_fields(db_session: AsyncSession) -> None:
+    project_id, assignment, reviewer, _ = await _setup(db_session)
+    await _flip(db_session, project_id, True)
+    for path in (
+        f"/api/v1/projects/{project_id}/screening/records?phase=title_abstract",
+        f"/api/v1/projects/{project_id}/screening/config",
+        f"/api/v1/projects/{project_id}/prisma",
+    ):
+        response = await request(db_session, MANAGER, "GET", path)
+        assert response.status_code == 200, (path, response.text)
+        assert "ai_suggestion" not in response.text and "ai_visible" not in response.text, path
+        assert "AiSuggestion" not in response.text, path
+    row = (
+        await request(
+            db_session,
+            reviewer,
+            "GET",
+            f"/api/v1/projects/{project_id}/screening/records?phase=title_abstract",
+        )
+    ).json()["data"]["rows"][0]
+    assert not [k for k in row if k.startswith("ai_")]

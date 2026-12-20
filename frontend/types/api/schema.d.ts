@@ -8398,6 +8398,30 @@ export interface components {
             unprocessed: number;
         };
         /**
+         * ScreeningAiCriterionRead
+         * @description One criterion's verdict, with its text from the run's frozen snapshot.
+         */
+        ScreeningAiCriterionRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inclusion" | "exclusion";
+            /** N */
+            n: number;
+            /** Quote */
+            quote: string | null;
+            /** Quote Verified */
+            quote_verified: boolean;
+            /** Text */
+            text: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "met" | "not_met" | "unclear";
+        };
+        /**
          * ScreeningAiEngineRead
          * @description The engine a run was pinned to (never the connection or the key).
          */
@@ -8453,6 +8477,36 @@ export interface components {
             run: components["schemas"]["ScreeningAiRunRead"] | null;
         };
         /**
+         * ScreeningAiSuggestionRead
+         * @description The AI's suggestion for one record, as a reviewer who may see it reads it.
+         */
+        ScreeningAiSuggestionRead: {
+            /** Confidence */
+            confidence: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Criteria */
+            criteria: components["schemas"]["ScreeningAiCriterionRead"][];
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Suggestion
+             * @enum {string}
+             */
+            suggestion: "include" | "exclude" | "maybe";
+        };
+        /**
          * ScreeningAiVisibilityUpdate
          * @description Turn the switch on. Turning it off again is refused once it was on.
          */
@@ -8467,6 +8521,11 @@ export interface components {
          *     A new ruling is always a new row; the latest one stands.
          */
         ScreeningArbitrationCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /** Decision */
             decision?: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Exclusion Reason */
@@ -8516,6 +8575,7 @@ export interface components {
          * @description One record as the caller may see it: peers stay hidden until there is an outcome.
          */
         ScreeningAssignmentRead: {
+            ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
             /** Exclusion Reasons */
             exclusion_reasons: string[];
@@ -8586,6 +8646,11 @@ export interface components {
          * @description One reviewer decision; an exclusion reason only on ``exclude``.
          */
         ScreeningDecisionCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /**
              * Decision
              * @enum {string}

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import TITLE_ABSTRACT
 from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.schemas.common import ApiErrorCode
 from app.schemas.screening import ScreeningAssignmentRef
 from app.schemas.screening_ai import (
     RunPrompt,
@@ -26,7 +27,8 @@ from app.schemas.screening_ai import (
     ScreeningAiEngineRead,
     ScreeningAiSuggestionRead,
 )
-from app.services.screening_settings import ai_visible_of
+from app.services.screening_errors import ScreeningStateError
+from app.services.screening_settings import ScreeningRoles, ai_visible_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +39,12 @@ class Caller:
     is_manager: bool
     can_review: bool
     seated: bool
+
+    @classmethod
+    def of(cls, user_id: UUID, roles: ScreeningRoles, *, seated: bool) -> Caller:
+        return cls(
+            user_id=user_id, is_manager=roles.can_manage, can_review=roles.can_review, seated=seated
+        )
 
 
 async def visible_suggestion(
@@ -80,3 +88,24 @@ async def visible_suggestion(
             if c["n"] in snapshot
         ],
     )
+
+
+async def suggestion_to_record(
+    db: AsyncSession,
+    *,
+    assignment: ScreeningAssignmentRef,
+    caller: Caller,
+    claimed_id: UUID | None,
+) -> UUID | None:
+    """The suggestion id a decision or ruling stores: the one the caller may see, else ``None``.
+
+    ``claimed_id`` is only a staleness check: any id other than the visible one (or any id
+    while nothing is visible) is refused. ``ai_visible_at_decision`` is ``result is not None``.
+    """
+    visible = await visible_suggestion(db, assignment=assignment, caller=caller)
+    if claimed_id is not None and (visible is None or claimed_id != visible.id):
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_SUGGESTION_STALE,
+            "The AI suggestion changed or is no longer shown. Reload the record.",
+        )
+    return None if visible is None else visible.id

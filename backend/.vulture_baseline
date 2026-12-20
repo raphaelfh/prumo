@@ -30,7 +30,6 @@ app/services/exports/extraction/sheet_spec.py:attribute:data_type
 app/services/exports/extraction/sheet_spec.py:attribute:freeze_panes
 app/services/exports/extraction/sheet_spec.py:attribute:quotePrefix
 app/services/exports/extraction/sheet_spec.py:attribute:tabColor
-app/services/screening_ai_service.py:function:visible_suggestion
 app/worker/celery_app.py:method:on_failure
 app/worker/celery_app.py:method:on_retry
 app/worker/celery_app.py:method:on_success
