@@ -28,6 +28,12 @@ const CODE_TO_KEY: Record<string, ScreeningCopyKey> = {
   SCREENING_DECISION_NOT_IN_PHASE: 'errDecisionNotInPhase',
   SCREENING_REASON_REQUIRED: 'errReasonRequired',
   SCREENING_AI_SUGGESTION_STALE: 'errAiSuggestionStale',
+  SCREENING_AI_RUN_ACTIVE: 'errAiRunActive',
+  SCREENING_AI_NO_PROTOCOL: 'errAiNoProtocol',
+  SCREENING_AI_NOTHING_TO_RUN: 'errAiNothingToRun',
+  SCREENING_AI_NO_ACTIVE_RUN: 'errAiNoActiveRun',
+  SCREENING_AI_VISIBLE_LOCKED: 'errAiVisibleLocked',
+  MISSING_API_KEY: 'errAiMissingKey',
 };
 
 export function screeningErrorMessage(error: unknown): string {
@@ -38,4 +44,27 @@ export function screeningErrorMessage(error: unknown): string {
     if (error.status === 404) return t('screening', 'errorNotFound');
   }
   return t('screening', 'errorGeneric');
+}
+
+const COUNT = new Intl.NumberFormat('en-US');
+
+/**
+ * The wording of a refused AI pre-screen start or cancel: the cap names its count and limit from
+ * `details`, and an unavailable queue is the pre-screen's, not the import's; the rest is the
+ * screening wording.
+ */
+export function aiRunErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'SCREENING_AI_RUN_TOO_LARGE') {
+      const count = Number(error.details?.count);
+      const limit = Number(error.details?.limit);
+      if (Number.isFinite(count) && Number.isFinite(limit)) {
+        return t('screeningAi', 'errAiRunTooLarge')
+          .replace('{{n}}', COUNT.format(count))
+          .replace('{{limit}}', COUNT.format(limit));
+      }
+    }
+    if (error.code === 'SERVICE_UNAVAILABLE') return t('screeningAi', 'errAiQueueUnavailable');
+  }
+  return screeningErrorMessage(error);
 }

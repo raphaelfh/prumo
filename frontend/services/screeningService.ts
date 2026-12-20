@@ -19,6 +19,8 @@ export type PubmedImportStarted = components['schemas']['PubmedImportStarted'];
 export type ImportRunRead = components['schemas']['ImportRunRead'];
 export type ScreeningAssignmentRead = components['schemas']['ScreeningAssignmentRead'];
 export type ScreeningAiSuggestionRead = components['schemas']['ScreeningAiSuggestionRead'];
+export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead'];
+export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
 export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
 export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitrationCreate'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];
@@ -163,5 +165,50 @@ export function fetchPrismaCounts(projectId: string): Promise<ErrorResult<Prisma
   return toResult(
     () => apiClient<PrismaCountsRead>(`/api/v1/projects/${projectId}/prisma`),
     'screeningService.fetchPrismaCounts',
+  );
+}
+
+/** The active run, else the latest, else none, and the visibility switch. 403 for a non-member. */
+export function fetchAiState(projectId: string): Promise<ErrorResult<ScreeningAiStateRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-run`),
+    'screeningService.fetchAiState',
+  );
+}
+
+/**
+ * Manager only. 409 MISSING_API_KEY, SCREENING_AI_RUN_ACTIVE, SCREENING_AI_NO_PROTOCOL,
+ * SCREENING_AI_NOTHING_TO_RUN, SCREENING_AI_RUN_TOO_LARGE (details: count, limit); 503 SERVICE_UNAVAILABLE.
+ */
+export function startAiPrescreen(projectId: string): Promise<ErrorResult<ScreeningAiStateRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-prescreen`, {
+        method: 'POST',
+      }),
+    'screeningService.startAiPrescreen',
+  );
+}
+
+/** Manager only. 409 SCREENING_AI_NO_ACTIVE_RUN when nothing is running. */
+export function cancelAiRun(projectId: string): Promise<ErrorResult<ScreeningAiRunRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiRunRead>(`/api/v1/projects/${projectId}/screening/ai-run/cancel`, {
+        method: 'POST',
+      }),
+    'screeningService.cancelAiRun',
+  );
+}
+
+/** Manager only, one-way: 409 SCREENING_AI_VISIBLE_LOCKED when turning it off after it was on. */
+export function setAiVisibility(projectId: string, aiVisible: boolean): Promise<ErrorResult<ScreeningAiStateRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-visibility`, {
+        method: 'PUT',
+        body: {ai_visible: aiVisible},
+      }),
+    'screeningService.setAiVisibility',
   );
 }
