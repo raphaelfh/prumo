@@ -29,6 +29,7 @@ def test_screening_box_counts_outcomes_only() -> None:
 
     assert screening_box(states) == ScreeningBox(
         screened=9,
+        decided=7,
         excluded=4,
         excluded_by_reason={"Not ML": 2},
         excluded_reasons_differ=1,
@@ -40,6 +41,7 @@ def test_screening_box_counts_outcomes_only() -> None:
 def test_pending_and_conflict_are_indistinguishable() -> None:
     only_one = ScreeningBox(
         screened=1,
+        decided=0,
         excluded=0,
         excluded_by_reason={},
         excluded_reasons_differ=0,
@@ -63,6 +65,7 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "externally_selected",
         "externally_selected_groups",
         "screened",
+        "screened_decided",
         "excluded",
         "excluded_by_reason",
         "excluded_reasons_differ",
@@ -79,6 +82,7 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "studies_reconciled_at",
         "studies_reconciled_reports",
         "studies_current_reports",
+        "invariant_violations",
     }
     assert not [f for f in fields if "pending" in f or "conflict" in f]
 

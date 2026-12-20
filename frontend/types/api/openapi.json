@@ -11694,6 +11694,14 @@
             "title": "Identified Total",
             "type": "integer"
           },
+          "invariant_violations": {
+            "description": "Names of the arithmetic identities the counts break; empty when consistent.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Invariant Violations",
+            "type": "array"
+          },
           "other_removed": {
             "title": "Other Removed",
             "type": "integer"
@@ -11751,6 +11759,11 @@
           },
           "screened": {
             "title": "Screened",
+            "type": "integer"
+          },
+          "screened_decided": {
+            "description": "Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.",
+            "title": "Screened Decided",
             "type": "integer"
           },
           "sought_for_retrieval": {
@@ -11824,6 +11837,7 @@
           "externally_selected",
           "externally_selected_groups",
           "screened",
+          "screened_decided",
           "excluded",
           "excluded_by_reason",
           "excluded_reasons_differ",
@@ -11839,7 +11853,8 @@
           "studies_included",
           "studies_reconciled_at",
           "studies_reconciled_reports",
-          "studies_current_reports"
+          "studies_current_reports",
+          "invariant_violations"
         ],
         "title": "PrismaCountsRead",
         "type": "object"

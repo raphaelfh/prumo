@@ -7551,6 +7551,11 @@ export interface components {
             identified: components["schemas"]["PrismaSourceCount"][];
             /** Identified Total */
             identified_total: number;
+            /**
+             * Invariant Violations
+             * @description Names of the arithmetic identities the counts break; empty when consistent.
+             */
+            invariant_violations: string[];
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -7565,6 +7570,11 @@ export interface components {
             reports_not_retrieved: number | null;
             /** Screened */
             screened: number;
+            /**
+             * Screened Decided
+             * @description Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.
+             */
+            screened_decided: number;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**

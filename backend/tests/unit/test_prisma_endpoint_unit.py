@@ -29,6 +29,7 @@ async def test_prisma_handler_returns_counts(monkeypatch: pytest.MonkeyPatch) ->
         externally_selected=0,
         externally_selected_groups=[],
         screened=3,
+        screened_decided=3,
         excluded=1,
         excluded_by_reason=[PrismaReasonCount(reason="Not ML", count=1)],
         excluded_reasons_differ=0,
@@ -45,6 +46,7 @@ async def test_prisma_handler_returns_counts(monkeypatch: pytest.MonkeyPatch) ->
         studies_reconciled_at=None,
         studies_reconciled_reports=None,
         studies_current_reports=None,
+        invariant_violations=[],
     )
     project_id = uuid4()
     db = object()

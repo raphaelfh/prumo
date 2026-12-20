@@ -276,6 +276,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     snap2 = (await _get_prisma(db_session, a, project_id)).json()["data"]
 
     assert snap1["screened"] == 2
+    assert snap1["screened_decided"] == 0
     assert snap1 == snap2
     # The study fields are outcome-only: verified, and nothing a peer decided moves them.
     assert snap1["studies_included"] == 0 and snap1["studies_reconciled_at"] is not None
@@ -420,6 +421,7 @@ async def test_title_abstract_box_ignores_full_text_rows(db_session: AsyncSessio
     ta_fields = {
         "screened", "excluded", "excluded_by_reason", "excluded_reasons_differ",
         "excluded_without_reason", "sought_for_retrieval", "ta_included", "ta_maybe",
+        "screened_decided",
     }  # fmt: skip
     assert after.model_dump(include=ta_fields) == before.model_dump(include=ta_fields)
 
@@ -510,3 +512,51 @@ async def test_pubmed_article_linked_only_by_a_null_pmid_event_counts_once(
 
     assert _identified(counts) == [{"source": "pubmed", "count": 1}]
     assert counts.duplicates_removed == 0
+
+
+async def test_screened_decided_is_the_decided_set_and_invariants_hold(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    b = await add_member(db_session, project_id, "reviewer")
+    articles = [await make_screening_article(db_session, project_id) for _ in range(4)]
+    included, excluded, conflict, pending = await enroll_articles(
+        db_session, project_id, articles, by=MANAGER
+    )
+    await set_reviewer_count(db_session, project_id, 2)
+    for reviewer in (a, b):
+        await add_decision(db_session, included, reviewer, "include")
+        await add_decision(db_session, excluded, reviewer, "exclude", reason="Not ML")
+    await add_decision(db_session, conflict, a, "include")
+    await add_decision(db_session, conflict, b, "exclude", reason="Not ML")
+    await add_decision(db_session, pending, a, "include")
+
+    payload = (await _get_prisma(db_session, a, project_id)).json()["data"]
+
+    assert payload["screened"] == 4
+    assert payload["screened_decided"] == 2
+    assert payload["screened_decided"] == payload["excluded"] + payload["sought_for_retrieval"]
+    assert payload["invariant_violations"] == []  # identified_total == its parts
+
+
+async def test_pending_and_conflict_projects_return_identical_payloads(
+    db_session: AsyncSession,
+) -> None:
+    """Two projects that differ only in pending vs conflict are indistinguishable."""
+
+    async def build(conflict: bool) -> dict[str, Any]:
+        project_id = await make_project(db_session)
+        a = await add_member(db_session, project_id, "reviewer")
+        b = await add_member(db_session, project_id, "reviewer")
+        articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
+        done, open_ = await enroll_articles(db_session, project_id, articles, by=MANAGER)
+        await set_reviewer_count(db_session, project_id, 2)
+        for reviewer in (a, b):
+            await add_decision(db_session, done, reviewer, "include")
+        await add_decision(db_session, open_, a, "include")
+        if conflict:
+            await add_decision(db_session, open_, b, "exclude", reason="Not ML")
+        return (await _get_prisma(db_session, a, project_id)).json()["data"]
+
+    assert await build(conflict=False) == await build(conflict=True)
