@@ -97,6 +97,26 @@ async def authorize_export(db: AsyncSession, req: ExportRequest, *, user_id: str
 
 
 @dataclass(frozen=True, slots=True)
+class ExportPreview:
+    resolved_count: int
+    exportable_count: int
+    omitted: tuple[tuple[UUID, str], ...]
+
+
+async def preview_export(db: AsyncSession, req: ExportRequest, *, user_id: str) -> ExportPreview:
+    """``authorize_export`` + the one eligibility step; writes nothing."""
+    scoped = await authorize_export(db, req, user_id=user_id)
+    kept, not_eligible = await ExtractionExportService(db=db, user_id=user_id).eligibility(
+        project_id=req.project_id,
+        template_id=req.template_id,
+        mode=req.mode,
+        candidate_ids=list(scoped.ids),
+        reviewer_id=req.reviewer_id,
+    )
+    return ExportPreview(len(scoped.ids), len(kept), (*scoped.omitted, *not_eligible))
+
+
+@dataclass(frozen=True, slots=True)
 class ExportFile:
     content: bytes
     filename: str

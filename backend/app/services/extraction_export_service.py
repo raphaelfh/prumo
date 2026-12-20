@@ -230,6 +230,15 @@ class ReviewerDescriptor:
 
 
 @dataclass(frozen=True, slots=True)
+class _Eligibility:
+    """The candidates a mode keeps, why it drops the rest, and the runs it looked at."""
+
+    kept: list[UUID]
+    omitted: list[tuple[UUID, str]]
+    runs_by_article: Mapping[UUID, ExtractionRun]
+
+
+@dataclass(frozen=True, slots=True)
 class OmittedArticle:
     """An article left out of the export, with the Summary's reason (§4.5)."""
 
@@ -417,6 +426,35 @@ class ExtractionExportService(LoggerMixin):
     # ------------------------------------------------------------------
     # Public API — resolve_layout
     # ------------------------------------------------------------------
+
+    async def eligibility(
+        self,
+        *,
+        project_id: UUID,
+        template_id: UUID,
+        mode: ExportMode,
+        candidate_ids: list[UUID],
+        reviewer_id: UUID | None = None,
+    ) -> tuple[list[UUID], list[tuple[UUID, str]]]:
+        """The candidates an export of ``mode`` would include, and why the rest would not (FR-013/014)."""
+        if mode is ExportMode.SINGLE_USER:
+            if reviewer_id is None:
+                raise NotFoundError("reviewer_id is required when mode=single_user.")
+            elig = await self._eligible_single_user(
+                template_id=template_id,
+                project_id=project_id,
+                candidate_ids=candidate_ids,
+                reviewer_id=reviewer_id,
+            )
+        elif mode is ExportMode.ALL_USERS:
+            elig = await self._eligible_all_users(
+                template_id=template_id, project_id=project_id, candidate_ids=candidate_ids
+            )
+        else:
+            elig = await self._eligible_consensus(
+                template_id=template_id, project_id=project_id, candidate_ids=candidate_ids
+            )
+        return elig.kept, elig.omitted
 
     async def resolve_layout(
         self,
@@ -956,6 +994,34 @@ class ExtractionExportService(LoggerMixin):
             for s in map(section_from_view, views)
         )
 
+    async def _eligible_consensus(
+        self, *, template_id: UUID, project_id: UUID, candidate_ids: list[UUID]
+    ) -> _Eligibility:
+        """Finalized articles only; the rest are omitted with their stage (FR-013).
+
+        Each article's current run (``CurrentRunResolver``) on the exported
+        template; a run's kind is its template's (composite FK), so the QA
+        appraisal export (§7) takes the same finalized-run path.
+        """
+        if not candidate_ids:
+            return _Eligibility([], [], {})
+
+        runs_by_article = await CurrentRunResolver(self.db).current_by_article(
+            project_id=project_id, template_id=template_id, article_ids=candidate_ids
+        )
+        omitted: list[tuple[UUID, str]] = []
+        kept: list[UUID] = []
+        for aid in candidate_ids:
+            run = runs_by_article.get(aid)
+            if run is None:
+                omitted.append((aid, "no_run"))
+                continue
+            if run.stage != ExtractionRunStage.FINALIZED.value:
+                omitted.append((aid, run.stage))
+                continue
+            kept.append(aid)
+        return _Eligibility(kept, omitted, runs_by_article)
+
     async def _resolve_articles_for_consensus(
         self,
         *,
@@ -965,44 +1031,29 @@ class ExtractionExportService(LoggerMixin):
         refs: Mapping[UUID, ArticleRef],
         version_numbers: Mapping[UUID, int],
     ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
-        """Pick finalized articles; the rest are omitted with their stage (FR-013).
-
-        Each article's current run (``CurrentRunResolver``) on the exported
-        template; a run's kind is its template's (composite FK), so the QA
-        appraisal export (§7) takes the same finalized-run path.
-        """
-        if not candidate_ids:
-            return [], []
-
-        runs_by_article = await CurrentRunResolver(self.db).current_by_article(
-            project_id=project_id, template_id=template_id, article_ids=candidate_ids
+        """Descriptors for the finalized articles; the rest are omitted (FR-013)."""
+        elig = await self._eligible_consensus(
+            template_id=template_id, project_id=project_id, candidate_ids=candidate_ids
         )
-        omitted: list[tuple[UUID, str]] = []
-        kept_run_ids: list[UUID] = []
-        kept_articles: list[UUID] = []
-        for aid in candidate_ids:
-            run = runs_by_article.get(aid)
-            if run is None:
-                omitted.append((aid, "no_run"))
-                continue
-            if run.stage != ExtractionRunStage.FINALIZED.value:
-                omitted.append((aid, run.stage))
-                continue
-            kept_articles.append(aid)
-            kept_run_ids.append(run.id)
+        return await self._descriptors_for(elig, refs=refs, version_numbers=version_numbers)
 
-        if not kept_articles:
-            return [], omitted
-
+    async def _descriptors_for(
+        self,
+        elig: _Eligibility,
+        *,
+        refs: Mapping[UUID, ArticleRef],
+        version_numbers: Mapping[UUID, int],
+    ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
+        if not elig.kept:
+            return [], elig.omitted
         descriptors = await self._build_article_descriptors(
-            article_ids=kept_articles,
-            runs_by_article=runs_by_article,
-            kept_run_ids=kept_run_ids,
+            article_ids=elig.kept,
+            runs_by_article=elig.runs_by_article,
+            kept_run_ids=[elig.runs_by_article[a].id for a in elig.kept],
             refs=refs,
             version_numbers=version_numbers,
         )
-
-        return descriptors, omitted
+        return descriptors, elig.omitted
 
     async def _build_article_descriptors(
         self,
@@ -1108,31 +1159,24 @@ class ExtractionExportService(LoggerMixin):
     # Single-user mode
     # ==================================================================
 
-    async def _resolve_articles_for_single_user(
-        self,
-        *,
-        template_id: UUID,
-        project_id: UUID,
-        candidate_ids: list[UUID],
-        reviewer_id: UUID,
-        refs: Mapping[UUID, ArticleRef],
-        version_numbers: Mapping[UUID, int],
-    ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
-        """Pick articles where the target reviewer has ≥ 1 non-reject decision (FR-014).
+    async def _eligible_single_user(
+        self, *, template_id: UUID, project_id: UUID, candidate_ids: list[UUID], reviewer_id: UUID
+    ) -> _Eligibility:
+        """Articles where the target reviewer has ≥ 1 non-reject decision (FR-014).
 
         Single-user mode tolerates any non-terminal Run stage (the reviewer
         may have started before consensus). ``cancelled`` runs and runs
         with no decisions from this reviewer are omitted.
         """
         if not candidate_ids:
-            return [], []
+            return _Eligibility([], [], {})
 
         runs_by_article = await CurrentRunResolver(self.db).current_by_article(
             project_id=project_id, template_id=template_id, article_ids=candidate_ids
         )
 
         if not runs_by_article:
-            return [], [(aid, "no_run") for aid in candidate_ids]
+            return _Eligibility([], [(aid, "no_run") for aid in candidate_ids], {})
 
         # Eligibility: at least one non-reject reviewer decision for this
         # reviewer on this run.
@@ -1168,18 +1212,26 @@ class ExtractionExportService(LoggerMixin):
                 continue
             kept_article_ids.append(aid)
 
-        if not kept_article_ids:
-            return [], omitted
+        return _Eligibility(kept_article_ids, omitted, runs_by_article)
 
-        kept_run_ids = [runs_by_article[aid].id for aid in kept_article_ids]
-        descriptors = await self._build_article_descriptors(
-            article_ids=kept_article_ids,
-            runs_by_article=runs_by_article,
-            kept_run_ids=kept_run_ids,
-            refs=refs,
-            version_numbers=version_numbers,
+    async def _resolve_articles_for_single_user(
+        self,
+        *,
+        template_id: UUID,
+        project_id: UUID,
+        candidate_ids: list[UUID],
+        reviewer_id: UUID,
+        refs: Mapping[UUID, ArticleRef],
+        version_numbers: Mapping[UUID, int],
+    ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
+        """Descriptors for the reviewer's articles; the rest are omitted (FR-014)."""
+        elig = await self._eligible_single_user(
+            template_id=template_id,
+            project_id=project_id,
+            candidate_ids=candidate_ids,
+            reviewer_id=reviewer_id,
         )
-        return descriptors, omitted
+        return await self._descriptors_for(elig, refs=refs, version_numbers=version_numbers)
 
     async def list_eligible_reviewers_for_picker(
         self,
@@ -1280,19 +1332,13 @@ class ExtractionExportService(LoggerMixin):
     # All-users mode
     # ==================================================================
 
-    async def _resolve_articles_for_all_users(
-        self,
-        *,
-        template_id: UUID,
-        project_id: UUID,
-        candidate_ids: list[UUID],
-        refs: Mapping[UUID, ArticleRef],
-        version_numbers: Mapping[UUID, int],
-    ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
-        """Pick consensus + finalized articles for All-users mode; earlier
+    async def _eligible_all_users(
+        self, *, template_id: UUID, project_id: UUID, candidate_ids: list[UUID]
+    ) -> _Eligibility:
+        """Consensus + finalized articles for All-users mode; earlier
         and cancelled runs are omitted with their stage."""
         if not candidate_ids:
-            return [], []
+            return _Eligibility([], [], {})
 
         runs_by_article = await CurrentRunResolver(self.db).current_by_article(
             project_id=project_id, template_id=template_id, article_ids=candidate_ids
@@ -1316,18 +1362,22 @@ class ExtractionExportService(LoggerMixin):
                 continue
             kept_article_ids.append(aid)
 
-        if not kept_article_ids:
-            return [], omitted
+        return _Eligibility(kept_article_ids, omitted, runs_by_article)
 
-        kept_run_ids = [runs_by_article[aid].id for aid in kept_article_ids]
-        descriptors = await self._build_article_descriptors(
-            article_ids=kept_article_ids,
-            runs_by_article=runs_by_article,
-            kept_run_ids=kept_run_ids,
-            refs=refs,
-            version_numbers=version_numbers,
+    async def _resolve_articles_for_all_users(
+        self,
+        *,
+        template_id: UUID,
+        project_id: UUID,
+        candidate_ids: list[UUID],
+        refs: Mapping[UUID, ArticleRef],
+        version_numbers: Mapping[UUID, int],
+    ) -> tuple[list[ArticleDescriptor], list[tuple[UUID, str]]]:
+        """Descriptors for the consensus + finalized articles; the rest are omitted."""
+        elig = await self._eligible_all_users(
+            template_id=template_id, project_id=project_id, candidate_ids=candidate_ids
         )
-        return descriptors, omitted
+        return await self._descriptors_for(elig, refs=refs, version_numbers=version_numbers)
 
     async def _load_rater_labels(
         self, *, project_id: UUID, anonymize: bool, named_only: UUID | None = None

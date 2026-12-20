@@ -8,6 +8,7 @@ Feature: 009-extraction-excel-export. Contract:
 """
 
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -96,6 +97,49 @@ class ExtractionExportRequest(BaseModel):
                 "article_ids must not be empty unless shape=dictionary or scope is set."
             )
         return self
+
+
+ExportOmitReason = Literal[
+    "outside_scope",
+    "no_run",
+    "pending",
+    "extract",
+    "consensus",
+    "cancelled",
+    "no_decisions_from_reviewer",
+]
+
+
+class ExportOmittedRead(BaseModel):
+    """One article an export would leave out, with the reason."""
+
+    article_id: UUID
+    reason: ExportOmitReason
+
+
+class ExtractionExportPreviewRequest(BaseModel):
+    """What an export would include; the same ids and eligibility the export itself uses."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    template_id: UUID
+    mode: ExtractionExportMode = ExtractionExportMode.CONSENSUS
+    reviewer_id: UUID | None = None
+    scope: ArticleScopeName
+    article_ids: list[UUID] = Field(default_factory=list)
+    include_omitted: bool = Field(
+        default=False,
+        description="When false only the counts are returned and omitted stays empty.",
+    )
+
+
+class ExtractionExportPreviewRead(BaseModel):
+    """Counts, and optionally the omitted articles, of a would-be export."""
+
+    scope: ArticleScopeName
+    resolved_count: int = Field(description="Reports in the scope after intersecting article_ids.")
+    exportable_count: int = Field(description="Of those, the reports the mode would write.")
+    omitted: list[ExportOmittedRead]
 
 
 class ExtractionExportStartedResponse(BaseModel):
