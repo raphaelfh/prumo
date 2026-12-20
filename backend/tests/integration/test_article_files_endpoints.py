@@ -13,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from app.models.article import Article, ArticleFile
+from app.models.screening import FULL_TEXT
+from app.services.screening_review_service import ScreeningReviewService
 from tests.integration.conftest import SEED
+from tests.integration.fixtures.review_scope import build_review_scope
+from tests.integration.helpers.engine_setup import client_as
 
 
 @pytest_asyncio.fixture
@@ -212,3 +216,33 @@ async def test_list_files_rejects_non_member(db_client: AsyncClient, member_arti
 async def test_list_files_unknown_article_404(db_client: AsyncClient) -> None:
     res = await db_client.get(f"/api/v1/articles/{uuid4()}/files")
     assert res.status_code == 404, res.text
+
+
+@pytest.mark.asyncio
+async def test_attaching_after_not_retrieved_leaves_the_outcome(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    article_id = scope.not_retrieved
+    body = {
+        "articleId": str(article_id),
+        "storageKey": f"{scope.project_id}/{article_id}/late.pdf",
+        "originalFilename": "late.pdf",
+        "contentType": "PDF",
+        "bytes": 10,
+        "fileRole": "MAIN",
+    }
+    try:
+        async with client_as(str(scope.reviewer_1), db_session) as client:
+            with patch(
+                "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
+                return_value="task-1",
+            ):
+                response = await client.post(f"/api/v1/articles/{article_id}/files", json=body)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 201, response.text
+
+    read = await ScreeningReviewService(db_session).records(
+        scope.project_id, scope.reviewer_1, FULL_TEXT
+    )
+    row = next(r for r in read.rows if r.article_id == article_id)
+    assert (row.has_pdf, row.status, row.outcome) == (True, "not_retrieved", "not_retrieved")

@@ -1868,6 +1868,54 @@
         "title": "ApiResponse[ManagerReviewVisibilityRead]",
         "type": "object"
       },
+      "ApiResponse_MatchFilesResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchFilesResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[MatchFilesResult]",
+        "type": "object"
+      },
       "ApiResponse_NoneType_": {
         "properties": {
           "data": {
@@ -7712,6 +7760,112 @@
         "title": "FetchItemsResponse",
         "type": "object"
       },
+      "FileMatchCandidate": {
+        "description": "A full-text report a file may belong to. Nothing about its screening state.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "has_main": {
+            "description": "The report already has a MAIN file.",
+            "title": "Has Main",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "has_main"
+        ],
+        "title": "FileMatchCandidate",
+        "type": "object"
+      },
+      "FileMatchItem": {
+        "additionalProperties": false,
+        "description": "One picked file: its name (echoed back) and the identifiers read from its metadata.",
+        "properties": {
+          "doi": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "filename": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid"
+          }
+        },
+        "required": [
+          "filename"
+        ],
+        "title": "FileMatchItem",
+        "type": "object"
+      },
+      "FileMatchResult": {
+        "description": "``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/FileMatchCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "index": {
+            "description": "Zero-based position of the file in the request.",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "ambiguous",
+              "unmatched"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "filename",
+          "status",
+          "candidates"
+        ],
+        "title": "FileMatchResult",
+        "type": "object"
+      },
       "FormRunsRequest": {
         "description": "Request body for POST /api/v1/articles/form-runs.\n\nResolves the latest relevant run for each article_id in the batch.\n``project_id`` is used for BOLA enforcement.",
         "properties": {
@@ -8716,6 +8870,42 @@
           }
         },
         "title": "MarkReadyRequest",
+        "type": "object"
+      },
+      "MatchFilesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileMatchItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "MatchFilesRequest",
+        "type": "object"
+      },
+      "MatchFilesResult": {
+        "properties": {
+          "results": {
+            "description": "One entry per requested file, in request order.",
+            "items": {
+              "$ref": "#/components/schemas/FileMatchResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "MatchFilesResult",
         "type": "object"
       },
       "OAuthConnectionRead": {
@@ -19082,6 +19272,64 @@
           }
         ],
         "summary": "Import Ris Articles",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/articles/match-files": {
+      "post": {
+        "description": "One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.",
+        "operationId": "match_article_files_api_v1_projects__project_id__articles_match_files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MatchFilesResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "No files, more than 200, a blank file name, or an unknown or oversized field"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Match Article Files",
         "tags": [
           "articles"
         ]

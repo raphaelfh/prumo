@@ -11,7 +11,9 @@
  * then the owner turns full text on (one reviewer) and sends the two
  * title/abstract includes there; reviewer B opens the first report with its
  * PDF and excludes it with a reason, rules the report without a PDF "not
- * retrieved"; the PRISMA tab counts the outcomes of both phases.
+ * retrieved"; the same reviewer opens the Missing PDFs deep link and attaches
+ * a PDF to the not-retrieved report from its Abstract view (the outcome stays);
+ * the PRISMA tab counts the outcomes of both phases.
  *
  * Runs in `local-ui` (CI's "Frontend E2E (ephemeral stack)"). Serial: the
  * second test proves `resetScreeningProject` returns the project to a clean
@@ -20,6 +22,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { authHeaders, parseEnvelope } from "../_fixtures/api";
+import { pdfBytes } from "../_fixtures/article-pdf";
 import { loginViaUiAs } from "../_fixtures/auth";
 import { login } from "../_fixtures/ensure-fixtures";
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
@@ -231,6 +234,40 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
       expect((await saved).status()).toBe(200);
     }
   }
+
+  // 6b. Missing PDFs: Gamma has no PDF and was ruled "not retrieved". The deep link
+  //     lists every status (the count covers every row); attaching from the
+  //     Abstract view leaves the outcome alone. Nothing is asserted on the page
+  //     while the attach dialog is open (Radix hides it from role queries).
+  await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
+  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (1)", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
+  await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
+  await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
+  await ftReviewer.getByRole("button", { name: "Attach PDF", exact: true }).click();
+  await ftReviewer.getByLabel("Select Files").setInputFiles({
+    name: "gamma.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(pdfBytes()),
+  });
+  // The CI stack has no Celery worker: the API registers the file, then fails to enqueue
+  // the parse (tens of seconds of broker retries) and answers 503 with the row already
+  // saved as parse_failed. The dialog therefore reports an error and stays open, so the
+  // panel is read back from the server after a reload, not from the dialog's close.
+  const registered = ftReviewer.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/articles\/[^/]+\/files$/.test(r.url()),
+    { timeout: 90_000 },
+  );
+  await ftReviewer.getByRole("button", { name: /Upload 1 file/ }).click();
+  expect([200, 503]).toContain((await registered).status());
+  await ftReviewer.goto(`${FULL_TEXT_URL}&status=all`);
+  await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
+  // A MAIN exists now, whatever its parse state: the report still says the outcome is unchanged.
+  await expect(ftReviewer.getByText(/The outcome stays Not retrieved/)).toBeVisible();
+  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (0)", exact: true })).toBeVisible();
   await ftContext.close();
 
   // 7. Owner: PRISMA counts the outcomes of both phases.
