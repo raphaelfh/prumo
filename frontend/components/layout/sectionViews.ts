@@ -18,6 +18,7 @@ const sectionViews: Record<string, SectionView[]> = {
   quality: [
     { value: 'assessment', label: t('qa', 'tabAssessment'), urlParam: 'qaTab' },
     { value: 'dashboard', label: t('qa', 'tabDashboard'), urlParam: 'qaTab' },
+    { value: 'summary', label: t('qa', 'tabSummary'), urlParam: 'qaTab' },
     { value: 'configuration', label: t('qa', 'tabConfiguration'), urlParam: 'qaTab', managerOnly: true },
   ],
   screening: [

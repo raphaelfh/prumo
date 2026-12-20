@@ -29,6 +29,9 @@ export const screeningKeys = {
   aiState: (projectId: string) => [...screeningKeys.project(projectId), 'ai-state'] as const,
   /** The calibration read: under `project`, so every screening write (a decision, a run) refreshes it. */
   calibration: (projectId: string) => [...screeningKeys.project(projectId), 'calibration'] as const,
+  /** The consensus quality summary of a scope and template: under `project`, so every screening write refreshes it. */
+  qualitySummary: (projectId: string, scope: ListScope, templateId: string | null) =>
+    [...screeningKeys.project(projectId), 'quality-summary', scope, templateId] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
