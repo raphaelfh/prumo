@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0097_project_protocol_metadata"
+    expected_head = "0098_external_selections"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3003,3 +3003,37 @@ async def test_0096_screening_full_text_roundtrip(
     await session.commit()
     assert (await session.execute(_R96_COUNTS, params)).one()[1] == 1
     await session.rollback()
+
+
+# --- 0098: external selections -------------------------------------------------
+_EXTERNAL_POSTURE = text(
+    "SELECT to_regclass('public.external_selections') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.external_selections')), "
+    "COALESCE((SELECT array_agg(policyname::text ORDER BY policyname) FROM pg_policies "
+    "WHERE schemaname = 'public' AND tablename = 'external_selections'), ARRAY[]::text[]), "
+    "CASE WHEN to_regclass('public.external_selections') IS NOT NULL "
+    "THEN has_table_privilege('authenticated', 'public.external_selections', 'INSERT') END"
+)
+
+
+@pytest.mark.asyncio
+async def test_0098_external_selections_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the table exists with RLS on, ONE member-read policy and no client INSERT;
+    the downgrade to 0097 drops it (rows included); the re-upgrade restores the posture."""
+    session = migration_session
+    expected = (True, True, ["external_selections_select"], False)
+
+    async def posture() -> tuple[object, ...]:
+        row = tuple((await session.execute(_EXTERNAL_POSTURE)).one())
+        await session.rollback()
+        return row
+
+    assert await posture() == expected
+    try:
+        _run_alembic("downgrade", "0097_project_protocol_metadata", database_url=migration_db_url)
+        assert (await posture())[0] is False
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await posture() == expected

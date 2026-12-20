@@ -23,6 +23,7 @@ from app.models.article_author import (
 )
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.base import Base, BaseModel, TimestampMixin, UUIDMixin
+from app.models.external_selection import ExternalSelection
 from app.models.extraction import (
     ExtractionCardinality,
     ExtractionEntityType,
@@ -117,6 +118,7 @@ __all__ = [
     "AgentAction",
     "AiUsageLedger",
     "ArticleDuplicateVerdict",
+    "ExternalSelection",
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
