@@ -44,6 +44,8 @@ export const screening = {
   sendDisabledOff: 'Full-text screening is off',
   sendDisabledReasons: 'Add exclusion reasons to the protocol first',
   sendDisabledNone: 'No records are ready for full text',
+  sendBlockerOpenSettings: 'Open Screening settings',
+  sendBlockerOpenEligibility: 'Open eligibility',
   exportExcludedReports: 'Export excluded reports',
 
   // Enrollment

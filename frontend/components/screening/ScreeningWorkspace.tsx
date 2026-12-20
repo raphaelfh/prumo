@@ -55,6 +55,7 @@ import {
   EnrollAllButton,
   ExportExcludedReportsButton,
   PubMedImportButton,
+  SendBlockerNote,
   SendToFullTextButton,
   StartScreeningButton,
 } from './ScreeningToolbarActions';
@@ -302,6 +303,7 @@ export function ScreeningWorkspace({
   const toolbarActions = fullText ? (
     <>
       {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
+      {!config.can_manage && <SendBlockerNote config={config} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
     </>
