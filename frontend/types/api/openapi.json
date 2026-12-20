@@ -22390,6 +22390,62 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/audit/export": {
+      "get": {
+        "operationId": "export_audit_api_v1_projects__project_id__audit_export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "The audit log as an attachment (CSV or JSON)"
+          },
+          "403": {
+            "description": "Only project managers export the audit log"
+          },
+          "422": {
+            "description": "AUDIT_EXPORT_TOO_LARGE: the log is over the export row cap"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Export Audit",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/connections": {
       "get": {
         "operationId": "list_project_connections_api_v1_projects__project_id__connections_get",

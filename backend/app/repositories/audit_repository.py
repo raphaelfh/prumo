@@ -88,3 +88,8 @@ class AuditRepository:
             )
         ).all()
         return rows, total
+
+    async def count(self, project_id: UUID) -> int:
+        """The project's total audit row count."""
+        u = _union(project_id)
+        return int((await self.db.execute(select(func.count()).select_from(u))).scalar_one())

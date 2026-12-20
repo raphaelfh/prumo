@@ -152,3 +152,58 @@ async def test_limit_is_bounded(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     resp = await _get(db_session, project_id, SEED.primary_profile, "?limit=1000")
     assert resp.status_code == 422
+
+
+async def _export(db: AsyncSession, project_id: UUID, profile: UUID, fmt: str):
+    async with client_as(str(profile), db) as client:
+        return await client.get(f"/api/v1/projects/{project_id}/audit/export?format={fmt}")
+
+
+async def test_export_is_manager_only_and_payload_free(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    token_id = await insert_pat_row(db_session, "Claude")
+    await _agent_row(db_session, project_id, token_id, "propose_extraction")
+    await _ledger_row(db_session, project_id, token_id)
+    reviewer = await add_member(db_session, project_id, "reviewer")
+    assert (await _export(db_session, project_id, reviewer, "csv")).status_code == 403
+
+    ok = await _export(db_session, project_id, SEED.primary_profile, "csv")
+    as_json = await _export(db_session, project_id, SEED.primary_profile, "json")
+
+    assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/csv")
+    assert f"audit-{project_id}.csv" in ok.headers["content-disposition"]
+    assert "propose_extraction" in ok.text and "probe-model" in ok.text
+    assert SECRET not in ok.text and SECRET not in as_json.text
+    assert as_json.status_code == 200
+    assert as_json.headers["content-type"] == "application/octet-stream"
+    assert {row["action"] for row in json.loads(as_json.text)} == {"propose_extraction", "screen"}
+
+
+async def test_export_never_carries_another_projects_rows(db_session: AsyncSession) -> None:
+    mine = await make_project(db_session)
+    other = await make_project(db_session)
+    token_id = await insert_pat_row(db_session, "Claude")
+    await _agent_row(db_session, other, token_id, "propose_extraction")
+    resp = await _export(db_session, mine, SEED.primary_profile, "json")
+    assert json.loads(resp.text) == []
+
+
+async def test_export_over_the_cap_is_refused_not_truncated(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.v1.endpoints import audit as audit_endpoint
+
+    project_id = await make_project(db_session)
+    token_id = await insert_pat_row(db_session, "Claude")
+    for i in range(3):
+        await _agent_row(db_session, project_id, token_id, f"tool_{i}")
+    monkeypatch.setattr(audit_endpoint, "AUDIT_EXPORT_CAP", 2)
+    resp = await _export(db_session, project_id, SEED.primary_profile, "csv")
+    assert resp.status_code == 422
+    assert "AUDIT_EXPORT_TOO_LARGE" in resp.text
+    assert "x-audit-truncated" not in resp.headers
+
+
+async def test_export_rejects_an_unknown_format(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    assert (await _export(db_session, project_id, SEED.primary_profile, "xml")).status_code == 422
