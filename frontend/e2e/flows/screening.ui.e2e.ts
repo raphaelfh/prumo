@@ -695,7 +695,8 @@ test("the Reporting outputs read the same counts and keep the audit log to manag
   await expect(reviewerViews.getByRole("tab", { name: "Counts", exact: true })).toBeVisible();
   await expect(reviewerViews.getByRole("tab", { name: "Audit log", exact: true })).toHaveCount(0);
   await reviewer.goto(`${PRISMA_URL}&reportingTab=audit`);
-  await expect(reviewer.getByRole("heading", { name: "PRISMA counts" })).toBeVisible();
+  // Nothing is screened after the reset, so the counts render their empty state.
+  await expect(reviewer.getByRole("heading", { name: "No records screened yet" })).toBeVisible();
   await expect(reviewer.getByRole("heading", { name: "Audit log", exact: true })).toHaveCount(0);
   await reviewerContext.close();
   for (const path of ["/audit", "/audit/export?format=csv"]) {
