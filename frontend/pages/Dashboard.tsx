@@ -1,7 +1,5 @@
 import {useState, type ReactNode} from "react";
-import {useQueryClient} from "@tanstack/react-query";
 import {useAuth} from "@/contexts/AuthContext";
-import {createProject} from "@/services/projectsService";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {BookOpen, Plus, Search} from "lucide-react";
@@ -11,7 +9,8 @@ import {ProjectRow} from "@/components/project/ProjectRow";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {ApiError} from "@/integrations/api/client";
 import {EmptyListState, ListDisplaySortPopover, ListToolbarSearch} from "@/components/shared/list";
-import {projectsListKey, useProjectsQuery} from "@/hooks/useProjectsQuery";
+import {useProjectsQuery} from "@/hooks/useProjectsQuery";
+import {useCreateProject} from "@/hooks/useCreateProject";
 import {useArchiveProject} from "@/hooks/useArchiveProject";
 import type {ProjectListItem} from "@/types/project";
 import {t} from '@/lib/copy';
@@ -37,13 +36,12 @@ function compare(a: ProjectListItem, b: ProjectListItem, field: SortField): numb
 
 export default function Dashboard() {
   const {user} = useAuth();
-  const queryClient = useQueryClient();
-  const [creating, setCreating] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [status, setStatus] = useState<StatusFilter>('active');
   const [sortField, setSortField] = useState<SortField>('updated_at');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const {create: handleCreateProject, isCreating: creating} = useCreateProject(() => setAddDialogOpen(false));
 
   const {data: projects = [], isLoading, isError, refetch} = useProjectsQuery();
   const archive = useArchiveProject();
@@ -74,23 +72,6 @@ export default function Dashboard() {
           ),
       },
     );
-  };
-
-  const handleCreateProject = async (data: { name: string; description?: string }) => {
-    if (!user?.id) {
-      toast.error(t('pages', 'dashboardAuthRequired'));
-      return;
-    }
-    setCreating(true);
-    const result = await createProject(data.name, data.description);
-    setCreating(false);
-    if (!result.ok) {
-      toast.error(`${t('pages', 'dashboardErrorCreating')}: ${result.error.message}`);
-      return;
-    }
-    toast.success(t('pages', 'dashboardProjectCreated'));
-    await queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
-    setAddDialogOpen(false);
   };
 
   const statusTab = (value: StatusFilter, label: string) => (

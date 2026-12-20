@@ -21,7 +21,7 @@ type FormValues = {
 interface AddProjectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-    onProjectCreate: (data: { name: string; description?: string }) => Promise<void>;
+    onProjectCreate: (data: { name: string; description?: string }) => Promise<boolean | void>;
   isCreating?: boolean;
 }
 
@@ -53,11 +53,11 @@ export function AddProjectDialog({
     const descriptionValue = useWatch({control: form.control, name: "description"}) ?? "";
 
     const onSubmit = async (values: FormValues) => {
-    await onProjectCreate({
-        name: values.name.trim(),
-        description: values.description?.trim() || undefined,
-    });
-        form.reset();
+        const created = await onProjectCreate({
+            name: values.name.trim(),
+            description: values.description?.trim() || undefined,
+        });
+        if (created !== false) form.reset();
   };
 
     const handleOpenChange = (isOpen: boolean) => {
