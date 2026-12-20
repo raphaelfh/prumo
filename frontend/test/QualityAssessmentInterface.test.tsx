@@ -305,6 +305,24 @@ describe('QualityAssessmentInterface dashboard', () => {
     expect(screen.getByText('1')).toBeInTheDocument();
   });
 
+  it('counts only in-scope articles on both sides of the figure', async () => {
+    // The scope mock answers article-1 and article-2; article-3 is a project row outside it.
+    db.rows.articles = [
+      ARTICLE_1,
+      { ...ARTICLE_1, id: 'article-2', title: 'Second' },
+      { ...ARTICLE_1, id: 'article-3', title: 'Third' },
+    ];
+    progress.valuesByArticle = new Map([
+      ['article-1', { instances: [{ id: 'inst-1', entity_type_id: 'et-1' }], values: [] }],
+      ['article-9', { instances: [{ id: 'inst-9', entity_type_id: 'et-1' }], values: [] }],
+    ]);
+    renderInterface(DASHBOARD);
+
+    expect(await screen.findByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+  });
+
   it('shows the error state, not zero counts, when the progress read fails', async () => {
     seedTwoArticlesOneStarted();
     progress.isError = true;

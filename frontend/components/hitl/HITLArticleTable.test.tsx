@@ -21,25 +21,36 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
 }));
 
-const { progressById, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList } = vi.hoisted(() => ({
+const { progressById, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList, scopeIds } = vi.hoisted(() => ({
   progressById: new Map<string, number>(), useAuthMock: vi.fn(), structureRefetch: vi.fn(), valuesRefetch: vi.fn(),
   structure: { isLoading: false, isError: false }, values: { isLoading: false, isError: false },
-  articleList: { empty: false },
+  articleList: { empty: false, fail: false },
+  scopeIds: { current: ['a-new', 'a-wip', 'a-done'] },
 }));
 const AUTH_USER = { user: { id: 'user-1' }, loading: false };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => useAuthMock() }));
 
-vi.mock('@/services/articlesService', () => ({
-  fetchProjectArticles: async () => ({
+vi.mock('@/services/articleScopeService', () => ({
+  fetchArticleScope: async (_p: string, scope: string) => ({
     ok: true,
-    data: articleList.empty
-      ? []
-      : [
-          { id: 'a-new', title: 'Fresh article', authors: [], publication_year: null, created_at: '2026-01-03T00:00:00Z' },
-          { id: 'a-wip', title: 'Half done', authors: ['Doe'], publication_year: 2024, created_at: '2026-01-02T00:00:00Z' },
-          { id: 'a-done', title: 'All done', authors: ['Roe'], publication_year: 2023, created_at: '2026-01-01T00:00:00Z' },
-        ],
+    data: { scope, ids: scopeIds.current, count: scopeIds.current.length, screening: 'unconfigured', awaiting_full_text: 0 },
   }),
+}));
+
+vi.mock('@/services/articlesService', () => ({
+  fetchProjectArticles: async () => {
+    if (articleList.fail) return { ok: false, error: new Error('rows failed') };
+    return {
+      ok: true,
+      data: articleList.empty
+        ? []
+        : [
+            { id: 'a-new', title: 'Fresh article', authors: [], publication_year: null, created_at: '2026-01-03T00:00:00Z' },
+            { id: 'a-wip', title: 'Half done', authors: ['Doe'], publication_year: 2024, created_at: '2026-01-02T00:00:00Z' },
+            { id: 'a-done', title: 'All done', authors: ['Roe'], publication_year: 2023, created_at: '2026-01-01T00:00:00Z' },
+          ],
+    };
+  },
 }));
 
 vi.mock('@/hooks/extraction/useActiveTemplateStructure', () => ({
@@ -83,7 +94,13 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 import { HITLArticleTable } from '@/components/hitl/HITLArticleTable';
 
 function LocationProbe() {
-  return <div data-testid="probe-pathname">{useLocation().pathname}</div>;
+  const location = useLocation();
+  return (
+    <>
+      <div data-testid="probe-pathname">{location.pathname}</div>
+      <div data-testid="probe-search">{location.search}</div>
+    </>
+  );
 }
 
 function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode) {
@@ -92,7 +109,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/list']}>
         <Routes>
-          <Route path="/list" element={<HITLArticleTable kind="quality_assessment" projectId="p1" templateId="t1"
+          <Route path="/list" element={<HITLArticleTable kind="quality_assessment" projectId="p1" templateId="t1" scope="all"
             rowActionHref={(articleId, templateId) => `/qa/${articleId}/${templateId}`}
             toolbarActions={toolbarActions} toolbarLeading={toolbarLeading} />} />
           <Route path="*" element={<LocationProbe />} />
@@ -101,7 +118,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode) {
     </QueryClientProvider>
   );
   const view = render(ui());
-  return { rerender: () => view.rerender(ui()) };
+  return { rerender: () => view.rerender(ui()), queryClient };
 }
 
 const openControl = (title: string) =>
@@ -111,6 +128,8 @@ beforeEach(() => {
   vi.clearAllMocks(); useAuthMock.mockReturnValue(AUTH_USER); Object.assign(structure, { isLoading: false, isError: false }); Object.assign(values, { isLoading: false, isError: false });
   progressById.clear();
   articleList.empty = false;
+  articleList.fail = false;
+  scopeIds.current = ['a-new', 'a-wip', 'a-done'];
   progressById.set('a-wip', 40);
   progressById.set('a-done', 100);
 });
@@ -311,5 +330,44 @@ describe('HITLArticleTable selection', () => {
 
     const row = screen.getByTestId('hitl-quality_assessment-row-a-wip');
     expect(within(row).getByLabelText('AI is running')).toBeInTheDocument();
+  });
+});
+
+describe('HITLArticleTable scope', () => {
+  it('a selected report that left the scope never reaches the batch bar', async () => {
+    const user = userEvent.setup();
+    const view = renderTable();
+    await openControl('Half done');
+    await user.click(within(screen.getByTestId('hitl-quality_assessment-row-a-wip')).getByRole('checkbox', { name: 'Select article: Half done' }));
+    await user.click(within(screen.getByTestId('hitl-quality_assessment-row-a-done')).getByRole('checkbox', { name: 'Select article: All done' }));
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    scopeIds.current = ['a-wip', 'a-new'];
+    await view.queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.queryByTestId('hitl-quality_assessment-row-a-done')).toBeNull());
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+  });
+
+  it('lists only the reports of the scope', async () => {
+    scopeIds.current = ['a-wip', 'a-done'];
+    renderTable();
+    expect(await openControl('Half done')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open assessment for Fresh article' })).toBeNull();
+  });
+
+  it('shows an error with Retry when the rows fail, then the list once they load', async () => {
+    articleList.fail = true;
+    renderTable();
+    const retry = await screen.findByRole('button', { name: t('patterns', 'errorTryAgain') });
+    articleList.fail = false;
+    await userEvent.click(retry);
+    expect(await openControl('Half done')).toBeInTheDocument();
+  });
+
+  it('row links carry the effective scope', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.click(await openControl('Half done'));
+    await waitFor(() => expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/qa/a-wip/t1'));
+    expect(screen.getByTestId('probe-search')).toHaveTextContent('?scope=all');
   });
 });
