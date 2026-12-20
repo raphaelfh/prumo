@@ -2582,6 +2582,54 @@
         "title": "ApiResponse[ReviewerDecisionResponse]",
         "type": "object"
       },
+      "ApiResponse_RisImportResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RisImportResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RisImportResult]",
+        "type": "object"
+      },
       "ApiResponse_RunDetailResponse_": {
         "properties": {
           "data": {
@@ -11427,6 +11475,329 @@
         "title": "ReviewerDecisionResponse",
         "type": "object"
       },
+      "RisArticleRecord": {
+        "additionalProperties": false,
+        "description": "One parsed RIS reference. The server adds the project, the provenance and the identity key.",
+        "properties": {
+          "abstract": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "article_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Type"
+          },
+          "authors": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authors"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "journal_issn": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Issn"
+          },
+          "journal_publisher": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Publisher"
+          },
+          "journal_title": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Title"
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keywords"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "pmid": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmid"
+          },
+          "publication_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Day"
+          },
+          "publication_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Month"
+          },
+          "publication_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Year"
+          },
+          "ris_fields": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "The record's RIS tags as parsed, kept as the article's source payload.",
+            "maxProperties": 100,
+            "title": "Ris Fields",
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 5000,
+            "title": "Title",
+            "type": "string"
+          },
+          "url_landing": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Landing"
+          },
+          "url_pdf": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Pdf"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "required": [
+          "title",
+          "ris_fields"
+        ],
+        "title": "RisArticleRecord",
+        "type": "object"
+      },
+      "RisImportFailure": {
+        "description": "A record that was not imported.",
+        "properties": {
+          "index": {
+            "description": "Zero-based position of the record in the request.",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "MISSING_TITLE",
+              "INSERT_FAILED"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "title": "RisImportFailure",
+        "type": "object"
+      },
+      "RisImportRequest": {
+        "additionalProperties": false,
+        "description": "The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.",
+        "properties": {
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/RisArticleRecord"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "records"
+        ],
+        "title": "RisImportRequest",
+        "type": "object"
+      },
+      "RisImportResult": {
+        "description": "What an RIS import did: ``skipped`` records already match an article of the project.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/RisImportFailure"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "skipped",
+          "failed"
+        ],
+        "title": "RisImportResult",
+        "type": "object"
+      },
       "RunDetailResponse": {
         "properties": {
           "consensus_decisions": {
@@ -18361,6 +18732,64 @@
           }
         ],
         "summary": "Delete Articles",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/articles/import/ris": {
+      "post": {
+        "description": "Create the new records; skip those already in the project; list the rows that failed.",
+        "operationId": "import_ris_articles_api_v1_projects__project_id__articles_import_ris_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RisImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RisImportResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "Empty batch, more than 5000 records, or an unknown or invalid field"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Import Ris Articles",
         "tags": [
           "articles"
         ]
