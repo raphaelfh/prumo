@@ -69,6 +69,14 @@ describe('ReportPicker', () => {
     expect(screen.queryByRole('list', {name: 'Matching reports'})).toBeNull();
   });
 
+  it('leaves out the reports the caller excludes', async () => {
+    setup({excludeIds: new Set(['a2'])});
+    await search('acme');
+    const list = await screen.findByRole('list', {name: 'Matching reports'});
+    expect(within(list).queryByText('ACME conference abstract')).toBeNull();
+    expect(within(list).getByText('ACME protocol')).toBeInTheDocument();
+  });
+
   it('reads the cached library and the duplicates of the project, nothing else', () => {
     setup();
     expect(useLibraryArticlesQuery).toHaveBeenCalledWith('p1');

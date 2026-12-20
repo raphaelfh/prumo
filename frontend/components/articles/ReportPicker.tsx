@@ -21,11 +21,13 @@ interface ReportPickerProps {
   currentId: string;
   /** Article id -> label of the study it is already in. */
   linkedLabels: ReadonlyMap<string, string>;
+  /** More reports never offered (for example the ones already flagged with the current one). */
+  excludeIds?: ReadonlySet<string>;
   selectedId: string | null;
   onSelect: (article: Article) => void;
 }
 
-export function ReportPicker({projectId, currentId, linkedLabels, selectedId, onSelect}: ReportPickerProps) {
+export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, selectedId, onSelect}: ReportPickerProps) {
   const library = useLibraryArticlesQuery(projectId);
   // The library list carries no duplicate flag: the resolved pairs say which side was removed.
   const duplicates = useDuplicates(projectId, true);
@@ -56,6 +58,7 @@ export function ReportPicker({projectId, currentId, linkedLabels, selectedId, on
     duplicates.data.resolved.filter((pair) => pair.verdict === 'duplicate').map((pair) => pair.removed.article_id),
   );
   excluded.add(currentId);
+  excludeIds?.forEach((id) => excluded.add(id));
   const matches = searchReports(library.data, query, excluded);
   const typed = query.trim() !== '';
   return (

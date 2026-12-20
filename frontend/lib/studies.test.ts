@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {
   identityOfArticle,
+  flagsOfArticle,
   identityOfReport,
   linkedStudyLabels,
   primaryOf,
@@ -147,5 +148,13 @@ describe('primaryOf', () => {
     ]);
     expect(primaryOf(s)?.article_id).toBe('b');
     expect(primaryOf(study('s2', [report('c')]))).toBeUndefined();
+  });
+});
+
+describe('flagsOfArticle', () => {
+  const flag = (id: string, a: string, b: string) => ({id, article_a: a, article_b: b}) as never;
+  it('keeps the flags that name the article on either side', () => {
+    const flags = [flag('1', 'a', 'b'), flag('2', 'c', 'a'), flag('3', 'c', 'd')];
+    expect(flagsOfArticle(flags, 'a').map((f: {id: string}) => f.id)).toEqual(['1', '2']);
   });
 });

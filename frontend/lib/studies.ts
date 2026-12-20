@@ -1,5 +1,5 @@
 /** Pure helpers over the studies read; no I/O. */
-import type {StudyRead, StudyReportRead} from '@/services/studiesService';
+import type {OverlapFlagRead, StudyRead, StudyReportRead} from '@/services/studiesService';
 import type {Article} from '@/types/article';
 
 export const liveReports = (study: StudyRead): StudyReportRead[] =>
@@ -78,3 +78,7 @@ export const identityOfReport = (report: StudyReportRead): ReportIdentity => ({
   doi: report.doi,
   pmid: report.pmid,
 });
+
+/** The flags that name the report on either side of the pair. */
+export const flagsOfArticle = (flags: OverlapFlagRead[], articleId: string): OverlapFlagRead[] =>
+  flags.filter((flag) => flag.article_a === articleId || flag.article_b === articleId);

@@ -10,8 +10,13 @@ import {invalidateStudies, screeningKeys} from '@/lib/query-keys/screening';
 import {
   deleteStudyReport,
   fetchStudies,
+  patchOverlapFlag,
+  postOverlapFlag,
   postStudy,
   postStudyReport,
+  type OverlapFlagCreate,
+  type OverlapFlagRead,
+  type OverlapFlagStatusWrite,
   type StudiesRead,
   type StudyCreate,
   type StudyRead,
@@ -64,6 +69,32 @@ export function useReverseReport(projectId: string) {
   return useMutation<StudyRead, ApiError, {studyId: string; articleId: string}>({
     mutationFn: async ({studyId, articleId}) => {
       const result = await deleteStudyReport(projectId, studyId, articleId);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateStudies(queryClient, projectId),
+  });
+}
+
+/** Flag a suspected shared dataset. A flag merges and counts nothing. */
+export function useCreateFlag(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<OverlapFlagRead, ApiError, OverlapFlagCreate>({
+    mutationFn: async (body) => {
+      const result = await postOverlapFlag(projectId, body);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateStudies(queryClient, projectId),
+  });
+}
+
+/** Decide (or re-open) a flag. */
+export function useSetFlagStatus(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<OverlapFlagRead, ApiError, {flagId: string; status: OverlapFlagStatusWrite['status']}>({
+    mutationFn: async ({flagId, status}) => {
+      const result = await patchOverlapFlag(projectId, flagId, {status});
       if (!result.ok) throw result.error;
       return result.data;
     },

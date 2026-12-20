@@ -50,3 +50,29 @@ export function deleteStudyReport(
     'studiesService.deleteStudyReport',
   );
 }
+
+export type OverlapFlagRead = components['schemas']['OverlapFlagRead'];
+export type OverlapFlagCreate = components['schemas']['OverlapFlagCreate'];
+export type OverlapFlagStatusWrite = components['schemas']['OverlapFlagStatusWrite'];
+
+const flagsBase = (projectId: string) => `/api/v1/projects/${projectId}/study-overlap-flags`;
+
+/** Flag a suspected shared dataset between two reports (the server orders the pair). Manager only; 409 when flagged. */
+export function postOverlapFlag(projectId: string, body: OverlapFlagCreate): Promise<ErrorResult<OverlapFlagRead>> {
+  return toResult(
+    () => apiClient<OverlapFlagRead>(flagsBase(projectId), {method: 'POST', body}),
+    'studiesService.postOverlapFlag',
+  );
+}
+
+/** Decide a flag: open, dismissed or confirmed, in any order. Manager only. */
+export function patchOverlapFlag(
+  projectId: string,
+  flagId: string,
+  body: OverlapFlagStatusWrite,
+): Promise<ErrorResult<OverlapFlagRead>> {
+  return toResult(
+    () => apiClient<OverlapFlagRead>(`${flagsBase(projectId)}/${flagId}`, {method: 'PATCH', body}),
+    'studiesService.patchOverlapFlag',
+  );
+}

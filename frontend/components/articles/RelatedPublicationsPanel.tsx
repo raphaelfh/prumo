@@ -7,6 +7,7 @@ import {Unlink} from 'lucide-react';
 import {useState} from 'react';
 
 import {LinkRelatedReportDialog} from '@/components/articles/LinkRelatedReportDialog';
+import {OverlapFlagsSection} from '@/components/articles/OverlapFlagsSection';
 import {ReverseLinkDialog} from '@/components/articles/ReverseLinkDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {IconButton} from '@/components/patterns/IconButton';
@@ -188,6 +189,13 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
           )}
         </section>
       )}
+
+      <OverlapFlagsSection
+        projectId={projectId}
+        articleId={articleId}
+        flags={query.data.overlap_flags}
+        isManager={isManager}
+      />
     </div>
   );
 }
