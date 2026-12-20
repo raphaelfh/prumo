@@ -3350,6 +3350,54 @@
         "title": "ApiResponse[ScreeningAssignmentRead]",
         "type": "object"
       },
+      "ApiResponse_ScreeningCalibrationRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningCalibrationRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningCalibrationRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningConfigRead_": {
         "properties": {
           "data": {
@@ -5440,6 +5488,197 @@
         "title": "ArticleScopeRead",
         "type": "object"
       },
+      "CalibrationFigure": {
+        "description": "A proportion with its 95% Wilson interval; ``n`` is the denominator.",
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "low",
+          "high",
+          "n"
+        ],
+        "title": "CalibrationFigure",
+        "type": "object"
+      },
+      "CalibrationKeyRead": {
+        "description": "One run key (engine, prompt version, protocol revision).\n\nProvenance is visible to every member. Every other field is ``None`` unless the caller\nis a project manager: the prefix boundary would reveal which queue position is pending,\nin conflict or AI-exposed.",
+        "properties": {
+          "disagreements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DisagreementRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disagreements"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed"
+          },
+          "first_run_at": {
+            "format": "date-time",
+            "title": "First Run At",
+            "type": "string"
+          },
+          "fn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fn"
+          },
+          "fp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fp"
+          },
+          "human_positive": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Positive"
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "title": "Last Run At",
+            "type": "string"
+          },
+          "no_abstract": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Abstract"
+          },
+          "not_run": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Run"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/ScreeningAiPromptRead"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationFigure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "specificity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationFigure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tn"
+          },
+          "tp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp"
+          }
+        },
+        "required": [
+          "engine",
+          "prompt",
+          "first_run_at",
+          "last_run_at",
+          "tp",
+          "fn",
+          "fp",
+          "tn",
+          "human_positive",
+          "recall",
+          "specificity",
+          "no_abstract",
+          "failed",
+          "not_run",
+          "disagreements"
+        ],
+        "title": "CalibrationKeyRead",
+        "type": "object"
+      },
       "ChangeTier": {
         "description": "Severity tier (D2) \u2014 what a reviewer stands to lose.",
         "enum": [
@@ -5954,6 +6193,55 @@
         ],
         "title": "DiffStatus",
         "type": "string"
+      },
+      "DisagreementRead": {
+        "description": "A prefix record where the human outcome and the AI suggestion differ (managers only).",
+        "properties": {
+          "ai_reason": {
+            "title": "Ai Reason",
+            "type": "string"
+          },
+          "ai_suggestion": {
+            "title": "Ai Suggestion",
+            "type": "string"
+          },
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "human_decision": {
+            "title": "Human Decision",
+            "type": "string"
+          },
+          "human_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Human Reasons",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "article_id",
+          "title",
+          "human_decision",
+          "human_reasons",
+          "ai_suggestion",
+          "ai_reason"
+        ],
+        "title": "DisagreementRead",
+        "type": "object"
       },
       "DiscardDraftRequest": {
         "properties": {
@@ -10653,6 +10941,31 @@
         "title": "PortableTemplate",
         "type": "object"
       },
+      "PrefixRead": {
+        "description": "One enrollment batch: how many records it enrolled and how many are in the blind prefix.",
+        "properties": {
+          "enrolled": {
+            "title": "Enrolled",
+            "type": "integer"
+          },
+          "enrolled_at": {
+            "format": "date-time",
+            "title": "Enrolled At",
+            "type": "string"
+          },
+          "in_prefix": {
+            "title": "In Prefix",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolled_at",
+          "enrolled",
+          "in_prefix"
+        ],
+        "title": "PrefixRead",
+        "type": "object"
+      },
       "PrismaCountsRead": {
         "properties": {
           "duplicates_removed": {
@@ -14427,6 +14740,50 @@
           "ai_suggestion"
         ],
         "title": "ScreeningAssignmentRead",
+        "type": "object"
+      },
+      "ScreeningCalibrationRead": {
+        "description": "Calibration of the AI against the human outcome of the blind prefix of the queue.\n\nA report only: nothing here writes a decision. ``prefix_size`` and\n``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.",
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/CalibrationKeyRead"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "prefix_by_enrollment": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PrefixRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix By Enrollment"
+          },
+          "prefix_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix Size"
+          }
+        },
+        "required": [
+          "prefix_size",
+          "prefix_by_enrollment",
+          "keys"
+        ],
+        "title": "ScreeningCalibrationRead",
         "type": "object"
       },
       "ScreeningConfigRead": {
@@ -22321,6 +22678,58 @@
           }
         ],
         "summary": "Set Screening Ai Visibility",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/calibration": {
+      "get": {
+        "description": "How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.",
+        "operationId": "get_screening_calibration_api_v1_projects__project_id__screening_calibration_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningCalibrationRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Calibration",
         "tags": [
           "screening"
         ]

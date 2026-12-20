@@ -119,6 +119,11 @@ guard that drifted or was never made.
   not decided; no manager bypass). The assignment read, `decide` and `arbitrate`
   ask it and `ai_visible_at_decision` is derived from its answer; never
   re-derive it from the settings or the suggestion tables.
+- **"The outcome was made with the AI hidden"** →
+  `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
+  arbitrated outcome, else every current decision's). The calibration prefix is
+  the longest run of the queue for which it holds; calibration figures are
+  managers only. Nothing re-derives it.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped

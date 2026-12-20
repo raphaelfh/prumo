@@ -1384,6 +1384,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Calibration
+         * @description How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.
+         */
+        get: operations["get_screening_calibration_api_v1_projects__project_id__screening_calibration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/config": {
         parameters: {
             query?: never;
@@ -3666,6 +3686,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningCalibrationRead] */
+        ApiResponse_ScreeningCalibrationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningCalibrationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningConfigRead] */
         ApiResponse_ScreeningConfigRead_: {
             /** @description Dados da resposta */
@@ -4490,6 +4527,62 @@ export interface components {
             screening: "configured" | "unconfigured";
         };
         /**
+         * CalibrationFigure
+         * @description A proportion with its 95% Wilson interval; ``n`` is the denominator.
+         */
+        CalibrationFigure: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** N */
+            n: number;
+            /** Value */
+            value: number;
+        };
+        /**
+         * CalibrationKeyRead
+         * @description One run key (engine, prompt version, protocol revision).
+         *
+         *     Provenance is visible to every member. Every other field is ``None`` unless the caller
+         *     is a project manager: the prefix boundary would reveal which queue position is pending,
+         *     in conflict or AI-exposed.
+         */
+        CalibrationKeyRead: {
+            /** Disagreements */
+            disagreements: components["schemas"]["DisagreementRead"][] | null;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /** Failed */
+            failed: number | null;
+            /**
+             * First Run At
+             * Format: date-time
+             */
+            first_run_at: string;
+            /** Fn */
+            fn: number | null;
+            /** Fp */
+            fp: number | null;
+            /** Human Positive */
+            human_positive: number | null;
+            /**
+             * Last Run At
+             * Format: date-time
+             */
+            last_run_at: string;
+            /** No Abstract */
+            no_abstract: number | null;
+            /** Not Run */
+            not_run: number | null;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+            recall: components["schemas"]["CalibrationFigure"] | null;
+            specificity: components["schemas"]["CalibrationFigure"] | null;
+            /** Tn */
+            tn: number | null;
+            /** Tp */
+            tp: number | null;
+        };
+        /**
          * ChangeTier
          * @description Severity tier (D2) — what a reviewer stands to lose.
          * @enum {string}
@@ -4735,6 +4828,32 @@ export interface components {
          * @enum {string}
          */
         DiffStatus: "available" | "initial_version" | "baseline_too_old";
+        /**
+         * DisagreementRead
+         * @description A prefix record where the human outcome and the AI suggestion differ (managers only).
+         */
+        DisagreementRead: {
+            /** Ai Reason */
+            ai_reason: string;
+            /** Ai Suggestion */
+            ai_suggestion: string;
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Human Decision */
+            human_decision: string;
+            /** Human Reasons */
+            human_reasons: string[];
+            /** Title */
+            title: string;
+        };
         /** DiscardDraftRequest */
         DiscardDraftRequest: {
             /**
@@ -6960,6 +7079,21 @@ export interface components {
              */
             version: string;
         };
+        /**
+         * PrefixRead
+         * @description One enrollment batch: how many records it enrolled and how many are in the blind prefix.
+         */
+        PrefixRead: {
+            /** Enrolled */
+            enrolled: number;
+            /**
+             * Enrolled At
+             * Format: date-time
+             */
+            enrolled_at: string;
+            /** In Prefix */
+            in_prefix: number;
+        };
         /** PrismaCountsRead */
         PrismaCountsRead: {
             /** Duplicates Removed */
@@ -8598,6 +8732,21 @@ export interface components {
              * @enum {string}
              */
             status: "awaiting_me" | "awaiting_others" | "conflict" | "decided";
+        };
+        /**
+         * ScreeningCalibrationRead
+         * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
+         *
+         *     A report only: nothing here writes a decision. ``prefix_size`` and
+         *     ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+         */
+        ScreeningCalibrationRead: {
+            /** Keys */
+            keys: components["schemas"]["CalibrationKeyRead"][];
+            /** Prefix By Enrollment */
+            prefix_by_enrollment: components["schemas"]["PrefixRead"][] | null;
+            /** Prefix Size */
+            prefix_size: number | null;
         };
         /**
          * ScreeningConfigRead
@@ -13115,6 +13264,44 @@ export interface operations {
             };
             /** @description The AI suggestion was already shown, so it cannot be hidden again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_calibration_api_v1_projects__project_id__screening_calibration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningCalibrationRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

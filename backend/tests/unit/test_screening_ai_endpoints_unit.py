@@ -15,7 +15,11 @@ from fastapi import HTTPException
 
 from app.api.v1.endpoints import screening_ai as ep
 from app.schemas.llm_target import LlmTarget
-from app.schemas.screening_ai import ScreeningAiStateRead, ScreeningAiVisibilityUpdate
+from app.schemas.screening_ai import (
+    ScreeningAiStateRead,
+    ScreeningAiVisibilityUpdate,
+    ScreeningCalibrationRead,
+)
 from app.services.screening_config_service import ProjectNotFoundError
 from app.worker.queue_health import QueueUnavailableError
 
@@ -134,3 +138,22 @@ async def test_visibility_on_a_missing_project_is_a_404(monkeypatch: pytest.Monk
         )
     assert caught.value.status_code == 404
     assert world.events == []
+
+
+@pytest.mark.parametrize("manager", [True, False])
+async def test_calibration_passes_the_manager_flag_to_the_service(
+    monkeypatch: pytest.MonkeyPatch, manager: bool
+) -> None:
+    report = ScreeningCalibrationRead(prefix_size=None, prefix_by_enrollment=None, keys=[])
+    service = MagicMock()
+    service.read = AsyncMock(return_value=report)
+    monkeypatch.setattr(ep, "ScreeningCalibrationService", lambda _db: service)
+    monkeypatch.setattr(ep, "is_project_manager", AsyncMock(return_value=manager))
+    project_id = uuid4()
+
+    response = await ep.get_screening_calibration.__wrapped__(
+        request=REQUEST, project_id=project_id, db=MagicMock(), user_sub=uuid4()
+    )
+
+    assert response.data == report
+    service.read.assert_awaited_once_with(project_id, is_manager=manager)

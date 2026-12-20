@@ -13,11 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps.scope import assert_ai_kickoff
-from app.api.deps.security import require_project_manager, require_project_scope
+from app.api.deps.security import is_project_manager, require_project_manager, require_project_scope
 from app.api.responses import queue_unavailable_response
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.screening_ai import ScreeningAiStateRead, ScreeningAiVisibilityUpdate
+from app.schemas.screening_ai import (
+    ScreeningAiStateRead,
+    ScreeningAiVisibilityUpdate,
+    ScreeningCalibrationRead,
+)
+from app.services.screening_ai_calibration import ScreeningCalibrationService
 from app.services.screening_ai_run_service import ScreeningAiRunService
 from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
 from app.utils.rate_limiter import limiter
@@ -136,3 +141,20 @@ async def set_screening_ai_visibility(
     await db.commit()
     state = await ScreeningAiRunService(db).state(project_id)
     return ApiResponse.success(state, trace_id=_trace_id(request))
+
+
+@router.get(
+    "/projects/{project_id}/screening/calibration",
+    responses={403: {"description": "Not a member of the project"}},
+)
+@limiter.limit("60/minute")
+async def get_screening_calibration(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_scope),
+) -> ApiResponse[ScreeningCalibrationRead]:
+    """How the AI pre-screen compares with the humans on the blind prefix; figures are managers only."""
+    manager = await is_project_manager(db, project_id, user_sub)
+    report = await ScreeningCalibrationService(db).read(project_id, is_manager=manager)
+    return ApiResponse.success(report, trace_id=_trace_id(request))

@@ -9,6 +9,7 @@ duplicate drops out of a run's counts.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,37 @@ class RunCounts:
     @property
     def unprocessed(self) -> int:
         return self.total - self.ok - self.failed - self.no_abstract
+
+
+@dataclass(frozen=True, slots=True)
+class QueueEntry:
+    assignment_id: UUID
+    article_id: UUID
+    title: str
+    enrolled_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RunKeyRow:
+    """A run key present in a project, with the span of its runs."""
+
+    key: RunKey
+    prompt_name: str
+    first_run_at: datetime
+    last_run_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class KeyedSuggestion:
+    """One suggestion row with the run key it belongs to."""
+
+    key: RunKey
+    assignment_id: UUID
+    outcome: str
+    suggestion: str | None
+    reason: str | None
+    created_at: datetime
+    id: UUID
 
 
 def is_active(run: ScreeningAiRun, counts: RunCounts) -> bool:
@@ -215,3 +247,77 @@ class ScreeningAiRepository:
             .order_by(*QUEUE_ORDER)
         )
         return list((await self.db.execute(stmt)).scalars())
+
+    async def queue(self, project_id: UUID) -> list[QueueEntry]:
+        """The live title/abstract assignments in queue order, with their article titles."""
+        stmt = (
+            live_assignments(project_id, TITLE_ABSTRACT)
+            .with_only_columns(
+                ScreeningAssignment.id, Article.id, Article.title, ScreeningAssignment.enrolled_at
+            )
+            .order_by(*QUEUE_ORDER)
+        )
+        return [QueueEntry(*row) for row in (await self.db.execute(stmt)).all()]
+
+    async def run_keys(self, project_id: UUID) -> list[RunKeyRow]:
+        """Every run key of the project, oldest first."""
+        provider = ScreeningAiRun.engine["provider"].astext
+        model = ScreeningAiRun.engine["model"].astext
+        version = ScreeningAiRun.prompt["version"].astext
+        revision = ScreeningAiRun.prompt["protocol_revision"].astext.cast(Integer)
+        name = ScreeningAiRun.prompt["name"].astext
+        stmt = (
+            select(
+                provider,
+                model,
+                version,
+                revision,
+                name,
+                func.min(ScreeningAiRun.created_at),
+                func.max(ScreeningAiRun.created_at),
+            )
+            .where(ScreeningAiRun.project_id == project_id)
+            .group_by(provider, model, version, revision, name)
+            .order_by(func.min(ScreeningAiRun.created_at), provider, model, version, revision)
+        )
+        return [
+            RunKeyRow(RunKey(provider=p, model=m, prompt_version=v, protocol_revision=r), n, a, b)
+            for p, m, v, r, n, a, b in (await self.db.execute(stmt)).all()
+        ]
+
+    async def suggestions_by_key(
+        self, project_id: UUID, assignment_ids: list[UUID]
+    ) -> list[KeyedSuggestion]:
+        """Every suggestion row of ``assignment_ids`` (project-scoped), newest first."""
+        if not assignment_ids:
+            return []
+        stmt = (
+            select(
+                ScreeningAiRun.engine["provider"].astext,
+                ScreeningAiRun.engine["model"].astext,
+                ScreeningAiRun.prompt["version"].astext,
+                ScreeningAiRun.prompt["protocol_revision"].astext.cast(Integer),
+                ScreeningAiSuggestion.assignment_id,
+                ScreeningAiSuggestion.outcome,
+                ScreeningAiSuggestion.suggestion,
+                ScreeningAiSuggestion.reason,
+                ScreeningAiSuggestion.created_at,
+                ScreeningAiSuggestion.id,
+            )
+            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
+            .join(
+                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            )
+            .where(
+                ScreeningAiRun.project_id == project_id,
+                ScreeningAssignment.project_id == project_id,
+                ScreeningAiSuggestion.assignment_id.in_(assignment_ids),
+            )
+            .order_by(ScreeningAiSuggestion.created_at.desc(), ScreeningAiSuggestion.id.desc())
+        )
+        return [
+            KeyedSuggestion(
+                RunKey(provider=p, model=m, prompt_version=v, protocol_revision=r), *rest
+            )
+            for p, m, v, r, *rest in (await self.db.execute(stmt)).all()
+        ]

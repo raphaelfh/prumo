@@ -174,3 +174,69 @@ class ScreeningAiSuggestionRead(BaseModel):
     engine: ScreeningAiEngineRead
     prompt_version: str
     criteria: list[ScreeningAiCriterionRead]
+
+
+class PrefixRead(BaseModel):
+    """One enrollment batch: how many records it enrolled and how many are in the blind prefix."""
+
+    enrolled_at: datetime
+    enrolled: int
+    in_prefix: int
+
+
+class CalibrationFigure(BaseModel):
+    """A proportion with its 95% Wilson interval; ``n`` is the denominator."""
+
+    value: float
+    low: float
+    high: float
+    n: int
+
+
+class DisagreementRead(BaseModel):
+    """A prefix record where the human outcome and the AI suggestion differ (managers only)."""
+
+    assignment_id: UUID
+    article_id: UUID
+    title: str
+    human_decision: str
+    human_reasons: list[str]
+    ai_suggestion: str
+    ai_reason: str
+
+
+class CalibrationKeyRead(BaseModel):
+    """One run key (engine, prompt version, protocol revision).
+
+    Provenance is visible to every member. Every other field is ``None`` unless the caller
+    is a project manager: the prefix boundary would reveal which queue position is pending,
+    in conflict or AI-exposed.
+    """
+
+    engine: ScreeningAiEngineRead
+    prompt: ScreeningAiPromptRead
+    first_run_at: datetime
+    last_run_at: datetime
+    tp: int | None
+    fn: int | None
+    fp: int | None
+    tn: int | None
+    human_positive: int | None
+    recall: CalibrationFigure | None
+    specificity: CalibrationFigure | None
+    no_abstract: int | None
+    failed: int | None
+    not_run: int | None
+    disagreements: list[DisagreementRead] | None
+
+
+class ScreeningCalibrationRead(BaseModel):
+    """Calibration of the AI against the human outcome of the blind prefix of the queue.
+
+    A report only: nothing here writes a decision. ``prefix_size`` and
+    ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+    """
+
+    prefix_size: int | None
+    prefix_by_enrollment: list[PrefixRead] | None
+    keys: list[CalibrationKeyRead]
