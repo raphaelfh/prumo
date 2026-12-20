@@ -27,7 +27,7 @@ describe('serializeSvg', () => {
   it('is self-contained: no page classes, no external reference, no web font', () => {
     const text = serializeSvg(svgElement());
     expect(text).not.toMatch(/\sclass=/);
-    expect(text).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+    expect(text.split('http://www.w3.org/2000/svg').join('')).not.toContain('http');
     expect(text).not.toMatch(/@import|@font-face|<style|url\(["']?https?:/);
   });
 
