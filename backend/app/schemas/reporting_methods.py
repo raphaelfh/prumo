@@ -36,8 +36,10 @@ class MethodsDedupBasis(BaseModel):
 class MethodsFactsRead(BaseModel):
     sources: list[MethodsSource]
     dedup_bases: list[MethodsDedupBasis] = Field(
-        description="Removed duplicates by decision basis; sums to `counts.duplicates_removed` "
-        "while that figure is not negative."
+        description="Removed duplicates by decision basis, plus a `matched_at_import` "
+        "remainder when the diagram removes more than the verdicts explain. A remainder "
+        "that would be negative is omitted, so the entries may then sum to more than "
+        "`counts.duplicates_removed`."
     )
     title_abstract_reviewers: int | None = Field(
         description="Reviewers per record at title/abstract; null when not configured."

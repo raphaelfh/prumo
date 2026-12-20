@@ -1,9 +1,21 @@
 """Arithmetic identities of the PRISMA counts, as a pure function.
 
 Each returned string names the identity that broke; the diagram refuses to draw
-while the list is non-empty. Only identities that can break are checked (those
-that hold by construction of the screening box are not), so a violation means a
-bug or a corrupt row, never a normal state.
+while the list is non-empty. Checks that exist:
+
+- ``identified_total``: it equals removed duplicates + other removed + externally
+  selected + screened. The first three come from article-level queries and
+  ``screened`` from the assignment states, so this ties the two read paths.
+- ``duplicates_removed_negative`` / ``other_removed_negative``: both are derived
+  by subtraction and deliberately not clamped, so a bad row shows as a negative.
+- ``reports_assessed``: it equals included + the excluded-by-reason total (only
+  when full text is on).
+
+Identities that hold by construction of the screening box are not checked
+(``screened_decided == excluded + sought_for_retrieval``, the box's own
+partition): they cannot break whatever the rows say. In practice only the
+negative-count checks can fire; the sum checks guard against the queries
+drifting apart. A violation means a bug or a corrupt row, never a normal state.
 """
 
 from __future__ import annotations

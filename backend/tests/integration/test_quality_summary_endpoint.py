@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.external_selection import ExternalSelectionWrite
+from app.services import external_selection_service as selection
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.qa_fixtures import QAFixture, seed_finalized_qa_run
@@ -140,3 +142,33 @@ async def test_reviewer_sees_nothing_of_an_unfinished_assessment(db_session: Asy
         "template_id", "template_name", "instrument", "status", "traffic_light",
         "scope", "in_scope", "domains", "overall_labels", "rows",
     }  # fmt: skip
+
+
+@pytest.mark.parametrize("scope", ["external", "all"])
+async def test_reviewer_reads_only_the_finalized_consensus_in_every_scope(
+    db_session: AsyncSession, scope: str
+) -> None:
+    """Per-reviewer edits (Low/Low vs High/High) never surface; consensus is Low/High."""
+    fx = await seed_finalized_qa_run(db_session, with_second_reviewer=True)
+    if fx is None:
+        pytest.skip("dev DB is not seeded")
+    await _use_instrument(db_session, fx.qa_template_id, "probast")
+    await selection.select_articles(
+        db_session,
+        fx.project_id,
+        SEED.primary_profile,
+        ExternalSelectionWrite(article_ids=[fx.article_ids[0]], source="Registry"),
+    )
+    qs = f"?scope={scope}&template_id={fx.qa_template_id}"
+    status, body = await _get(db_session, fx.project_id, fx.reviewer_id, qs)
+    _, manager = await _get(db_session, fx.project_id, fx.user_id, qs)
+    assert status == 200
+    data = body["data"]
+    assert data["status"] == "ready" and data["scope"] == scope
+    assert len(data["rows"]) == 1
+    row = data["rows"][0]
+    assert [c["label"] for c in row["cells"]] == ["Low", "High"]
+    assert row["overalls"] == [{"label": "High", "tone": "high"}]
+    assert data == manager["data"]
+    assert set(row) == {"article_id", "label", "cells", "overalls"}
+    assert set(row["cells"][0]) == {"label", "tone"}

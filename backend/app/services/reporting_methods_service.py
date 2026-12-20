@@ -16,12 +16,13 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import current_duplicate_verdict
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.prisma import PrismaSourceCount
 from app.schemas.reporting_methods import MethodsDedupBasis, MethodsFactsRead, MethodsSource
@@ -58,22 +59,23 @@ def sources_with_dates(
 
 
 async def _verdict_bases(db: AsyncSession, project_id: UUID) -> dict[str, int]:
-    """Basis of each currently removed article's latest ``duplicate`` verdict, counted per basis."""
+    """Basis of each removed article's current ``duplicate`` verdict, counted per basis.
+
+    "Current" is ``current_duplicate_verdict`` (the row-level half of the removal
+    predicate): a later duplicate row that a still later verdict supersedes never
+    names the basis. An article with several current verdicts counts once, by its latest.
+    """
+    verdict = aliased(ArticleDuplicateVerdict)
     latest = (
-        select(ArticleDuplicateVerdict.basis.label("basis"))
-        .join(Article, Article.id == ArticleDuplicateVerdict.article_id)
+        select(verdict.basis.label("basis"))
+        .join(Article, Article.id == verdict.article_id)
         .where(
-            ArticleDuplicateVerdict.project_id == project_id,
-            ArticleDuplicateVerdict.verdict == "duplicate",
+            verdict.project_id == project_id,
             Article.project_id == project_id,
-            removed_duplicate(Article),
+            current_duplicate_verdict(verdict),
         )
-        .distinct(ArticleDuplicateVerdict.article_id)
-        .order_by(
-            ArticleDuplicateVerdict.article_id,
-            ArticleDuplicateVerdict.created_at.desc(),
-            ArticleDuplicateVerdict.id.desc(),
-        )
+        .distinct(verdict.article_id)
+        .order_by(verdict.article_id, verdict.created_at.desc(), verdict.id.desc())
         .subquery()
     )
     stmt = select(latest.c.basis, func.count()).group_by(latest.c.basis).order_by(latest.c.basis)
@@ -94,7 +96,12 @@ def dedup_bases(by_basis: dict[str, int], duplicates_removed: int) -> list[Metho
 
 
 async def _arbitrators(db: AsyncSession, project_id: UUID) -> int:
-    """Members who can resolve a disagreement (``public.is_project_arbitrator``: manager or consensus)."""
+    """Members who can resolve a disagreement.
+
+    The role set mirrors the SQL function ``public.is_project_arbitrator`` (migration
+    0025), the one the API gate (``ensure_project_arbitrator``) and RLS call; the
+    equivalence is pinned by ``test_arbitrators_match_the_sql_function``.
+    """
     stmt = (
         select(func.count())
         .select_from(ProjectMember)

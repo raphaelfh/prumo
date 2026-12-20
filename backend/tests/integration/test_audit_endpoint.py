@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from uuid import UUID
 
@@ -202,6 +204,52 @@ async def test_export_over_the_cap_is_refused_not_truncated(
     assert resp.status_code == 422
     assert "AUDIT_EXPORT_TOO_LARGE" in resp.text
     assert "x-audit-truncated" not in resp.headers
+
+
+async def test_export_of_exactly_the_cap_is_complete_and_one_over_is_refused(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.v1.endpoints import audit as audit_endpoint
+
+    project_id = await make_project(db_session)
+    token_id = await insert_pat_row(db_session, "Claude")
+    for i in range(3):
+        await _agent_row(db_session, project_id, token_id, f"tool_{i}")
+    monkeypatch.setattr(audit_endpoint, "AUDIT_EXPORT_CAP", 3)
+    full = await _export(db_session, project_id, SEED.primary_profile, "json")
+    assert full.status_code == 200 and len(json.loads(full.text)) == 3
+
+    await _agent_row(db_session, project_id, token_id, "tool_3")
+    over = await _export(db_session, project_id, SEED.primary_profile, "json")
+    assert over.status_code == 422 and "AUDIT_EXPORT_TOO_LARGE" in over.text
+
+
+async def test_export_csv_neutralizes_formulas_and_round_trips_newlines_and_quotes(
+    db_session: AsyncSession,
+) -> None:
+    """Profile and target names come from user-editable rows: the real export keeps them safe."""
+    project_id = SEED.primary_project
+    token_id = await insert_pat_row(db_session, "Claude")
+    await _agent_row(db_session, project_id, token_id, "propose_extraction", SEED.primary_template)
+    await db_session.execute(
+        text("UPDATE public.profiles SET full_name = :n WHERE id = :id"),
+        {"n": "=HYPERLINK(1)", "id": str(SEED.primary_profile)},
+    )
+    nasty = 'Say "hi"\nsecond line'
+    await db_session.execute(
+        text("UPDATE public.project_extraction_templates SET name = :n WHERE id = :id"),
+        {"n": nasty, "id": str(SEED.primary_template)},
+    )
+    resp = await _export(db_session, project_id, SEED.primary_profile, "csv")
+    assert resp.status_code == 200
+    rows = [
+        r
+        for r in csv.DictReader(io.StringIO(resp.text))
+        if r["action"] == "propose_extraction" and r["target_label"].endswith("second line")
+    ]
+    assert len(rows) == 1
+    assert rows[0]["actor_name"] == "'=HYPERLINK(1)"
+    assert rows[0]["target_label"] == nasty
 
 
 async def test_export_rejects_an_unknown_format(db_session: AsyncSession) -> None:

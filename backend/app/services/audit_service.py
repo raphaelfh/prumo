@@ -18,11 +18,11 @@ from app.services.profile_names import profile_names
 class AuditExportTooLargeError(AppError):
     """The project's audit log is over the export cap (never a silently short file)."""
 
-    def __init__(self, total: int, cap: int) -> None:
+    def __init__(self, cap: int) -> None:
         super().__init__(
             code="AUDIT_EXPORT_TOO_LARGE",
             message=(
-                f"AUDIT_EXPORT_TOO_LARGE: the audit log has {total:,} rows; "
+                f"AUDIT_EXPORT_TOO_LARGE: the audit log has more than {cap:,} rows; "
                 f"the export limit is {cap:,}."
             ),
             status_code=422,
@@ -61,9 +61,9 @@ async def audit_page(
 
 async def export_entries(db: AsyncSession, project_id: UUID, *, cap: int) -> list[AuditEntryRead]:
     """Every audit entry of the project, newest first; refuses when over ``cap``."""
-    repo = AuditRepository(db)
-    total = await repo.count(project_id)
-    if total > cap:
-        raise AuditExportTooLargeError(total, cap)
-    rows, _ = await repo.page(project_id, limit=cap, offset=0)
+    # One read of ``cap + 1`` rows: a separate count could pass and rows land
+    # before the read, silently truncating the file.
+    rows, _ = await AuditRepository(db).page(project_id, limit=cap + 1, offset=0)
+    if len(rows) > cap:
+        raise AuditExportTooLargeError(cap)
     return await _entries(db, rows)

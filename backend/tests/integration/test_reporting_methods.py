@@ -5,8 +5,12 @@ from __future__ import annotations
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.project import ProjectMemberRole
+from app.services.reporting_methods_service import _arbitrators
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.engine_setup import client_as
@@ -55,6 +59,49 @@ async def test_dedup_bases_explain_the_removed_duplicates(db_session: AsyncSessi
     facts = body["data"]
     assert facts["counts"]["duplicates_removed"] == 1
     assert facts["dedup_bases"] == [{"basis": "manual", "count": 1}]
+
+
+async def test_dedup_basis_is_the_current_verdict_not_a_superseded_later_one(
+    db_session: AsyncSession,
+) -> None:
+    """A later duplicate verdict that a still later ``distinct`` supersedes must not win."""
+    scope = await build_review_scope(db_session)
+    for verdict, basis in (("duplicate", "doi"), ("distinct", "doi")):
+        db_session.add(
+            ArticleDuplicateVerdict(
+                project_id=scope.project_id,
+                article_id=scope.removed_duplicate,
+                kept_article_id=scope.inclusion_b,
+                verdict=verdict,
+                basis=basis,
+                decided_by=MANAGER,
+            )
+        )
+        await db_session.flush()
+    _, body = await _facts(db_session, scope.project_id)
+    facts = body["data"]
+    assert facts["counts"]["duplicates_removed"] == 1
+    assert facts["dedup_bases"] == [{"basis": "manual", "count": 1}]
+
+
+async def test_arbitrators_match_the_sql_function(db_session: AsyncSession) -> None:
+    """The Python role set equals ``public.is_project_arbitrator`` for every role."""
+    project_id = await make_project(db_session)  # one manager
+    members = [
+        await add_member(db_session, project_id, role.value)
+        for role in ProjectMemberRole
+        for _ in range(2)
+    ]
+    members.append(SEED.primary_profile)
+    per_member = 0
+    for user_id in members:
+        ok = await db_session.execute(
+            text("SELECT public.is_project_arbitrator(:p, :u)"),
+            {"p": str(project_id), "u": str(user_id)},
+        )
+        per_member += 1 if ok.scalar_one() else 0
+    assert per_member >= 2
+    assert await _arbitrators(db_session, project_id) == per_member
 
 
 async def test_full_text_off_is_not_recorded(db_session: AsyncSession) -> None:
