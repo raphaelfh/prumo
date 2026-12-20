@@ -20,6 +20,7 @@ from app.api.v1.endpoints import (
     audit,
     duplicates,
     external_selection,
+    extraction_analysis,
     extraction_batches,
     extraction_export,
     extraction_instances,
@@ -238,6 +239,12 @@ api_router.include_router(
     extraction_export.router,
     prefix="/projects",
     tags=["extraction-export"],
+)
+
+api_router.include_router(
+    extraction_analysis.router,
+    prefix="/projects",
+    tags=["extraction-analysis"],
 )
 
 api_router.include_router(
