@@ -275,13 +275,14 @@ class ExtractionBatchService:
         except (ProjectTemplateNotFoundError, ArticleNotFoundError) as exc:
             raise BatchScopeError("template_id or article_ids do not belong to project_id") from exc
 
+        await take_advisory_xact_lock(self.db, owner_id, request.template_id)
+        # The scope is re-read under the lock, so a concurrent change to it cannot
+        # slip between this check and the rows written below.
         if request.scope is not None:
             in_scope = set((await resolve_scope(self.db, request.project_id, request.scope)).ids)
             left = tuple(a for a in article_ids if a not in in_scope)
             if left:
                 raise BatchScopeError("articles left the review scope", left_scope=left)
-
-        await take_advisory_xact_lock(self.db, owner_id, request.template_id)
         # G5b reads the same bounded "in flight" the dispatcher counts slots
         # with: an abandoned attempt must stop blocking the next batch once
         # its window lapses, or the tool is locked for good.

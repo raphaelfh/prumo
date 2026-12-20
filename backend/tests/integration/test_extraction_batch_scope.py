@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.extraction_batch import CreateExtractionBatchRequest
+from app.services import extraction_batch_service as service_module
 from app.services.article_scope_service import ScopeUnavailableError
 from app.services.extraction_batch_service import BatchScopeError, ExtractionBatchService
 from tests.integration.conftest import SEED, clone_charms
@@ -98,3 +99,26 @@ async def test_queued_items_survive_a_scope_change(db_session: AsyncSession) -> 
         {"b": str(batch_id)},
     )
     assert [r[0] for r in rows.all()] == ["queued", "queued"]
+
+
+async def test_the_scope_is_resolved_under_the_advisory_lock(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scope, tpl = await _world(db_session)
+    calls: list[str] = []
+    real_lock, real_resolve = service_module.take_advisory_xact_lock, service_module.resolve_scope
+
+    async def lock(*args: Any, **kwargs: Any) -> Any:
+        calls.append("lock")
+        return await real_lock(*args, **kwargs)
+
+    async def resolve(*args: Any, **kwargs: Any) -> Any:
+        calls.append("resolve")
+        return await real_resolve(*args, **kwargs)
+
+    monkeypatch.setattr(service_module, "take_advisory_xact_lock", lock)
+    monkeypatch.setattr(service_module, "resolve_scope", resolve)
+    await ExtractionBatchService(db_session).create(
+        OWNER, _request(scope, tpl, [scope.inclusion_a], scope="included")
+    )
+    assert calls == ["lock", "resolve"]
