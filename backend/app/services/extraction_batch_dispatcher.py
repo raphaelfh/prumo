@@ -45,8 +45,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import ConflictError, NotFoundError
 from app.core.logging import get_logger
@@ -57,6 +56,7 @@ from app.models.extraction_versioning import TemplateKind
 from app.repositories.extraction_batch_repository import ExtractionBatchRepository
 from app.schemas.extraction import SectionExtractionRequest
 from app.schemas.extraction_batch import ATTEMPT_LIVE, ATTEMPT_LIVE_WINDOW, ENGINE_STOP_CODES
+from app.services.advisory_locks import engine_behind, session_advisory_lock
 from app.services.article_read_service import ArticleNotFoundError, owned_articles
 from app.services.extraction_attempt_service import ExtractionAttemptService
 from app.services.extraction_batch_agent_guard import agent_stop_reason
@@ -78,11 +78,6 @@ logger = get_logger(__name__)
 EnqueueAttempt = Callable[[ExtractionAttempt, UUID], None]
 
 _REQUEST_NAMESPACE = UUID("6f0d0c1e-7a47-4f5e-9d61-3b1f0f4a9b20")
-
-_LOCK_SQL = "SELECT pg_advisory_lock(hashtextextended(:k, 0))"
-_UNLOCK_SQL = "SELECT pg_advisory_unlock(hashtextextended(:k, 0))"
-#: Postgres ``lock_not_available`` — what ``lock_timeout`` raises on a wait.
-_LOCK_NOT_AVAILABLE = "55P03"
 
 
 def _halted_item_reason(batch: ExtractionBatch) -> str:
@@ -148,38 +143,15 @@ class ExtractionBatchDispatcher:
                 await self.db.rollback()
                 raise
 
-    def _engine(self) -> AsyncEngine:
-        """The engine behind ``self.db`` — a session may be bound to either."""
-        bind = self.db.bind
-        if isinstance(bind, AsyncConnection):
-            return bind.engine
-        return bind
-
     @asynccontextmanager
     async def _batch_lock(self, batch_id: UUID) -> AsyncIterator[bool]:
-        """Hold this batch's advisory lock for the whole call, on one pinned backend.
-
-        Yields whether the lock was taken. The connection is never committed,
-        so its backend session — and the lock with it — survives every commit
-        ``self.db`` makes. Closing the connection would release the lock on its
-        own; the explicit unlock keeps a POOLED connection from going back to
-        the pool still holding it, and runs only on the path that acquired it.
-        """
-        key = {"k": f"extraction_batch:{batch_id}"}
-        async with self._engine().connect() as lock_conn:
-            # Bounded wait. `lock_timeout` does apply to advisory locks.
-            await lock_conn.execute(text(f"SET lock_timeout = {int(self.LOCK_TIMEOUT_MS)}"))
-            try:
-                await lock_conn.execute(text(_LOCK_SQL), key)
-            except DBAPIError as exc:
-                if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
-                    raise
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                await lock_conn.execute(text(_UNLOCK_SQL), key)
+        """Hold this batch's advisory lock for the whole call; yields whether it was taken."""
+        async with session_advisory_lock(
+            engine_behind(self.db),
+            f"extraction_batch:{batch_id}",
+            timeout_ms=self.LOCK_TIMEOUT_MS,
+        ) as acquired:
+            yield acquired
 
     async def _advance(self, batch_id: UUID, *, reenqueue_stale: bool) -> None:
         batch = await self.db.get(ExtractionBatch, batch_id)
