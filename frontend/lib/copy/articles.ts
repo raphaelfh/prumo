@@ -2,6 +2,9 @@
  * UI copy for articles area. English only.
  */
 export const articles = {
+    listLoading: 'Loading articles',
+    loadErrorTitle: 'Could not load articles',
+    loadErrorMessage: 'The article list failed to load. Try again.',
     // RISImportDialog
     risTitle: 'Import articles from RIS file',
     risDesc: 'Select a .ris file exported from a reference manager (Zotero, Mendeley, EndNote, etc.).',

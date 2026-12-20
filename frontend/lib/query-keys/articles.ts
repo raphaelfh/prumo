@@ -1,3 +1,5 @@
+import type {QueryClient} from '@tanstack/react-query';
+
 /**
  * TanStack Query key factory for article-scoped queries.
  */
@@ -5,6 +7,8 @@ export const articleKeys = {
   all: ['articles'] as const,
   byProject: (projectId: string, filters?: Record<string, unknown>) =>
     [...articleKeys.all, 'by-project', projectId, filters ?? null] as const,
+  /** The Articles page's full list projection; `byProject` caches a 5-column one, so never share the key. */
+  library: (projectId: string) => [...articleKeys.all, 'library', projectId] as const,
   detail: (articleId: string) =>
     [...articleKeys.all, 'detail', articleId] as const,
   files: (articleId: string) =>
@@ -14,3 +18,11 @@ export const articleKeys = {
   contentMarkdown: (articleId: string) =>
     [...articleKeys.all, 'content-markdown', articleId] as const,
 } as const;
+
+/** An article was created, imported, edited or deleted: refetch every list of the project's articles. */
+export function invalidateProjectArticles(queryClient: QueryClient, projectId: string): Promise<void> {
+  return Promise.all([
+    queryClient.invalidateQueries({queryKey: articleKeys.byProject(projectId)}),
+    queryClient.invalidateQueries({queryKey: articleKeys.library(projectId)}),
+  ]).then(() => undefined);
+}

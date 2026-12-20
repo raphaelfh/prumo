@@ -9,7 +9,8 @@ import {MemoryRouter, Route, Routes} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn()}}));
-vi.mock('@/services/projectsService', () => ({
+vi.mock('@/services/projectsService', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/services/projectsService')>()),
     loadProjectById: vi.fn(),
     loadProjectArticles: vi.fn(),
 }));

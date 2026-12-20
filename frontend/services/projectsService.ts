@@ -68,16 +68,33 @@ export interface ProjectViewData {
  *
  * NOTE: toast messages are handled by the caller.
  */
+export type ProjectReadFailure = 'not_found' | 'forbidden' | 'failed';
+
+/** A failed project read, tagged so the view can tell "no such project" from "not yours" from "try again". */
+export class ProjectReadError extends Error {
+  constructor(message: string, readonly kind: ProjectReadFailure) {
+    super(message);
+    this.name = 'ProjectReadError';
+  }
+}
+
+function classifyProjectRead(error: {code?: string}, status: number): ProjectReadFailure {
+  if (status === 403 || error.code === '42501') return 'forbidden';
+  // Zero rows: what RLS returns to a non-member, on purpose the same as a missing project.
+  if (error.code === 'PGRST116') return 'not_found';
+  return 'failed';
+}
+
 export function loadProjectById(
   projectId: string,
 ): Promise<ErrorResult<ProjectViewData>> {
   return toResult(async () => {
-    const {data, error} = await supabase
+    const {data, error, status} = await supabase
       .from('projects')
       .select('id, name, description, review_title, review_type, settings, condition_studied, created_at, updated_at')
       .eq('id', projectId)
       .single();
-    if (error) throw error;
+    if (error) throw new ProjectReadError(error.message, classifyProjectRead(error, status));
     return data as ProjectViewData;
   }, 'projectsService.loadProjectById');
 }

@@ -2,6 +2,13 @@
  * UI copy for project area. English only.
  */
 export const project = {
+    viewLoading: 'Loading project…',
+    viewNotFound: 'Project not found',
+    viewForbiddenTitle: 'You do not have access to this project',
+    viewForbiddenBody: 'Ask a project manager to add you.',
+    viewBackToProjects: 'Back to projects',
+    viewErrorTitle: 'Could not load the project',
+    viewErrorMessage: 'Something went wrong while loading this project. Try again.',
     addDialogTitle: 'Create New Project',
     addDialogDescription: 'Set up your systematic review project',
     addDialogNameRequired: 'Project name is required',
