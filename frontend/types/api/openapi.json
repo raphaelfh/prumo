@@ -2870,6 +2870,54 @@
         "title": "ApiResponse[ProjectOverviewRead]",
         "type": "object"
       },
+      "ApiResponse_QualitySummaryRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualitySummaryRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[QualitySummaryRead]",
+        "type": "object"
+      },
       "ApiResponse_ReconciliationRead_": {
         "properties": {
           "data": {
@@ -13428,6 +13476,177 @@
         "title": "PubmedImportStarted",
         "type": "object"
       },
+      "QualityCell": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "tone": {
+            "description": "Traffic-light tone of the label, decided by the server.",
+            "enum": [
+              "high",
+              "unclear",
+              "low",
+              "none"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "tone"
+        ],
+        "title": "QualityCell",
+        "type": "object"
+      },
+      "QualitySummaryRead": {
+        "description": "Finalized consensus appraisal of the reports in scope, as the export lays it out.",
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
+          "in_scope": {
+            "title": "In Scope",
+            "type": "integer"
+          },
+          "instrument": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument"
+          },
+          "overall_labels": {
+            "description": "Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Overall Labels",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/QualitySummaryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "included",
+              "all",
+              "external"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "no_template",
+              "no_reports"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
+          "traffic_light": {
+            "description": "True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.",
+            "title": "Traffic Light",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id",
+          "template_name",
+          "instrument",
+          "status",
+          "traffic_light",
+          "scope",
+          "in_scope",
+          "domains",
+          "overall_labels",
+          "rows"
+        ],
+        "title": "QualitySummaryRead",
+        "type": "object"
+      },
+      "QualitySummaryRow": {
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "cells": {
+            "description": "One per entry of `domains`.",
+            "items": {
+              "$ref": "#/components/schemas/QualityCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "overalls": {
+            "description": "One per entry of `overall_labels`.",
+            "items": {
+              "$ref": "#/components/schemas/QualityCell"
+            },
+            "title": "Overalls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "article_id",
+          "label",
+          "cells",
+          "overalls"
+        ],
+        "title": "QualitySummaryRow",
+        "type": "object"
+      },
       "ReconciliationRead": {
         "properties": {
           "studies_current_reports": {
@@ -23645,6 +23864,92 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/quality/summary": {
+      "get": {
+        "operationId": "get_quality_summary_api_v1_projects__project_id__quality_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "included",
+              "enum": [
+                "included",
+                "all",
+                "external"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_QualitySummaryRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "404": {
+            "description": "The template is not a quality template of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Quality Summary",
+        "tags": [
+          "quality"
         ]
       }
     },

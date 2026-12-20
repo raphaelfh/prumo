@@ -1324,6 +1324,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/quality/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quality Summary */
+        get: operations["get_quality_summary_api_v1_projects__project_id__quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/reporting/reconciliation": {
         parameters: {
             query?: never;
@@ -3647,6 +3664,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[QualitySummaryRead] */
+        ApiResponse_QualitySummaryRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["QualitySummaryRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8297,6 +8331,75 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /** QualityCell */
+        QualityCell: {
+            /** Label */
+            label: string | null;
+            /**
+             * Tone
+             * @description Traffic-light tone of the label, decided by the server.
+             * @enum {string}
+             */
+            tone: "high" | "unclear" | "low" | "none";
+        };
+        /**
+         * QualitySummaryRead
+         * @description Finalized consensus appraisal of the reports in scope, as the export lays it out.
+         */
+        QualitySummaryRead: {
+            /** Domains */
+            domains: string[];
+            /** In Scope */
+            in_scope: number;
+            /** Instrument */
+            instrument: string | null;
+            /**
+             * Overall Labels
+             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             */
+            overall_labels: string[];
+            /** Rows */
+            rows: components["schemas"]["QualitySummaryRow"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "no_template" | "no_reports";
+            /** Template Id */
+            template_id: string | null;
+            /** Template Name */
+            template_name: string | null;
+            /**
+             * Traffic Light
+             * @description True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.
+             */
+            traffic_light: boolean;
+        };
+        /** QualitySummaryRow */
+        QualitySummaryRow: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Cells
+             * @description One per entry of `domains`.
+             */
+            cells: components["schemas"]["QualityCell"][];
+            /** Label */
+            label: string;
+            /**
+             * Overalls
+             * @description One per entry of `overall_labels`.
+             */
+            overalls: components["schemas"]["QualityCell"][];
         };
         /** ReconciliationRead */
         ReconciliationRead: {
@@ -13710,6 +13813,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quality_summary_api_v1_projects__project_id__quality_summary_get: {
+        parameters: {
+            query?: {
+                scope?: "included" | "all" | "external";
+                template_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_QualitySummaryRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is not a quality template of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
