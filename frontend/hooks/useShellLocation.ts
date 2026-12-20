@@ -9,12 +9,8 @@
  * See docs/superpowers/specs/2026-09-07-projects-hub-shell-design.md §3.1.
  */
 import {matchPath, useLocation, useSearchParams} from 'react-router';
-import {sidebarItems, type SidebarTabId} from '@/components/layout/sidebarConfig';
-
-/** Mirrors ProjectContext's own fallback, so the two never disagree. */
-export const DEFAULT_PROJECT_TAB: SidebarTabId = 'articles';
-
-const VALID_SECTIONS = new Set<string>(sidebarItems.map((item) => item.id));
+import type {SidebarTabId} from '@/components/layout/sidebarConfig';
+import {resolveProjectSection} from '@/lib/projectSection';
 
 export interface ShellLocation {
   /** Non-null on `/projects/:projectId` and anything nested under it. */
@@ -36,10 +32,7 @@ export function useShellLocation(): ShellLocation {
     return {projectId: null, activeSection: null};
   }
 
-  const tab = searchParams.get('tab');
-  const activeSection = tab !== null && VALID_SECTIONS.has(tab)
-    ? (tab as SidebarTabId)
-    : DEFAULT_PROJECT_TAB;
+  const activeSection = resolveProjectSection(searchParams);
 
   return {projectId, activeSection};
 }
