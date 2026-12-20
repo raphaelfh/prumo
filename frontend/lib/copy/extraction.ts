@@ -58,6 +58,7 @@ export const extraction = {
     // ExtractionInterface tabs
     tabWorklist: 'Worklist',
     tabDashboard: 'Dashboard',
+    tabAnalysis: 'Analysis',
     tabConfiguration: 'Configuration',
     // ExtractionInterface dashboard
     dashboardArticles: 'Articles',

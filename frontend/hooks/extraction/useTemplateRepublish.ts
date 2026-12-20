@@ -20,6 +20,7 @@ import {toast} from 'sonner';
 import {t} from '@/lib/copy';
 import {runsKeys} from '@/hooks/runs/types';
 import {
+  extractionKeys,
   templateActiveStructureKeys,
   templateConfigStatusKeys,
   templateEntityTypesKeys,
@@ -93,6 +94,8 @@ export function useTemplateConfigCaches(
       queryClient.invalidateQueries({
         queryKey: templateActiveStructureKeys.byTemplate(projectId, templateId),
       }),
+      // Roles are read from the ACTIVE version, so a publish moves the dataset.
+      queryClient.invalidateQueries({queryKey: extractionKeys.analysisAll(projectId)}),
     ]);
   };
 
@@ -135,6 +138,9 @@ export function useTemplateConfigCaches(
       queryClient.invalidateQueries({queryKey: templateConfigStatusKeys.all}),
       queryClient.invalidateQueries({queryKey: templateActiveStructureKeys.all}),
       queryClient.invalidateQueries({queryKey: runsKeys.all}),
+      ...(projectId
+        ? [queryClient.invalidateQueries({queryKey: extractionKeys.analysisAll(projectId)})]
+        : []),
     ]);
   };
 

@@ -13,6 +13,7 @@ const sectionViews: Record<string, SectionView[]> = {
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },
+    { value: 'analysis', label: t('extraction', 'tabAnalysis'), urlParam: 'extractionTab' },
     { value: 'configuration', label: t('extraction', 'tabConfiguration'), urlParam: 'extractionTab', managerOnly: true },
   ],
   quality: [

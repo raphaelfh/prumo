@@ -45,18 +45,26 @@ describe('SectionViewSwitcher', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders Worklist/Dashboard for non-managers (no Configuration)', () => {
+  it('renders Worklist/Dashboard/Analysis for non-managers (no Configuration)', () => {
     roleMock.mockReturnValue({ isManager: false, role: 'extractor', loading: false });
     renderWith('extraction');
-    expect(screen.getByRole('tab', { name: 'tabWorklist' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'tabDashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'tabWorklist',
+      'tabDashboard',
+      'tabAnalysis',
+    ]);
     expect(screen.queryByRole('tab', { name: 'tabConfiguration' })).toBeNull();
   });
 
   it('shows Configuration for managers', () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('extraction');
-    expect(screen.getByRole('tab', { name: 'tabConfiguration' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'tabWorklist',
+      'tabDashboard',
+      'tabAnalysis',
+      'tabConfiguration',
+    ]);
   });
 
   it('preserves the QA data-testid', () => {

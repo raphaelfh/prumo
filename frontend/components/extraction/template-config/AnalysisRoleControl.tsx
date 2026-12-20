@@ -1,4 +1,5 @@
 import {Input} from '@/components/ui/input';
+import {roleLabel} from '@/lib/analysis/roleLabel';
 import {t} from '@/lib/copy';
 import {
   ANALYSIS_MEASURE_MAX,
@@ -7,33 +8,6 @@ import {
 } from '@/types/extraction';
 
 import {Label} from './inspectorShared';
-
-type RoleCopyKey =
-  | 'analysisRoleNone'
-  | 'analysisRoleEstimate'
-  | 'analysisRoleLower'
-  | 'analysisRoleUpper'
-  | 'analysisRoleSe'
-  | 'analysisRoleN'
-  | 'analysisRoleEvents'
-  | 'analysisRoleCohort'
-  | 'analysisRoleModel'
-  | 'analysisRoleTimepoint'
-  | 'analysisRoleOutcome';
-
-const ROLE_COPY: Record<AnalysisRole, RoleCopyKey> = {
-  none: 'analysisRoleNone',
-  estimate: 'analysisRoleEstimate',
-  lower: 'analysisRoleLower',
-  upper: 'analysisRoleUpper',
-  se: 'analysisRoleSe',
-  n: 'analysisRoleN',
-  events: 'analysisRoleEvents',
-  cohort: 'analysisRoleCohort',
-  model: 'analysisRoleModel',
-  timepoint: 'analysisRoleTimepoint',
-  outcome: 'analysisRoleOutcome',
-};
 
 /** True when a measure can be saved (the API refuses more than 80 characters). */
 export function isMeasureWithinLimit(measure: string): boolean {
@@ -83,7 +57,7 @@ export function AnalysisRoleControl({
         <option value="">{t('extraction', 'analysisRoleUnmapped')}</option>
         {ANALYSIS_ROLES.map((value) => (
           <option key={value} value={value}>
-            {t('extraction', ROLE_COPY[value])}
+            {roleLabel(value)}
           </option>
         ))}
       </select>
