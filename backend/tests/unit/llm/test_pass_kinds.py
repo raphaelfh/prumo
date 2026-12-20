@@ -1,9 +1,11 @@
 """The one prompt-name -> pass-kind map, and the snapshot entry built from it."""
 
+from typing import get_args
+
 import pytest
 
 from app.llm.extractor import LlmUsage
-from app.llm.pass_kinds import PASS_KIND_BY_PROMPT
+from app.llm.pass_kinds import PASS_KIND_BY_PROMPT, PassKind
 from app.services.ai_extraction._model_calls import pass_detail
 
 
@@ -15,8 +17,9 @@ from app.services.ai_extraction._model_calls import pass_detail
         ("entry_identification", "identify"),
         ("verify_pass", "verify"),
         ("entailment_judge", "entailment"),
+        ("screening_title_abstract", "screen"),
     ],
-    ids=["section", "quality", "identify", "verify", "entailment"],
+    ids=["section", "quality", "identify", "verify", "entailment", "screen"],
 )
 def test_every_prompt_name_maps_to_its_kind(prompt_name: str, kind: str) -> None:
     assert PASS_KIND_BY_PROMPT[prompt_name] == kind
@@ -39,3 +42,8 @@ def test_pass_detail_derives_the_kind_from_the_prompt_name() -> None:
         "tokens": {"prompt": 50, "completion": 5, "total": 55},
         "request_ids": ["v1"],
     }
+
+
+def test_screen_is_a_declared_pass_kind() -> None:
+    assert "screen" in get_args(PassKind)
+    assert set(PASS_KIND_BY_PROMPT.values()) <= set(get_args(PassKind))
