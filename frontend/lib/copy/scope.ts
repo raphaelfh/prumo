@@ -27,4 +27,7 @@ export const scope = {
   reasonConsensus: 'Consensus not finalized',
   reasonCancelled: 'Run cancelled',
   reasonNoDecisions: 'No answers from this reviewer',
+  batchRefusedTitle: 'Some reports left the review scope',
+  batchRefusedBody: 'Nothing was started. No longer in scope: {{titles}}.',
+  batchRefusedMore: '{{titles}} and {{n}} more',
 } as const;

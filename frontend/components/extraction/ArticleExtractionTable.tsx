@@ -335,6 +335,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
   const allArticleIds = articles.map(a => a.id);
   const visibleArticleIds = filteredAndSortedArticles.map(a => a.id);
   const articleIdSet = new Set(articles.map(a => a.id));
+  const titleById = new Map(articles.map(a => [a.id, a.title]));
   
   const {
     selectedIds,
@@ -569,6 +570,8 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                               projectId={projectId}
                               templateId={templateId}
                               selectedIds={new Set([...selectedIds].filter((id) => articleIdSet.has(id)))}
+                              scope={scope}
+                              titleById={titleById}
                               onClear={deselectAll}
                               activeBatch={activeBatch}
                               onViewBatch={setBatchIdForSheet}

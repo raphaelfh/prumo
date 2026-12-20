@@ -16,6 +16,19 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => role.current,
 }));
 
+const startMutate = vi.fn();
+vi.mock('@/hooks/extraction/useExtractionBatches', () => ({
+  useStartBatch: () => ({mutate: startMutate, isPending: false}),
+}));
+vi.mock('@/hooks/extraction/useLlmEngine', () => ({
+  useLlmEngine: () => ({data: undefined, isPending: false, isError: false}),
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+
+import {toast} from 'sonner';
+
+import {ApiError} from '@/integrations/api/client';
+import {t} from '@/lib/copy';
 import {BatchSelectionBar} from '@/components/extraction/batch/BatchSelectionBar';
 
 const base = {
@@ -73,5 +86,25 @@ describe('BatchSelectionBar', () => {
     expect(screen.getByText('AI running · 7/11')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'View'}));
     expect(onViewBatch).toHaveBeenCalledWith('b1');
+  });
+
+  it('forwards scope and titleById to the dialog and clears the selection on a refusal', async () => {
+    const onClear = vi.fn();
+    startMutate.mockImplementation((_vars: unknown, opts: {onError: (e: unknown) => void}) => {
+      opts.onError(new ApiError('BATCH_SCOPE_CHANGED', 'left', 409, undefined, {article_ids: ['a1']}));
+    });
+    renderWithClient(
+      <BatchSelectionBar {...base} onClear={onClear} selectedIds={ids(2)} scope="included"
+        titleById={new Map([['a1', 'Second trial']])} />,
+    );
+    // Opening the dialog hides the bar (aria-hidden), leaving one "Run AI" button: the confirm action.
+    await userEvent.click(screen.getByRole('button', {name: 'Run AI'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Run AI'}));
+    expect(startMutate.mock.calls[0][0]).toMatchObject({scope: 'included', article_ids: ['a0', 'a1']});
+    expect(toast.error).toHaveBeenCalledWith(
+      t('scope', 'batchRefusedTitle'),
+      expect.objectContaining({description: t('scope', 'batchRefusedBody').replace('{{titles}}', 'Second trial')}),
+    );
+    expect(onClear).toHaveBeenCalledTimes(1);
   });
 });

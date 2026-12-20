@@ -256,6 +256,7 @@ export function HITLArticleTable({
   })();
 
   const articleIdSet = new Set(articles.map((a) => a.id));
+  const titleById = new Map(articles.map((a) => [a.id, a.title ?? t("qa", "untitledArticle")]));
   const {
     selectedIds,
     isAllSelected,
@@ -449,6 +450,8 @@ export function HITLArticleTable({
                 projectId={projectId}
                 templateId={templateId}
                 selectedIds={new Set([...selectedIds].filter((id) => articleIdSet.has(id)))}
+                scope={scope}
+                titleById={titleById}
                 onClear={deselectAll}
                 activeBatch={activeBatch}
                 onViewBatch={setBatchIdForSheet}
