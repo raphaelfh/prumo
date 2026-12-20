@@ -13,7 +13,8 @@
  * PDF and excludes it with a reason, rules the report without a PDF "not
  * retrieved"; the same reviewer opens the Missing PDFs deep link and attaches
  * a PDF to the not-retrieved report from its Abstract view (the outcome stays);
- * the PRISMA tab counts the outcomes of both phases.
+ * the PRISMA tab counts the outcomes of both phases. The last test seeds an AI pre-screen by service
+ * role and covers the owner's Calibration sub-view and the one-way visibility switch.
  *
  * Runs in `local-ui` (CI's "Frontend E2E (ephemeral stack)"). Serial: the
  * second test proves `resetScreeningProject` returns the project to a clean
@@ -35,11 +36,13 @@ import {
   SCREENING_PROJECT_ID,
 } from "../_fixtures/fixture-ids";
 import { resetScreeningProject } from "../_fixtures/screening";
+import { seedAiPrescreen } from "../_fixtures/screening-ai";
 
 const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE] = SCREENING_ARTICLES;
 const SCREENING_URL = `/projects/${SCREENING_PROJECT_ID}?tab=screening`;
 const DUPLICATES_URL = `${SCREENING_URL}&screeningTab=duplicates`;
 const FULL_TEXT_URL = `${SCREENING_URL}&screeningTab=full_text`;
+const CALIBRATION_URL = `${SCREENING_URL}&screeningTab=calibration`;
 const SETTINGS_URL = `${SCREENING_URL}&screeningTab=settings`;
 const PRISMA_URL = `/projects/${SCREENING_PROJECT_ID}?tab=prisma`;
 const RECORD_TITLE = /^E2E Screening (Alpha|Beta|Gamma)$/;
@@ -375,4 +378,118 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
   await expect(owner.getByRole("button", { name: entry(0), exact: true })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: /^External selection \(/ })).toHaveCount(0);
   await ownerContext.close();
+});
+
+/**
+ * The AI pre-screen, on the clean state the tests above leave (its own reset first). The CI stack
+ * has no Celery worker and no model key, so nothing here starts or waits on a run: a cancelled run
+ * with one `ok`, one `failed` and one unprocessed assignment is seeded by service role, and the
+ * seeded state is asserted through the API before any UI step (a seeding failure then names itself).
+ * The owner reads the run states on the Calibration sub-view and shows the suggestions through the
+ * confirm dialog; the reviewer's API read carries no suggestion before, and the `ok` one only after.
+ * Nothing is asserted on the page behind the open alert dialog. The record panel's own rendering of
+ * a suggestion is covered by its unit tests, not here.
+ */
+test("the AI pre-screen stays hidden until a manager shows it, and reports each state", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await resetScreeningProject();
+  const api = loadE2EEnv().apiUrl;
+  const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
+  const reviewerToken = await login(REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  const send = async (token: string, method: string, path: string, body: unknown) => {
+    const res = await fetch(`${api}/api/v1${path}`, {
+      method,
+      headers: authHeaders(token, createTraceId("e2e-screening-ai")),
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, text: await res.clone().text() };
+  };
+
+  // One reviewer per record; enroll the three records that are not a duplicate.
+  const configured = await send(ownerToken, "PUT", `/projects/${SCREENING_PROJECT_ID}/screening/config`, {
+    reviewer_count: 1,
+  });
+  expect(configured.status, configured.text).toBe(200);
+  const enrolled = await send(ownerToken, "POST", `/projects/${SCREENING_PROJECT_ID}/screening/enroll`, {
+    article_ids: [ALPHA.id, BETA.id, GAMMA.id],
+  });
+  expect(enrolled.status, enrolled.text).toBe(200);
+  const records = await apiGet<RecordsResponse>(
+    `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
+    reviewerToken,
+  );
+  const assignmentOf = (articleId: string) => {
+    const row = records.rows.find((r) => r.article_id === articleId);
+    expect(row?.assignment_id, `no assignment for ${articleId}`).toBeTruthy();
+    return row!.assignment_id!;
+  };
+  const [okId, failedId, unprocessedId] = [ALPHA, BETA, GAMMA].map((a) => assignmentOf(a.id));
+  await seedAiPrescreen({ ok: okId, failed: failedId, unprocessed: unprocessedId });
+
+  // The seeded state, through the API, before any UI step.
+  const state = await apiGet<{
+    ai_visible: boolean;
+    run: { active: boolean; counts: Record<string, number> } | null;
+  }>(`/projects/${SCREENING_PROJECT_ID}/screening/ai-run`, ownerToken);
+  expect(state.ai_visible).toBe(false);
+  expect(state.run?.active).toBe(false);
+  expect(state.run?.counts).toEqual({ total: 3, ok: 1, failed: 1, no_abstract: 0, unprocessed: 1 });
+  const calibration = await apiGet<{ keys: unknown[] }>(
+    `/projects/${SCREENING_PROJECT_ID}/screening/calibration`,
+    ownerToken,
+  );
+  expect(calibration.keys).toHaveLength(1);
+
+  // Hidden by default: the reviewer's read of the record carries no suggestion.
+  type AssignmentRead = {
+    ai_suggestion: { id: string; suggestion: string; criteria: Array<{ n: number; kind: string }> } | null;
+  };
+  const hidden = await apiGet<AssignmentRead>(`/screening/assignments/${okId}`, reviewerToken);
+  expect(hidden.ai_suggestion).toBeNull();
+
+  // The owner reads each run state and the report, then shows the suggestions.
+  const ownerContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
+  await owner.goto(CALIBRATION_URL);
+  const table = owner.getByRole("table", { name: "AI pre-screen", exact: true });
+  await expect(table.getByRole("row", { name: "Done 1", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Needs attention 1", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Skipped 0", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Not run 1", exact: true })).toBeVisible();
+  await expect(
+    owner
+      .getByRole("region", { name: "Calibration", exact: true })
+      .getByRole("heading", { name: "e2e-model · prompt e2e · protocol revision 1", exact: true }),
+  ).toBeVisible();
+
+  const toggle = owner.getByRole("switch", { name: "Show AI suggestions to reviewers", exact: true });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  const confirm = owner.getByRole("alertdialog");
+  const flipped = owner.waitForResponse(
+    (r) => r.request().method() === "PUT" && /\/screening\/ai-visibility$/.test(r.url()),
+  );
+  await confirm.getByRole("button", { name: "Show to reviewers", exact: true }).click();
+  expect((await flipped).status()).toBe(200);
+  await expect(confirm).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle).toBeDisabled();
+  await ownerContext.close();
+
+  // The reviewer now receives the `ok` suggestion, with the criteria's kinds, and no other.
+  const shown = await apiGet<AssignmentRead>(`/screening/assignments/${okId}`, reviewerToken);
+  expect(shown.ai_suggestion?.suggestion).toBe("include");
+  expect(shown.ai_suggestion?.criteria.map((c) => `${c.n}:${c.kind}`)).toEqual(["1:inclusion", "2:exclusion"]);
+  for (const id of [failedId, unprocessedId]) {
+    const other = await apiGet<AssignmentRead>(`/screening/assignments/${id}`, reviewerToken);
+    expect(other.ai_suggestion).toBeNull();
+  }
+
+  // A decision claiming a suggestion that is not the one shown is refused as stale.
+  const stale = await send(reviewerToken, "POST", `/screening/assignments/${okId}/decisions`, {
+    decision: "include",
+    ai_suggestion_id: "00000000-0000-4000-8000-000000000000",
+  });
+  expect(stale.status, stale.text).toBe(409);
 });
