@@ -1,0 +1,298 @@
+"""build_overview on real Postgres: the caller-scoped projection behind the Overview tab (roadmap spec 5.7)."""
+
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.error_handler import NotFoundError
+from app.main import app
+from app.models.article import ArticleFile
+from app.models.extraction import ExtractionRun, ExtractionRunStage
+from app.models.screening import FULL_TEXT
+from app.schemas.external_selection import ExternalSelectionWrite
+from app.schemas.project_overview import ProjectOverviewRead
+from app.services import external_selection_service as selection
+from app.services.project_overview_service import build_overview
+from app.services.project_registration import REGISTRATION_FIELDS
+from tests.integration.conftest import clone_charms
+from tests.integration.fixtures.review_scope import (
+    MANAGER,
+    ReviewScope,
+    build_review_scope,
+    turn_full_text_off,
+)
+from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    add_member,
+    enroll_articles,
+    make_screening_article,
+    set_reviewer_count,
+)
+from tests.integration.helpers.shared_fixtures import make_project
+
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
+
+
+async def _overview(db: AsyncSession, user: UUID, project_id: UUID) -> ProjectOverviewRead:
+    return await build_overview(db, project_id=project_id, user_id=user)
+
+
+async def _records(
+    db: AsyncSession, user: UUID, project_id: UUID, phase: str
+) -> list[dict[str, Any]]:
+    try:
+        async with client_as(str(user), db) as client:
+            response = await client.get(
+                f"/api/v1/projects/{project_id}/screening/records", params={"phase": phase}
+            )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200, response.text
+    return response.json()["data"]["rows"]
+
+
+async def test_cards_on_the_eight_report_project(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    view = await _overview(db_session, scope.reviewer_1, scope.project_id)
+
+    assert (view.references.total, view.references.removed_duplicates) == (8, 1)
+    assert view.screening.configured is True
+    assert view.screening.not_enrolled == 1
+    ta = view.screening.title_abstract
+    assert ta is not None
+    assert (ta.team.enrolled, ta.team.decided) == (6, 6)
+    ft = view.full_text.progress
+    assert ft is not None
+    assert (ft.team.enrolled, ft.team.decided) == (5, 4)
+    assert view.full_text.enabled is True
+    assert view.full_text.awaiting_send == 1
+    assert view.full_text.missing_pdfs == 5
+    assert (view.extraction.in_scope, view.quality.in_scope) == (2, 2)
+
+
+async def test_personal_work_and_team_progress_are_separate_objects(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    manager = await _overview(db_session, MANAGER, scope.project_id)
+    reviewer = await _overview(db_session, scope.reviewer_1, scope.project_id)
+    viewer = await _overview(db_session, scope.viewer, scope.project_id)
+
+    assert (
+        reviewer.full_text.progress is not None and reviewer.full_text.progress.personal is not None
+    )
+    assert reviewer.full_text.progress.personal.conflicts_for_you is None
+    assert (
+        manager.full_text.progress is not None and manager.full_text.progress.personal is not None
+    )
+    assert manager.full_text.progress.personal.conflicts_for_you == 1
+    assert viewer.full_text.progress is not None and viewer.full_text.progress.personal is None
+    assert (
+        viewer.screening.title_abstract is not None
+        and viewer.screening.title_abstract.personal is None
+    )
+    # The team figures are the same for every role.
+    assert (
+        viewer.full_text.progress.team
+        == reviewer.full_text.progress.team
+        == manager.full_text.progress.team
+    )
+
+
+async def _conflict_or_pending(db: AsyncSession, *, conflict: bool) -> tuple[UUID, UUID]:
+    project_id = await make_project(db)
+    r1 = await add_member(db, project_id, "reviewer")
+    r2 = await add_member(db, project_id, "reviewer")
+    await set_reviewer_count(db, project_id, 1)
+    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    article = await make_screening_article(db, project_id, title="Disputed")
+    (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, ta, r1, "include")
+    (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
+    await add_decision(db, ft, r1, "include")
+    if conflict:
+        await add_decision(db, ft, r2, "exclude", reason="Not ML")
+    return project_id, r1
+
+
+async def test_a_reviewer_cannot_tell_a_conflict_from_a_pending_record(
+    db_session: AsyncSession,
+) -> None:
+    in_conflict, r1_conflict = await _conflict_or_pending(db_session, conflict=True)
+    pending, r1_pending = await _conflict_or_pending(db_session, conflict=False)
+
+    seen_in_conflict = await _overview(db_session, r1_conflict, in_conflict)
+    seen_pending = await _overview(db_session, r1_pending, pending)
+
+    assert seen_in_conflict.model_dump() == seen_pending.model_dump()
+    assert seen_in_conflict.next_action is None
+
+
+async def test_an_unconfigured_project(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await make_screening_article(db_session, project_id, title="Alone")
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert view.screening.configured is False
+    assert view.screening.title_abstract is None
+    assert view.screening.not_enrolled == 1
+    assert view.full_text.enabled is False
+    assert view.full_text.progress is None and view.full_text.missing_pdfs is None
+    assert view.extraction.in_scope == 0
+    assert view.next_action is not None and view.next_action.label_key == "plan_eligibility"
+
+
+async def test_full_text_off_leaves_title_abstract_includes_in_scope(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    await turn_full_text_off(db_session, scope.project_id)
+
+    view = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert view.full_text.enabled is False
+    assert view.full_text.awaiting_send == 0
+    assert view.full_text.missing_pdfs is None and view.full_text.progress is None
+    assert view.extraction.in_scope == len(scope.title_abstract_includes)
+
+
+async def test_missing_pdfs_counts_only_reports_without_a_main_file(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    for article_id, role in ((scope.inclusion_a, "MAIN"), (scope.inclusion_b, "SUPPLEMENT")):
+        db_session.add(
+            ArticleFile(
+                project_id=scope.project_id,
+                article_id=article_id,
+                file_type="pdf",
+                storage_key=f"{scope.project_id}/{article_id}.pdf",
+                file_role=role,
+            )
+        )
+    await db_session.flush()
+
+    view = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert view.full_text.missing_pdfs == 4  # five live full-text reports, one with a MAIN file
+    # Parity with the records list the Missing PDFs shortcut counts over (has_pdf false).
+    rows = await _records(db_session, MANAGER, scope.project_id, "full_text")
+    assert view.full_text.missing_pdfs == sum(1 for row in rows if not row["has_pdf"])
+
+
+async def _run(
+    db: AsyncSession, scope: ReviewScope, template: UUID, article: UUID, stage: str
+) -> None:
+    run: ExtractionRun = await make_run(
+        db,
+        project_id=scope.project_id,
+        article_id=article,
+        template_id=template,
+        profile_id=MANAGER,
+    )
+    run.stage = stage
+    await db.flush()
+
+
+async def test_published_counts_included_reports_with_a_finalized_run(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    template = (await clone_charms(db_session, scope.project_id, MANAGER)).project_template_id
+    await _run(db_session, scope, template, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
+    await _run(db_session, scope, template, scope.inclusion_b, ExtractionRunStage.EXTRACT.value)
+    await _run(
+        db_session, scope, template, scope.never_enrolled, ExtractionRunStage.FINALIZED.value
+    )
+
+    view = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert view.extraction.active_templates == 1
+    assert (view.extraction.in_scope, view.extraction.published) == (
+        2,
+        1,
+    )  # never_enrolled is out of scope
+    assert (view.quality.active_templates, view.quality.published) == (0, 0)
+
+
+async def test_protocol_counts(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await db_session.execute(
+        text(
+            "UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb), "
+            "protocol_metadata = CAST(:m AS jsonb) WHERE id = :p"
+        ),
+        {
+            "e": '{"inclusion": ["Adults"], "exclusion": ["Wrong population", "Not ML"]}',
+            "m": '{"review_question": "Does X predict Y?", "databases": ["PubMed"]}',
+            "p": str(project_id),
+        },
+    )
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (1, 2)
+    assert view.protocol.registration_total == len(REGISTRATION_FIELDS)
+    assert view.protocol.registration_missing == len(REGISTRATION_FIELDS) - 2
+
+
+async def test_figures_equal_the_records_list_statuses_for_every_role(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
+    (ta,) = await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
+    await add_decision(db_session, ta, scope.reviewer_1, "include")
+    await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER, phase=FULL_TEXT)
+
+    for user in (MANAGER, scope.reviewer_1, scope.reviewer_2, scope.viewer):
+        view = await _overview(db_session, user, scope.project_id)
+        for phase, card in (
+            ("title_abstract", view.screening.title_abstract),
+            ("full_text", view.full_text.progress),
+        ):
+            assert card is not None
+            counts = Counter(
+                row["status"] for row in await _records(db_session, user, scope.project_id, phase)
+            )
+            decided = sum(counts[s] for s in ("included", "excluded", "maybe", "not_retrieved"))
+            enrolled = sum(n for status, n in counts.items() if status != "not_enrolled")
+            assert (card.team.decided, card.team.enrolled) == (decided, enrolled), (user, phase)
+            if card.personal is None:
+                assert user == scope.viewer
+                continue
+            assert card.personal.to_screen == counts["to_screen"], (user, phase)
+            assert (card.personal.conflicts_for_you or 0) == counts["conflict"], (user, phase)
+
+
+async def test_an_unknown_project_is_not_found(db_session: AsyncSession) -> None:
+    with pytest.raises(NotFoundError):
+        await _overview(db_session, MANAGER, uuid4())
+
+
+async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_enrolment(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    before = await _overview(db_session, MANAGER, scope.project_id)
+    assert before.screening.not_enrolled == 1
+
+    await selection.select_articles(
+        db_session,
+        scope.project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=[scope.never_enrolled], source="Hand search"),
+    )
+    after = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert after.screening.not_enrolled == 0
+    assert after.next_action is None or after.next_action.label_key != "enroll_references"

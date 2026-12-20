@@ -23,6 +23,8 @@ export const screeningKeys = {
       ? ([...screeningKeys.project(projectId), 'records', phase] as const)
       : ([...screeningKeys.project(projectId), 'records'] as const),
   prisma: (projectId: string) => [...screeningKeys.project(projectId), 'prisma'] as const,
+  /** The Overview projection: under `project`, so every screening write refreshes it. */
+  overview: (projectId: string) => [...screeningKeys.project(projectId), 'overview'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,

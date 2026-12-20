@@ -2774,6 +2774,54 @@
         "title": "ApiResponse[ProjectDetailsRead]",
         "type": "object"
       },
+      "ApiResponse_ProjectOverviewRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectOverviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProjectOverviewRead]",
+        "type": "object"
+      },
       "ApiResponse_RepublishTemplateVersionResponse_": {
         "properties": {
           "data": {
@@ -10146,6 +10194,261 @@
         "title": "OptionItem",
         "type": "object"
       },
+      "OverviewFullText": {
+        "properties": {
+          "awaiting_send": {
+            "description": "Title/abstract includes and maybes not yet in full text.",
+            "title": "Awaiting Send",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "missing_pdfs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Full-text reports without a MAIN file; null when off.",
+            "title": "Missing Pdfs"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewPhase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when full text is off."
+          }
+        },
+        "required": [
+          "enabled",
+          "awaiting_send",
+          "missing_pdfs",
+          "progress"
+        ],
+        "title": "OverviewFullText",
+        "type": "object"
+      },
+      "OverviewNextAction": {
+        "properties": {
+          "href": {
+            "description": "App-relative query string, e.g. ``?tab=articles``.",
+            "title": "Href",
+            "type": "string"
+          },
+          "label_key": {
+            "description": "Copy key the client maps to a label.",
+            "enum": [
+              "import_references",
+              "plan_eligibility",
+              "set_up_screening",
+              "enroll_references",
+              "screen_title_abstract",
+              "screen_full_text",
+              "resolve_conflicts",
+              "send_to_full_text",
+              "attach_missing_pdfs",
+              "set_up_extraction",
+              "open_included_reports"
+            ],
+            "title": "Label Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label_key",
+          "href"
+        ],
+        "title": "OverviewNextAction",
+        "type": "object"
+      },
+      "OverviewPersonalWork": {
+        "properties": {
+          "conflicts_for_you": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Conflicts the caller may resolve; null unless the caller can arbitrate.",
+            "title": "Conflicts For You"
+          },
+          "to_screen": {
+            "description": "Records waiting for the caller's decision.",
+            "title": "To Screen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to_screen",
+          "conflicts_for_you"
+        ],
+        "title": "OverviewPersonalWork",
+        "type": "object"
+      },
+      "OverviewPhase": {
+        "properties": {
+          "personal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewPersonalWork"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a caller with no review or arbitration role."
+          },
+          "team": {
+            "$ref": "#/components/schemas/OverviewTeamProgress"
+          }
+        },
+        "required": [
+          "team",
+          "personal"
+        ],
+        "title": "OverviewPhase",
+        "type": "object"
+      },
+      "OverviewProtocol": {
+        "properties": {
+          "exclusion_reasons": {
+            "description": "Distinct exclusion reasons in the protocol.",
+            "title": "Exclusion Reasons",
+            "type": "integer"
+          },
+          "inclusion_criteria": {
+            "description": "Distinct inclusion criteria in the protocol.",
+            "title": "Inclusion Criteria",
+            "type": "integer"
+          },
+          "registration_missing": {
+            "description": "Registration fields still empty.",
+            "title": "Registration Missing",
+            "type": "integer"
+          },
+          "registration_total": {
+            "description": "Registration fields counted.",
+            "title": "Registration Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inclusion_criteria",
+          "exclusion_reasons",
+          "registration_missing",
+          "registration_total"
+        ],
+        "title": "OverviewProtocol",
+        "type": "object"
+      },
+      "OverviewReferences": {
+        "properties": {
+          "removed_duplicates": {
+            "title": "Removed Duplicates",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Every article of the project, removed duplicates included.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "removed_duplicates"
+        ],
+        "title": "OverviewReferences",
+        "type": "object"
+      },
+      "OverviewScreening": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "not_enrolled": {
+            "description": "Live references not yet enrolled in title/abstract.",
+            "title": "Not Enrolled",
+            "type": "integer"
+          },
+          "title_abstract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewPhase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while screening is not set up."
+          }
+        },
+        "required": [
+          "configured",
+          "not_enrolled",
+          "title_abstract"
+        ],
+        "title": "OverviewScreening",
+        "type": "object"
+      },
+      "OverviewStage": {
+        "properties": {
+          "active_templates": {
+            "title": "Active Templates",
+            "type": "integer"
+          },
+          "in_scope": {
+            "description": "Included reports (the Included reports scope).",
+            "title": "In Scope",
+            "type": "integer"
+          },
+          "published": {
+            "description": "Included reports with a finalized run on an active template.",
+            "title": "Published",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_templates",
+          "in_scope",
+          "published"
+        ],
+        "title": "OverviewStage",
+        "type": "object"
+      },
+      "OverviewTeamProgress": {
+        "properties": {
+          "decided": {
+            "description": "Records with an outcome; pending and conflict count as not decided.",
+            "title": "Decided",
+            "type": "integer"
+          },
+          "enrolled": {
+            "description": "Live records in the phase.",
+            "title": "Enrolled",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolled",
+          "decided"
+        ],
+        "title": "OverviewTeamProgress",
+        "type": "object"
+      },
       "ParserSettingsPayload": {
         "properties": {
           "type": {
@@ -11946,6 +12249,64 @@
           "expected"
         ],
         "title": "ProjectDetailsUpdate",
+        "type": "object"
+      },
+      "ProjectOverviewRead": {
+        "properties": {
+          "can_arbitrate": {
+            "title": "Can Arbitrate",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "extraction": {
+            "$ref": "#/components/schemas/OverviewStage"
+          },
+          "full_text": {
+            "$ref": "#/components/schemas/OverviewFullText"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewNextAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/OverviewProtocol"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/OverviewStage"
+          },
+          "references": {
+            "$ref": "#/components/schemas/OverviewReferences"
+          },
+          "screening": {
+            "$ref": "#/components/schemas/OverviewScreening"
+          }
+        },
+        "required": [
+          "can_manage",
+          "can_review",
+          "can_arbitrate",
+          "protocol",
+          "references",
+          "screening",
+          "full_text",
+          "extraction",
+          "quality",
+          "next_action"
+        ],
+        "title": "ProjectOverviewRead",
         "type": "object"
       },
       "ProjectTemplateRead": {
@@ -22336,6 +22697,58 @@
           }
         ],
         "summary": "Set Manager Review Visibility",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/overview": {
+      "get": {
+        "description": "Stage cards and the caller's next action, from caller-visible data only.",
+        "operationId": "read_project_overview_api_v1_projects__project_id__overview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProjectOverviewRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Project Overview",
         "tags": [
           "projects"
         ]

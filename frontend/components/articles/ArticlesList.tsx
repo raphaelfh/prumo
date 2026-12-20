@@ -1,7 +1,6 @@
 import type {CSSProperties} from "react";
 import type {LucideIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
-import {Link, useNavigate} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
@@ -54,7 +53,8 @@ import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
 import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
-import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
+import {useImportSelect} from "@/hooks/articles/useImportSelect";
+import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import type {Article} from "@/types/article";
 import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, matchesSourceFilter} from "@/lib/articlesListDisplay";
 
@@ -293,10 +293,8 @@ export function ArticlesList({
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [articlesWithMainFile, setArticlesWithMainFile] = useState<Set<string>>(new Set());
 
-    const navigate = useNavigate();
     const searchInputRef = useRef<HTMLInputElement>(null);
-    // Hook to check if user has Zotero integration configured
-  const { isConfigured: hasZoteroConfigured } = useZoteroIntegration();
+    const selectImport = useImportSelect(onOpenImport);
 
     // Fetch articles that have MAIN PDF file
   useEffect(() => {
@@ -670,8 +668,6 @@ export function ArticlesList({
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
 
-    const selectImport = (method: ImportMethod) =>
-        method === 'zotero' && !hasZoteroConfigured ? navigate('/settings?tab=integrations') : onOpenImport(method);
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -705,31 +701,7 @@ export function ArticlesList({
             <p className="text-[13px] text-muted-foreground text-center mb-8 max-w-xs mx-auto">
                 {t('articles', 'listStartByImporting')}
             </p>
-            <div className="flex flex-col items-center gap-3">
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                    <ImportMenu projectId={projectId} onSelect={selectImport}>
-                        <Button
-                            className="h-10 px-6 text-[13px] font-medium rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs"
-                        >
-                            <Import className="mr-2 h-4 w-4"/>
-                            {t('articles', 'importReferences')}
-                        </Button>
-                    </ImportMenu>
-                    <Button
-                        variant="outline"
-                        onClick={onOpenAddArticle}
-                        className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
-                    >
-                        {t('articles', 'emptyAddManually')}
-                    </Button>
-                </div>
-                <Link
-                    to={{search: '?tab=protocol&section=eligibility'}}
-                    className="text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                >
-                    {t('articles', 'emptyPlanEligibility')}
-                </Link>
-            </div>
+            <ProjectEntryActions projectId={projectId} onSelectImport={selectImport} onOpenAddArticle={onOpenAddArticle}/>
         </div>
     ) : null;
 

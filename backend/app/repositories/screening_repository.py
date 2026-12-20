@@ -414,3 +414,12 @@ class ScreeningRepository:
         self.db.add(row)
         await self.db.flush()
         return row
+
+    async def count_full_text_without_main(self, *, project_id: UUID) -> int:
+        """Live full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
+
+        The same rows ``record_rows(project_id, FULL_TEXT)`` lists, with the same
+        ``has_main_pdf`` test, so the count and the list's ``has_pdf`` cannot disagree.
+        """
+        missing = live_assignments(project_id, FULL_TEXT).where(~has_main_pdf(Article)).subquery()
+        return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())

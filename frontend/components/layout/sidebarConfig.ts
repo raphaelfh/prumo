@@ -32,8 +32,6 @@ export interface SidebarNavItem {
     icon: LucideIcon;
     /** Single uppercase letter triggered after the `G` prefix. */
     shortcut: string;
-    /** Whether this tab renders a ComingSoonPanel placeholder. */
-    comingSoon?: boolean;
 }
 
 export interface SidebarSection {
@@ -45,7 +43,7 @@ export const sidebarSections: SidebarSection[] = [
     {
         title: t('layout', 'sectionProject'),
         items: [
-            {id: 'overview', label: t('layout', 'navOverview'), icon: LayoutDashboard, shortcut: 'O', comingSoon: true},
+            {id: 'overview', label: t('layout', 'navOverview'), icon: LayoutDashboard, shortcut: 'O'},
             {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
         ],
