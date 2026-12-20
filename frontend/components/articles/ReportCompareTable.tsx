@@ -4,21 +4,23 @@ import type {ReportIdentity} from '@/lib/studies';
 
 type FieldKey = 'fieldTitle' | 'fieldAuthors' | 'fieldYear' | 'fieldDoi' | 'fieldPmid';
 
-const FIELDS: {key: FieldKey; read: (report: ReportIdentity) => string}[] = [
+const FIELDS: {key: FieldKey; read: (report: ReportIdentity) => string | null}[] = [
   {key: 'fieldTitle', read: (report) => report.title},
-  {key: 'fieldAuthors', read: (report) => report.authors.join('; ')},
+  {key: 'fieldAuthors', read: (report) => report.authors?.join('; ') ?? null},
   {key: 'fieldYear', read: (report) => (report.year ? String(report.year) : '')},
   {key: 'fieldDoi', read: (report) => report.doi ?? ''},
   {key: 'fieldPmid', read: (report) => report.pmid ?? ''},
 ];
 
 export function ReportCompareTable({current, selected}: {current: ReportIdentity; selected: ReportIdentity}) {
-  const show = (value: string) => value || t('studies', 'noValue');
+  const show = (value: string | null) => (value === null ? t('studies', 'notAvailable') : value || t('studies', 'noValue'));
   return (
     <table aria-label={t('studies', 'compareLabel')} className="w-full text-[13px]">
       <thead>
         <tr className="text-left text-xs text-muted-foreground">
-          <td />
+          <th scope="col" className="sr-only">
+            {t('studies', 'compareField')}
+          </th>
           <th scope="col" className="font-medium">
             {t('studies', 'compareThis')}
           </th>

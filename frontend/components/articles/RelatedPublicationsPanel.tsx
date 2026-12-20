@@ -114,7 +114,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
     ? identityOfArticle(fromLibrary)
     : fromStudy
       ? identityOfReport(fromStudy)
-      : {id: articleId, title: '', authors: [], year: null, doi: null, pmid: null};
+      : {id: articleId, title: '', authors: null, year: null, doi: null, pmid: null};
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4" data-testid="related-publications">
@@ -131,6 +131,13 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
               />
             ))}
           </ul>
+          {found.study.hidden_reports > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {fill(t('studies', found.study.hidden_reports === 1 ? 'hiddenReportsOne' : 'hiddenReportsMany'), {
+                n: String(found.study.hidden_reports),
+              })}
+            </p>
+          )}
         </section>
       ) : (
         <div className="flex flex-col gap-1">

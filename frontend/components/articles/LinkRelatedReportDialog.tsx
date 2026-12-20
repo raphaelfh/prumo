@@ -24,13 +24,24 @@ import {identityOfArticle, primaryOf, type ReportIdentity} from '@/lib/studies';
 import type {StudyRead} from '@/services/studiesService';
 import type {Article} from '@/types/article';
 
+/** Server maxima (backend/app/schemas/study.py). */
+const STUDY_LABEL_MAX = 200;
+const JUSTIFICATION_MAX = 2000;
+
 type Role = 'primary' | 'secondary';
-type ErrorKey = 'errorAlreadyLinked' | 'errorPrimaryExists' | 'errorNotFound' | 'errorGeneric';
+type ErrorKey =
+  | 'errorAlreadyLinked'
+  | 'errorPrimaryExists'
+  | 'errorPrimaryRemovedDuplicate'
+  | 'errorNotFound'
+  | 'errorGeneric';
 
 function errorKeyOf(error: Error): ErrorKey {
   if (!(error instanceof ApiError)) return 'errorGeneric';
   if (error.code === 'STUDY_ARTICLE_ALREADY_LINKED') return 'errorAlreadyLinked';
-  if (error.code === 'STUDY_PRIMARY_EXISTS') return 'errorPrimaryExists';
+  if (error.code === 'STUDY_PRIMARY_EXISTS') {
+    return error.details?.reason === 'primary_is_removed_duplicate' ? 'errorPrimaryRemovedDuplicate' : 'errorPrimaryExists';
+  }
   if (error.status === 404) return 'errorNotFound';
   return 'errorGeneric';
 }
@@ -58,7 +69,7 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
 
   const pending = create.isPending || add.isPending;
   const hasPrimary = study !== null && primaryOf(study) !== undefined;
-  const effectiveLabel = (label ?? current.title).trim();
+  const effectiveLabel = (label ?? current.title.slice(0, STUDY_LABEL_MAX)).trim();
   const ready = selected !== null && justification.trim() !== '' && (study !== null || effectiveLabel !== '') && !pending;
 
   const outcome = {
@@ -115,8 +126,8 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
                 <Label htmlFor="study-label">{t('studies', 'labelLabel')}</Label>
                 <Input
                   id="study-label"
-                  value={label ?? current.title}
-                  maxLength={200}
+                  value={label ?? current.title.slice(0, STUDY_LABEL_MAX)}
+                  maxLength={STUDY_LABEL_MAX}
                   disabled={pending}
                   onChange={(event) => setLabel(event.target.value)}
                 />
@@ -134,6 +145,7 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
                   <SelectItem value="secondary">{t('studies', 'roleSecondary')}</SelectItem>
                 </SelectContent>
               </Select>
+              {!study && <p className="text-xs text-muted-foreground">{t('studies', 'roleHintNew')}</p>}
             </div>
 
             <div className="flex flex-col gap-1">
@@ -141,7 +153,7 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
               <Textarea
                 id="study-justification"
                 value={justification}
-                maxLength={2000}
+                maxLength={JUSTIFICATION_MAX}
                 disabled={pending}
                 onChange={(event) => setJustification(event.target.value)}
               />

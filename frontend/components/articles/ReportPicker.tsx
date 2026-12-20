@@ -12,7 +12,7 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {useDuplicates} from '@/hooks/screening/useDuplicates';
 import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
 import {t} from '@/lib/copy';
-import {searchReports} from '@/lib/studies';
+import {MAX_SEARCH_RESULTS, searchReports} from '@/lib/studies';
 import type {Article} from '@/types/article';
 
 interface ReportPickerProps {
@@ -98,6 +98,9 @@ export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, se
             );
           })}
         </ul>
+      )}
+      {matches.length >= MAX_SEARCH_RESULTS && (
+        <p className="text-[13px] text-muted-foreground">{t('studies', 'searchCapped')}</p>
       )}
     </div>
   );

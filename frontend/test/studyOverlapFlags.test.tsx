@@ -106,6 +106,15 @@ describe('overlap flags', () => {
     await waitFor(() => expect(patchOverlapFlag).toHaveBeenCalledWith('p1', 'f1', {status: 'confirmed'}));
   });
 
+  it('caps the reason at the server maximum of 1000 characters', async () => {
+    setup('manager', 'a2');
+    const dialog = await flagTwin();
+    expect(within(dialog).getByRole('textbox', {name: 'Why do these reports overlap?'})).toHaveAttribute(
+      'maxlength',
+      '1000',
+    );
+  });
+
   it('lets a manager flag another report with a reason', async () => {
     vi.mocked(postOverlapFlag).mockResolvedValue(ok({...FLAG, id: 'f2'}));
     const {invalidate} = setup('manager', 'a2');

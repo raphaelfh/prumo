@@ -23,6 +23,17 @@ describe('ReportCompareTable', () => {
     expect(screen.getByRole('row', {name: 'PMID 111 222'})).toBeInTheDocument();
   });
 
+  it('has a screen-reader header for the field column', () => {
+    render(<ReportCompareTable current={THIS} selected={OTHER} />);
+    const header = within(screen.getByRole('table')).getByRole('columnheader', {name: 'Field'});
+    expect(header).toHaveClass('sr-only');
+  });
+
+  it('says authors are not available when the current report is not loaded, not that it has none', () => {
+    render(<ReportCompareTable current={{...THIS, authors: null}} selected={OTHER} />);
+    expect(screen.getByRole('row', {name: 'Authors Not available Smith J'})).toBeInTheDocument();
+  });
+
   it('shows a dash for an identifier a report does not have', () => {
     render(<ReportCompareTable current={THIS} selected={OTHER} />);
     expect(screen.getByRole('row', {name: 'DOI 10.1/acme —'})).toBeInTheDocument();

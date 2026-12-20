@@ -63,7 +63,7 @@ export function FlagOverlapDialog({projectId, articleId, flaggedIds, onOpenChang
             <Textarea
               id="flag-reason"
               value={reason}
-              maxLength={2000}
+              maxLength={1000}
               disabled={pending}
               onChange={(event) => setReason(event.target.value)}
             />

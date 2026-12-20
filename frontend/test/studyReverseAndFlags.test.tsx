@@ -47,6 +47,7 @@ const STUDIES: StudiesRead = {
   studies: [
     {
       id: 's1', label: 'ACME trial', created_by: 'u1', created_by_name: 'Ada', created_at: '2026-03-12T10:00:00Z',
+      hidden_reports: 0,
       reports: [
         {...LINK, article_id: 'a1', title: 'ACME full paper', role: 'primary', justification: 'Full'},
         {...LINK, article_id: 'a2', title: 'ACME abstract', role: 'secondary', justification: 'Abstract'},
@@ -118,12 +119,21 @@ describe('reversing a link', () => {
   });
 
   it('shows the refusal and stays open', async () => {
-    vi.mocked(deleteStudyReport).mockResolvedValue(fail(new ApiError('NOT_FOUND', 'x', 404)));
+    vi.mocked(deleteStudyReport).mockResolvedValue(fail(new ApiError('SERVER_ERROR', 'x', 500)));
     setup();
     await userEvent.click(await screen.findByRole('button', {name: 'Reverse link of ACME abstract'}));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Reverse link'}));
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be reversed');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('closes when the link is already reversed (404): the list refetches and shows the history', async () => {
+    vi.mocked(deleteStudyReport).mockResolvedValue(fail(new ApiError('NOT_FOUND', 'x', 404)));
+    setup();
+    await userEvent.click(await screen.findByRole('button', {name: 'Reverse link of ACME abstract'}));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Reverse link'}));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(fetchStudies).toHaveBeenCalledTimes(2));
   });
 
   it('is not offered to a member who is not a manager', async () => {

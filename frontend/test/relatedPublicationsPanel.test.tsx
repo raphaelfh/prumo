@@ -49,6 +49,7 @@ const STUDIES: StudiesRead = {
       created_by: 'u1',
       created_by_name: 'Ada Manager',
       created_at: '2026-03-12T10:00:00Z',
+      hidden_reports: 0,
       reports: [
         {...LINK, article_id: 'a1', title: 'ACME full paper', role: 'primary', justification: 'The full results'},
         {...LINK, article_id: 'a2', title: 'ACME conference abstract', role: 'secondary', justification: 'Same cohort and arms'},
@@ -115,6 +116,25 @@ describe('RelatedPublicationsPanel', () => {
     expect(within(items[1]).getByText('Secondary')).toBeInTheDocument();
     expect(within(items[1]).getByText('This report')).toBeInTheDocument();
     expect(within(items[1]).getByText('Linked by Ada Manager on Mar 12, 2026')).toBeInTheDocument();
+  });
+
+  it('says how many linked reports are hidden because they were removed as duplicates', async () => {
+    const one = {...STUDIES, studies: [{...STUDIES.studies[0], hidden_reports: 1}]};
+    vi.mocked(fetchStudies).mockResolvedValue(ok(one));
+    renderPanel('a2');
+    expect(await screen.findByText('1 linked report is hidden because it was removed as a duplicate.')).toBeInTheDocument();
+  });
+
+  it('uses the plural for several hidden reports and shows no note for none', async () => {
+    const many = {...STUDIES, studies: [{...STUDIES.studies[0], hidden_reports: 2}]};
+    vi.mocked(fetchStudies).mockResolvedValue(ok(many));
+    const {unmount} = renderPanel('a2');
+    expect(await screen.findByText('2 linked reports are hidden because they were removed as duplicates.')).toBeInTheDocument();
+    unmount();
+    vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
+    renderPanel('a2');
+    await screen.findByRole('list', {name: 'Reports of this study'});
+    expect(screen.queryByText(/hidden because/)).toBeNull();
   });
 
   it('keeps reversed links in a history that names who reversed them', async () => {

@@ -24,7 +24,7 @@ export function studyOfArticle(
   return past ? {study: past, live: false} : null;
 }
 
-const MAX_SEARCH_RESULTS = 50;
+export const MAX_SEARCH_RESULTS = 50;
 
 /**
  * Client-side candidate search over the cached library: title, authors, DOI, PMID. The
@@ -54,7 +54,8 @@ export function linkedStudyLabels(studies: StudyRead[]): Map<string, string> {
 export interface ReportIdentity {
   id: string;
   title: string;
-  authors: string[];
+  /** null when the authors are not loaded (a study link carries none), as opposed to none. */
+  authors: string[] | null;
   year: number | null;
   doi: string | null;
   pmid: string | null;
@@ -69,11 +70,11 @@ export const identityOfArticle = (article: Article): ReportIdentity => ({
   pmid: article.pmid,
 });
 
-/** A study link carries no authors: the compare row for them stays empty. */
+/** A study link carries no authors: they are unknown, not empty. */
 export const identityOfReport = (report: StudyReportRead): ReportIdentity => ({
   id: report.article_id,
   title: report.title,
-  authors: [],
+  authors: null,
   year: report.publication_year,
   doi: report.doi,
   pmid: report.pmid,

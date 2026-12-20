@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {useReverseReport} from '@/hooks/screening/useStudies';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 
 interface Props {
@@ -46,7 +47,14 @@ export function ReverseLinkDialog({projectId, studyId, articleId, title, onOpenC
             disabled={reverse.isPending}
             onClick={(event) => {
               event.preventDefault();
-              reverse.mutate({studyId, articleId}, {onSuccess: () => onOpenChange(false)});
+              reverse.mutate(
+                {studyId, articleId},
+                {
+                  onSuccess: () => onOpenChange(false),
+                  // Already reversed elsewhere: the list refetches, so there is nothing left to confirm.
+                  onError: (error) => error instanceof ApiError && error.status === 404 && onOpenChange(false),
+                },
+              );
             }}
           >
             {reverse.isPending ? t('studies', 'reversing') : t('studies', 'reverseConfirm')}

@@ -56,6 +56,7 @@ const STUDY: StudyRead = {
   created_by: 'u1',
   created_by_name: 'Ada',
   created_at: '2026-03-12T10:00:00Z',
+  hidden_reports: 0,
   reports: [{...LINK, article_id: 'a1', title: 'ACME full paper', role: 'primary', justification: 'Full results'}],
 };
 
@@ -248,6 +249,40 @@ describe('LinkRelatedReportDialog (write)', () => {
       'This study already has a primary report. Reverse it first, or link this one as secondary.',
     );
     expect(postStudyReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains a primary that was removed as a duplicate, not the generic primary-exists message', async () => {
+    const removed = new ApiError('STUDY_PRIMARY_EXISTS', 'x', 409, undefined, {
+      reason: 'primary_is_removed_duplicate',
+      article_id: 'a1',
+    });
+    vi.mocked(postStudyReport).mockResolvedValue(fail(removed));
+    setup({study: STUDY});
+    await pick('conference', /ACME conference abstract/);
+    await justify('Same');
+    await confirm();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('removed as a duplicate');
+    expect(alert).not.toHaveTextContent('already has a primary report');
+  });
+
+  it('says in the create flow that this report gets the other role', async () => {
+    setup();
+    await pick('conference', /ACME conference abstract/);
+    expect(screen.getByText('This report gets the other role.')).toBeInTheDocument();
+  });
+
+  it('does not show the role hint when adding to an existing study', async () => {
+    setup({study: STUDY});
+    await pick('conference', /ACME conference abstract/);
+    expect(screen.queryByText('This report gets the other role.')).toBeNull();
+  });
+
+  it('caps the study label and the justification at the server maxima', async () => {
+    setup();
+    await pick('conference', /ACME conference abstract/);
+    expect(screen.getByRole('textbox', {name: 'Study label'})).toHaveAttribute('maxlength', '200');
+    expect(screen.getByRole('textbox', {name: 'Why are these one study?'})).toHaveAttribute('maxlength', '2000');
   });
 
   it('explains a 404 as a report that is no longer available', async () => {

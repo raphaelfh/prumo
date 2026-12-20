@@ -97,6 +97,23 @@ describe('ReportPicker', () => {
     expect(titles.join('|')).not.toContain('ACME removed copy');
   });
 
+  it('asks to refine the search when the results hit the cap, and not otherwise', async () => {
+    const many = Array.from({length: 60}, (_, i) => ({
+      id: `m${i}`, title: `Cohort report ${i}`, doi: null, pmid: null, authors: null, publication_year: 2020,
+    })); // fmt: skip
+    vi.mocked(useLibraryArticlesQuery).mockReturnValue(read({data: many}) as never);
+    setup();
+    await search('cohort');
+    expect(await screen.findByText('Showing the first 50 matches. Refine your search to see more.')).toBeInTheDocument();
+  });
+
+  it('shows no refine note below the cap', async () => {
+    setup();
+    await search('acme');
+    await screen.findByRole('list', {name: 'Matching reports'});
+    expect(screen.queryByText(/Refine your search/)).toBeNull();
+  });
+
   it('keeps a pair marked distinct available', async () => {
     setup();
     await search('unrelated');

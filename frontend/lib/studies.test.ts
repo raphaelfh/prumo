@@ -38,6 +38,7 @@ const study = (id: string, reports: StudyReportRead[]): StudyRead => ({
   created_by: 'u1',
   created_by_name: 'Ada',
   created_at: '2026-03-12T10:00:00Z',
+  hidden_reports: 0,
   reports,
 });
 
@@ -128,11 +129,11 @@ describe('report identities', () => {
     expect(identityOfArticle(article('a')).authors).toEqual([]);
   });
 
-  it('reads a study report, which carries no authors', () => {
+  it('reads a study report, whose authors are unknown (null, not none)', () => {
     expect(identityOfReport(report('a', {title: 'T', publication_year: 2021, doi: 'd', pmid: 'p'}))).toEqual({
       id: 'a',
       title: 'T',
-      authors: [],
+      authors: null,
       year: 2021,
       doi: 'd',
       pmid: 'p',
