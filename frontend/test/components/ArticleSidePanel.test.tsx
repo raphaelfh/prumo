@@ -32,6 +32,11 @@ vi.mock('@/components/articles/ArticleFileUploadDialogNew', () => ({
     ArticleFileUploadDialogNew: ({open}: {open: boolean}) =>
         open ? <div data-testid="upload-dialog"/> : null,
 }));
+vi.mock('@/components/articles/RelatedPublicationsPanel', () => ({
+    RelatedPublicationsPanel: ({articleId}: {articleId: string}) => (
+        <div data-testid="related-panel">{articleId}</div>
+    ),
+}));
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 const documentsMock = vi.fn();
@@ -207,6 +212,37 @@ describe('ArticleSidePanel', () => {
         expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
             'panelViewDetails',
             'panelViewDocument',
+            'panelViewRelated',
         ]);
+    });
+
+    it('asks the host to show the related view when its button is pressed', async () => {
+        const onViewChange = vi.fn();
+        render(
+            <ArticleSidePanel
+                {...baseProps}
+                mode="edit"
+                articleId="a1"
+                view="details"
+                onViewChange={onViewChange}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'panelViewRelated'}));
+
+        expect(onViewChange).toHaveBeenCalledWith('related');
+    });
+
+    it('renders the related panel for the article in related view', () => {
+        render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="related"/>);
+
+        expect(screen.getByTestId('related-panel')).toHaveTextContent('a1');
+        expect(screen.queryByTestId('article-form')).not.toBeInTheDocument();
+    });
+
+    it('disables the related view in add mode until the article is created', () => {
+        render(<ArticleSidePanel {...baseProps} mode="add" view="details"/>);
+
+        expect(screen.getByRole('button', {name: /panelViewRelated/})).toHaveAttribute('aria-disabled', 'true');
     });
 });

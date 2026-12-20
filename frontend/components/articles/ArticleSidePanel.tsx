@@ -11,10 +11,11 @@ import {useId, useState} from 'react';
 import {ArticleForm} from '@/components/articles/ArticleForm';
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
+import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
 import {t} from '@/lib/copy';
 
-export type ArticleSidePanelView = 'details' | 'document';
+export type ArticleSidePanelView = 'details' | 'document' | 'related';
 
 export interface ArticleSidePanelProps {
   projectId: string;
@@ -73,6 +74,17 @@ export function ArticleSidePanel({
             title={documentAvailable ? undefined : t('articles', 'panelViewDocumentAfterSave')}
             describedById={documentAvailable ? undefined : documentHintId}
           />
+          <ArticleViewButton
+            active={effectiveView === 'related'}
+            onClick={() => {
+              if (!documentAvailable) return;
+              onViewChange('related');
+            }}
+            label={t('articles', 'panelViewRelated')}
+            disabled={!documentAvailable}
+            title={documentAvailable ? undefined : t('articles', 'panelViewDocumentAfterSave')}
+            describedById={documentAvailable ? undefined : documentHintId}
+          />
           {!documentAvailable && (
             <span id={documentHintId} className="sr-only">
               {t('articles', 'panelViewDocumentAfterSave')}
@@ -82,7 +94,9 @@ export function ArticleSidePanel({
       </div>
 
       <div className="min-h-0 flex-1">
-        {effectiveView === 'details' ? (
+        {effectiveView === 'related' ? (
+          <RelatedPublicationsPanel projectId={projectId} articleId={effectiveArticleId as string} />
+        ) : effectiveView === 'details' ? (
           <ArticleForm
             key={mode === 'add' ? 'add' : articleId}
             mode={mode}

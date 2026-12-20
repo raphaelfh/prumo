@@ -39,6 +39,8 @@ export const screeningKeys = {
   externalSelection: (projectId: string) => [...screeningKeys.project(projectId), 'external-selection'] as const,
   externalPreview: (projectId: string, articleIds: string[]) =>
     [...screeningKeys.externalSelection(projectId), 'preview', articleIds] as const,
+  /** Every study of the project with its links and overlap flags. */
+  studies: (projectId: string) => [...screeningKeys.project(projectId), 'studies'] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
 

@@ -48,7 +48,24 @@ describe('screeningKeys.externalSelection', () => {
   });
 });
 
+describe('screeningKeys.studies', () => {
+  it('sits under the project prefix', () => {
+    expect(screeningKeys.studies('p')).toEqual(['screening', 'project', 'p', 'studies']);
+    expect(partialMatchKey(screeningKeys.studies('p'), screeningKeys.project('p'))).toBe(true);
+  });
+});
+
 describe('invalidateScreening', () => {
+  it('invalidates a cached studies read of the project', async () => {
+    const client = new QueryClient();
+    const key = screeningKeys.studies('p');
+    client.setQueryData(key, {studies: [], overlap_flags: []});
+
+    await invalidateScreening(client, 'p');
+
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   it('invalidates a cached records query of the project', async () => {
     const client = new QueryClient();
     const key = screeningKeys.records('p', 'title_abstract');
