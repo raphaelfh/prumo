@@ -29,8 +29,11 @@ from app.core.error_handler import AuthorizationError, NotFoundError, Validation
 from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.extraction_export import (
+    ExportOmittedRead,
     ExtractionExportCancelResponse,
     ExtractionExportMode,
+    ExtractionExportPreviewRead,
+    ExtractionExportPreviewRequest,
     ExtractionExportRequest,
     ExtractionExportStartedResponse,
     ExtractionExportStatusResponse,
@@ -40,6 +43,7 @@ from app.services.exports.extraction.run import (
     ExportRequest,
     authorize_export,
     build_export,
+    preview_export,
 )
 from app.services.exports.extraction.workbook import ExportShape
 from app.services.extraction_export_service import (
@@ -109,16 +113,37 @@ def _export_request(project_id: UUID, payload: ExtractionExportRequest) -> Expor
         include_ai_metadata=payload.include_ai_metadata,
         anonymize_reviewer_names=payload.anonymize_reviewer_names,
         shape=ExportShape(payload.shape.value),
+        scope=payload.scope,
     )
 
 
-def _should_run_sync(payload: ExtractionExportRequest) -> bool:
+def _failure(
+    exc: AuthorizationError | NotFoundError | ValidationError, trace_id: str
+) -> JSONResponse:
+    """The one mapping from an export refusal to its envelope."""
+    if isinstance(exc, AuthorizationError):
+        return _envelope_failure(
+            status.HTTP_403_FORBIDDEN, code="FORBIDDEN", message=exc.message, trace_id=trace_id
+        )
+    if isinstance(exc, NotFoundError):
+        return _envelope_failure(
+            status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message=exc.message, trace_id=trace_id
+        )
+    return _envelope_failure(
+        status.HTTP_400_BAD_REQUEST,
+        code="VALIDATION_ERROR",
+        message=exc.message,
+        trace_id=trace_id,
+    )
+
+
+def _should_run_sync(payload: ExtractionExportRequest, article_count: int) -> bool:
     """Decide between sync inline delivery and async background job."""
     if payload.mode is ExtractionExportMode.ALL_USERS:
         return False
     if payload.include_ai_metadata:
         return False
-    return len(payload.article_ids) <= SYNC_EXPORT_MAX_ARTICLES
+    return article_count <= SYNC_EXPORT_MAX_ARTICLES
 
 
 # ======================================================================
@@ -151,22 +176,9 @@ async def start_extraction_export(
 
     req = _export_request(project_id, payload)
     try:
-        await authorize_export(db, req, user_id=user.sub)
-    except AuthorizationError as exc:
-        return _envelope_failure(
-            status.HTTP_403_FORBIDDEN, code="FORBIDDEN", message=exc.message, trace_id=trace_id
-        )
-    except NotFoundError as exc:
-        return _envelope_failure(
-            status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message=exc.message, trace_id=trace_id
-        )
-    except ValidationError as exc:
-        return _envelope_failure(
-            status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
-            message=exc.message,
-            trace_id=trace_id,
-        )
+        scoped = await authorize_export(db, req, user_id=user.sub)
+    except (AuthorizationError, NotFoundError, ValidationError) as exc:
+        return _failure(exc, trace_id)
 
     # --- structured audit log (FR-025) ------------------------------------
     logger.info(
@@ -177,7 +189,8 @@ async def start_extraction_export(
         target_reviewer_id=str(payload.reviewer_id) if payload.reviewer_id else None,
         template_id=str(payload.template_id),
         article_count=len(payload.article_ids),
-        article_scope=payload.article_scope.value,
+        scope=payload.scope,
+        resolved_count=len(scoped.ids),
         include_ai_metadata=payload.include_ai_metadata,
         anonymize_reviewer_names=payload.anonymize_reviewer_names,
         shape=payload.shape.value,
@@ -185,7 +198,8 @@ async def start_extraction_export(
     )
 
     # --- sync path --------------------------------------------------------
-    if _should_run_sync(payload):
+    article_count = len(payload.article_ids) if payload.scope is None else len(scoped.ids)
+    if _should_run_sync(payload, article_count):
         try:
             file = await build_export(db, req, user_id=user.sub, trace_id=trace_id)
         except EmptyExportError as exc:
@@ -220,12 +234,12 @@ async def start_extraction_export(
             template_id=str(payload.template_id),
             mode=payload.mode.value,
             article_ids=[str(aid) for aid in payload.article_ids],
-            article_scope=payload.article_scope.value,
             user_id=user.sub,
             reviewer_id=(str(payload.reviewer_id) if payload.reviewer_id else None),
             include_ai_metadata=payload.include_ai_metadata,
             anonymize_reviewer_names=payload.anonymize_reviewer_names,
             shape=payload.shape.value,
+            scope=payload.scope,
         )
     except Exception:
         return _envelope_failure(
@@ -244,6 +258,58 @@ async def start_extraction_export(
             data=ExtractionExportStartedResponse(job_id=task.id),
             trace_id=trace_id,
         ).model_dump(),
+    )
+
+
+# ======================================================================
+# POST /projects/{project_id}/extraction-export/preview
+# ======================================================================
+
+
+@router.post(
+    "/{project_id}/extraction-export/preview",
+    response_model=ApiResponse[ExtractionExportPreviewRead],
+    summary="Preview what an extraction export would include",
+    responses={
+        409: {"description": "The scope is not available yet (scope=external)"},
+    },
+)
+@limiter.limit("60/minute")
+async def preview_extraction_export(
+    request: Request,
+    project_id: UUID,
+    payload: ExtractionExportPreviewRequest,
+    db: DbSession,
+    user: CurrentUser,
+) -> JSONResponse | ApiResponse[ExtractionExportPreviewRead]:
+    """Same authorization, scope resolution and eligibility as the export; writes nothing."""
+    trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
+    req = ExportRequest(
+        project_id=project_id,
+        template_id=payload.template_id,
+        mode=ExportMode(payload.mode.value),
+        article_ids=tuple(payload.article_ids),
+        reviewer_id=payload.reviewer_id,
+        include_ai_metadata=False,
+        anonymize_reviewer_names=False,
+        shape=ExportShape.COMPLETE,
+        scope=payload.scope,
+    )
+    try:
+        preview = await preview_export(db, req, user_id=user.sub)
+    except (AuthorizationError, NotFoundError, ValidationError) as exc:
+        return _failure(exc, trace_id)
+    return ApiResponse.success(
+        data=ExtractionExportPreviewRead(
+            scope=payload.scope,
+            resolved_count=preview.resolved_count,
+            exportable_count=preview.exportable_count,
+            omitted=[
+                ExportOmittedRead(article_id=a, reason=r)  # type: ignore[arg-type]
+                for a, r in (preview.omitted if payload.include_omitted else ())
+            ],
+        ),
+        trace_id=trace_id,
     )
 
 

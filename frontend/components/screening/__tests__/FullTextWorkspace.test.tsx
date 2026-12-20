@@ -53,6 +53,9 @@ import {
   VIEWER,
 } from './screeningWorkspace.fixtures';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 const FILES_URL = '*/api/v1/articles/:articleId/files';
 const TEXT_BLOCKS_URL = '*/api/v1/article-files/:fileId/text-blocks';
 

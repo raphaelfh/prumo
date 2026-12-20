@@ -162,6 +162,8 @@ describe('BatchDetailsSheet', () => {
     expect(lastDialogProps?.open).toBe(true);
     expect(lastDialogProps?.articleIds).toEqual(['a-needs-attention']);
     expect(lastDialogProps?.defaultSkipExisting).toBe(false);
+    // An earlier batch's ids are not a scope selection: the retry starts without one.
+    expect(lastDialogProps).not.toHaveProperty('scope');
   });
 
   it('labels an agent-started batch with its token name', () => {

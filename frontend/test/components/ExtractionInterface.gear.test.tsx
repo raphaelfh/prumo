@@ -33,6 +33,8 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'user-1'},
 vi.mock('@/services/articlesService', () => ({
   fetchProjectArticles: vi.fn(() => new Promise(() => {})),
 }));
+vi.mock('@/services/articleScopeService', async () =>
+  (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
   useTemplateConfigCaches: () => ({invalidateAfterImport: vi.fn()}),
 }));

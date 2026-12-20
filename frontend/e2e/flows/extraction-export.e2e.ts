@@ -99,6 +99,13 @@ test.describe("Extraction export — API surface", () => {
     expect(paths).toContain(
       "/api/v1/projects/{project_id}/extraction-export/reviewers",
     );
+    expect(paths).toContain(
+      "/api/v1/projects/{project_id}/extraction-export/preview",
+    );
+    // `article_scope` was replaced by `scope` and is gone from the contract.
+    expect(
+      JSON.stringify(schema.components?.schemas?.ExtractionExportRequest),
+    ).not.toContain("article_scope");
   });
 
   test("non-member call returns 403 with the envelope error.message", async ({ request }) => {
@@ -115,7 +122,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: ["00000000-0000-0000-0000-000000000001"],
         },
       },
@@ -147,7 +154,7 @@ test.describe("Extraction export — API surface", () => {
           template_id: env.templateId,
           mode: "single_user",
           // reviewer_id intentionally omitted
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
         },
       },
@@ -175,7 +182,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
           include_ai_metadata: false,
           anonymize_reviewer_names: false,
@@ -201,6 +208,58 @@ test.describe("Extraction export — API surface", () => {
     expect(buf.length).toBeGreaterThan(100);
     // Bytes start with the ZIP magic number.
     expect(buf.slice(0, 4).toString("hex")).toBe("504b0304");
+  });
+
+  test("scope=external is a 409 SCOPE_UNAVAILABLE envelope", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_PROJECT_ID",
+      "E2E_TEMPLATE_ID",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const res = await request.post(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
+      {
+        headers: authHeaders(env.authToken!, createTraceId("e2e-export-external")),
+        data: {
+          template_id: env.templateId,
+          mode: "consensus",
+          scope: "external",
+          shape: "dictionary",
+        },
+      },
+    );
+    expect(res.status()).toBe(409);
+    const body = await res.json();
+    expect(body.ok).toBe(false);
+    expect(body.error?.code).toBe("SCOPE_UNAVAILABLE");
+  });
+
+  test("scope=all with no article_ids and shape=dictionary is accepted", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_PROJECT_ID",
+      "E2E_TEMPLATE_ID",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const res = await request.post(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
+      {
+        headers: authHeaders(env.authToken!, createTraceId("e2e-export-dictionary")),
+        data: {
+          template_id: env.templateId,
+          mode: "consensus",
+          scope: "all",
+          shape: "dictionary",
+        },
+      },
+    );
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain(XLSX_MIME);
   });
 
   test("reviewers picker endpoint returns an array", async ({ request }) => {
@@ -240,7 +299,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
           include_ai_metadata: true,
         },

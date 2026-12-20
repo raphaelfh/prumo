@@ -37,6 +37,9 @@ import {
   titleButton,
 } from './screeningWorkspace.fixtures';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 beforeEach(() => {
   vi.mocked(toast).mockClear();
   vi.mocked(toast.success).mockClear();

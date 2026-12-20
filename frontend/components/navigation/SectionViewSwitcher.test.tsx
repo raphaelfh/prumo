@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
@@ -19,7 +20,25 @@ function renderWith(activeTab: string) {
   );
 }
 
+function Search() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
 describe('SectionViewSwitcher', () => {
+  it('keeps ?scope= when the Extraction view changes', async () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'extractor', loading: false });
+    render(
+      <MemoryRouter initialEntries={['/projects/p1?tab=extraction&scope=all']}>
+        <SectionViewSwitcher />
+        <Search />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'tabDashboard' }));
+    expect(screen.getByTestId('search').textContent).toContain('scope=all');
+    expect(screen.getByTestId('search').textContent).toContain('extractionTab=dashboard');
+  });
+
+
   it('renders nothing for a section without views', () => {
     roleMock.mockReturnValue({ isManager: false, role: null, loading: false });
     const { container } = renderWith('articles');

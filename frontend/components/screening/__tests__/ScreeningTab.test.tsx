@@ -26,6 +26,9 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import type {components} from '@/types/api/schema';
 import {server} from '@/test/mocks/server';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 type ConfigRead = components['schemas']['ScreeningConfigRead'];
 type Row = components['schemas']['ScreeningRecordRow'];
 

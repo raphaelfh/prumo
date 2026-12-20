@@ -704,7 +704,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
           template_id: fixture.projectTemplateId,
           mode: "single_user",
           reviewer_id: ownerId,
-          article_scope: "selected_only",
+          scope: "all",
           article_ids: [TRACE_ARTICLE_ID],
           include_ai_metadata: false,
           anonymize_reviewer_names: false,

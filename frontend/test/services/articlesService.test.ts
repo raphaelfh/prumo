@@ -25,7 +25,6 @@ import type {ErrorResult} from '@/lib/error-utils';
 import {
   fetchProjectArticles,
   insertArticle,
-  loadExtractionTableArticles,
   selectAllProjectArticles,
   uploadArticleFile,
 } from '@/services/articlesService';
@@ -197,7 +196,6 @@ describe('articlesService — project article lists', () => {
 
   type ListLoader = (projectId: string) => Promise<ErrorResult<unknown[]>>;
   const loaders: Array<[string, ListLoader]> = [
-    ['loadExtractionTableArticles', loadExtractionTableArticles],
     ['fetchProjectArticles', fetchProjectArticles],
   ];
 

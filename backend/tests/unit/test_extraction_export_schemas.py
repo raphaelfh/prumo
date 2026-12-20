@@ -11,7 +11,6 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.extraction_export import (
-    ExtractionArticleScope,
     ExtractionExportCancelResponse,
     ExtractionExportMode,
     ExtractionExportRequest,
@@ -37,18 +36,6 @@ class TestExtractionExportMode:
         }
 
 
-class TestExtractionArticleScope:
-    def test_members_and_values(self) -> None:
-        assert ExtractionArticleScope.CURRENT_LIST == "current_list"
-        assert ExtractionArticleScope.SELECTED_ONLY == "selected_only"
-
-    def test_member_set(self) -> None:
-        assert {m.value for m in ExtractionArticleScope} == {
-            "current_list",
-            "selected_only",
-        }
-
-
 class TestExtractionExportRequestDefaults:
     def test_minimal_construction_applies_defaults(self) -> None:
         req = ExtractionExportRequest(
@@ -56,7 +43,7 @@ class TestExtractionExportRequestDefaults:
             article_ids=[uuid4()],
         )
         assert req.mode == ExtractionExportMode.CONSENSUS
-        assert req.article_scope == ExtractionArticleScope.CURRENT_LIST
+        assert req.scope is None
         assert req.reviewer_id is None
         assert req.include_ai_metadata is False
         assert req.anonymize_reviewer_names is False
@@ -69,7 +56,7 @@ class TestExtractionExportRequestDefaults:
             template_id=tid,
             mode=ExtractionExportMode.SINGLE_USER,
             reviewer_id=rid,
-            article_scope=ExtractionArticleScope.SELECTED_ONLY,
+            scope="included",
             article_ids=[aid],
             include_ai_metadata=True,
             anonymize_reviewer_names=True,
@@ -78,7 +65,7 @@ class TestExtractionExportRequestDefaults:
         assert req.reviewer_id == rid
         assert req.article_ids == [aid]
         assert req.mode == ExtractionExportMode.SINGLE_USER
-        assert req.article_scope == ExtractionArticleScope.SELECTED_ONLY
+        assert req.scope == "included"
 
 
 class TestExtractionExportRequestArticleIds:
@@ -100,9 +87,13 @@ class TestExtractionExportRequestArticleIds:
         req = ExtractionExportRequest(template_id=uuid4(), article_ids=ids)
         assert req.article_ids == ids
 
-    def test_article_ids_required(self) -> None:
-        with pytest.raises(ValidationError):
-            ExtractionExportRequest(template_id=uuid4())  # type: ignore[call-arg]
+    def test_scope_alone_is_enough_for_any_shape(self) -> None:
+        req = ExtractionExportRequest(template_id=uuid4(), scope="included")
+        assert req.article_ids == []
+
+    def test_no_ids_and_no_scope_is_rejected_for_complete(self) -> None:
+        with pytest.raises(ValidationError, match="scope is set"):
+            ExtractionExportRequest(template_id=uuid4())
 
     def test_template_id_required(self) -> None:
         with pytest.raises(ValidationError):
@@ -118,12 +109,12 @@ class TestExtractionExportRequestEnums:
                 mode="not_a_mode",
             )
 
-    def test_invalid_article_scope_rejected(self) -> None:
+    def test_invalid_scope_rejected(self) -> None:
         with pytest.raises(ValidationError):
             ExtractionExportRequest(
                 template_id=uuid4(),
                 article_ids=[uuid4()],
-                article_scope="everything",
+                scope="everything",
             )
 
     def test_mode_accepts_raw_string_value(self) -> None:
@@ -177,7 +168,7 @@ class TestExtractionExportRequestConfig:
             "template_id",
             "mode",
             "reviewer_id",
-            "article_scope",
+            "scope",
             "article_ids",
             "include_ai_metadata",
             "anonymize_reviewer_names",

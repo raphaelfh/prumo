@@ -7,6 +7,7 @@
  */
 import type {QueryClient} from '@tanstack/react-query';
 
+import type {ListScope} from '@/lib/scope';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
@@ -23,6 +24,11 @@ export const screeningKeys = {
       : ([...screeningKeys.project(projectId), 'records'] as const),
   prisma: (projectId: string) => [...screeningKeys.project(projectId), 'prisma'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
+  /** The review-scope read: under `project`, so every screening write refreshes it. */
+  scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
+  /** What an export of `request` would include; refreshed with every screening write. */
+  exportPreview: (projectId: string, request: unknown) =>
+    [...screeningKeys.project(projectId), 'export-preview', request] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
 

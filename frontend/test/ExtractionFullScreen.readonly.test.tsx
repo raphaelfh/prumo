@@ -71,6 +71,9 @@ vi.mock("@prumo/pdf-viewer", async () => {
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 
 import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermissions";
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderExtractionPage } from "./helpers/runScreenRender";
 import { apiClient } from "@/integrations/api";
 import {

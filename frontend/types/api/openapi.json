@@ -1388,6 +1388,54 @@
         "title": "ApiResponse[ExtractionExportCancelResponse]",
         "type": "object"
       },
+      "ApiResponse_ExtractionExportPreviewRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionExportPreviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ExtractionExportPreviewRead]",
+        "type": "object"
+      },
       "ApiResponse_ExtractionExportStatusResponse_": {
         "properties": {
           "data": {
@@ -5539,6 +5587,22 @@
             "title": "Project Id",
             "type": "string"
           },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "included",
+                  "all",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
           "skip_articles_with_ai_suggestions": {
             "default": true,
             "title": "Skip Articles With Ai Suggestions",
@@ -6436,6 +6500,35 @@
         "title": "ExportCancelResponse",
         "type": "object"
       },
+      "ExportOmittedRead": {
+        "description": "One article an export would leave out, with the reason.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "outside_scope",
+              "no_run",
+              "pending",
+              "extract",
+              "consensus",
+              "cancelled",
+              "no_decisions_from_reviewer"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "reason"
+        ],
+        "title": "ExportOmittedRead",
+        "type": "object"
+      },
       "ExportProgress": {
         "description": "Progresso do export (optional).",
         "properties": {
@@ -6580,15 +6673,6 @@
         ],
         "title": "ExportStatusResponse",
         "type": "object"
-      },
-      "ExtractionArticleScope": {
-        "description": "Universe of candidate articles to consider before mode eligibility.",
-        "enum": [
-          "current_list",
-          "selected_only"
-        ],
-        "title": "ExtractionArticleScope",
-        "type": "string"
       },
       "ExtractionBatchCounts": {
         "properties": {
@@ -7009,6 +7093,101 @@
         "title": "ExtractionExportMode",
         "type": "string"
       },
+      "ExtractionExportPreviewRead": {
+        "description": "Counts, and optionally the omitted articles, of a would-be export.",
+        "properties": {
+          "exportable_count": {
+            "description": "Of those, the reports the mode would write.",
+            "title": "Exportable Count",
+            "type": "integer"
+          },
+          "omitted": {
+            "items": {
+              "$ref": "#/components/schemas/ExportOmittedRead"
+            },
+            "title": "Omitted",
+            "type": "array"
+          },
+          "resolved_count": {
+            "description": "Reports in the scope after intersecting article_ids.",
+            "title": "Resolved Count",
+            "type": "integer"
+          },
+          "scope": {
+            "enum": [
+              "included",
+              "all",
+              "external"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "resolved_count",
+          "exportable_count",
+          "omitted"
+        ],
+        "title": "ExtractionExportPreviewRead",
+        "type": "object"
+      },
+      "ExtractionExportPreviewRequest": {
+        "additionalProperties": false,
+        "description": "What an export would include; the same ids and eligibility the export itself uses.",
+        "properties": {
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Article Ids",
+            "type": "array"
+          },
+          "include_omitted": {
+            "default": false,
+            "description": "When false only the counts are returned and omitted stays empty.",
+            "title": "Include Omitted",
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExtractionExportMode",
+            "default": "consensus"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "scope": {
+            "enum": [
+              "included",
+              "all",
+              "external"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_id",
+          "scope"
+        ],
+        "title": "ExtractionExportPreviewRequest",
+        "type": "object"
+      },
       "ExtractionExportRequest": {
         "description": "Start an extraction export.",
         "properties": {
@@ -7019,18 +7198,13 @@
             "type": "boolean"
           },
           "article_ids": {
-            "description": "Candidate article ids (resolved by the caller per article_scope). May be empty only when shape=dictionary.",
+            "description": "Candidate article ids. Optional when scope is set or shape=dictionary; ids outside the scope are omitted.",
             "items": {
               "format": "uuid",
               "type": "string"
             },
             "title": "Article Ids",
             "type": "array"
-          },
-          "article_scope": {
-            "$ref": "#/components/schemas/ExtractionArticleScope",
-            "default": "current_list",
-            "description": "Article universe before mode eligibility."
           },
           "include_ai_metadata": {
             "default": false,
@@ -7056,6 +7230,23 @@
             "description": "Required when mode=single_user. Caller may only target other reviewers if they hold the project manager role.",
             "title": "Reviewer Id"
           },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "included",
+                  "all",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Review scope the server resolves itself (included, all, external). When set it is intersected with article_ids; an empty article_ids then means every article in scope.",
+            "title": "Scope"
+          },
           "shape": {
             "$ref": "#/components/schemas/ExtractionExportShape",
             "default": "complete",
@@ -7069,8 +7260,7 @@
           }
         },
         "required": [
-          "template_id",
-          "article_ids"
+          "template_id"
         ],
         "title": "ExtractionExportRequest",
         "type": "object"
@@ -17511,6 +17701,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "An AI batch is already running for this tool, or reports left the review scope"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -19734,6 +19927,68 @@
           }
         ],
         "summary": "Start an extraction export",
+        "tags": [
+          "extraction-export"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/extraction-export/preview": {
+      "post": {
+        "description": "Same authorization, scope resolution and eligibility as the export; writes nothing.",
+        "operationId": "preview_extraction_export_api_v1_projects__project_id__extraction_export_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractionExportPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExtractionExportPreviewRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The scope is not available yet (scope=external)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Preview what an extraction export would include",
         "tags": [
           "extraction-export"
         ]

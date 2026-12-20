@@ -69,8 +69,10 @@
  * genuinely means a single-article worklist.
  *
  * The pager itself is also a load race, not just a fixture-order trap: the
- * ready-state render (and its Back button) can commit before the article
- * worklist query (`useProjectWorklist`) has actually resolved, so
+ * ready-state render (and its Back button) can commit before the scoped article
+ * worklist (`useRunWorklist`, which reads `useProjectWorklist` for the scope
+ * in `?scope=`, defaulting to every article on an unconfigured project) has
+ * actually resolved, so
  * sampling the pager once — right after the Back button becomes visible —
  * can read a transient zero-button state and misreport a multi-article
  * project as "single article". `waitFor({ state: "visible" })` on the pager
@@ -93,14 +95,14 @@ test.describe.configure({ mode: "serial" });
 const FORM_PANEL = '[data-scroll-container="extraction-form"]';
 
 /** Log in, open the fixture article, and wait for the pager to settle. */
-async function openFixtureArticle(page: Page) {
+async function openFixtureArticle(page: Page, search = "") {
   const missing = missingEnvKeys(REQUIRED);
   test.skip(missing.length > 0, `Missing required env: ${missing.join(", ")}`);
 
   const env = loadE2EEnv();
   const articleUrl = `${env.frontendUrl}/projects/${env.projectId}/extraction/${env.articleId}`;
   await loginViaUi(page);
-  await page.goto(articleUrl);
+  await page.goto(`${articleUrl}${search}`);
 
   // The Back button confirms the page reached SOME ready render (a fast,
   // clear failure if login or routing is broken) — it is deliberately NOT
@@ -214,6 +216,12 @@ test.describe("Extraction article pager", () => {
 
   test("the pager renders two buttons and an inert counter", async ({ page }) => {
     const { pager } = await openFixtureArticle(page);
+    await expect(pager.getByRole("button")).toHaveCount(2);
+    await expect(pager).toContainText(/\d+\s*\/\s*\d+/);
+  });
+
+  test("the pager also renders with ?scope=all", async ({ page }) => {
+    const { pager } = await openFixtureArticle(page, "?scope=all");
     await expect(pager.getByRole("button")).toHaveCount(2);
     await expect(pager).toContainText(/\d+\s*\/\s*\d+/);
   });

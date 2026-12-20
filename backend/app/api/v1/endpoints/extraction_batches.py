@@ -16,7 +16,8 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps.security import ensure_project_reviewer, get_current_user_sub
 from app.core.deps import DbSession
-from app.schemas.common import ApiResponse
+from app.core.error_handler import AppError
+from app.schemas.common import ApiErrorCode, ApiResponse
 from app.schemas.extraction_batch import (
     CreateExtractionBatchRequest,
     ExtractionBatchDetail,
@@ -61,6 +62,12 @@ async def _detail(db: DbSession, owner_id: UUID, batch_id: UUID) -> ExtractionBa
     "",
     response_model=ApiResponse[ExtractionBatchDetail],
     status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        409: {
+            "description": "An AI batch is already running for this tool, "
+            "or reports left the review scope"
+        }
+    },
 )
 @limiter.limit("5/minute")
 async def start_extraction_batch(
@@ -76,6 +83,13 @@ async def start_extraction_batch(
     except QueueUnavailableError:
         return _queue_unavailable(trace_id)
     except BatchScopeError as exc:
+        if exc.left_scope:
+            raise AppError(
+                code=ApiErrorCode.BATCH_SCOPE_CHANGED.value,
+                message="Some reports are no longer in the review scope. Nothing was started.",
+                status_code=409,
+                details={"article_ids": [str(a) for a in exc.left_scope]},
+            ) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await db.commit()
     kick_batch(started.batch_id)
