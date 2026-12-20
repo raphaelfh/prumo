@@ -30,6 +30,7 @@ import {connectedApps} from './connectedApps';
 import {screening} from './screening';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
+import {external} from './external';
 
 export {
     common,
@@ -71,6 +72,7 @@ const copy = {
     screening,
     duplicates,
     protocol,
+    external,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

@@ -509,16 +509,16 @@ export function ArticlesList({
   };
 
   // The selection can outlive its rows (deleted from a row menu, removed by a refetch);
-  // the server refuses a batch with an unknown id, so bulk delete sends only ids still listed.
+  // the server refuses a batch with an unknown id, so bulk actions send only ids still listed.
   const listedIds = new Set(articles.map(a => a.id));
-  const bulkDeleteIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
+  const selectedListedIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
 
   // Delete multiple articles
   const handleBulkDelete = async () => {
-    if (bulkDeleteIds.length === 0) return;
+    if (selectedListedIds.length === 0) return;
 
     setDeleting(true);
-    const result = await deleteArticles(projectId, {mode: 'ids', ids: bulkDeleteIds});
+    const result = await deleteArticles(projectId, {mode: 'ids', ids: selectedListedIds});
     setDeleting(false);
     setBulkDeleteDialogOpen(false);
 
@@ -1234,10 +1234,9 @@ export function ArticlesList({
                                 />
                             ) : (
                                 <ArticlesSelectionBar
-                                    selectedCount={selectedArticles.size}
-                                    isManager={isManager}
-                                    onDelete={() => setBulkDeleteDialogOpen(true)}
-                                    deleting={deleting}
+                                    projectId={projectId} articleIds={selectedListedIds} selectedCount={selectedArticles.size}
+                                    isManager={isManager} deleting={deleting} onDelete={() => setBulkDeleteDialogOpen(true)}
+                                    onSelected={() => { setSelectedArticles(new Set()); onArticlesChange(); }}
                                 />
                             )}
                         </div>
@@ -1282,7 +1281,7 @@ export function ArticlesList({
         bulkOpen={bulkDeleteDialogOpen}
         onBulkOpenChange={setBulkDeleteDialogOpen}
         onConfirmBulkDelete={handleBulkDelete}
-        bulkCount={bulkDeleteIds.length}
+        bulkCount={selectedListedIds.length}
         deleting={deleting}
       />
 
