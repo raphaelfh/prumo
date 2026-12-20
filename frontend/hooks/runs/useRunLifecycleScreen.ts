@@ -15,19 +15,21 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import { useExpectedReviewerCount } from '@/hooks/runs/useExpectedReviewerCount';
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
+import { useScopeSelection } from '@/hooks/shared/useScopeSelection';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
 import type { ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
 import { toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
 import { nextArticleTarget } from '@/lib/extraction/worklistNav';
+import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
 import { buildTransition, type TransitionGate } from '@/lib/runs/buildTransition';
 import { assessExtractionFinalize } from '@/lib/runs/extractionFinalizeGate';
 import { runScreenSpec, type RunScreenKind } from '@/lib/runs/runScreenKind';
@@ -73,19 +75,32 @@ export function useRunWorklist(p: {
   articleRoute: (articleId: string) => string;
 }) {
   const navigate = useNavigate();
-  const { worklist, isLoading, error } = useProjectWorklist(p.projectId, 'all');
+  const [searchParams] = useSearchParams();
+  // The scope the list the user came from showed (`?scope=`): the pager pages
+  // through it, and every route this hook builds keeps it. Without a param the
+  // default rule applies and the URLs stay clean.
+  const selection = useScopeSelection(p.projectId ?? '');
+  const listScope = selection.status === 'ready' ? selection.scope : null;
+  const requested =
+    selection.status === 'ready' ? selection.requested : parseScopeParam(searchParams.get(SCOPE_PARAM));
+  const scoped = useProjectWorklist(p.projectId, listScope);
+  // The open article is named from the whole project: a report outside the
+  // scope still opens (it just has no pager).
+  const everything = useProjectWorklist(p.projectId, listScope === null ? null : 'all');
   const currentId = p.articleId ?? '';
-  const exitRoute = `/projects/${p.projectId}?tab=${runScreenSpec(p.kind).projectTab}`;
+  const keep = (path: string) => (requested ? withScopeParam(path, requested) : path);
+  const exitRoute = keep(`/projects/${p.projectId}?tab=${runScreenSpec(p.kind).projectTab}`);
   return {
-    articles: worklist,
-    isLoading,
-    error,
+    articles: scoped.worklist,
+    currentArticle: everything.worklist.find((a) => a.id === currentId) ?? null,
+    isLoading: selection.status === 'loading' || scoped.isLoading || everything.isLoading,
+    error: scoped.error ?? everything.error ?? (selection.status === 'error' ? selection.error : null),
     currentId,
     exitRoute,
-    goToArticle: (articleId: string) => navigate(p.articleRoute(articleId)),
+    goToArticle: (articleId: string) => navigate(keep(p.articleRoute(articleId))),
     goToNextArticle: () => {
-      const nextId = nextArticleTarget(worklist, currentId);
-      navigate(nextId ? p.articleRoute(nextId) : exitRoute);
+      const nextId = nextArticleTarget(scoped.worklist, currentId);
+      navigate(nextId ? keep(p.articleRoute(nextId)) : exitRoute);
     },
     exit: () => navigate(exitRoute),
   };
