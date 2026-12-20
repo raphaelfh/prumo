@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-10-23
+last_reviewed: 2026-12-18
 owner: '@raphaelfh'
 ---
 
@@ -44,9 +44,19 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   supersedes the closed PR #7 and records why that attempt was rejected.
   **v1 approved 2026-10-23** in
   [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md):
-  PubMed import, human title/abstract screening and PRISMA counts (slice A),
-  then an AI pre-screen with on-read calibration (slice B). It narrows the
-  05-03 design, which stays background.
+  PubMed import, human title/abstract screening and PRISMA counts (slice A —
+  implemented in repo alongside full-text screening and deterministic
+  deduplication), then an AI pre-screen with on-read calibration (slice B —
+  remaining). It narrows the 05-03 design, which stays background.
+- [ ] **General RCT & additional review-type parity** — prumo remains focused on
+  prediction, diagnostic, and ML-in-health reviews (`CHARMS`, `CHARMS-MM`,
+  `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and
+  other review types (`RoB 2`, `ROBINS-I`, `NOS`, `JBI` with per-study tool
+  assignment, `NCT`/`DRKS` trial linking, `Clinical Toolbox`, `GRADE`, embedded
+  R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
+  registration integrations) is deferred to a future cycle. The current Protocol
+  implementation adds structured PROSPERO fields and Markdown export. Its
+  sidebar routing fix is tracked in the [Puraite UX review](./reference/puraite-ux-review.md).
 
 ## Recently shipped (2026-Q2)
 
