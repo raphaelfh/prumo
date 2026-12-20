@@ -23,7 +23,7 @@ from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.prisma import PrismaCountsRead, PrismaReasonCount, PrismaSourceCount
-from app.services.screening_outcome import AssignmentState
+from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_review_service import assignment_states, full_text_candidates
 from app.services.screening_settings import reviewer_count_of
 
@@ -100,7 +100,7 @@ def reports_box(states: Sequence[AssignmentState]) -> ReportsBox:
             without_outcome += 1
         elif outcome.decision == "not_retrieved":
             not_retrieved += 1
-        elif outcome.decision == "include":
+        elif is_include(state):
             included += 1
         elif outcome.exclusion_reason:
             by_reason[outcome.exclusion_reason] += 1
