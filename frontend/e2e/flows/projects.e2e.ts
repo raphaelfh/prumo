@@ -63,4 +63,22 @@ test.describe("Projects navigation flows", () => {
     ).toContainText("Unknown project");
     expect(page.url()).toContain("/projects/00000000-0000-0000-0000-000000000000");
   });
+
+  test("creating a project opens it on an empty Articles page with Import references", async ({ page }) => {
+    const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD"]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    await loginViaUi(page);
+    await page.getByRole("button", { name: "New Project" }).first().click();
+    await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(`E2E entry ${Date.now()}`);
+    await page.getByRole("button", { name: "Create Project" }).click();
+
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+    await expect(page.getByText("No articles yet")).toBeVisible();
+    await page.getByRole("button", { name: "Import references" }).click();
+    for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
+      await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    }
+    await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
+  });
 });
