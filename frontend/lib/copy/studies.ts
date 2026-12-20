@@ -49,4 +49,11 @@ export const studies = {
   errorPrimaryExists: 'This study already has a primary report. Reverse it first, or link this one as secondary.',
   errorNotFound: 'One of these reports is no longer available in this project.',
   errorGeneric: 'The reports could not be linked. Try again.',
+  reverseAction: 'Reverse link of {{title}}',
+  reverseTitle: 'Reverse the link of {{title}}?',
+  reverseBody:
+    'The report stays in the project and keeps its screening and extraction. The link is kept in the history with your name.',
+  reverseConfirm: 'Reverse link',
+  reversing: 'Reversing…',
+  errorReverse: 'The link could not be reversed. Try again.',
 } as const;

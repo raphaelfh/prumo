@@ -38,3 +38,15 @@ export function postStudyReport(
     'studiesService.postStudyReport',
   );
 }
+
+/** Reverse a link: the row stays in the history with who reversed it. Manager only. */
+export function deleteStudyReport(
+  projectId: string,
+  studyId: string,
+  articleId: string,
+): Promise<ErrorResult<StudyRead>> {
+  return toResult(
+    () => apiClient<StudyRead>(`${base(projectId)}/${studyId}/reports/${articleId}`, {method: 'DELETE'}),
+    'studiesService.deleteStudyReport',
+  );
+}

@@ -3,10 +3,13 @@
  * reports with role and justification, and the history of reversed links. Every project
  * member reads it. Related publications are not duplicates: both reports stay live.
  */
+import {Unlink} from 'lucide-react';
 import {useState} from 'react';
 
 import {LinkRelatedReportDialog} from '@/components/articles/LinkRelatedReportDialog';
+import {ReverseLinkDialog} from '@/components/articles/ReverseLinkDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -44,7 +47,14 @@ function PanelSkeleton() {
   );
 }
 
-function ReportItem({report, isThis}: {report: StudyReportRead; isThis: boolean}) {
+interface ReportItemProps {
+  report: StudyReportRead;
+  isThis: boolean;
+  /** Set for a manager on a report that is not this one: opens the reverse confirmation. */
+  onReverse?: () => void;
+}
+
+function ReportItem({report, isThis, onReverse}: ReportItemProps) {
   const who = report.created_by_name ?? t('studies', 'unknownUser');
   const meta = [report.journal_title, report.publication_year, report.doi, report.pmid && `PMID ${report.pmid}`]
     .filter(Boolean)
@@ -58,6 +68,14 @@ function ReportItem({report, isThis}: {report: StudyReportRead; isThis: boolean}
           <Badge variant={report.role === 'primary' ? 'default' : 'secondary'}>
             {report.role === 'primary' ? t('studies', 'rolePrimary') : t('studies', 'roleSecondary')}
           </Badge>
+          {onReverse && (
+            <IconButton
+              size="icon-xs"
+              label={fill(t('studies', 'reverseAction'), {title: report.title || t('studies', 'untitled')})}
+              icon={<Unlink className="h-3.5 w-3.5" strokeWidth={1.5} />}
+              onClick={onReverse}
+            />
+          )}
         </span>
       </div>
       {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
@@ -74,6 +92,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
   const {isManager, loading: roleLoading} = useProjectMemberRole(projectId);
   const library = useLibraryArticlesQuery(projectId);
   const [linking, setLinking] = useState(false);
+  const [reversing, setReversing] = useState<StudyReportRead | null>(null);
 
   if (query.isPending) return <PanelSkeleton />;
   if (query.isError) {
@@ -103,7 +122,12 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
           <h3 className="text-sm font-medium text-foreground">{found.study.label}</h3>
           <ul aria-label={t('studies', 'reportsHeading')} className="flex flex-col gap-2">
             {liveReports(found.study).map((report) => (
-              <ReportItem key={report.article_id} report={report} isThis={report.article_id === articleId} />
+              <ReportItem
+                key={report.article_id}
+                report={report}
+                isThis={report.article_id === articleId}
+                onReverse={isManager && report.article_id !== articleId ? () => setReversing(report) : undefined}
+              />
             ))}
           </ul>
         </section>
@@ -129,6 +153,16 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
           linkedLabels={linkedStudyLabels(query.data.studies)}
           open
           onOpenChange={setLinking}
+        />
+      )}
+
+      {reversing && found && (
+        <ReverseLinkDialog
+          projectId={projectId}
+          studyId={found.study.id}
+          articleId={reversing.article_id}
+          title={reversing.title}
+          onOpenChange={(open) => !open && setReversing(null)}
         />
       )}
 

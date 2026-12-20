@@ -8,6 +8,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {ApiError} from '@/integrations/api/client';
 import {invalidateStudies, screeningKeys} from '@/lib/query-keys/screening';
 import {
+  deleteStudyReport,
   fetchStudies,
   postStudy,
   postStudyReport,
@@ -50,6 +51,19 @@ export function useLinkReport(projectId: string) {
   return useMutation<StudyRead, ApiError, {studyId: string; body: StudyReportWrite}>({
     mutationFn: async ({studyId, body}) => {
       const result = await postStudyReport(projectId, studyId, body);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateStudies(queryClient, projectId),
+  });
+}
+
+/** Reverse one link; the row stays in the history. */
+export function useReverseReport(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<StudyRead, ApiError, {studyId: string; articleId: string}>({
+    mutationFn: async ({studyId, articleId}) => {
+      const result = await deleteStudyReport(projectId, studyId, articleId);
       if (!result.ok) throw result.error;
       return result.data;
     },
