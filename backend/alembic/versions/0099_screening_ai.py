@@ -14,7 +14,7 @@ decided, defeating the hidden-AI protocol; only the API decides who sees one.
 and ``ai_visible_at_decision`` (``NOT NULL DEFAULT false``, metadata-only on
 PG >= 11), tied by the ``ai_flag`` CHECK. Existing rows keep ``false`` / NULL.
 ``ai_usage_ledger.pass_kind`` accepts ``screen``: the CHECK is dropped and
-re-created, no row is written.
+re-added ``NOT VALID`` then validated (short lock), no row is written.
 
 Downgrade deletes the ``ai_usage_ledger`` rows with ``pass_kind = 'screen'``
 BEFORE narrowing the CHECK, drops the columns, then both tables (their policy,
@@ -54,10 +54,16 @@ _SHAPE = (
 
 
 def _pass_kind(expression: str) -> None:
-    # The create helper prefixes the short name (``ck_<table>_<name>``); a raw
-    # DROP names the full constraint.
+    # Raw DDL names the full constraint (``ck_<table>_<name>``). NOT VALID then VALIDATE
+    # keeps the ACCESS EXCLUSIVE lock to the swap: the scan runs under a weaker lock.
     op.execute("ALTER TABLE public.ai_usage_ledger DROP CONSTRAINT ck_ai_usage_ledger_pass_kind")
-    op.create_check_constraint("pass_kind", "ai_usage_ledger", expression, schema="public")
+    op.execute(
+        "ALTER TABLE public.ai_usage_ledger ADD CONSTRAINT ck_ai_usage_ledger_pass_kind "
+        f"CHECK ({expression}) NOT VALID"
+    )
+    op.execute(
+        "ALTER TABLE public.ai_usage_ledger VALIDATE CONSTRAINT ck_ai_usage_ledger_pass_kind"
+    )
 
 
 def upgrade() -> None:

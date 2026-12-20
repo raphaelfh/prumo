@@ -69,6 +69,11 @@ def test_input_text_is_title_then_abstract_and_caps_the_abstract() -> None:
     assert capped == "T\n\n" + "x" * prompt.MAX_ABSTRACT_CHARS
 
 
+def test_input_text_caps_the_title() -> None:
+    text = prompt.render_input_text("t" * (prompt.MAX_TITLE_CHARS + 50), "A")
+    assert text == "t" * prompt.MAX_TITLE_CHARS + "\n\nA"
+
+
 def test_capped_abstract_is_the_text_the_quote_check_must_use() -> None:
     long = "y" * (prompt.MAX_ABSTRACT_CHARS + 10)
     assert prompt.cap_abstract(long) == "y" * prompt.MAX_ABSTRACT_CHARS

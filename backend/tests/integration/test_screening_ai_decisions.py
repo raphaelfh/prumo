@@ -218,3 +218,24 @@ async def test_a_stale_id_on_a_ruling_is_refused(db_session: AsyncSession) -> No
     )
     assert refused.status_code == 409 and refused.json()["error"]["code"] == STALE
     assert await _rulings(db_session, assignment) == []
+
+
+async def test_a_never_seated_manager_ruling_is_stored_hidden_and_sees_no_suggestion(
+    db_session: AsyncSession,
+) -> None:
+    """A manager-arbitrator is blinded by the visibility predicate even with the switch on:
+    their ruling stores no suggestion, and a claimed id is refused as stale."""
+    project_id, assignment, ruled_on, suggestion, _arb = await _conflict(db_session, visible=True)
+    manager = await add_member(db_session, project_id, "manager")
+    await db_session.commit()
+    refused = await _rule(
+        db_session, manager, assignment, ruled_on, ai_suggestion_id=str(suggestion)
+    )
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == STALE
+    ruled = await _rule(db_session, manager, assignment, ruled_on)
+    assert ruled.status_code == 200, ruled.text
+    assert ruled.json()["data"]["ai_suggestion"] is None
+    assert [
+        (r.ai_suggestion_id, r.ai_visible_at_decision)
+        for r in await _rulings(db_session, assignment)
+    ] == [(None, False)]

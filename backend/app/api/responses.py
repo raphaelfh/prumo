@@ -14,7 +14,7 @@ def queue_unavailable_response(trace_id: str) -> JSONResponse:
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content=ApiResponse.failure(
             code="SERVICE_UNAVAILABLE",
-            message="Background extraction queue is unavailable. Please try again later.",
+            message="The background queue is unavailable. Please try again later.",
             trace_id=trace_id,
         ).model_dump(),
     )

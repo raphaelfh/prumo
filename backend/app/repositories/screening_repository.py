@@ -65,8 +65,9 @@ def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElemen
     return exists().where(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
 
 
-# THE queue order (the queue, the AI run selection and the calibration prefix use it): oldest enrollment first, then md5(assignment id) — a stable
-# shuffle within an enrollment that is the same for every reviewer.
+# THE queue order (the queue, the AI run selection and the calibration prefix use it):
+# oldest enrollment first, then md5(assignment id), a stable shuffle within an enrollment
+# that is the same for every reviewer.
 QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
 
 

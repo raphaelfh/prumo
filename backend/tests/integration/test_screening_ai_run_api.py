@@ -19,7 +19,10 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.llm.prompts import screening_title_abstract as prompt_module
 from app.models.screening_ai import ScreeningAiRun
+from app.schemas.llm_target import LlmTarget
 from app.services import engine_credentials, screening_ai_run_service
+from app.services.screening_ai_run_service import ScreeningAiRunService
+from app.services.screening_errors import ScreeningStateError
 from app.worker import queue_health
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.conftest import SEED
@@ -165,6 +168,44 @@ async def test_a_second_start_while_a_run_is_active_is_409(
 
     assert response.status_code == 409 and _code(response) == "SCREENING_AI_RUN_ACTIVE"
     assert len(kicks) == 1
+
+
+async def test_two_concurrent_starts_make_exactly_one_run(
+    db_session_real: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two starts on independent connections: one run, the other is refused RUN_ACTIVE (the service the endpoint maps to 409)."""
+    db = db_session_real
+    project_id, _ = await _project(db, abstracts=["x"])
+    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+
+    async def start() -> str:
+        engine = create_async_engine(settings.async_database_url, poolclass=NullPool)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                target = LlmTarget(provider="openai", model="gpt-4o-mini")
+                try:
+                    await ScreeningAiRunService(session).start(project_id, MANAGER, target)
+                except ScreeningStateError as exc:
+                    return str(exc.code)
+                await session.commit()
+                return "started"
+        finally:
+            await engine.dispose()
+
+    try:
+        outcomes = await asyncio.gather(start(), start())
+        assert sorted(outcomes) == ["SCREENING_AI_RUN_ACTIVE", "started"]
+        count = (
+            await db.execute(
+                text("SELECT count(*) FROM public.screening_ai_runs WHERE project_id = :p"),
+                {"p": str(project_id)},
+            )
+        ).scalar_one()
+        assert count == 1
+    finally:
+        await db.rollback()
+        await db.execute(text("DELETE FROM public.projects WHERE id = :p"), {"p": str(project_id)})
+        await db.commit()
 
 
 async def test_a_missing_key_is_409_after_the_role_check(

@@ -22,6 +22,9 @@ NAME = "screening_title_abstract"
 #: runs against the truncated text, i.e. exactly what was sent.
 MAX_ABSTRACT_CHARS = 12_000
 
+#: Ceiling on the title, for the same reason: a pathological title cannot blow the prompt.
+MAX_TITLE_CHARS = 1_000
+
 SYSTEM_PROMPT = (
     "You are a systematic-review screener. You only PROPOSE a decision; a human "
     "reviewer decides. For each numbered criterion answer 'met', 'not_met' or "
@@ -52,7 +55,7 @@ def cap_abstract(abstract: str) -> str:
 
 def render_input_text(title: str, abstract: str) -> str:
     """The exact text stored as ``input_text`` and shown to the model as the record."""
-    return f"{title}\n\n{cap_abstract(abstract)}"
+    return f"{title[:MAX_TITLE_CHARS]}\n\n{cap_abstract(abstract)}"
 
 
 def render_user_prompt(
