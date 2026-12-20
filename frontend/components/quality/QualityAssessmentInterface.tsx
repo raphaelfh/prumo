@@ -70,7 +70,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
   // Export needs the project's article ids and the caller's role. The worklist
   // is the run screens' read of the same list the table shows
   // (``fetchProjectArticles``, created_at desc), so this adds no new fetcher.
-  const { worklist } = useProjectWorklist(projectId);
+  const { worklist } = useProjectWorklist(projectId, 'all');
   const { isManager } = useProjectMemberRole(projectId);
   const [showExportDialog, setShowExportDialog] = useState(false);
 
@@ -79,7 +79,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
   // a failed read renders an error state: zeros would read as "nothing started".
   // Both reads stay disabled off the dashboard tab.
   const onDashboard = activeTab === "dashboard";
-  const dashboardArticles = useProjectArticlesQuery(projectId, { enabled: onDashboard });
+  const dashboardArticles = useProjectArticlesQuery(projectId, 'all', { enabled: onDashboard });
   const dashboardTemplateId = onDashboard ? activeTemplate?.id : undefined;
   const progress = useCallerArticleProgress(
     projectId,

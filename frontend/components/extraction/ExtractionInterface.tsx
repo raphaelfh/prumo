@@ -49,7 +49,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const [showCreateCustomDialog, setShowCreateCustomDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   // One query definition with the QA dashboard: one shared cache entry (R18).
-  const articlesQuery = useProjectArticlesQuery(projectId);
+  const articlesQuery = useProjectArticlesQuery(projectId, 'all');
   const articles = articlesQuery.data ?? [];
 
     // The project's templates: one cached query, shared with the "switch

@@ -73,7 +73,7 @@ export function useRunWorklist(p: {
   articleRoute: (articleId: string) => string;
 }) {
   const navigate = useNavigate();
-  const { worklist, isLoading, error } = useProjectWorklist(p.projectId);
+  const { worklist, isLoading, error } = useProjectWorklist(p.projectId, 'all');
   const currentId = p.articleId ?? '';
   const exitRoute = `/projects/${p.projectId}?tab=${runScreenSpec(p.kind).projectTab}`;
   return {

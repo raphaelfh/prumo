@@ -21,6 +21,9 @@ vi.mock('@/hooks/extraction/useActiveTemplateStructure', () => ({useActiveTempla
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({useTemplateConfigCaches: () => ({invalidateAfterImport: vi.fn()})}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => ({isManager: true, role: 'manager', loading: false})}));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => m.useAuthMock()}));
+vi.mock('@/services/articleScopeService', async () =>
+  (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['a1', 'a2']));
+
 vi.mock('@/services/articlesService', () => ({fetchProjectArticles: (...a: unknown[]) => m.fetchArticlesMock(...a)}));
 vi.mock('@/components/extraction/ArticleExtractionTable', () => ({ArticleExtractionTable: () => null}));
 vi.mock('@/components/hitl/HITLExportDialog', () => ({HITLExportDialog: () => null}));

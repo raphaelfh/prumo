@@ -74,6 +74,9 @@ import { toast } from "sonner";
 import { apiClient } from "@/integrations/api";
 import { common } from "@/lib/copy/common";
 import { pages } from "@/lib/copy/pages";
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderExtractionPage } from "./helpers/runScreenRender";
 import { extractionApi, makeRunView, sourceOfDataForm } from "./helpers/runScreenFixtures";
 

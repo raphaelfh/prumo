@@ -4,6 +4,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/services/articleScopeService', async () =>
+  (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['article-1', 'article-2']));
+
 import { QualityAssessmentInterface } from '@/components/quality/QualityAssessmentInterface';
 import { articleKeys } from '@/lib/query-keys';
 import { t } from '@/lib/copy';

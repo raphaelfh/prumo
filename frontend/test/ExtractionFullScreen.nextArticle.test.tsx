@@ -92,6 +92,9 @@ vi.mock("@/integrations/api", () => ({
 }));
 
 import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermissions";
+vi.mock("@/services/articleScopeService", async () =>
+  (await import("@/test/helpers/scopeMocks")).scopeServiceMock(['a1', 'a2']));
+
 import { renderExtractionPage } from "./helpers/runScreenRender";
 import { apiClient } from "@/integrations/api";
 import {
