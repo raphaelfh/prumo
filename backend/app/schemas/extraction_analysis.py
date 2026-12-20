@@ -80,6 +80,7 @@ class AnalysisOmittedRead(BaseModel):
     article_id: UUID
     article_label: str
     unit_key: str | None
+    detail: str | None
     reason: AnalysisOmitReason
 
 

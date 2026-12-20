@@ -112,6 +112,7 @@ async def build_prediction_fixture(
     mapped: bool = True,
     unmapped: frozenset[str] = frozenset(),
     timepoint_in_arms: bool = False,
+    measure: str = "c-statistic",
 ) -> PredictionFixture:
     """``unmapped`` drops those roles (a diagnostic-style template without an interval);
     ``timepoint_in_arms`` holds the time point only on a repeating section that is not an
@@ -147,7 +148,7 @@ async def build_prediction_fixture(
         kind="number",
         order=2,
         role=role("estimate"),
-        measure="c-statistic" if mapped else None,
+        measure=measure if mapped else None,
     )
     f_low = await _field(db, models, "ci_low", kind="number", order=3, role=role("lower"))
     f_high = await _field(db, models, "ci_high", kind="number", order=4, role=role("upper"))

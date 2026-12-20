@@ -14,6 +14,7 @@ from typing import Final
 from uuid import UUID
 
 COLUMNS: Final[tuple[str, ...]] = (
+    "article_id",
     "article",
     "outcome",
     "timepoint",
@@ -109,6 +110,7 @@ class OmittedRow:
     article_label: str
     unit_key: str | None
     reason: str
+    detail: str | None = None  # a readable name of the unit (model, outcome, ...); no ids
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,7 @@ class Dataset:
     omitted: tuple[OmittedRow, ...]
     missing: MissingSummary
     columns: tuple[str, ...] = field(default=COLUMNS)
+    mapped_roles: frozenset[str] = frozenset()
 
 
 def _answered(unit: RawUnit, role: str) -> RawValue | None:
@@ -148,6 +151,12 @@ def _group(unit: RawUnit) -> tuple[str | None, str | None, str | None]:
     return (i.get("outcome"), i.get("timepoint"), unit.measure)
 
 
+def _detail(unit: RawUnit) -> str | None:
+    """The unit named by its identity text, for people (never an id)."""
+    parts = [unit.identity.get(role) for role in ("model", "outcome", "timepoint", "cohort")]
+    return " / ".join(p for p in parts if p) or None
+
+
 def _estimate_unit(unit: RawUnit) -> str:
     est = _answered(unit, "estimate")
     return (est.unit or "").strip() if est is not None else ""
@@ -161,7 +170,9 @@ def build_dataset(
     for u in units:
         if not u.joinable:
             omitted.append(
-                OmittedRow(u.article_id, u.article_label, u.unit_key, "identity_not_joinable")
+                OmittedRow(
+                    u.article_id, u.article_label, u.unit_key, "identity_not_joinable", _detail(u)
+                )
             )
             continue
         est = _answered(u, "estimate")
@@ -171,7 +182,9 @@ def build_dataset(
                 if any(v.role == "estimate" for v in u.values)
                 else "no_estimate"
             )
-            omitted.append(OmittedRow(u.article_id, u.article_label, u.unit_key, reason))
+            omitted.append(
+                OmittedRow(u.article_id, u.article_label, u.unit_key, reason, _detail(u))
+            )
             continue
         kept.append((u, est))
 
@@ -255,6 +268,7 @@ def build_dataset(
     return Dataset(
         rows=tuple(rows),
         omitted=tuple(omitted),
+        mapped_roles=mapped_roles,
         missing=MissingSummary(
             rows=len(rows),
             rows_with_gaps=len(rows_with_gaps),

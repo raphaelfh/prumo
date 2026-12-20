@@ -23,8 +23,17 @@ from uuid import UUID
 from openpyxl import Workbook
 
 from app.models.extraction import ExtractionCardinality
+from app.services.analysis.adapter import dataset_from_layout
+from app.services.analysis.dataset import COLUMNS as ANALYSIS_COLUMNS
+from app.services.analysis.dataset import Dataset, StudyContext
+from app.services.analysis.roles import FieldRole
 from app.services.exports.descriptors import ancestry, iter_records, level_of, walk_sections
 from app.services.exports.extraction.ai_proposals import AI_PROPOSAL_COLUMNS, build_ai_proposals
+from app.services.exports.extraction.analysis_sheets import (
+    build_analysis_sheet,
+    build_dictionary_sheet,
+    build_omitted_sheet,
+)
 from app.services.exports.extraction.appraisal_summary import build_appraisal_summary
 from app.services.exports.extraction.codebook import build_codebook, build_options
 from app.services.exports.extraction.data_sheet import DATA_COLUMNS, build_data_sheet
@@ -62,6 +71,7 @@ class ExportShape(StrEnum):
     COMPLETE = "complete"
     DICTIONARY = "dictionary"
     PUBLICATION = "publication"
+    ANALYSIS = "analysis"
 
 
 #: Excel's hard ceiling on worksheet columns — XFD is column 16,384 (XLSX spec).
@@ -115,6 +125,9 @@ _SHAPE_BUILDERS: dict[ExportShape, frozenset[str]] = {
     ),
     ExportShape.DICTIONARY: frozenset({"front_matter", "codebook", "options"}),
     ExportShape.PUBLICATION: frozenset({"front_matter", "level_tables", "appraisal_summary"}),
+    ExportShape.ANALYSIS: frozenset(
+        {"front_matter", "analysis_data", "analysis_dictionary", "analysis_omitted"}
+    ),
 }
 
 
@@ -131,6 +144,7 @@ _ARTICLE_BUILDERS: frozenset[str] = frozenset(
         "verification",
         "appraisal_summary",
         "ai_proposals",
+        "analysis_data",
     }
 )
 
@@ -158,6 +172,9 @@ _FIXED_TITLES: dict[str, str] = {
     "appraisal_summary": "Appraisal",
     "codebook": "Codebook",
     "options": "Options",
+    "analysis_data": "Analysis",
+    "analysis_dictionary": "Dictionary",
+    "analysis_omitted": "Omitted rows",
 }
 
 #: §3 sheet order; ``level_tables`` expands to Articles plus one sheet per level.
@@ -172,6 +189,9 @@ _ROLE_ORDER: tuple[str, ...] = (
     "appraisal_summary",
     "codebook",
     "options",
+    "analysis_data",
+    "analysis_dictionary",
+    "analysis_omitted",
 )
 
 
@@ -258,7 +278,10 @@ def allocate_titles(
 
 
 def _ordered_specs(
-    layout: ExportLayout, shape: ExportShape, titles: SheetTitles
+    layout: ExportLayout,
+    shape: ExportShape,
+    titles: SheetTitles,
+    analysis: Dataset | None = None,
 ) -> list[SheetSpec]:
     """Sheets in §3 order; ``None``-returning conditional builders are skipped.
 
@@ -294,12 +317,38 @@ def _ordered_specs(
         specs.append(build_codebook(layout, titles))
     if "options" in keep:
         specs.append(build_options(layout, titles))
+    if analysis is not None:
+        specs.extend(
+            (
+                build_analysis_sheet(analysis, title=titles.fixed["analysis_data"]),
+                build_dictionary_sheet(analysis, title=titles.fixed["analysis_dictionary"]),
+                build_omitted_sheet(analysis, title=titles.fixed["analysis_omitted"]),
+            )
+        )
     return [spec for spec in specs if spec is not None]
 
 
-def build_workbook(layout: ExportLayout, shape: ExportShape, *, include_matrix: bool) -> bytes:
-    """Build the export workbook bytes for the given layout and shape."""
+def build_workbook(
+    layout: ExportLayout,
+    shape: ExportShape,
+    *,
+    include_matrix: bool,
+    analysis_roles: Mapping[UUID, FieldRole] | None = None,
+    analysis_study: StudyContext | None = None,
+) -> bytes:
+    """Build the export workbook bytes for the given layout and shape.
+
+    The two ``analysis_*`` keywords matter only to ``ExportShape.ANALYSIS`` (roles of the
+    active template version, study links); without them its sheets are empty but valid.
+    """
     titles = allocate_titles(layout, shape, include_matrix=include_matrix)
+    analysis = (
+        dataset_from_layout(
+            layout, analysis_roles or {}, analysis_study or StudyContext({}, frozenset())
+        )
+        if "analysis_data" in _SHAPE_BUILDERS[shape]
+        else None
+    )
 
     wb = Workbook()
     default = wb.active
@@ -307,7 +356,7 @@ def build_workbook(layout: ExportLayout, shape: ExportShape, *, include_matrix: 
         wb.remove(default)
 
     # Titles were allocated unique and Excel-safe by ``allocate_titles``.
-    for spec in _ordered_specs(layout, shape, titles):
+    for spec in _ordered_specs(layout, shape, titles, analysis):
         _render_sheet_spec(wb.create_sheet(title=spec.title), spec)
 
     buf = io.BytesIO()
@@ -349,6 +398,11 @@ def estimate_sheet_cells(layout: ExportLayout, shape: ExportShape) -> dict[str |
         variable = len(titles.order) + len(layout.codebook) + len(layout.ai_proposal_rows)
         return variable + len(layout.appraisal_notes) + 200
 
+    # Units never exceed instances times the widest section (one unit per estimate field);
+    # the analysis sheets read neither more nor fewer cells than this bounds.
+    instances = sum(len(ids) for a in layout.articles for ids in a.entries.values())
+    units = instances * max((len(s.fields) for s in layout.sections), default=1)
+
     def appraisal_cells() -> int:
         a = layout.appraisal
         if a is None:
@@ -369,6 +423,9 @@ def estimate_sheet_cells(layout: ExportLayout, shape: ExportShape) -> dict[str |
         "appraisal_summary": appraisal_cells(),
         "codebook": (len(layout.codebook) + 1) * 17,
         "options": (sum(len(e.options) for e in layout.codebook) + 1) * 5,
+        "analysis_data": (units + 1) * len(ANALYSIS_COLUMNS),
+        "analysis_dictionary": (len(ANALYSIS_COLUMNS) + 60) * 3,
+        "analysis_omitted": (units + len(layout.omitted) + 1) * 3,
     }
     out: dict[str | UUID, int] = {role: bounds[role] for role in titles.fixed}
     if "articles" in titles.fixed:

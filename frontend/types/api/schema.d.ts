@@ -2917,6 +2917,8 @@ export interface components {
             article_id: string;
             /** Article Label */
             article_label: string;
+            /** Detail */
+            detail: string | null;
             /**
              * Reason
              * @enum {string}
@@ -6398,7 +6400,7 @@ export interface components {
          *     layer never imports the service layer.
          * @enum {string}
          */
-        ExtractionExportShape: "complete" | "dictionary" | "publication";
+        ExtractionExportShape: "complete" | "dictionary" | "publication" | "analysis";
         /**
          * ExtractionExportStatusResponse
          * @description GET /status/{job_id} payload.

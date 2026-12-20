@@ -128,6 +128,7 @@ async def test_unfinalized_article_is_omitted_and_its_values_are_not_leaked(
             "article_id": str(fx.article_id),
             "article_label": data["omitted"][0]["article_label"],
             "unit_key": None,
+            "detail": None,
             "reason": "not_finalized",
         }
     ]

@@ -35,15 +35,13 @@ from app.schemas.extraction_analysis import (
 )
 from app.services import study_service
 from app.services.analysis import evidence
-from app.services.analysis.adapter import units_from_layout
+from app.services.analysis.adapter import dataset_from_layout
 from app.services.analysis.dataset import (
     IDENTITY_ROLES,
     VALUE_ROLES,
     AnalysisRow,
     Dataset,
-    OmittedRow,
     StudyContext,
-    build_dataset,
 )
 from app.services.analysis.roles import FieldRole, mapped_roles, read_field_roles
 from app.services.article_scope_service import resolve_scope
@@ -107,17 +105,7 @@ async def build_published_dataset(
         include_ai_metadata=False,
         anonymize_reviewer_names=True,
     )
-    dataset = build_dataset(
-        units_from_layout(layout, roles),
-        await study_context(db, project_id),
-        mapped_roles=mapped_roles(roles),
-    )
-    unfinished = tuple(
-        OmittedRow(o.article_id, o.article_label, None, "not_finalized") for o in layout.omitted
-    )
-    return Dataset(
-        rows=dataset.rows, omitted=(*unfinished, *dataset.omitted), missing=dataset.missing
-    )
+    return dataset_from_layout(layout, roles, await study_context(db, project_id))
 
 
 def _empty(template_id: UUID, *, roles_present: list[str]) -> AnalysisPreviewRead:
@@ -254,6 +242,7 @@ async def preview(
                 article_id=o.article_id,
                 article_label=o.article_label,
                 unit_key=o.unit_key,
+                detail=o.detail,
                 reason=o.reason,  # type: ignore[arg-type]
             )
             for o in dataset.omitted

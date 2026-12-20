@@ -35,6 +35,7 @@ class ExtractionExportShape(StrEnum):
     COMPLETE = "complete"
     DICTIONARY = "dictionary"
     PUBLICATION = "publication"
+    ANALYSIS = "analysis"
 
 
 class ExtractionExportRequest(BaseModel):

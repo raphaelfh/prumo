@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError, NotFoundError, ValidationError
 from app.schemas.article_scope import ArticleScopeName
+from app.services.analysis.roles import read_field_roles
+from app.services.analysis.service import study_context
 from app.services.article_read_service import ArticleNotFoundError, owned_articles
 from app.services.article_scope_service import resolve_scope
 from app.services.exports.extraction.workbook import (
@@ -154,18 +156,24 @@ class ExportTooLargeError(AppError):
 async def build_export(
     db: AsyncSession, req: ExportRequest, *, user_id: str, trace_id: str | None = None
 ) -> ExportFile:
-    """Resolve the layout and render the workbook for an authorized request."""
+    """Resolve the layout and render the workbook for an authorized request.
+
+    The ``analysis`` shape reads published values of finalized runs only, so it resolves
+    the layout in consensus mode whatever mode was requested (the request was authorized
+    as asked): another reviewer's values never reach that workbook.
+    """
     scoped = await resolve_request_ids(db, req)
+    analysis = req.shape is ExportShape.ANALYSIS
     layout = await ExtractionExportService(
         db=db, user_id=user_id, trace_id=trace_id
     ).resolve_layout(
         project_id=req.project_id,
         template_id=req.template_id,
-        mode=req.mode,
+        mode=ExportMode.CONSENSUS if analysis else req.mode,
         article_ids=list(scoped.ids),
-        include_ai_metadata=req.include_ai_metadata,
+        include_ai_metadata=False if analysis else req.include_ai_metadata,
         anonymize_reviewer_names=req.anonymize_reviewer_names,
-        reviewer_id=req.reviewer_id,
+        reviewer_id=None if analysis else req.reviewer_id,
     )
     if not layout.articles and shape_needs_articles(req.shape):
         raise EmptyExportError()
@@ -176,8 +184,19 @@ async def build_export(
             f"the limit is {EXPORT_CELL_BUDGET:,}. Export fewer articles or a smaller shape."
         )
     include_matrix = "matrix" in _SHAPE_BUILDERS[req.shape] and matrix_fits(layout)
+    roles = (
+        await read_field_roles(db, project_id=req.project_id, template_id=req.template_id)
+        if analysis
+        else None
+    )
+    study = await study_context(db, req.project_id) if analysis else None
     content = await asyncio.to_thread(
-        build_workbook, layout, req.shape, include_matrix=include_matrix
+        build_workbook,
+        layout,
+        req.shape,
+        include_matrix=include_matrix,
+        analysis_roles=roles,
+        analysis_study=study,
     )
     filename = ExtractionExportService.format_filename(
         project_name=layout.project_name,

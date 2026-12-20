@@ -73,6 +73,9 @@ RESERVED_TITLES: Final[tuple[str, ...]] = (
     "Codebook",
     "Options",
     "History",
+    "Analysis",
+    "Dictionary",
+    "Omitted rows",
 )
 
 _TITLE_FORBIDDEN_RE = re.compile(r"[\[\]:*?/\\]")

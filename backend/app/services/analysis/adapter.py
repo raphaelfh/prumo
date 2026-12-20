@@ -9,11 +9,22 @@ so evidence can be found, and nothing that names who decided (``actor_id``).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from app.services.analysis.dataset import IDENTITY_ROLES, VALUE_ROLES, RawUnit, RawValue, Scalar
-from app.services.analysis.roles import FieldRole
+from app.services.analysis.dataset import (
+    IDENTITY_ROLES,
+    VALUE_ROLES,
+    Dataset,
+    OmittedRow,
+    RawUnit,
+    RawValue,
+    Scalar,
+    StudyContext,
+    build_dataset,
+)
+from app.services.analysis.roles import FieldRole, mapped_roles
 from app.services.exports.descriptors import (
     ancestry,
     instance_in_record,
@@ -231,3 +242,17 @@ def units_from_layout(layout: ExportLayout, roles: Mapping[UUID, FieldRole]) -> 
                         )
                     )
     return units
+
+
+def dataset_from_layout(
+    layout: ExportLayout, roles: Mapping[UUID, FieldRole], study: StudyContext
+) -> Dataset:
+    """The dataset of a consensus layout; the articles the eligibility refused are listed
+    as ``not_finalized`` whatever their stage, so nothing about an unfinished run shows."""
+    dataset = build_dataset(
+        units_from_layout(layout, roles), study, mapped_roles=mapped_roles(roles)
+    )
+    unfinished = tuple(
+        OmittedRow(o.article_id, o.article_label, None, "not_finalized") for o in layout.omitted
+    )
+    return replace(dataset, omitted=(*unfinished, *dataset.omitted))
