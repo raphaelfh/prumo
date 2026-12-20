@@ -27,6 +27,7 @@ const CODE_TO_KEY: Record<string, ScreeningCopyKey> = {
   SCREENING_PHASE_ADVANCED: 'errPhaseAdvanced',
   SCREENING_DECISION_NOT_IN_PHASE: 'errDecisionNotInPhase',
   SCREENING_REASON_REQUIRED: 'errReasonRequired',
+  SCREENING_AI_SUGGESTION_STALE: 'errAiSuggestionStale',
 };
 
 export function screeningErrorMessage(error: unknown): string {

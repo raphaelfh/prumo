@@ -18,6 +18,7 @@ export type PubmedDryRunRead = components['schemas']['PubmedDryRunRead'];
 export type PubmedImportStarted = components['schemas']['PubmedImportStarted'];
 export type ImportRunRead = components['schemas']['ImportRunRead'];
 export type ScreeningAssignmentRead = components['schemas']['ScreeningAssignmentRead'];
+export type ScreeningAiSuggestionRead = components['schemas']['ScreeningAiSuggestionRead'];
 export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
 export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitrationCreate'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];

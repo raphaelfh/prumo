@@ -28,6 +28,7 @@ import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
+import {screeningAi} from './screeningAi';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {external} from './external';
@@ -71,6 +72,7 @@ const copy = {
     oauthConsent,
     connectedApps,
     screening,
+    screeningAi,
     duplicates,
     protocol,
     external,

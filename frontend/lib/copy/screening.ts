@@ -331,6 +331,7 @@ export const screening = {
   errPhaseAdvanced: 'This article is already in full-text screening.',
   errDecisionNotInPhase: 'That decision is not available in this phase.',
   errReasonRequired: 'Pick an exclusion reason.',
+  errAiSuggestionStale: 'The AI suggestion changed. Reload the record and decide again.',
   errQueueUnavailable: 'The import queue is unavailable. The import may not have started. Try again later.',
   errorValidation: 'That was not accepted. Check what you entered and try again.',
   errorForbidden: 'You do not have permission to do this.',

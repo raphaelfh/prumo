@@ -31,6 +31,7 @@ import type {
   ScreeningRecordRow,
 } from '@/services/screeningService';
 
+import {AiSuggestionPanel} from './AiSuggestionPanel';
 import {ConflictRulingForm} from './ConflictRulingForm';
 import {CriteriaPanel, criteriaCount, type ScreeningCriteria} from './CriteriaPanel';
 import {DecisionButtons} from './DecisionButtons';
@@ -187,12 +188,18 @@ export function AssignmentView({
   const recorded = solo ? read.my_decision?.decision : null;
   const recordedReason = solo ? read.my_decision?.exclusion_reason : null;
 
+  // The suggestion the reader saw: sent only as a staleness check, the server records what it derives.
+  const aiId = read.ai_suggestion?.id;
+  const withAi = <B extends ScreeningDecisionCreate | ScreeningArbitrationCreate>(body: B): B =>
+    aiId ? {...body, ai_suggestion_id: aiId} : body;
+  const aiPanel = read.ai_suggestion ? <AiSuggestionPanel suggestion={read.ai_suggestion} /> : null;
+
   const onDecide = (body: ScreeningDecisionCreate) => {
     if (inFlight.current) return;
     inFlight.current = true;
     const rationale = noteForm.getValues('note').trim();
     decide.mutate(
-      {assignmentId, body: rationale ? {...body, rationale} : body},
+      {assignmentId, body: rationale ? {...withAi(body), rationale} : withAi(body)},
       {
         onSuccess: () => {
           noteForm.reset();
@@ -209,7 +216,7 @@ export function AssignmentView({
     if (inFlight.current) return;
     inFlight.current = true;
     arbitrate.mutate(
-      {assignmentId, body},
+      {assignmentId, body: withAi(body)},
       {
         onSuccess: () => toast.success(t('screening', 'rulingSaved')),
         onError: onWriteError,
@@ -254,15 +261,20 @@ export function AssignmentView({
   }
 
   const body = canDecide ? (
-    <RecordBody article={read.article} />
+    <div className="flex flex-col gap-4">
+      <RecordBody article={read.article} />
+      {aiPanel}
+    </div>
   ) : canRule ? (
     <div className="flex flex-col gap-4">
       <RecordBody article={read.article} />
+      {aiPanel}
       {ruling}
     </div>
   ) : (
     <div className="flex flex-col gap-4">
       <RecordBody article={read.article} />
+      {aiPanel}
       <AssignmentDecisions read={read} />
     </div>
   );
