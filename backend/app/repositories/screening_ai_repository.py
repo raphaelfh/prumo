@@ -8,17 +8,38 @@ duplicate drops out of a run's counts.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Integer, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
-from app.repositories.screening_repository import live_assignments
+from app.repositories.screening_repository import QUEUE_ORDER, live_assignments
+from app.schemas.screening_ai import RunKey
+
+
+@dataclass(frozen=True, slots=True)
+class RunCounts:
+    """Progress of a run over its LIVE assignments."""
+
+    total: int
+    ok: int
+    failed: int
+    no_abstract: int
+
+    @property
+    def unprocessed(self) -> int:
+        return self.total - self.ok - self.failed - self.no_abstract
+
+
+def is_active(run: ScreeningAiRun, counts: RunCounts) -> bool:
+    """THE definition of an active run: not cancelled and something is left to do."""
+    return run.cancelled_at is None and counts.unprocessed > 0
 
 
 class ScreeningAiRepository:
@@ -80,3 +101,88 @@ class ScreeningAiRepository:
             .returning(ScreeningAiRun.id)
         )
         return (await self.db.execute(stmt)).scalar_one_or_none() is not None
+
+    async def add_run(
+        self,
+        *,
+        project_id: UUID,
+        created_by: UUID,
+        engine: dict[str, Any],
+        prompt: dict[str, Any],
+        assignment_ids: list[UUID],
+    ) -> ScreeningAiRun:
+        run = ScreeningAiRun(
+            project_id=project_id,
+            created_by=created_by,
+            engine=engine,
+            prompt=prompt,
+            assignment_ids=assignment_ids,
+        )
+        self.db.add(run)
+        await self.db.flush()
+        await self.db.refresh(run)  # the server-set created_at
+        return run
+
+    async def latest_run(self, project_id: UUID) -> ScreeningAiRun | None:
+        stmt = (
+            select(ScreeningAiRun)
+            .where(ScreeningAiRun.project_id == project_id)
+            .order_by(ScreeningAiRun.created_at.desc(), ScreeningAiRun.id.desc())
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def active_run(self, project_id: UUID) -> ScreeningAiRun | None:
+        """THE "the run is active" predicate. Only the LATEST run can be active: a start is
+        refused while one is, and a run's unprocessed set only shrinks."""
+        run = await self.latest_run(project_id)
+        if run is None or not is_active(run, await self.counts(run)):
+            return None
+        return run
+
+    async def counts(self, run: ScreeningAiRun) -> RunCounts:
+        live = (
+            live_assignments(run.project_id, TITLE_ABSTRACT)
+            .where(ScreeningAssignment.id.in_(run.assignment_ids))
+            .with_only_columns(ScreeningAssignment.id)
+            .subquery()
+        )
+        total = (await self.db.execute(select(func.count()).select_from(live))).scalar_one()
+        grouped = await self.db.execute(
+            select(ScreeningAiSuggestion.outcome, func.count())
+            .join(live, live.c.id == ScreeningAiSuggestion.assignment_id)
+            .where(ScreeningAiSuggestion.run_id == run.id)
+            .group_by(ScreeningAiSuggestion.outcome)
+        )
+        by_outcome = dict(grouped.tuples().all())
+        return RunCounts(
+            total=total,
+            ok=by_outcome.get("ok", 0),
+            failed=by_outcome.get("failed", 0),
+            no_abstract=by_outcome.get("no_abstract", 0),
+        )
+
+    async def eligible_assignment_ids(self, project_id: UUID, key: RunKey) -> list[UUID]:
+        """Live title/abstract assignments with no ``ok`` suggestion under ``key``, in queue
+        order: a failed or ``no_abstract`` row is retried, and the queue's early records are
+        suggested first."""
+        done = (
+            select(ScreeningAiSuggestion.assignment_id)
+            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
+            .where(
+                ScreeningAiRun.project_id == project_id,
+                ScreeningAiSuggestion.outcome == "ok",
+                ScreeningAiRun.engine["provider"].astext == key.provider,
+                ScreeningAiRun.engine["model"].astext == key.model,
+                ScreeningAiRun.prompt["version"].astext == key.prompt_version,
+                ScreeningAiRun.prompt["protocol_revision"].astext.cast(Integer)
+                == key.protocol_revision,
+            )
+        )
+        stmt = (
+            live_assignments(project_id, TITLE_ABSTRACT)
+            .with_only_columns(ScreeningAssignment.id)
+            .where(ScreeningAssignment.id.not_in(done))
+            .order_by(*QUEUE_ORDER)
+        )
+        return list((await self.db.execute(stmt)).scalars())

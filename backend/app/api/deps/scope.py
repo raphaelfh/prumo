@@ -23,12 +23,17 @@ same credential precheck inside ``ExtractionBatchService.start``, its one
 start path.
 """
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.security import ensure_project_member, ensure_project_reviewer
+from app.api.deps.security import (
+    ensure_project_manager,
+    ensure_project_member,
+    ensure_project_reviewer,
+)
 from app.schemas.extraction_run import RunSummaryResponse
 from app.schemas.llm_target import LlmTarget
 from app.schemas.screening import ScreeningAssignmentRef
@@ -79,13 +84,21 @@ async def load_assignment_for_member(
 
 
 async def assert_ai_kickoff(
-    db: AsyncSession, *, project_id: UUID, current_user_sub: UUID
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    current_user_sub: UUID,
+    role: Literal["reviewer", "manager"] = "reviewer",
 ) -> LlmTarget:
-    """THE AI kickoff gate: reviewer role first (403), then the credential
+    """THE AI kickoff gate: the required role first (403), then the credential
     precheck (409), so a viewer or outsider never learns the project's engine
-    configuration. Fails fast only: the worker re-resolves the engine at
-    execution time."""
-    await ensure_project_reviewer(db, project_id, current_user_sub)
+    configuration. ``role="manager"`` is the screening pre-screen's gate; every
+    other kickoff keeps the reviewer default. Fails fast only: the worker
+    re-resolves the engine at execution time."""
+    if role == "manager":
+        await ensure_project_manager(db, project_id, current_user_sub)
+    else:
+        await ensure_project_reviewer(db, project_id, current_user_sub)
     return await engine_credentials.assert_engine_ready(
         db, project_id=project_id, user_id=current_user_sub
     )

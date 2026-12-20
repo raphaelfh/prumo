@@ -117,12 +117,19 @@ guard that drifted or was never made.
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped
   without the binding because the logic lived inline in its sibling.
-- **The AI kickoff gate** (reviewer role 403, then the engine-credential
-  precheck 409) → `api/deps/scope.assert_ai_kickoff`. `assert_kickoff_scope`
-  ends in it. A batch is started only through
+- **The AI kickoff gate** (required role 403, then the engine-credential
+  precheck 409) → `api/deps/scope.assert_ai_kickoff`; `role="reviewer"` is the
+  default, `role="manager"` is the screening AI pre-screen's gate.
+  `assert_kickoff_scope` ends in it. A batch is started only through
   `ExtractionBatchService.start` (engine precheck → queue probe → flush-only
   create): its caller passes `ensure_project_reviewer` first, commits, then
   `kick_batch`. Never re-check the role or credentials inline.
+- **The screening AI run is active** → `ScreeningAiRepository.active_run`
+  (not cancelled and something left to do; only the latest run can be). A run is
+  started only through `ScreeningAiRunService.start` (flush only, never kicks): the
+  endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
+- **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
+  AI run selection and the calibration prefix all use it; never re-derive it.
 - **An MCP tool's project** → the `@agent_tool(requires=…, project_arg=…)`
   choke point in `app/api/mcp/server.py`, in order: token scope, per-token
   rate limit, project resolution (`get_article_project_id` for

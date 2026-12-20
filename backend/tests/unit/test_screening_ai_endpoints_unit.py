@@ -1,0 +1,93 @@
+"""The AI pre-screen handler coroutines, called directly (the ASGI blind spot).
+
+Order is the contract: the service writes, the endpoint commits, THEN it kicks; a
+queue that does not answer is the shared 503 and neither commits nor kicks.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
+
+import pytest
+
+from app.api.v1.endpoints import screening_ai as ep
+from app.schemas.llm_target import LlmTarget
+from app.schemas.screening_ai import ScreeningAiStateRead
+from app.worker.queue_health import QueueUnavailableError
+
+_start = ep.start_screening_ai_prescreen.__wrapped__
+_cancel = ep.cancel_screening_ai_run.__wrapped__
+_get = ep.get_screening_ai_run.__wrapped__
+
+REQUEST = SimpleNamespace(state=SimpleNamespace(trace_id="t-1"))
+ENGINE = LlmTarget(provider="openai", model="gpt-4o-mini")
+
+
+class _World:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *, start_error: Exception | None = None):
+        self.events: list[str] = []
+        self.run_id = uuid4()
+        state = ScreeningAiStateRead(run=None)
+        service = MagicMock()
+        service.start = AsyncMock(
+            side_effect=start_error, return_value=SimpleNamespace(run_id=self.run_id)
+        )
+        service.cancel = AsyncMock(return_value=state)
+        service.state = AsyncMock(return_value=state)
+        monkeypatch.setattr(ep, "ScreeningAiRunService", lambda _db: service)
+        monkeypatch.setattr(ep.screening_ai_tasks, "kick_screening_ai_run", self._kick)
+        gate = AsyncMock(return_value=ENGINE)
+        monkeypatch.setattr(ep, "assert_ai_kickoff", gate)
+        self.gate = gate
+        self.service = service
+        self.state = state
+        self.db = MagicMock()
+        self.db.commit = AsyncMock(side_effect=lambda: self.events.append("commit"))
+
+    def _kick(self, run_id: object) -> None:
+        self.events.append(f"kick:{run_id}")
+
+
+async def test_start_commits_then_kicks_and_gates_on_the_manager_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _World(monkeypatch)
+    project_id, user = uuid4(), uuid4()
+
+    response = await _start(request=REQUEST, project_id=project_id, db=world.db, user_sub=user)
+
+    assert response.ok is True
+    assert world.events == ["commit", f"kick:{world.run_id}"]
+    kwargs = world.gate.await_args.kwargs
+    assert kwargs["role"] == "manager" and kwargs["project_id"] == project_id
+
+
+async def test_start_with_the_queue_down_is_the_shared_503_without_commit_or_kick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _World(monkeypatch, start_error=QueueUnavailableError())
+
+    response = await _start(request=REQUEST, project_id=uuid4(), db=world.db, user_sub=uuid4())
+
+    assert response.status_code == 503
+    assert b"SERVICE_UNAVAILABLE" in response.body
+    assert world.events == []
+
+
+async def test_cancel_commits_and_returns_the_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World(monkeypatch)
+
+    response = await _cancel(request=REQUEST, project_id=uuid4(), db=world.db, user_sub=uuid4())
+
+    assert response.data == world.state
+    assert world.events == ["commit"]
+
+
+async def test_get_returns_the_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World(monkeypatch)
+
+    response = await _get(request=REQUEST, project_id=uuid4(), db=world.db, _user_sub=uuid4())
+
+    assert response.data == world.state

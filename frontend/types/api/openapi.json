@@ -3254,6 +3254,54 @@
         "title": "ApiResponse[RunViewResponse]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiStateRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiStateRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiStateRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAssignmentRead_": {
         "properties": {
           "data": {
@@ -13767,6 +13815,153 @@
         "title": "SaveCredentialsResponse",
         "type": "object"
       },
+      "ScreeningAiCountsRead": {
+        "description": "Progress over the run's live assignments: ``unprocessed`` is what is still to do.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "no_abstract": {
+            "title": "No Abstract",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unprocessed": {
+            "title": "Unprocessed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "ok",
+          "failed",
+          "no_abstract",
+          "unprocessed"
+        ],
+        "title": "ScreeningAiCountsRead",
+        "type": "object"
+      },
+      "ScreeningAiEngineRead": {
+        "description": "The engine a run was pinned to (never the connection or the key).",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "ScreeningAiEngineRead",
+        "type": "object"
+      },
+      "ScreeningAiPromptRead": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "protocol_revision": {
+            "title": "Protocol Revision",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "protocol_revision"
+        ],
+        "title": "ScreeningAiPromptRead",
+        "type": "object"
+      },
+      "ScreeningAiRunRead": {
+        "description": "One run for the manager's panel. ``created_by`` is deliberately absent.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ScreeningAiCountsRead"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/ScreeningAiEngineRead"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/ScreeningAiPromptRead"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "cancelled_at",
+          "active",
+          "engine",
+          "prompt",
+          "counts"
+        ],
+        "title": "ScreeningAiRunRead",
+        "type": "object"
+      },
+      "ScreeningAiStateRead": {
+        "description": "The active run, else the latest, else ``None``.",
+        "properties": {
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "ScreeningAiStateRead",
+        "type": "object"
+      },
       "ScreeningArbitrationCreate": {
         "additionalProperties": false,
         "description": "A ruling on the decisions the arbitrator saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
@@ -21709,6 +21904,174 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+      "post": {
+        "description": "Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.",
+        "operationId": "start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers start an AI pre-screen"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The background queue is unavailable; nothing was started"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Screening Ai Prescreen",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-run": {
+      "get": {
+        "description": "The active run, else the latest, else none, with its progress.",
+        "operationId": "get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Ai Run",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
+      "post": {
+        "description": "Stop the active run: the step in flight finishes its one call, the next step stops.",
+        "operationId": "cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers cancel an AI pre-screen"
+          },
+          "409": {
+            "description": "There is no AI pre-screen running"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Cancel Screening Ai Run",
+        "tags": [
+          "screening"
         ]
       }
     },

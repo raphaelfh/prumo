@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -44,6 +46,17 @@ class RunPrompt(BaseModel):
         return self
 
 
+class RunKey(BaseModel):
+    """What makes two runs the same pre-screen: an ``ok`` suggestion under the key is not redone."""
+
+    model_config = ConfigDict(frozen=True)
+
+    provider: str
+    model: str
+    prompt_version: str
+    protocol_revision: int
+
+
 class StepCriterion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -83,3 +96,44 @@ class StoredCriterion(BaseModel):
     verdict: CriterionVerdict
     quote: str | None
     quote_verified: bool
+
+
+class ScreeningAiEngineRead(BaseModel):
+    """The engine a run was pinned to (never the connection or the key)."""
+
+    provider: str
+    model: str
+
+
+class ScreeningAiPromptRead(BaseModel):
+    name: str
+    version: str
+    protocol_revision: int
+
+
+class ScreeningAiCountsRead(BaseModel):
+    """Progress over the run's live assignments: ``unprocessed`` is what is still to do."""
+
+    total: int
+    ok: int
+    failed: int
+    no_abstract: int
+    unprocessed: int
+
+
+class ScreeningAiRunRead(BaseModel):
+    """One run for the manager's panel. ``created_by`` is deliberately absent."""
+
+    id: UUID
+    created_at: datetime
+    cancelled_at: datetime | None
+    active: bool
+    engine: ScreeningAiEngineRead
+    prompt: ScreeningAiPromptRead
+    counts: ScreeningAiCountsRead
+
+
+class ScreeningAiStateRead(BaseModel):
+    """The active run, else the latest, else ``None``."""
+
+    run: ScreeningAiRunRead | None

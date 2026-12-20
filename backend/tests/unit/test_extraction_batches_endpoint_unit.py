@@ -27,9 +27,9 @@ from app.schemas.extraction_batch import (
 from app.services.extraction_batch_service import (
     BatchAlreadyActiveError,
     BatchScopeError,
-    QueueUnavailableError,
     StartResult,
 )
+from app.worker.queue_health import QueueUnavailableError
 
 _start = getattr(ep.start_extraction_batch, "__wrapped__", ep.start_extraction_batch)
 _cancel = getattr(ep.cancel_extraction_batch, "__wrapped__", ep.cancel_extraction_batch)

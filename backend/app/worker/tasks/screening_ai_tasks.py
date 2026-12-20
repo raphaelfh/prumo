@@ -60,7 +60,7 @@ def advance_screening_ai_run(self: Task[Any, Any], run_id: str) -> None:
                 llm=extract_structured,
                 sink=LedgerSink(create_ledger_session_factory(db_engine)),
                 model_for=_model_for(db),
-                enqueue=_enqueue,
+                enqueue=kick_screening_ai_run,
             )
             await runner.advance(UUID(run_id))
 
@@ -68,9 +68,10 @@ def advance_screening_ai_run(self: Task[Any, Any], run_id: str) -> None:
     run_task(run)
 
 
-def _enqueue(run_id: UUID) -> None:
-    """Queue the next step of a run. Never raises: a failed enqueue leaves the run
-    reading stalled and the manager cancels and restarts it."""
+def kick_screening_ai_run(run_id: UUID) -> None:
+    """Enqueue one step of a COMMITTED run (the start endpoint, after its commit, and each step
+    for the next). Never raises: a failed kick leaves the run reading stalled and the manager
+    cancels and restarts it."""
     try:
         advance_screening_ai_run.delay(str(run_id))
     except Exception:

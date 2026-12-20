@@ -65,9 +65,9 @@ def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElemen
     return exists().where(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
 
 
-# Queue order: oldest enrollment first, then md5(assignment id) — a stable
+# THE queue order (the queue, the AI run selection and the calibration prefix use it): oldest enrollment first, then md5(assignment id) — a stable
 # shuffle within an enrollment that is the same for every reviewer.
-_QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
+QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
 
 
 _S = TypeVar("_S", bound=Select[Any])
@@ -298,7 +298,7 @@ class ScreeningRepository:
             live_assignments(project_id, phase)
             .with_only_columns(ScreeningAssignment.id, Article)
             .where(ScreeningAssignment.id.in_(assignment_ids))
-            .order_by(*_QUEUE_ORDER)
+            .order_by(*QUEUE_ORDER)
         )
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
 
@@ -327,7 +327,7 @@ class ScreeningRepository:
             else base.outerjoin(ScreeningAssignment, phase_assignment)
         )
         stmt = joined.where(Article.project_id == project_id, ~removed_duplicate(Article)).order_by(
-            ScreeningAssignment.id.is_(None), *_QUEUE_ORDER, Article.created_at, Article.id
+            ScreeningAssignment.id.is_(None), *QUEUE_ORDER, Article.created_at, Article.id
         )
         return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
 

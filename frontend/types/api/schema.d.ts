@@ -1304,6 +1304,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Screening Ai Prescreen
+         * @description Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.
+         */
+        post: operations["start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Run
+         * @description The active run, else the latest, else none, with its progress.
+         */
+        get: operations["get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Screening Ai Run
+         * @description Stop the active run: the step in flight finishes its one call, the next step stops.
+         */
+        post: operations["cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/config": {
         parameters: {
             query?: never;
@@ -3539,6 +3599,23 @@ export interface components {
         ApiResponse_RunViewResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["RunViewResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningAiStateRead] */
+        ApiResponse_ScreeningAiStateRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningAiStateRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8285,6 +8362,71 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiCountsRead
+         * @description Progress over the run's live assignments: ``unprocessed`` is what is still to do.
+         */
+        ScreeningAiCountsRead: {
+            /** Failed */
+            failed: number;
+            /** No Abstract */
+            no_abstract: number;
+            /** Ok */
+            ok: number;
+            /** Total */
+            total: number;
+            /** Unprocessed */
+            unprocessed: number;
+        };
+        /**
+         * ScreeningAiEngineRead
+         * @description The engine a run was pinned to (never the connection or the key).
+         */
+        ScreeningAiEngineRead: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
+        /** ScreeningAiPromptRead */
+        ScreeningAiPromptRead: {
+            /** Name */
+            name: string;
+            /** Protocol Revision */
+            protocol_revision: number;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ScreeningAiRunRead
+         * @description One run for the manager's panel. ``created_by`` is deliberately absent.
+         */
+        ScreeningAiRunRead: {
+            /** Active */
+            active: boolean;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            counts: components["schemas"]["ScreeningAiCountsRead"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+        };
+        /**
+         * ScreeningAiStateRead
+         * @description The active run, else the latest, else ``None``.
+         */
+        ScreeningAiStateRead: {
+            run: components["schemas"]["ScreeningAiRunRead"] | null;
+        };
+        /**
          * ScreeningArbitrationCreate
          * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
          *
@@ -12680,6 +12822,148 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers start an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The background queue is unavailable; nothing was started */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers cancel an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no AI pre-screen running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
