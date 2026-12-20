@@ -4,9 +4,7 @@ import type {ReactNode} from 'react';
 import {t} from '@/lib/copy';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-import {OverviewPhaseGroups} from './OverviewPhaseGroups';
-
-const count = (key: Parameters<typeof t<'overview'>>[1], n: number) => t('overview', key).replace('{{n}}', String(n));
+import {count, OverviewPhaseGroups} from './OverviewPhaseGroups';
 
 function Card({title, children}: {title: string; children: ReactNode}) {
   return (
@@ -23,7 +21,7 @@ function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
   return (
     <>
       <Line>
-        {stage.in_scope === 0 ? t('overview', 'noIncludedReports') : count('includedReports', stage.in_scope)}
+        {stage.in_scope === 0 ? t('overview', 'noIncludedReports') : count('includedReports', stage.in_scope, 'includedReportsOne')}
       </Line>
       <Line>
         {stage.active_templates === 0 ? t('overview', 'noTemplate') : count('publishedReports', stage.published)}
@@ -41,8 +39,8 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
           <Line>{t('overview', 'noEligibility')}</Line>
         ) : (
           <>
-            <Line>{count('inclusionCriteria', protocol.inclusion_criteria)}</Line>
-            <Line>{count('exclusionReasons', protocol.exclusion_reasons)}</Line>
+            <Line>{count('inclusionCriteria', protocol.inclusion_criteria, 'inclusionCriteriaOne')}</Line>
+            <Line>{count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne')}</Line>
           </>
         )}
         <Line>
@@ -54,7 +52,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         </Line>
       </Card>
       <Card title={t('overview', 'cardReferences')}>
-        <Line>{count('referencesTotal', references.total)}</Line>
+        <Line>{count('referencesTotal', references.total, 'referencesTotalOne')}</Line>
         <Line>{count('referencesRemoved', references.removed_duplicates)}</Line>
       </Card>
       <Card title={t('overview', 'cardScreening')}>
@@ -63,7 +61,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         ) : (
           <>
             <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
-            {screening.not_enrolled > 0 && <Line>{count('notEnrolled', screening.not_enrolled)}</Line>}
+            {screening.not_enrolled > 0 && <Line>{count('notEnrolled', screening.not_enrolled, 'notEnrolledOne')}</Line>}
           </>
         )}
       </Card>
@@ -73,10 +71,10 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         ) : (
           <>
             <OverviewPhaseGroups phaseLabel={t('overview', 'cardFullText')} phase={fullText.progress}/>
-            {fullText.awaiting_send > 0 && <Line>{count('awaitingFullText', fullText.awaiting_send)}</Line>}
+            {fullText.awaiting_send > 0 && <Line>{count('awaitingFullText', fullText.awaiting_send, 'awaitingFullTextOne')}</Line>}
             {fullText.missing_pdfs !== null && (
               <Line>
-                {fullText.missing_pdfs > 0 ? count('missingPdfs', fullText.missing_pdfs) : t('overview', 'noMissingPdfs')}
+                {fullText.missing_pdfs > 0 ? count('missingPdfs', fullText.missing_pdfs, 'missingPdfsOne') : t('overview', 'noMissingPdfs')}
               </Line>
             )}
           </>

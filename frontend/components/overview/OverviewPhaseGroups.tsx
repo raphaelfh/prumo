@@ -5,6 +5,13 @@
 import {t} from '@/lib/copy';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
+type OverviewKey = Parameters<typeof t<'overview'>>[1];
+
+/** A counted line; `one` is the singular copy key, read when n is exactly 1. */
+export function count(key: OverviewKey, n: number, one?: OverviewKey) {
+  return t('overview', n === 1 && one ? one : key).replace('{{n}}', String(n));
+}
+
 type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 
 export function OverviewPhaseGroups({phaseLabel, phase}: {phaseLabel: string; phase: Phase}) {
@@ -18,11 +25,11 @@ export function OverviewPhaseGroups({phaseLabel, phase}: {phaseLabel: string; ph
           className="flex flex-col gap-1"
         >
           <p className="text-[13px] text-foreground">
-            {t('overview', 'toScreen').replace('{{n}}', String(personal.to_screen))}
+            {count('toScreen', personal.to_screen)}
           </p>
           {personal.conflicts_for_you !== null && personal.conflicts_for_you > 0 && (
             <p className="text-[13px] text-foreground">
-              {t('overview', 'conflictsToResolve').replace('{{n}}', String(personal.conflicts_for_you))}
+              {count('conflictsToResolve', personal.conflicts_for_you, 'conflictsToResolveOne')}
             </p>
           )}
         </div>

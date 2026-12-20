@@ -157,3 +157,24 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('OverviewCards singular and plural counts', () => {
+  const cases: Array<[string, (n: number) => Partial<ProjectOverviewRead>, string, string]> = [
+    ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, registration_missing: 0, registration_total: 12}}), '1 inclusion criterion', '2 inclusion criteria'],
+    ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, registration_missing: 0, registration_total: 12}}), '1 exclusion reason', '2 exclusion reasons'],
+    ['references', (n) => ({references: {total: n, removed_duplicates: 0}}), '1 reference', '2 references'],
+    ['not enrolled', (n) => ({screening: {configured: true, not_enrolled: n, title_abstract: phaseFixture()}}), '1 reference not enrolled yet', '2 references not enrolled yet'],
+    ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 conflict to resolve', '2 conflicts to resolve'],
+    ['awaiting full text', (n) => ({full_text: {enabled: true, awaiting_send: n, missing_pdfs: 0, progress: phaseFixture()}}), '1 report awaiting full text', '2 reports awaiting full text'],
+    ['missing PDFs', (n) => ({full_text: {enabled: true, awaiting_send: 0, missing_pdfs: n, progress: phaseFixture()}}), '1 missing PDF', '2 missing PDFs'],
+    ['included reports', (n) => ({extraction: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],
+  ];
+
+  it.each(cases)('uses the singular form for one and the plural for two: %s', (_name, build, one, two) => {
+    const {rerender} = render(<OverviewCards data={overviewFixture(build(1))}/>);
+    expect(screen.getByText(one)).toBeInTheDocument();
+
+    rerender(<OverviewCards data={overviewFixture(build(2))}/>);
+    expect(screen.getByText(two)).toBeInTheDocument();
+  });
+});
