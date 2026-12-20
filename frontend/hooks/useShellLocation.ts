@@ -1,11 +1,11 @@
 /**
  * The shell's single source of truth, derived from the URL.
  *
- * AppShell must NOT consume ProjectContext: ProjectProvider writes `?tab=` to
- * the URL in a mount effect, and its own source comment warns that mounting it
- * around a component that redirects on mount clobbers the redirect. The
- * provider therefore stays wrapping ProjectView alone, and everything above it
- * — shell, sidebar, breadcrumb, section-view switcher — reads the URL instead.
+ * AppShell must NOT consume ProjectContext: the provider wraps ProjectView
+ * alone and everything above it — shell, sidebar, breadcrumb, section-view
+ * switcher — reads the URL through `resolveProjectSection`, the same rule the
+ * provider uses. `frontend/test/projectSectionNav.test.tsx` pins that AppShell
+ * never imports it.
  * See docs/superpowers/specs/2026-09-07-projects-hub-shell-design.md §3.1.
  */
 import {matchPath, useLocation, useSearchParams} from 'react-router';
