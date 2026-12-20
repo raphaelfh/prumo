@@ -1364,6 +1364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Screening Ai Visibility
+         * @description Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.
+         */
+        put: operations["set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/config": {
         parameters: {
             query?: never;
@@ -8421,10 +8441,24 @@ export interface components {
         };
         /**
          * ScreeningAiStateRead
-         * @description The active run, else the latest, else ``None``.
+         * @description The active run, else the latest, else ``None``, and the visibility switch.
+         *
+         *     ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
          */
         ScreeningAiStateRead: {
+            /** Ai Visible */
+            ai_visible: boolean;
+            /** Ai Visible Since */
+            ai_visible_since: string | null;
             run: components["schemas"]["ScreeningAiRunRead"] | null;
+        };
+        /**
+         * ScreeningAiVisibilityUpdate
+         * @description Turn the switch on. Turning it off again is refused once it was on.
+         */
+        ScreeningAiVisibilityUpdate: {
+            /** Ai Visible */
+            ai_visible: boolean;
         };
         /**
          * ScreeningArbitrationCreate
@@ -12959,6 +12993,62 @@ export interface operations {
                 content?: never;
             };
             /** @description There is no AI pre-screen running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiVisibilityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers change AI visibility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI suggestion was already shown, so it cannot be hidden again */
             409: {
                 headers: {
                     [name: string]: unknown;

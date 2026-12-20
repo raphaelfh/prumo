@@ -13943,8 +13943,24 @@
         "type": "object"
       },
       "ScreeningAiStateRead": {
-        "description": "The active run, else the latest, else ``None``.",
+        "description": "The active run, else the latest, else ``None``, and the visibility switch.\n\n``ai_visible_since`` is when the switch was first turned on; it never turns off again.",
         "properties": {
+          "ai_visible": {
+            "title": "Ai Visible",
+            "type": "boolean"
+          },
+          "ai_visible_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Visible Since"
+          },
           "run": {
             "anyOf": [
               {
@@ -13957,9 +13973,26 @@
           }
         },
         "required": [
-          "run"
+          "run",
+          "ai_visible",
+          "ai_visible_since"
         ],
         "title": "ScreeningAiStateRead",
+        "type": "object"
+      },
+      "ScreeningAiVisibilityUpdate": {
+        "additionalProperties": false,
+        "description": "Turn the switch on. Turning it off again is refused once it was on.",
+        "properties": {
+          "ai_visible": {
+            "title": "Ai Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ai_visible"
+        ],
+        "title": "ScreeningAiVisibilityUpdate",
         "type": "object"
       },
       "ScreeningArbitrationCreate": {
@@ -22070,6 +22103,74 @@
           }
         ],
         "summary": "Cancel Screening Ai Run",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+      "put": {
+        "description": "Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.",
+        "operationId": "set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiVisibilityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers change AI visibility"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "409": {
+            "description": "The AI suggestion was already shown, so it cannot be hidden again"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Set Screening Ai Visibility",
         "tags": [
           "screening"
         ]

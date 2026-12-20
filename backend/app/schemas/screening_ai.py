@@ -134,6 +134,43 @@ class ScreeningAiRunRead(BaseModel):
 
 
 class ScreeningAiStateRead(BaseModel):
-    """The active run, else the latest, else ``None``."""
+    """The active run, else the latest, else ``None``, and the visibility switch.
+
+    ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
+    """
 
     run: ScreeningAiRunRead | None
+    ai_visible: bool
+    ai_visible_since: datetime | None
+
+
+class ScreeningAiVisibilityUpdate(BaseModel):
+    """Turn the switch on. Turning it off again is refused once it was on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ai_visible: bool
+
+
+class ScreeningAiCriterionRead(BaseModel):
+    """One criterion's verdict, with its text from the run's frozen snapshot."""
+
+    n: int
+    kind: CriterionKind
+    text: str
+    verdict: CriterionVerdict
+    quote: str | None
+    quote_verified: bool
+
+
+class ScreeningAiSuggestionRead(BaseModel):
+    """The AI's suggestion for one record, as a reviewer who may see it reads it."""
+
+    id: UUID
+    suggestion: AiSuggestionValue
+    confidence: float
+    reason: str
+    created_at: datetime
+    engine: ScreeningAiEngineRead
+    prompt_version: str
+    criteria: list[ScreeningAiCriterionRead]

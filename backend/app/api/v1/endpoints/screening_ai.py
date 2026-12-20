@@ -17,9 +17,9 @@ from app.api.deps.security import require_project_manager, require_project_scope
 from app.api.responses import queue_unavailable_response
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.screening_ai import ScreeningAiStateRead
+from app.schemas.screening_ai import ScreeningAiStateRead, ScreeningAiVisibilityUpdate
 from app.services.screening_ai_run_service import ScreeningAiRunService
-from app.services.screening_config_service import ProjectNotFoundError
+from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
 from app.utils.rate_limiter import limiter
 from app.worker.queue_health import QueueUnavailableError
 from app.worker.tasks import screening_ai_tasks
@@ -107,3 +107,32 @@ async def cancel_screening_ai_run(
     await service.cancel(project_id)
     await db.commit()
     return ApiResponse.success(await service.state(project_id), trace_id=_trace_id(request))
+
+
+@router.put(
+    "/projects/{project_id}/screening/ai-visibility",
+    responses={
+        403: {"description": "Only project managers change AI visibility"},
+        404: {"description": "Project not found"},
+        409: {"description": "The AI suggestion was already shown, so it cannot be hidden again"},
+    },
+)
+@limiter.limit("20/minute")
+async def set_screening_ai_visibility(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiVisibilityUpdate,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiStateRead]:
+    """Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on."""
+    del user_sub
+    try:
+        await ScreeningConfigService(db).set_ai_visible(project_id, body.ai_visible)
+    except ProjectNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
+    await db.commit()
+    state = await ScreeningAiRunService(db).state(project_id)
+    return ApiResponse.success(state, trace_id=_trace_id(request))

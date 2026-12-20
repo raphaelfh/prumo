@@ -7,6 +7,7 @@ import asyncio
 import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -344,7 +345,13 @@ async def test_get_run_reports_progress_and_activity(db_session: AsyncSession) -
     assert done["counts"] == {"total": 3, "ok": 1, "failed": 1, "no_abstract": 1, "unprocessed": 0}
     assert done["active"] is False
 
-    open_run = await make_run(db_session, project_id, MANAGER, [a, b])
+    open_run = await make_run(
+        db_session,
+        project_id,
+        MANAGER,
+        [a, b],
+        created_at=datetime.now(UTC) + timedelta(hours=1),  # now() ties inside one transaction
+    )
     await add_suggestion(db_session, open_run, a)
     partial = (await request(db_session, MANAGER, "GET", _run(project_id))).json()["data"]["run"]
     assert partial["id"] == str(open_run)
@@ -363,7 +370,8 @@ async def test_a_project_without_a_run_reads_null(db_session: AsyncSession) -> N
 
     response = await request(db_session, MANAGER, "GET", _run(project_id))
 
-    assert response.status_code == 200 and response.json()["data"] == {"run": None}
+    assert response.status_code == 200
+    assert response.json()["data"] == {"run": None, "ai_visible": False, "ai_visible_since": None}
 
 
 async def test_deleting_an_enrolled_article_does_not_leave_a_finished_run_active(

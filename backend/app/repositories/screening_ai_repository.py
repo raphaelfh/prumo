@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
+from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.repositories.screening_repository import QUEUE_ORDER, live_assignments
@@ -52,6 +53,34 @@ class ScreeningAiRepository:
         if run is not None:
             await self.db.refresh(run)  # a cancel committed elsewhere must be seen
         return run
+
+    async def project_settings(self, project_id: UUID) -> dict[str, Any] | None:
+        """``projects.settings`` straight from the database (never an identity-map copy)."""
+        stmt = select(Project.settings).where(Project.id == project_id)
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def current_suggestion(
+        self, *, project_id: UUID, assignment_id: UUID
+    ) -> tuple[ScreeningAiSuggestion, ScreeningAiRun] | None:
+        """The assignment's current suggestion: its latest ``ok`` row across runs by
+        ``(created_at, id)``, with its run. The assignment is scoped by ``project_id``."""
+        stmt = (
+            select(ScreeningAiSuggestion, ScreeningAiRun)
+            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
+            .join(
+                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            )
+            .where(
+                ScreeningAssignment.id == assignment_id,
+                ScreeningAssignment.project_id == project_id,
+                ScreeningAiRun.project_id == project_id,
+                ScreeningAiSuggestion.outcome == "ok",
+            )
+            .order_by(ScreeningAiSuggestion.created_at.desc(), ScreeningAiSuggestion.id.desc())
+            .limit(1)
+        )
+        row = (await self.db.execute(stmt)).first()
+        return None if row is None else (row[0], row[1])
 
     async def unprocessed_ids(self, run: ScreeningAiRun) -> list[UUID]:
         """The run's assignments that are still live (article in the project, not a removed

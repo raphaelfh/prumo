@@ -8,6 +8,7 @@ serializes a change with any decision in flight.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,7 @@ from app.services.screening_errors import ScreeningStateError
 from app.services.screening_review_service import full_text_candidates
 from app.services.screening_settings import (
     SCREENING_SETTINGS_KEY,
+    ai_visible_since_of,
     reviewer_count_of,
     screening_roles,
 )
@@ -123,6 +125,28 @@ class ScreeningConfigService:
 
         await self.projects.update_settings_key(project_id, SCREENING_SETTINGS_KEY, merge)
         return await self.read(project_id, viewer_id)
+
+    async def set_ai_visible(self, project_id: UUID, value: bool) -> None:
+        """Turn the AI suggestion on for reviewers. One-way: once on (``ai_visible_since``
+        is stored) it never turns off, so no decision is ever made under a changed rule."""
+        project = await self.projects.lock_for_update(project_id)
+        if project is None:
+            raise ProjectNotFoundError
+        since = ai_visible_since_of(project.settings)
+        if not value and since is not None:
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_AI_VISIBLE_LOCKED,
+                "The AI suggestion was shown to reviewers, so it cannot be hidden again.",
+            )
+        stamp = since or (datetime.now(UTC) if value else None)
+
+        def merge(old: dict[str, object] | None) -> dict[str, object]:
+            merged = {**(old or {}), "ai_visible": value}
+            if stamp is not None:
+                merged["ai_visible_since"] = stamp.isoformat()
+            return merged
+
+        await self.projects.update_settings_key(project_id, SCREENING_SETTINGS_KEY, merge)
 
     async def enroll(
         self,

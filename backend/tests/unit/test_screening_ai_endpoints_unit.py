@@ -11,15 +11,18 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.v1.endpoints import screening_ai as ep
 from app.schemas.llm_target import LlmTarget
-from app.schemas.screening_ai import ScreeningAiStateRead
+from app.schemas.screening_ai import ScreeningAiStateRead, ScreeningAiVisibilityUpdate
+from app.services.screening_config_service import ProjectNotFoundError
 from app.worker.queue_health import QueueUnavailableError
 
 _start = ep.start_screening_ai_prescreen.__wrapped__
 _cancel = ep.cancel_screening_ai_run.__wrapped__
 _get = ep.get_screening_ai_run.__wrapped__
+_visibility = ep.set_screening_ai_visibility.__wrapped__
 
 REQUEST = SimpleNamespace(state=SimpleNamespace(trace_id="t-1"))
 ENGINE = LlmTarget(provider="openai", model="gpt-4o-mini")
@@ -29,7 +32,7 @@ class _World:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, *, start_error: Exception | None = None):
         self.events: list[str] = []
         self.run_id = uuid4()
-        state = ScreeningAiStateRead(run=None)
+        state = ScreeningAiStateRead(run=None, ai_visible=False, ai_visible_since=None)
         service = MagicMock()
         service.start = AsyncMock(
             side_effect=start_error, return_value=SimpleNamespace(run_id=self.run_id)
@@ -37,6 +40,12 @@ class _World:
         service.cancel = AsyncMock(return_value=state)
         service.state = AsyncMock(return_value=state)
         monkeypatch.setattr(ep, "ScreeningAiRunService", lambda _db: service)
+        config = MagicMock()
+        config.set_ai_visible = AsyncMock(
+            side_effect=lambda *_a: self.events.append("set"), return_value=None
+        )
+        monkeypatch.setattr(ep, "ScreeningConfigService", lambda _db: config)
+        self.config = config
         monkeypatch.setattr(ep.screening_ai_tasks, "kick_screening_ai_run", self._kick)
         gate = AsyncMock(return_value=ENGINE)
         monkeypatch.setattr(ep, "assert_ai_kickoff", gate)
@@ -91,3 +100,37 @@ async def test_get_returns_the_state(monkeypatch: pytest.MonkeyPatch) -> None:
     response = await _get(request=REQUEST, project_id=uuid4(), db=world.db, _user_sub=uuid4())
 
     assert response.data == world.state
+
+
+async def test_visibility_writes_commits_then_reads_the_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _World(monkeypatch)
+    project_id = uuid4()
+
+    response = await _visibility(
+        request=REQUEST,
+        project_id=project_id,
+        body=ScreeningAiVisibilityUpdate(ai_visible=True),
+        db=world.db,
+        user_sub=uuid4(),
+    )
+
+    assert response.data == world.state
+    assert world.events == ["set", "commit"]
+    world.config.set_ai_visible.assert_awaited_once_with(project_id, True)
+
+
+async def test_visibility_on_a_missing_project_is_a_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World(monkeypatch)
+    world.config.set_ai_visible.side_effect = ProjectNotFoundError
+    with pytest.raises(HTTPException) as caught:
+        await _visibility(
+            request=REQUEST,
+            project_id=uuid4(),
+            body=ScreeningAiVisibilityUpdate(ai_visible=True),
+            db=world.db,
+            user_sub=uuid4(),
+        )
+    assert caught.value.status_code == 404
+    assert world.events == []

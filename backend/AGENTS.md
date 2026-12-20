@@ -113,6 +113,12 @@ guard that drifted or was never made.
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.
+- **"May THIS caller see the AI suggestion for this assignment"** →
+  `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
+  on, only `ok` rows, a manager who can review is blinded on a record they have
+  not decided; no manager bypass). The assignment read, `decide` and `arbitrate`
+  ask it and `ai_visible_at_decision` is derived from its answer; never
+  re-derive it from the settings or the suggestion tables.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped

@@ -37,6 +37,7 @@ from app.services.project_ai_context import (
 from app.services.screening_ai_snapshot import snapshot_criteria
 from app.services.screening_config_service import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
+from app.services.screening_settings import ai_visible_of, ai_visible_since_of
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 
@@ -130,11 +131,15 @@ class ScreeningAiRunService:
         await self.repo.cancel(run.id)
 
     async def state(self, project_id: UUID) -> ScreeningAiStateRead:
+        settings = await self.repo.project_settings(project_id)
+        visible, since = ai_visible_of(settings), ai_visible_since_of(settings)
         run = await self.repo.latest_run(project_id)
         if run is None:
-            return ScreeningAiStateRead(run=None)
+            return ScreeningAiStateRead(run=None, ai_visible=visible, ai_visible_since=since)
         await self.db.refresh(run)  # a cancel in this transaction must read back
-        return ScreeningAiStateRead(run=_read(run, await self.repo.counts(run)))
+        return ScreeningAiStateRead(
+            run=_read(run, await self.repo.counts(run)), ai_visible=visible, ai_visible_since=since
+        )
 
 
 def _read(run: ScreeningAiRun, counts: RunCounts) -> ScreeningAiRunRead:
