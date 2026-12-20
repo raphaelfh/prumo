@@ -1483,6 +1483,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studies
+         * @description Every study with all its links (reversed ones too), for any project member.
+         */
+        get: operations["get_studies_api_v1_projects__project_id__studies_get"];
+        put?: never;
+        /**
+         * Post Study
+         * @description Create a study with its first reports; one report missing or foreign writes nothing.
+         */
+        post: operations["post_study_api_v1_projects__project_id__studies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/templates": {
         parameters: {
             query?: never;
@@ -3812,6 +3836,40 @@ export interface components {
         ApiResponse_SectionRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["SectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudiesRead] */
+        ApiResponse_StudiesRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudiesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudyRead] */
+        ApiResponse_StudyRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -9361,6 +9419,21 @@ export interface components {
             /** Storage Key */
             storage_key: string;
         };
+        /** StudiesRead */
+        StudiesRead: {
+            /** Studies */
+            studies: components["schemas"]["StudyRead"][];
+        };
+        /**
+         * StudyCreate
+         * @description A new study with its first reports, written all-or-none.
+         */
+        StudyCreate: {
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportWrite"][];
+        };
         /** StudyDesign */
         StudyDesign: {
             /**
@@ -9383,6 +9456,95 @@ export interface components {
             notes: string;
             /** Types */
             types?: string[];
+        };
+        /** StudyRead */
+        StudyRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportRead"][];
+        };
+        /**
+         * StudyReportRead
+         * @description A link and the report's identifying fields; never a decision or a reviewer.
+         */
+        StudyReportRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Doi */
+            doi: string | null;
+            /** Journal Title */
+            journal_title: string | null;
+            /** Justification */
+            justification: string;
+            /** Pmid */
+            pmid: string | null;
+            /** Publication Year */
+            publication_year: number | null;
+            /** Removed At */
+            removed_at: string | null;
+            /** Removed By */
+            removed_by: string | null;
+            /** Removed By Name */
+            removed_by_name: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
+            /** Title */
+            title: string;
+        };
+        /**
+         * StudyReportWrite
+         * @description One report to link, with the role and the manager's justification.
+         */
+        StudyReportWrite: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Justification */
+            justification: string;
+            /**
+             * Role
+             * @default secondary
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
         };
         /** SyncCollectionResponse */
         SyncCollectionResponse: {
@@ -13689,6 +13851,100 @@ export interface operations {
                 };
             };
             /** @description Screening is not set up for this project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studies_api_v1_projects__project_id__studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudiesRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_study_api_v1_projects__project_id__studies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers group reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is already linked to a study */
             409: {
                 headers: {
                     [name: string]: unknown;
