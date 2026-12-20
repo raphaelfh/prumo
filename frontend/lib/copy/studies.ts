@@ -72,4 +72,23 @@ export const studies = {
   errorFlagExists: 'These two reports are already flagged.',
   errorFlagGeneric: 'The overlap could not be saved. Try again.',
   errorFlagStatus: 'The status could not be saved. Try again.',
+  uniqueStudies: 'Unique studies',
+  notVerified: 'Not verified',
+  notVerifiedHint:
+    'Related reports are not counted as one study until a manager verifies that every grouping is recorded.',
+  verifiedOn: 'Links verified on {{date}}',
+  includedOnlyHint:
+    'Counts the reports included by screening; reports selected outside prumo are not counted.',
+  staleMoreOne: '{{n}} report included since verification',
+  staleMoreMany: '{{n}} reports included since verification',
+  staleLessOne: '{{n}} report no longer included since verification',
+  staleLessMany: '{{n}} reports no longer included since verification',
+  verify: 'Mark links as verified',
+  reverify: 'Verify the links again',
+  withdraw: 'Withdraw verification',
+  withdrawTitle: 'Withdraw the verification?',
+  withdrawBody: 'The unique-studies line shows Not verified again until a manager verifies the links.',
+  withdrawConfirm: 'Withdraw',
+  saving: 'Saving…',
+  errorReconcile: 'The verification could not be saved. Try again.',
 } as const;

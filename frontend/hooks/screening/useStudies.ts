@@ -14,9 +14,11 @@ import {
   postOverlapFlag,
   postStudy,
   postStudyReport,
+  putReconciliation,
   type OverlapFlagCreate,
   type OverlapFlagRead,
   type OverlapFlagStatusWrite,
+  type ReconciliationRead,
   type StudiesRead,
   type StudyCreate,
   type StudyRead,
@@ -95,6 +97,19 @@ export function useSetFlagStatus(projectId: string) {
   return useMutation<OverlapFlagRead, ApiError, {flagId: string; status: OverlapFlagStatusWrite['status']}>({
     mutationFn: async ({flagId, status}) => {
       const result = await patchOverlapFlag(projectId, flagId, {status});
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateStudies(queryClient, projectId),
+  });
+}
+
+/** Verify (`true`) or withdraw (`false`) the study links; the PRISMA counts and the studies read refetch. */
+export function useSetReconciliation(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<ReconciliationRead, ApiError, boolean>({
+    mutationFn: async (reconciled) => {
+      const result = await putReconciliation(projectId, {reconciled});
       if (!result.ok) throw result.error;
       return result.data;
     },

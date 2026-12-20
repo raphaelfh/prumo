@@ -76,3 +76,21 @@ export function patchOverlapFlag(
     'studiesService.patchOverlapFlag',
   );
 }
+
+export type ReconciliationRead = components['schemas']['ReconciliationRead'];
+export type ReconciliationWrite = components['schemas']['ReconciliationWrite'];
+
+/** Verify (or withdraw) that every grouping of reports is recorded. Manager only. */
+export function putReconciliation(
+  projectId: string,
+  body: ReconciliationWrite,
+): Promise<ErrorResult<ReconciliationRead>> {
+  return toResult(
+    () =>
+      apiClient<ReconciliationRead>(`/api/v1/projects/${projectId}/reporting/reconciliation`, {
+        method: 'PUT',
+        body,
+      }),
+    'studiesService.putReconciliation',
+  );
+}
