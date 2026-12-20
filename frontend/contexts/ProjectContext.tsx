@@ -6,6 +6,7 @@
 import React, {createContext, ReactNode, useContext, useEffect, useState} from 'react';
 import {useSearchParams} from 'react-router';
 import {t} from '@/lib/copy';
+import {sidebarItems} from '@/components/layout/sidebarConfig';
 import type {ProjectSummary} from '@/types/project';
 
 export interface ProjectContextType {
@@ -18,7 +19,9 @@ export interface ProjectContextType {
 
 export const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
 
-const VALID_TABS = ['articles', 'extraction', 'settings', 'overview', 'screening', 'prisma', 'quality'];
+// Derived from the sidebar so a new section can never be routable in the rail
+// yet rejected here (which silently lands the user on Articles).
+const VALID_TABS: string[] = sidebarItems.map((item) => item.id);
 
 interface ProjectProviderProps {
   children: ReactNode;
