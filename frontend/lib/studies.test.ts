@@ -1,7 +1,16 @@
 import {describe, expect, it} from 'vitest';
 
-import {liveReports, reversedReports, studyOfArticle} from '@/lib/studies';
+import {
+  identityOfArticle,
+  identityOfReport,
+  linkedStudyLabels,
+  liveReports,
+  reversedReports,
+  searchReports,
+  studyOfArticle,
+} from '@/lib/studies';
 import type {StudyRead, StudyReportRead} from '@/services/studiesService';
+import type {Article} from '@/types/article';
 
 const report = (articleId: string, over: Partial<StudyReportRead> = {}): StudyReportRead => ({
   article_id: articleId,
@@ -55,5 +64,76 @@ describe('studies helpers', () => {
     const old = study('s1', [report('a', {removed_at: '2026-03-13T00:00:00Z', removed_by: 'u1'})]);
     const current = study('s2', [report('a')]);
     expect(studyOfArticle([old, current], 'a')?.study.id).toBe('s2');
+  });
+});
+
+const article = (id: string, over: Partial<Article> = {}): Article =>
+  ({
+    id,
+    title: `Title ${id}`,
+    doi: null,
+    pmid: null,
+    authors: null,
+    journal_title: null,
+    publication_year: null,
+    ...over,
+  }) as Article;
+
+describe('searchReports', () => {
+  const library = [
+    article('a', {title: 'Deep learning for sepsis', doi: '10.1/abc', authors: ['Smith J']}),
+    article('b', {title: 'Sepsis protocol', pmid: '123456'}),
+    article('c', {title: 'Unrelated'}),
+  ];
+
+  it('matches title, author, DOI and PMID case-insensitively', () => {
+    expect(searchReports(library, 'SEPSIS', new Set()).map((a) => a.id)).toEqual(['a', 'b']);
+    expect(searchReports(library, 'smith', new Set()).map((a) => a.id)).toEqual(['a']);
+    expect(searchReports(library, '10.1/ABC', new Set()).map((a) => a.id)).toEqual(['a']);
+    expect(searchReports(library, '123456', new Set()).map((a) => a.id)).toEqual(['b']);
+  });
+
+  it('leaves out excluded ids and returns nothing for a blank query', () => {
+    expect(searchReports(library, 'sepsis', new Set(['a'])).map((a) => a.id)).toEqual(['b']);
+    expect(searchReports(library, '   ', new Set())).toEqual([]);
+  });
+
+  it('caps the list after the exclusions', () => {
+    const many = Array.from({length: 80}, (_, i) => article(`x${i}`, {title: 'Same title'}));
+    expect(searchReports(many, 'same', new Set())).toHaveLength(50);
+    expect(searchReports(many, 'same', new Set(['x0']))).toHaveLength(50);
+  });
+});
+
+describe('linkedStudyLabels', () => {
+  it('maps each live-linked article to the label of its study, reversed links excluded', () => {
+    const studies = [
+      study('s1', [report('a'), report('b', {removed_at: '2026-03-13T00:00:00Z', removed_by: 'u1'})]),
+      study('s2', [report('c')]),
+    ];
+    expect([...linkedStudyLabels(studies)]).toEqual([
+      ['a', 'Study s1'],
+      ['c', 'Study s2'],
+    ]);
+  });
+});
+
+describe('report identities', () => {
+  it('reads an article', () => {
+    expect(
+      identityOfArticle(article('a', {title: 'T', authors: ['A', 'B'], publication_year: 2020, doi: 'd', pmid: 'p'})),
+    ).toEqual({id: 'a', title: 'T', authors: ['A', 'B'], year: 2020, doi: 'd', pmid: 'p'});
+    expect(identityOfArticle(article('a')).authors).toEqual([]);
+  });
+
+  it('reads a study report, which carries no authors', () => {
+    expect(identityOfReport(report('a', {title: 'T', publication_year: 2021, doi: 'd', pmid: 'p'}))).toEqual({
+      id: 'a',
+      title: 'T',
+      authors: [],
+      year: 2021,
+      doi: 'd',
+      pmid: 'p',
+    });
   });
 });

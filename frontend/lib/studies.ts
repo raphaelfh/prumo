@@ -1,5 +1,6 @@
 /** Pure helpers over the studies read; no I/O. */
 import type {StudyRead, StudyReportRead} from '@/services/studiesService';
+import type {Article} from '@/types/article';
 
 export const liveReports = (study: StudyRead): StudyReportRead[] =>
   study.reports.filter((report) => report.removed_at === null);
@@ -22,3 +23,55 @@ export function studyOfArticle(
     .find((study) => reversedReports(study).some((report) => report.article_id === articleId));
   return past ? {study: past, live: false} : null;
 }
+
+const MAX_SEARCH_RESULTS = 50;
+
+/**
+ * Client-side candidate search over the cached library: title, authors, DOI, PMID. The
+ * caller excludes the current report and the removed duplicates; the cap applies after.
+ */
+export function searchReports(articles: Article[], query: string, excludeIds: ReadonlySet<string>): Article[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return [];
+  const matches = (article: Article) =>
+    [article.title, article.doi, article.pmid, ...(article.authors ?? [])].some((field) =>
+      field?.toLowerCase().includes(needle),
+    );
+  return articles.filter((article) => !excludeIds.has(article.id) && matches(article)).slice(0, MAX_SEARCH_RESULTS);
+}
+
+/** Each article with a live link, mapped to the label of its study (the server refuses a second link). */
+export function linkedStudyLabels(studies: StudyRead[]): Map<string, string> {
+  return new Map(
+    studies.flatMap((study) => liveReports(study).map((report) => [report.article_id, study.label] as const)),
+  );
+}
+
+/** What the compare table reads of a report. */
+export interface ReportIdentity {
+  id: string;
+  title: string;
+  authors: string[];
+  year: number | null;
+  doi: string | null;
+  pmid: string | null;
+}
+
+export const identityOfArticle = (article: Article): ReportIdentity => ({
+  id: article.id,
+  title: article.title,
+  authors: article.authors ?? [],
+  year: article.publication_year,
+  doi: article.doi,
+  pmid: article.pmid,
+});
+
+/** A study link carries no authors: the compare row for them stays empty. */
+export const identityOfReport = (report: StudyReportRead): ReportIdentity => ({
+  id: report.article_id,
+  title: report.title,
+  authors: [],
+  year: report.publication_year,
+  doi: report.doi,
+  pmid: report.pmid,
+});

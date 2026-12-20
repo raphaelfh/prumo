@@ -12,7 +12,16 @@ vi.mock('@/services/studiesService', async (importOriginal) => ({
   fetchStudies: vi.fn(),
 }));
 
+vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: vi.fn()}));
+vi.mock('@/hooks/shared/useLibraryArticlesQuery', () => ({
+  useLibraryArticlesQuery: () => ({data: [], isPending: false, isError: false, refetch: vi.fn()}),
+}));
+vi.mock('@/hooks/screening/useDuplicates', () => ({
+  useDuplicates: () => ({data: {open: [], resolved: []}, isPending: false, isError: false, refetch: vi.fn()}),
+}));
+
 import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {fetchStudies, type StudiesRead} from '@/services/studiesService';
 
 const ok = <T,>(data: T) => ({ok: true as const, data});
@@ -68,7 +77,10 @@ function renderPanel(articleId: string) {
 }
 
 describe('RelatedPublicationsPanel', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'manager', isManager: true, loading: false});
+  });
 
   it('shows a busy region while the studies load', () => {
     vi.mocked(fetchStudies).mockReturnValue(new Promise(() => {}));
@@ -137,5 +149,36 @@ describe('RelatedPublicationsPanel', () => {
     renderPanel('a1');
     await screen.findByRole('heading', {name: 'ACME trial'});
     expect(fetchStudies).toHaveBeenCalledWith('p1');
+  });
+
+  it('offers a manager the link action, which opens the dialog', async () => {
+    vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
+    renderPanel('a1');
+    await userEvent.click(await screen.findByRole('button', {name: 'Link a related report'}));
+    expect(await screen.findByRole('dialog', {name: 'Link a related report'})).toBeInTheDocument();
+  });
+
+  it('offers a manager the link action on a report no study holds', async () => {
+    vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
+    renderPanel('zzz');
+    expect(await screen.findByRole('button', {name: 'Link a related report'})).toBeInTheDocument();
+  });
+
+  it('offers other members no write action and says who can link', async () => {
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'reviewer', isManager: false, loading: false});
+    vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
+    renderPanel('a1');
+    await screen.findByRole('heading', {name: 'ACME trial'});
+    expect(screen.queryByRole('button', {name: 'Link a related report'})).toBeNull();
+    expect(screen.getByText('Only project managers can link reports.')).toBeInTheDocument();
+  });
+
+  it('shows no write action while the role loads', async () => {
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: null, isManager: false, loading: true});
+    vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
+    renderPanel('a1');
+    await screen.findByRole('heading', {name: 'ACME trial'});
+    expect(screen.queryByRole('button', {name: 'Link a related report'})).toBeNull();
+    expect(screen.queryByText('Only project managers can link reports.')).toBeNull();
   });
 });

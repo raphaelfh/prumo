@@ -3,13 +3,27 @@
  * reports with role and justification, and the history of reversed links. Every project
  * member reads it. Related publications are not duplicates: both reports stay live.
  */
+import {useState} from 'react';
+
+import {LinkRelatedReportDialog} from '@/components/articles/LinkRelatedReportDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Badge} from '@/components/ui/badge';
+import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useStudies} from '@/hooks/screening/useStudies';
+import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
-import {liveReports, reversedReports, studyOfArticle} from '@/lib/studies';
+import {
+  identityOfArticle,
+  identityOfReport,
+  linkedStudyLabels,
+  liveReports,
+  reversedReports,
+  studyOfArticle,
+  type ReportIdentity,
+} from '@/lib/studies';
 import type {StudyReportRead} from '@/services/studiesService';
 
 const fill = (template: string, values: Record<string, string>) =>
@@ -57,6 +71,9 @@ function ReportItem({report, isThis}: {report: StudyReportRead; isThis: boolean}
 
 export function RelatedPublicationsPanel({projectId, articleId}: {projectId: string; articleId: string}) {
   const query = useStudies(projectId);
+  const {isManager, loading: roleLoading} = useProjectMemberRole(projectId);
+  const library = useLibraryArticlesQuery(projectId);
+  const [linking, setLinking] = useState(false);
 
   if (query.isPending) return <PanelSkeleton />;
   if (query.isError) {
@@ -71,6 +88,13 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
 
   const found = studyOfArticle(query.data.studies, articleId);
   const history = found ? reversedReports(found.study) : [];
+  const fromLibrary = library.data?.find((article) => article.id === articleId);
+  const fromStudy = found?.study.reports.find((report) => report.article_id === articleId);
+  const current: ReportIdentity = fromLibrary
+    ? identityOfArticle(fromLibrary)
+    : fromStudy
+      ? identityOfReport(fromStudy)
+      : {id: articleId, title: '', authors: [], year: null, doi: null, pmid: null};
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4" data-testid="related-publications">
@@ -88,6 +112,23 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
           <h3 className="text-sm font-medium text-foreground">{t('studies', 'emptyTitle')}</h3>
           <p className="max-w-sm text-[13px] text-muted-foreground">{t('studies', 'emptyBody')}</p>
         </div>
+      )}
+
+      {isManager ? (
+        <Button type="button" variant="outline" className="self-start" onClick={() => setLinking(true)}>
+          {t('studies', 'linkAction')}
+        </Button>
+      ) : (
+        !roleLoading && <p className="text-xs text-muted-foreground">{t('studies', 'managersOnly')}</p>
+      )}
+      {linking && (
+        <LinkRelatedReportDialog
+          projectId={projectId}
+          current={current}
+          linkedLabels={linkedStudyLabels(query.data.studies)}
+          open
+          onOpenChange={setLinking}
+        />
       )}
 
       {found && (
