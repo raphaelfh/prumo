@@ -8,10 +8,11 @@ import {Textarea} from '@/components/ui/textarea';
 import {t} from '@/lib/copy';
 import {normalizeOptions, type OptionItem} from '@/lib/extraction/options';
 import {cn} from '@/lib/utils';
-import type {ExtractionFieldUpdate} from '@/types/extraction';
+import type {AnalysisRole, ExtractionFieldUpdate} from '@/types/extraction';
 
 import {AllowedUnitsList} from '../dialogs/AllowedUnitsList';
 import {AllowedValuesList} from '../dialogs/AllowedValuesList';
+import {AnalysisRoleControl, isMeasureWithinLimit} from './AnalysisRoleControl';
 import {Label, ReadOnlyValue} from './inspectorShared';
 import {TemplateInspectorTemplatePane} from './TemplateInspectorTemplatePane';
 import {
@@ -150,6 +151,8 @@ interface FieldDraft {
   allowsNotEvaluated: boolean;
   aiInstruction: string;
   description: string;
+  analysisRole: AnalysisRole | null;
+  measure: string;
 }
 
 function draftFromField(field: GridField): FieldDraft {
@@ -166,6 +169,8 @@ function draftFromField(field: GridField): FieldDraft {
     allowsNotEvaluated: field.allowsNotEvaluated,
     aiInstruction: field.aiInstruction ?? '',
     description: field.description ?? '',
+    analysisRole: field.analysisRole,
+    measure: field.measure ?? '',
   };
 }
 
@@ -192,6 +197,8 @@ function draftsEqual(a: FieldDraft, b: FieldDraft): boolean {
     a.allowsNotEvaluated === b.allowsNotEvaluated &&
     a.aiInstruction === b.aiInstruction &&
     a.description === b.description &&
+    a.analysisRole === b.analysisRole &&
+    a.measure === b.measure &&
     optionsEqual(a.allowedValues, b.allowedValues) &&
     listsEqual(a.allowedUnits, b.allowedUnits)
   );
@@ -233,6 +240,8 @@ function fieldContentKey(field: GridField): string {
     field.allowsNotEvaluated,
     field.aiInstruction,
     field.description,
+    field.analysisRole,
+    field.measure,
   ]);
 }
 
@@ -261,7 +270,8 @@ function FieldInspectorForm({
   const supportsOptions = supportsOptionsType(draft.fieldType);
   const isNumber = draft.fieldType === 'number';
   const dirty = !draftsEqual(draft, baseline);
-  const canSave = dirty && draft.label.trim() !== '' && !saving;
+  const canSave =
+    dirty && draft.label.trim() !== '' && isMeasureWithinLimit(draft.measure) && !saving;
 
   const handleSave = () => {
     // Type-dependent groups collapse with the DRAFT type (the dialog's
@@ -278,6 +288,7 @@ function FieldInspectorForm({
         supportsOptions && draft.allowOther ? draft.otherPlaceholder.trim() : '',
       aiInstruction: draft.aiInstruction.trim(),
       description: draft.description.trim(),
+      measure: draft.measure.trim(),
     };
     const updates: ExtractionFieldUpdate = {
       label: normalized.label,
@@ -299,6 +310,8 @@ function FieldInspectorForm({
       llm_description:
         normalized.aiInstruction === '' ? null : normalized.aiInstruction,
       description: normalized.description === '' ? null : normalized.description,
+      analysis_role: normalized.analysisRole,
+      measure: normalized.measure === '' ? null : normalized.measure,
     };
     onSaveField(field, updates, () => {
       setBaseline(normalized);
@@ -527,6 +540,15 @@ function FieldInspectorForm({
       <p className="mt-[3px] text-[11px] text-muted-foreground">
         {t('extraction', 'inspectorDescriptionHint')}
       </p>
+
+      <AnalysisRoleControl
+        role={draft.analysisRole}
+        measure={draft.measure}
+        disabled={saving}
+        onChange={(next) =>
+          setDraft({...draft, analysisRole: next.role, measure: next.measure})
+        }
+      />
 
       <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
         <Button

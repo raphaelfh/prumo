@@ -15,6 +15,28 @@ import type {OptionItem} from '@/lib/extraction/options';
 
 export type ExtractionFieldType = 'text' | 'number' | 'date' | 'select' | 'multiselect' | 'boolean';
 export type ExtractionCardinality = 'one' | 'many';
+
+/**
+ * How a field is labelled for the analysis dataset (roadmap spec 5.11). A role
+ * only names the field's column; prumo calculates nothing from it. Mirrors the
+ * backend `ANALYSIS_ROLES` and the CHECK on `extraction_fields`.
+ */
+export const ANALYSIS_ROLES = [
+  'estimate',
+  'lower',
+  'upper',
+  'se',
+  'n',
+  'events',
+  'cohort',
+  'model',
+  'timepoint',
+  'outcome',
+  'none',
+] as const;
+export type AnalysisRole = (typeof ANALYSIS_ROLES)[number];
+/** Backend bound on the free-text `measure`. */
+export const ANALYSIS_MEASURE_MAX = 80;
 /**
  * Extraction value type by field type
  * Ensures type safety instead of using `any`
@@ -86,6 +108,9 @@ export interface ExtractionField {
    * The run form labels its add/rename inputs with this field and stamps
    * `metadata.entity_key` from it (see `lib/extraction/entryKey.ts`). */
   is_entity_key?: boolean;
+  /** Analysis mapping (migration 0101). Absent or null means not mapped. */
+  analysis_role?: AnalysisRole | null;
+  measure?: string | null;
 }
 
 // =================== INSTANCES AND VALUES ===================
@@ -199,6 +224,11 @@ export const ExtractionFieldSchema = z.object({
   // 409, so the UI offers it as a single choice rather than a checkbox
   // per field.
   is_entity_key: z.boolean().optional(),
+
+  // 0101: analysis mapping. Both clearable with null; the role only labels
+  // the field for the analysis table and computes nothing.
+  analysis_role: z.enum(ANALYSIS_ROLES).nullable().optional(),
+  measure: z.string().max(ANALYSIS_MEASURE_MAX).nullable().optional(),
 
   validation_schema: z.record(z.string(), z.any())
     .optional()

@@ -22,6 +22,7 @@
 
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {normalizeOptions, type OptionItem} from '@/lib/extraction/options';
+import type {AnalysisRole} from '@/types/extraction';
 
 
 /** Copy keys in the `extraction` namespace. */
@@ -94,6 +95,9 @@ export interface TemplateFieldInput {
   allows_no_information?: boolean;
   /** 0059 — absent on a pre-migration payload, which reads as "no key". */
   is_entity_key?: boolean;
+  /** 0101 — absent or null reads as "not mapped". */
+  analysis_role?: AnalysisRole | null;
+  measure?: string | null;
   llm_description?: string | null;
   validation_schema?: Record<string, unknown> | null;
   sort_order?: number;
@@ -114,6 +118,10 @@ export interface GridField {
   /** 0059: this field's value identifies an instance of a repeating
    * section. At most one per section. */
   isEntityKey: boolean;
+  /** 0101: the column this field feeds in the analysis dataset; null when
+   * not mapped. Takes effect after the template is republished. */
+  analysisRole: AnalysisRole | null;
+  measure: string | null;
   description: string | null;
   aiInstruction: string | null;
   hasAiInstruction: boolean;
@@ -241,6 +249,8 @@ function toGridField(input: TemplateFieldInput): GridField {
     fieldType: input.field_type,
     isRequired: Boolean(input.is_required),
     isEntityKey: Boolean(input.is_entity_key),
+    analysisRole: input.analysis_role ?? null,
+    measure: input.measure ?? null,
     description: input.description ?? null,
     aiInstruction,
     hasAiInstruction: aiInstruction !== null,

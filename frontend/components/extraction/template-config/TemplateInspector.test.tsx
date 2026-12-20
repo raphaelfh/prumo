@@ -280,6 +280,8 @@ describe('TemplateInspector field form', () => {
         allows_not_evaluated: false,
         llm_description: null,
         description: 'For reviewers',
+        analysis_role: null,
+        measure: null,
       },
       expect.any(Function),
     );

@@ -48,6 +48,8 @@ const GROUP = {
       // Deliberately ABSENT: pre-0062 rows carry no such key, and the capture
       // must read that as "the marker was available", not as off.
       validation_schema: {minLength: 2},
+      analysis_role: 'estimate',
+      measure: 'c-statistic',
       sort_order: 0,
     },
   ],
@@ -153,6 +155,9 @@ describe('captureSection', () => {
       // Absent on the raw row, captured as TRUE — pre-0062 rows have no such
       // key and the marker WAS available then.
       allowsNoInformation: true,
+      // 0101: the analysis mapping is captured, or Undo would unmap the field.
+      analysisRole: 'estimate',
+      measure: 'c-statistic',
       validationSchema: {minLength: 2},
     });
     // A row that never set them captures the server defaults, not undefined.
@@ -164,6 +169,8 @@ describe('captureSection', () => {
       allowsNotApplicable: false,
       allowsNotEvaluated: false,
       allowsNoInformation: true,
+      analysisRole: null,
+      measure: null,
       validationSchema: {},
     });
   });
@@ -247,6 +254,8 @@ describe('replaySection', () => {
       allows_not_applicable: true,
       allows_not_evaluated: true,
       allows_no_information: true,
+      analysis_role: 'estimate',
+      measure: 'c-statistic',
       validation_schema: {minLength: 2},
       sort_order: 0,
     });
