@@ -12,6 +12,7 @@ the live review, so it is hidden from reads, Ruling 2).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, select
@@ -36,6 +37,10 @@ from app.services.profile_names import profile_names
 
 _LIVE_ARTICLE_UQ = "uq_study_reports_live_article"
 _LIVE_PRIMARY_UQ = "uq_study_reports_live_primary"
+
+
+class StudyNotFoundError(Exception):
+    """A study or link is missing or belongs to another project (same answer)."""
 
 
 class StudyConflictError(AppError):
@@ -167,7 +172,7 @@ async def _study_reads(
                 pmid=article.pmid,
                 publication_year=article.publication_year,
                 journal_title=article.journal_title,
-                role=link.role,  # type: ignore[arg-type]
+                role=link.role,
                 justification=link.justification,
                 created_by=link.created_by,
                 created_by_name=names.get(link.created_by),
@@ -210,3 +215,67 @@ async def create_study(
         await db.flush()
         await _insert_reports(db, project_id, study.id, user_id, body.reports)
     return (await _study_reads(db, project_id, study.id))[0]
+
+
+async def owned_study(db: AsyncSession, *, project_id: UUID, study_id: UUID) -> Study:
+    """THE study-in-project guard: the study, only when it belongs to ``project_id``."""
+    study = (
+        await db.execute(select(Study).where(_study_where(project_id, study_id)))
+    ).scalar_one_or_none()
+    if study is None:
+        raise StudyNotFoundError("Study not found")
+    return study
+
+
+async def owned_report(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    study_id: UUID,
+    article_id: UUID,
+    for_update: bool = False,
+) -> StudyReport:
+    """THE live-link guard: the article's LIVE link in ``study_id``, in ``project_id``.
+
+    A reversed link, a link of another study and a link of another project are all the
+    same ``StudyNotFoundError``. ``for_update`` locks the row for a writer.
+    """
+    stmt = select(StudyReport).where(
+        _live_report_where(project_id),
+        StudyReport.study_id == study_id,
+        StudyReport.article_id == article_id,
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+    link = (await db.execute(stmt)).scalar_one_or_none()
+    if link is None:
+        raise StudyNotFoundError("Study link not found")
+    return link
+
+
+async def link_report(
+    db: AsyncSession, project_id: UUID, study_id: UUID, user_id: UUID, item: StudyReportWrite
+) -> StudyRead:
+    """Add one report to a study; 404 for a foreign study or article, 409 for a live conflict."""
+    await owned_study(db, project_id=project_id, study_id=study_id)
+    article_ids = await _live_review_articles(db, project_id, [item])
+    if await _linked_article_ids(db, project_id, article_ids):
+        raise StudyConflictError(
+            ApiErrorCode.STUDY_ARTICLE_ALREADY_LINKED, "A report is already linked to a study"
+        )
+    async with db.begin_nested():
+        await _insert_reports(db, project_id, study_id, user_id, [item])
+    return (await _study_reads(db, project_id, study_id))[0]
+
+
+async def reverse_report(
+    db: AsyncSession, project_id: UUID, study_id: UUID, article_id: UUID, user_id: UUID
+) -> StudyRead:
+    """Stamp the live link as removed; the row and its justification stay as history."""
+    link = await owned_report(
+        db, project_id=project_id, study_id=study_id, article_id=article_id, for_update=True
+    )
+    link.removed_at = datetime.now(UTC)
+    link.removed_by = user_id
+    await db.flush()
+    return (await _study_reads(db, project_id, study_id))[0]

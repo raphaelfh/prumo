@@ -9,9 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.api.deps.security import require_project_manager, require_project_scope
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.study import StudiesRead, StudyCreate, StudyRead
+from app.schemas.study import StudiesRead, StudyCreate, StudyRead, StudyReportWrite
 from app.services import study_service
 from app.services.article_read_service import ArticleNotFoundError
+from app.services.study_service import StudyNotFoundError
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -60,5 +61,59 @@ async def post_study(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
         ) from exc
+    await db.commit()
+    return ApiResponse.success(study, trace_id=_trace(request))
+
+
+_STUDY_NOT_FOUND = "Study not found"
+
+
+@router.post(
+    "/projects/{project_id}/studies/{study_id}/reports",
+    responses={
+        403: {"description": "Only project managers group reports"},
+        404: {"description": "The study or the report is not in this project"},
+        409: {"description": "The report is already linked, or the study has a primary report"},
+    },
+)
+@limiter.limit("30/minute")
+async def post_study_report(
+    request: Request,
+    project_id: UUID,
+    study_id: UUID,
+    body: StudyReportWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[StudyRead]:
+    """Link one more report to the study."""
+    try:
+        study = await study_service.link_report(db, project_id, study_id, user_sub, body)
+    except (StudyNotFoundError, ArticleNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_STUDY_NOT_FOUND) from exc
+    await db.commit()
+    return ApiResponse.success(study, trace_id=_trace(request))
+
+
+@router.delete(
+    "/projects/{project_id}/studies/{study_id}/reports/{article_id}",
+    responses={
+        403: {"description": "Only project managers reverse a link"},
+        404: {"description": "That report is not linked to this study"},
+    },
+)
+@limiter.limit("30/minute")
+async def delete_study_report(
+    request: Request,
+    project_id: UUID,
+    study_id: UUID,
+    article_id: UUID,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[StudyRead]:
+    """Reverse a link; the history keeps it with who reversed it and when."""
+    try:
+        study = await study_service.reverse_report(db, project_id, study_id, article_id, user_sub)
+    except StudyNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_STUDY_NOT_FOUND) from exc
     await db.commit()
     return ApiResponse.success(study, trace_id=_trace(request))

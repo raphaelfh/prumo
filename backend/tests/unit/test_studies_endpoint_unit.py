@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.api.v1.endpoints import studies as module
 from app.schemas.study import StudiesRead, StudyCreate, StudyRead, StudyReportWrite
 from app.services.article_read_service import ArticleNotFoundError
+from app.services.study_service import StudyNotFoundError
 
 _REQUEST = SimpleNamespace(state=SimpleNamespace(trace_id="t-1"))
 
@@ -78,3 +79,44 @@ async def test_post_study_maps_a_foreign_article_to_404(monkeypatch: pytest.Monk
     with pytest.raises(HTTPException) as caught:
         await module.post_study.__wrapped__(_REQUEST, uuid4(), _body(), db, uuid4())
     assert caught.value.status_code == 404 and db.commits == 0
+
+
+async def test_post_study_report_commits_and_maps_both_misses_to_one_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    study = _study()
+    item = _body().reports[0]
+    _patch(monkeypatch, "link_report", study)
+    db = _Db()
+    response = await module.post_study_report.__wrapped__(
+        _REQUEST, uuid4(), uuid4(), item, db, uuid4()
+    )
+    assert response.data == study and db.commits == 1
+    messages = set()
+    for error in (StudyNotFoundError("a"), ArticleNotFoundError("b")):
+        _patch(monkeypatch, "link_report", error=error)
+        with pytest.raises(HTTPException) as caught:
+            await module.post_study_report.__wrapped__(
+                _REQUEST, uuid4(), uuid4(), item, _Db(), uuid4()
+            )
+        assert caught.value.status_code == 404
+        messages.add(caught.value.detail)
+    assert len(messages) == 1
+
+
+async def test_delete_study_report_commits_and_maps_a_miss_to_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    study = _study()
+    _patch(monkeypatch, "reverse_report", study)
+    db = _Db()
+    response = await module.delete_study_report.__wrapped__(
+        _REQUEST, uuid4(), uuid4(), uuid4(), db, uuid4()
+    )
+    assert response.data == study and db.commits == 1
+    _patch(monkeypatch, "reverse_report", error=StudyNotFoundError("x"))
+    with pytest.raises(HTTPException) as caught:
+        await module.delete_study_report.__wrapped__(
+            _REQUEST, uuid4(), uuid4(), uuid4(), _Db(), uuid4()
+        )
+    assert caught.value.status_code == 404

@@ -23891,6 +23891,159 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports": {
+      "post": {
+        "description": "Link one more report to the study.",
+        "operationId": "post_study_report_api_v1_projects__project_id__studies__study_id__reports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyReportWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers group reports"
+          },
+          "404": {
+            "description": "The study or the report is not in this project"
+          },
+          "409": {
+            "description": "The report is already linked, or the study has a primary report"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Study Report",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports/{article_id}": {
+      "delete": {
+        "description": "Reverse a link; the history keeps it with who reversed it and when.",
+        "operationId": "delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Study Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StudyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers reverse a link"
+          },
+          "404": {
+            "description": "That report is not linked to this study"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Delete Study Report",
+        "tags": [
+          "studies"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/templates": {
       "get": {
         "description": "The project's templates of one kind, for members \u2014 the table's read\npolicy is ``is_project_member``.",
