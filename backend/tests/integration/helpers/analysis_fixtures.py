@@ -113,10 +113,15 @@ async def build_prediction_fixture(
     unmapped: frozenset[str] = frozenset(),
     timepoint_in_arms: bool = False,
     measure: str = "c-statistic",
+    second_estimate: bool = False,
+    timepoint_kind: str = "text",
+    timepoint_value: object = "1 year",
 ) -> PredictionFixture:
     """``unmapped`` drops those roles (a diagnostic-style template without an interval);
     ``timepoint_in_arms`` holds the time point only on a repeating section that is not an
-    ancestor of the unit, so no row can be joined to it."""
+    ancestor of the unit, so no row can be joined to it. ``second_estimate`` adds a second
+    estimate field beside lower/upper in the models section (siblings become ambiguous);
+    ``timepoint_kind``/``timepoint_value`` store the time point as another field kind."""
     project_id, template_id, article_id = (
         SEED.primary_project,
         SEED.primary_template,
@@ -138,7 +143,9 @@ async def build_prediction_fixture(
         await _field(db, arms, "arm_time", order=0, role=role("timepoint"))
         f_time = await _field(db, outcome, "time_point", order=1)
     else:
-        f_time = await _field(db, outcome, "time_point", order=1, role=role("timepoint"))
+        f_time = await _field(
+            db, outcome, "time_point", kind=timepoint_kind, order=1, role=role("timepoint")
+        )
     f_model = await _field(db, models, "model_name", order=0, role=role("model"))
     f_cohort = await _field(db, models, "cohort", order=1, role=role("cohort"))
     f_est = await _field(
@@ -152,6 +159,13 @@ async def build_prediction_fixture(
     )
     f_low = await _field(db, models, "ci_low", kind="number", order=3, role=role("lower"))
     f_high = await _field(db, models, "ci_high", kind="number", order=4, role=role("upper"))
+    f_est2 = (
+        await _field(
+            db, models, "auc", kind="number", order=5, role=role("estimate"), measure="AUC"
+        )
+        if second_estimate
+        else None
+    )
     await TemplateVersionService(db).republish(
         project_id=project_id, project_template_id=template_id, user_id=SEED.primary_profile
     )
@@ -183,7 +197,7 @@ async def build_prediction_fixture(
         )
 
     await publish(outcome_instance, f_outcome, "Mortality")
-    await publish(outcome_instance, f_time, "1 year")
+    await publish(outcome_instance, f_time, timepoint_value)
     for instance, name, est, low, high in (
         (m1, "Logistic", 0.81, 0.77, 0.85),
         (m2, "Forest", 0.83, 0.79, None),
@@ -194,6 +208,8 @@ async def build_prediction_fixture(
         await publish(instance, f_high, high) if high is not None else None
         if instance == m2:
             await publish(instance, f_est, est)
+        if f_est2 is not None:
+            await publish(instance, f_est2, 0.5)
 
     # The first model's estimate is the selected reviewer decision, with evidence on it.
     decision = await record_decision(

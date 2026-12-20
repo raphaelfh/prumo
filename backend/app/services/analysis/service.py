@@ -10,11 +10,19 @@ who extracted or decided a value. Rows are capped BEFORE the evidence is loaded.
 ``resolve_layout`` also loads reviewer cells and AI proposals that this read never
 uses; a consensus-only loader would be lighter but must live beside the export
 service (a baselined file that may not grow), so the preview reuses the full read.
+
+Order is deterministic: ``rows`` follow the template's section walk, then the article order
+of the export layout, then the record order inside the article, then the estimate field
+order; ``omitted`` lists the not-finalized articles first (layout order), then the units
+the dataset refused in that same row order. ``facets`` (sorted) and ``missing`` are both
+computed over the rows RETURNED, i.e. after the cap, so they always describe what the
+caller can see; ``truncated`` says rows beyond the cap exist.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
@@ -122,8 +130,20 @@ def _empty(template_id: UUID, *, roles_present: list[str]) -> AnalysisPreviewRea
     )
 
 
-def _facet(rows: list[AnalysisRow], name: str) -> list[str]:
-    return sorted({value for row in rows if (value := getattr(row, name))})
+def _facet(values: Iterable[str | None]) -> list[str]:
+    return sorted({value for value in values if value})
+
+
+def _missing(rows: list[AnalysisRow]) -> AnalysisMissingRead:
+    """Rows, rows with a gap and rows lacking each role, over the rows given."""
+    by_role: Counter[str] = Counter()
+    for row in rows:
+        by_role.update({g.role for g in row.gaps})
+    return AnalysisMissingRead(
+        rows=len(rows),
+        rows_with_gaps=len([row for row in rows if row.gaps]),
+        by_role=[AnalysisMissingRoleRead(role=r, rows=c) for r, c in sorted(by_role.items())],
+    )
 
 
 def _row_read(
@@ -223,19 +243,12 @@ async def preview(
         evaluated_articles=len(article_ids),
         truncated=len(dataset.rows) > ROW_CAP,
         facets=AnalysisFacetsRead(
-            outcomes=_facet(kept, "outcome"),
-            timepoints=_facet(kept, "timepoint"),
-            models=_facet(kept, "model"),
-            cohorts=_facet(kept, "cohort"),
+            outcomes=_facet(row.outcome for row in kept),
+            timepoints=_facet(row.timepoint for row in kept),
+            models=_facet(row.model for row in kept),
+            cohorts=_facet(row.cohort for row in kept),
         ),
-        missing=AnalysisMissingRead(
-            rows=dataset.missing.rows,
-            rows_with_gaps=dataset.missing.rows_with_gaps,
-            by_role=[
-                AnalysisMissingRoleRead(role=role, rows=count)
-                for role, count in dataset.missing.by_role
-            ],
-        ),
+        missing=_missing(kept),
         rows=[_row_read(row, anchors) for row in kept],
         omitted=[
             AnalysisOmittedRead(

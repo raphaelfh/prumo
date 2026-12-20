@@ -52,6 +52,10 @@ _FLAG_NOTES: Final[dict[str, str]] = {
 }
 _GAP_NOTES: Final[dict[str, str]] = {
     "not_extracted": "No value was recorded for the mapped role.",
+    "ambiguous_siblings": (
+        "The section has two or more estimate fields, so this role's value is not attached "
+        "to any of them (never guessed)."
+    ),
     "absent": "The published value is a coded absence (no information, not applicable, ...).",
     "rejected": "The recorded value was rejected.",
     "cleared": "The published value was cleared.",

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -270,9 +271,48 @@ def test_dataset_exposes_no_authorship_keys() -> None:
         assert banned not in blob
 
 
+def test_siblings_of_a_section_with_two_estimates_are_a_distinct_gap() -> None:
+    u = dataclasses.replace(
+        unit(A1, "Smith 2020", lower=None, upper=None),
+        ambiguous_roles=frozenset({"lower", "upper"}),
+    )
+    gaps = {(g.role, g.reason) for g in build([u]).rows[0].gaps}
+    assert gaps == {("lower", "ambiguous_siblings"), ("upper", "ambiguous_siblings")}
+
+
+def test_an_ambiguous_role_with_a_recorded_status_keeps_that_status() -> None:
+    u = unit(
+        A1,
+        "Smith 2020",
+        lower=None,
+        upper=0.9,
+        extra=(val("lower", None, status="rejected"),),
+    )
+    u = dataclasses.replace(u, ambiguous_roles=frozenset({"lower"}))
+    assert {(g.role, g.reason) for g in build([u]).rows[0].gaps} == {("lower", "rejected")}
+
+
+def test_identity_text_keeps_stored_text_and_prints_numbers_like_the_export() -> None:
+    from types import SimpleNamespace
+
+    from app.services.analysis.adapter import _text
+    from app.services.exports.values import ExportValue
+
+    field = SimpleNamespace(unit="months", allowed_units=())
+    stored = ExportValue(raw={"value": "12.0"}, status="answered", value_num=12.0)
+    plain = ExportValue(raw={"value": 12}, status="answered", value_num=12)
+    flag = ExportValue(raw={"value": True}, status="answered", value_bool=True)
+    label = ExportValue(raw={"value": "a"}, status="answered", value_text="a", value_label="A")
+    assert _text(stored, field) == "12.0"  # the stored text, not str(12.0) of a re-parse
+    assert _text(plain, field) == "12 months"  # the export's matrix cell
+    assert _text(flag, field) == "Yes"
+    assert _text(label, field) == "A"
+
+
 # --- the source guard: no numeric library and no arithmetic in the analysis modules --------
 
-_APP = Path(__file__).resolve().parents[2] / "app" / "services"
+_BACKEND = Path(__file__).resolve().parents[2] / "app"
+_APP = _BACKEND / "services"
 GUARDED = (
     _APP / "analysis" / "dataset.py",
     _APP / "analysis" / "adapter.py",
@@ -280,30 +320,150 @@ GUARDED = (
     _APP / "analysis" / "evidence.py",
     _APP / "analysis" / "service.py",
     _APP / "exports" / "extraction" / "analysis_sheets.py",
+    _BACKEND / "schemas" / "extraction_analysis.py",
 )
-BANNED_IMPORTS = {"statistics", "math", "cmath", "numpy", "scipy", "pandas", "decimal", "fractions"}
+BANNED_IMPORTS = {
+    "statistics",
+    "math",
+    "cmath",
+    "numpy",
+    "scipy",
+    "pandas",
+    "decimal",
+    "fractions",
+    "builtins",
+}
 BANNED_OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.MatMult)
-BANNED_CALLS = {"sum", "round", "abs", "pow", "divmod", "float", "int", "min", "max", "mean"}
+# ``getattr``/``vars``/``globals``/``eval``/``exec``/``format`` would reach ``round``, ``sum``
+# and friends by name, past the checks below; ``format`` is the builtin spelling of a spec.
+BANNED_CALLS = {
+    "sum",
+    "round",
+    "abs",
+    "pow",
+    "divmod",
+    "float",
+    "int",
+    "min",
+    "max",
+    "mean",
+    "getattr",
+    "vars",
+    "globals",
+    "locals",
+    "eval",
+    "exec",
+    "format",
+    "__import__",
+}
+BANNED_NAMES = {"Decimal", "Fraction", "__builtins__"}
+#: A format spec that rounds or reformats a number: a precision (``.2``), a grouping
+#: separator or a numeric type code (``f``, ``d``, ``%``, ...). A width or alignment is fine.
+_NUMERIC_SPEC = re.compile(r"\.\d|[,_]|[bcdeEfFgGnoxX%]$")
+#: Named exceptions to the guard: ``(file name, line)`` -> why. Empty on purpose.
+ALLOWED: dict[tuple[str, int], str] = {}
+
+
+def _spec_text(spec: ast.expr | None) -> str:
+    if not isinstance(spec, ast.JoinedStr):
+        return ""
+    return "".join(p.value for p in spec.values if isinstance(p, ast.Constant))
+
+
+def _all_text_args(call: ast.Call) -> bool:
+    args = [*call.args, *(k.value for k in call.keywords)]
+    return all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in args)
+
+
+def _violations(tree: ast.AST) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        line = getattr(node, "lineno", 0)
+        if isinstance(node, ast.Import):
+            if {a.name.split(".")[0] for a in node.names} & BANNED_IMPORTS:
+                found.append((line, "numeric import"))
+        elif isinstance(node, ast.ImportFrom):
+            if (node.module or "").split(".")[0] in BANNED_IMPORTS:
+                found.append((line, "numeric import"))
+            found += [(line, f"import {a.name}") for a in node.names if a.name in BANNED_NAMES]
+        elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
+            found.append((line, f"name {node.id}"))
+        elif isinstance(node, ast.Attribute) and node.attr in BANNED_NAMES:
+            found.append((line, f"attribute {node.attr}"))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, BANNED_OPS):
+            found.append((line, "arithmetic"))
+        elif isinstance(node, ast.AugAssign):
+            found.append((line, "augmented assignment"))
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            found.append((line, "negation"))
+        elif isinstance(node, ast.FormattedValue) and _NUMERIC_SPEC.search(
+            _spec_text(node.format_spec)
+        ):
+            found.append((line, "numeric f-string format spec"))
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in BANNED_CALLS:
+                found.append((line, f"call {node.func.id}"))
+            elif (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr == "format"
+                and not _all_text_args(node)
+            ):
+                # ``"...{role}...".format(role="lower")`` fills prose with text; any other
+                # argument could carry a number through a template's format spec.
+                found.append((line, "str.format with a non-text argument"))
+    return found
 
 
 @pytest.mark.parametrize("path", GUARDED, ids=lambda p: p.name)
 def test_analysis_modules_import_no_numeric_library_and_do_no_arithmetic(path: Path) -> None:
-    if not path.exists():
-        pytest.skip(f"{path.name} does not exist yet")
-    tree = ast.parse(path.read_text())
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            assert not {a.name.split(".")[0] for a in node.names} & BANNED_IMPORTS, path.name
-        elif isinstance(node, ast.ImportFrom):
-            assert (node.module or "").split(".")[0] not in BANNED_IMPORTS, path.name
-        elif isinstance(node, ast.BinOp):
-            assert not isinstance(node.op, BANNED_OPS), f"{path.name}:{node.lineno} arithmetic"
-        elif isinstance(node, ast.AugAssign):
-            raise AssertionError(f"{path.name}:{node.lineno} augmented assignment")
-        elif isinstance(node, ast.UnaryOp):
-            assert not isinstance(node.op, ast.USub), f"{path.name}:{node.lineno} negation"
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            assert node.func.id not in BANNED_CALLS, f"{path.name}:{node.lineno} {node.func.id}"
+    assert path.exists(), f"{path} is guarded but missing"
+    bad = [
+        f"{path.name}:{line} {what}"
+        for line, what in _violations(ast.parse(path.read_text()))
+        if (path.name, line) not in ALLOWED
+    ]
+    assert not bad, bad
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from decimal import Decimal",
+        "import decimal",
+        "x = Decimal('1')",
+        "from fractions import Fraction",
+        "y = getattr(__builtins__, 'round')(a)",
+        "z = getattr(row, name)",
+        "s = f'{v:.2f}'",
+        "s = f'{v:,d}'",
+        "s = f'{v:{w}.1%}'",
+        "s = '{:.2f}'.format(v)",
+        "s = T.format(role=value)",
+        "s = f'{v:.2}'",
+        "s = format(v, '.2f')",
+        "s = '%.2f' % v",
+        "t = a + b",
+        "t = -a",
+        "t += 1",
+        "t = round(a)",
+    ],
+)
+def test_the_guard_catches_the_numeric_escapes(source: str) -> None:
+    """The guard itself: each spelling of a computation or numeric format is a violation."""
+    assert _violations(ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "s = f'{run_id}:{label!r}'",
+        "s = f'{v:>10}'",
+        "t = a | b",
+        "s = T.format(role='lower')",
+    ],
+)
+def test_the_guard_allows_plain_text_formatting(source: str) -> None:
+    assert not _violations(ast.parse(source))
 
 
 def test_the_guard_covers_every_analysis_module() -> None:

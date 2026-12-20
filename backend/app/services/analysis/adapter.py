@@ -33,7 +33,7 @@ from app.services.exports.descriptors import (
     value_key,
     walk_sections,
 )
-from app.services.exports.values import ExportValue, peel_envelope
+from app.services.exports.values import ExportValue, display_value, peel_envelope
 
 if TYPE_CHECKING:  # a runtime import closes the exports <-> export-service cycle
     from app.services.extraction_export_service import (
@@ -58,8 +58,20 @@ def _scalar(v: ExportValue) -> Scalar:
     return v.value_label or v.other_text or v.value_text
 
 
-def _text(value: Scalar) -> str | None:
-    return None if value is None else (value if isinstance(value, str) else str(value))
+def _text(v: ExportValue, field: FieldDescriptor) -> str | None:
+    """How an identity role prints. A number stored as text keeps that very text; any
+    other number or a boolean prints as the consensus export's matrix cell does (a stored
+    ``12`` with unit ``months`` is ``12 months``, ``True`` is ``Yes``), never a fresh
+    ``str(float)``; every other kind keeps the scalar it already has."""
+    if v.value_num is not None:
+        payload = peel_envelope(v.raw).value
+        if isinstance(payload, str):
+            return payload
+    elif v.value_bool is None:
+        scalar = _scalar(v)
+        return None if scalar is None else str(scalar)
+    shown = display_value(v, field, target="matrix")
+    return None if shown is None else str(shown)
 
 
 def _raw_value(
@@ -82,6 +94,7 @@ def _raw_value(
         field_name=field.name or field.label,
         status=status,
         value=_scalar(ev) if status == "answered" else None,
+        text=_text(ev, field) if status == "answered" else None,
         unit=(ev.unit or field.unit) if status == "answered" else None,
         run_id=run_id,
         instance_id=instance_id,
@@ -208,14 +221,15 @@ def units_from_layout(layout: ExportLayout, roles: Mapping[UUID, FieldRole]) -> 
                         layout, role, identity_holders[role], section, article, run_id, levels
                     )
                     joinable = joinable and ok
-                    identity[role] = _text(raw.value) if raw is not None else None
+                    identity[role] = raw.text if raw is not None else None
                     if raw is not None:
                         identity_values.append(raw)
+                ambiguous = len(estimates) > 1
                 siblings = [
                     raw
                     for role in _SIBLING_ROLES
                     for f, r in pairs
-                    if r.role == role and len(estimates) == 1
+                    if r.role == role and not ambiguous
                     for raw in [_raw_value(layout, role, f, run_id, instance_id)]
                     if raw is not None
                 ]
@@ -234,6 +248,11 @@ def units_from_layout(layout: ExportLayout, roles: Mapping[UUID, FieldRole]) -> 
                                 *identity_values,
                             ),
                             joinable=joinable,
+                            ambiguous_roles=(
+                                frozenset(r.role for _, r in pairs if r.role in _SIBLING_ROLES)
+                                if ambiguous
+                                else frozenset()
+                            ),
                             version_differs=(
                                 active_version is not None
                                 and article.version_id is not None

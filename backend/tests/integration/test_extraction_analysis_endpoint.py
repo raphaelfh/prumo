@@ -133,3 +133,41 @@ async def test_unfinalized_article_is_omitted_and_its_values_are_not_leaked(
         }
     ]
     assert "0.81" not in res.text and "Logistic" not in res.text
+
+
+async def test_facets_and_missing_describe_the_same_rows_under_the_cap(
+    client_as_manager: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both are computed over the rows RETURNED: at a cap of one, the dropped row's model
+    is not a facet and its gap is not counted."""
+    from app.services.analysis import service
+
+    fx = await build_prediction_fixture(db_session)
+    full = (await client_as_manager.get(_url(fx.project_id, fx.template_id))).json()["data"]
+    assert [r["model"] for r in full["rows"]] == ["Logistic", "Forest"]
+    monkeypatch.setattr(service, "ROW_CAP", 1)
+    capped = (await client_as_manager.get(_url(fx.project_id, fx.template_id))).json()["data"]
+    assert capped["truncated"] is True
+    assert [r["model"] for r in capped["rows"]] == ["Logistic"]
+    assert capped["facets"]["models"] == ["Logistic"]
+    assert capped["missing"] == {"rows": 1, "rows_with_gaps": 0, "by_role": []}
+
+
+async def test_row_and_omitted_order_is_deterministic(
+    client_as_manager: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Section walk, then article, then record order; the same request returns the same
+    ``rows`` and ``omitted`` in the same order."""
+    fx = await build_prediction_fixture(db_session, second_estimate=True)
+    url = _url(fx.project_id, fx.template_id)
+    first = (await client_as_manager.get(url)).json()["data"]
+    second = (await client_as_manager.get(url)).json()["data"]
+    assert first["rows"] == second["rows"] and first["omitted"] == second["omitted"]
+    keys = [r["unit_key"] for r in first["rows"]]
+    assert len(keys) == len(set(keys)) == 4
+    assert [(r["model"], r["measure"]) for r in first["rows"]] == [
+        ("Logistic", "c-statistic"),
+        ("Logistic", "AUC"),
+        ("Forest", "c-statistic"),
+        ("Forest", "AUC"),
+    ]

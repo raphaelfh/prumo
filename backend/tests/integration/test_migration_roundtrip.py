@@ -3137,3 +3137,43 @@ async def test_0100_related_publications_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await posture() == expected
+
+
+# --- 0101: analysis roles --------------------------------------------------------
+_ROLE_STATE = text(
+    "SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'extraction_fields' AND column_name IN ('analysis_role', 'measure')), "
+    "(SELECT array_agg(conname::text || ':' || convalidated::text ORDER BY conname) "
+    " FROM pg_constraint WHERE conrelid = 'public.extraction_fields'::regclass "
+    " AND conname IN ('ck_extraction_fields_analysis_role_enum', "
+    "                 'ck_extraction_fields_measure_len'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0101_analysis_roles_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head both columns and both CHECKs exist and are VALIDATED (added NOT VALID, then
+    validated); the downgrade to 0100 drops them; the re-upgrade restores all of it."""
+    session = migration_session
+    expected = (
+        2,
+        [
+            "ck_extraction_fields_analysis_role_enum:true",
+            "ck_extraction_fields_measure_len:true",
+        ],
+    )
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_ROLE_STATE)).one())
+        await session.rollback()
+        return row
+
+    assert await state() == expected
+    try:
+        _run_alembic("downgrade", "0100_related_publications", database_url=migration_db_url)
+        assert await state() == (0, None)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == expected

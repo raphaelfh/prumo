@@ -88,3 +88,31 @@ async def test_study_context_reads_live_reports_and_open_flags_only(
     ctx = await study_context(db_session, project_id)
     assert ctx.study_of == {SEED.primary_article: str(study), other: str(study)}
     assert ctx.open_overlap == frozenset({frozenset({SEED.primary_article, third})})
+
+
+async def test_siblings_beside_two_estimate_fields_are_not_attached_and_say_why(
+    db_session: AsyncSession,
+) -> None:
+    """Two estimate fields + lower/upper in ONE section: nothing is guessed, and the gap
+    is ``ambiguous_siblings`` (the values may exist), not ``not_extracted``."""
+    fx = await build_prediction_fixture(db_session, second_estimate=True)
+    roles, units = await _units(db_session, fx)
+    dataset = build_dataset(
+        units, await study_context(db_session, fx.project_id), mapped_roles=mapped_roles(roles)
+    )
+    assert len(dataset.rows) == 4  # two answered estimates for each of the two models
+    for row in dataset.rows:
+        assert row.lower is None and row.upper is None
+        assert {(g.role, g.reason) for g in row.gaps} == {
+            ("lower", "ambiguous_siblings"),
+            ("upper", "ambiguous_siblings"),
+        }
+        assert "missing_uncertainty" in row.flags
+
+
+async def test_a_numeric_identity_prints_as_the_export_matrix_does(
+    db_session: AsyncSession,
+) -> None:
+    fx = await build_prediction_fixture(db_session, timepoint_kind="number", timepoint_value=2.5)
+    _, units = await _units(db_session, fx)
+    assert {u.identity["timepoint"] for u in units} == {"2.5"}

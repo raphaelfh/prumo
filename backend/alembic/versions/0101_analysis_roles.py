@@ -53,18 +53,24 @@ def upgrade() -> None:
         "extraction_fields", sa.Column("measure", sa.Text(), nullable=True), schema="public"
     )
     roles = ", ".join(f"'{role}'" for role in _ROLES)
-    op.create_check_constraint(
-        "analysis_role_enum",
-        "extraction_fields",
+    # Raw DDL names the full constraint (``ck_<table>_<name>``, matching the ``ck``
+    # convention expansion). NOT VALID then VALIDATE keeps the ACCESS EXCLUSIVE lock to
+    # the catalog change: the scan runs under a weaker lock.
+    _add_check(
+        "ck_extraction_fields_analysis_role_enum",
         f"analysis_role IS NULL OR analysis_role IN ({roles})",
-        schema="public",
     )
-    op.create_check_constraint(
-        "measure_len",
-        "extraction_fields",
+    _add_check(
+        "ck_extraction_fields_measure_len",
         "measure IS NULL OR char_length(measure) BETWEEN 1 AND 80",
-        schema="public",
     )
+
+
+def _add_check(name: str, expression: str) -> None:
+    op.execute(
+        f"ALTER TABLE public.extraction_fields ADD CONSTRAINT {name} CHECK ({expression}) NOT VALID"
+    )
+    op.execute(f"ALTER TABLE public.extraction_fields VALIDATE CONSTRAINT {name}")
 
 
 def downgrade() -> None:

@@ -436,6 +436,7 @@
       },
       "AnalysisFacetsRead": {
         "additionalProperties": false,
+        "description": "Distinct identity values of the ROWS RETURNED (the same set as ``missing``).",
         "properties": {
           "cohorts": {
             "items": {
@@ -481,6 +482,7 @@
           "reason": {
             "enum": [
               "not_extracted",
+              "ambiguous_siblings",
               "absent",
               "rejected",
               "cleared",
@@ -503,7 +505,7 @@
       },
       "AnalysisMissingRead": {
         "additionalProperties": false,
-        "description": "What is missing overall: how many rows, how many have a gap, and per role.",
+        "description": "What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):\nhow many rows, how many have a gap, and how many lack each role.",
         "properties": {
           "by_role": {
             "items": {

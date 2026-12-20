@@ -110,6 +110,50 @@ async def test_single_user_mode_still_reads_only_published_values(
     assert {r["model"] for r in _rows(wb, "Analysis")} == {"Logistic", "Forest"}
 
 
+async def test_all_users_mode_yields_the_same_consensus_only_workbook_without_names(
+    db_session: AsyncSession,
+) -> None:
+    """``all_users`` is queued for Celery over HTTP, so the shared build step is called
+    directly: the analysis shape resolves consensus whatever mode was requested."""
+    from app.services.exports.extraction.run import ExportRequest, build_export
+    from app.services.exports.extraction.workbook import ExportShape
+    from app.services.extraction_export_service import ExportMode
+
+    fx = await build_prediction_fixture(db_session)
+
+    async def build(mode: ExportMode) -> Workbook:
+        req = ExportRequest(
+            project_id=fx.project_id,
+            template_id=fx.template_id,
+            mode=mode,
+            article_ids=(fx.article_id,),
+            reviewer_id=None,
+            include_ai_metadata=True,
+            anonymize_reviewer_names=False,
+            shape=ExportShape.ANALYSIS,
+        )
+        return _workbook(
+            (await build_export(db_session, req, user_id=str(SEED.primary_profile))).content
+        )
+
+    consensus, all_users = await build(ExportMode.CONSENSUS), await build(ExportMode.ALL_USERS)
+    assert _rows(all_users, "Analysis") == _rows(consensus, "Analysis")
+    dump = str([list(ws.iter_rows(values_only=True)) for ws in all_users]).lower()
+    for banned in ("9.99", "integration reviewer", "integration primary", "reviewer secret label"):
+        assert banned not in dump
+
+
+async def test_single_user_mode_names_no_reviewer(
+    client_as_manager: AsyncClient, db_session: AsyncSession
+) -> None:
+    fx = await build_prediction_fixture(db_session)
+    body = _body(fx, mode="single_user", reviewer_id=str(SEED.reviewer_profile))
+    res = await _post(client_as_manager, fx.project_id, body)
+    dump = str([list(ws.iter_rows(values_only=True)) for ws in _workbook(res.content)]).lower()
+    for banned in ("integration reviewer", "reviewer@", "reviewer secret label"):
+        assert banned not in dump
+
+
 async def test_nothing_finalized_is_the_existing_422(
     client_as_manager: AsyncClient, db_session: AsyncSession
 ) -> None:

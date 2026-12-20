@@ -24,7 +24,11 @@ AnalysisFlag = Literal[
 AnalysisOmitReason = Literal[
     "no_estimate", "estimate_not_answered", "identity_not_joinable", "not_finalized"
 ]
-AnalysisGapReason = Literal["not_extracted", "absent", "rejected", "cleared", "nonconforming"]
+# ``ambiguous_siblings``: the section has 2+ estimate fields, so a lower/upper/se/n/events
+# field beside them is not attached to any (never guessed); the value may exist but is unread.
+AnalysisGapReason = Literal[
+    "not_extracted", "ambiguous_siblings", "absent", "rejected", "cleared", "nonconforming"
+]
 
 
 class AnalysisEvidenceRead(BaseModel):
@@ -85,6 +89,8 @@ class AnalysisOmittedRead(BaseModel):
 
 
 class AnalysisFacetsRead(BaseModel):
+    """Distinct identity values of the ROWS RETURNED (the same set as ``missing``)."""
+
     model_config = ConfigDict(extra="forbid")
     outcomes: list[str]
     timepoints: list[str]
@@ -99,7 +105,8 @@ class AnalysisMissingRoleRead(BaseModel):
 
 
 class AnalysisMissingRead(BaseModel):
-    """What is missing overall: how many rows, how many have a gap, and per role."""
+    """What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):
+    how many rows, how many have a gap, and how many lack each role."""
 
     model_config = ConfigDict(extra="forbid")
     rows: int

@@ -54,6 +54,9 @@ class RawValue:
     # The ids the evidence of this published value hangs on (never who decided).
     selected_decision_id: UUID | None = None
     proposal_id: UUID | None = None
+    # How an identity role prints (the stored text, else the export's own rendering);
+    # ``None`` for a value role, which travels as ``value``.
+    text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,9 @@ class RawUnit:
     values: tuple[RawValue, ...]
     joinable: bool
     version_differs: bool = False
+    # Sibling roles the unit's section holds but that were NOT attached because the
+    # section has 2+ estimate fields (which estimate would own them is unknowable).
+    ambiguous_roles: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -79,7 +85,7 @@ class Gap:
     """A mapped role the unit has no usable value for, and why."""
 
     role: str
-    reason: str  # not_extracted | absent | rejected | cleared | nonconforming
+    reason: str  # not_extracted | ambiguous_siblings | absent | rejected | cleared | nonconforming
 
 
 @dataclass(frozen=True)
@@ -143,7 +149,9 @@ def _gap(unit: RawUnit, role: str) -> Gap | None:
     if _answered(unit, role) is not None:
         return None
     seen = [v.status for v in unit.values if v.role == role]
-    return Gap(role, seen[0] if seen else "not_extracted")
+    if seen:
+        return Gap(role, seen[0])
+    return Gap(role, "ambiguous_siblings" if role in unit.ambiguous_roles else "not_extracted")
 
 
 def _group(unit: RawUnit) -> tuple[str | None, str | None, str | None]:

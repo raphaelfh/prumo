@@ -2868,7 +2868,10 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
-        /** AnalysisFacetsRead */
+        /**
+         * AnalysisFacetsRead
+         * @description Distinct identity values of the ROWS RETURNED (the same set as ``missing``).
+         */
         AnalysisFacetsRead: {
             /** Cohorts */
             cohorts: string[];
@@ -2885,13 +2888,14 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "not_extracted" | "absent" | "rejected" | "cleared" | "nonconforming";
+            reason: "not_extracted" | "ambiguous_siblings" | "absent" | "rejected" | "cleared" | "nonconforming";
             /** Role */
             role: string;
         };
         /**
          * AnalysisMissingRead
-         * @description What is missing overall: how many rows, how many have a gap, and per role.
+         * @description What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):
+         *     how many rows, how many have a gap, and how many lack each role.
          */
         AnalysisMissingRead: {
             /** By Role */
