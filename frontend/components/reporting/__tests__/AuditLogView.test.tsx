@@ -51,7 +51,24 @@ describe('AuditLogView', () => {
     expect(screen.getByText('PROBAST')).toBeInTheDocument();
     expect(screen.getByText('Unknown member')).toBeInTheDocument();
     expect(screen.getByText('1,200 in, 80 out')).toBeInTheDocument();
-    expect(screen.queryByText('SECRET_CODE')).toBeNull();
+    // The code is reachable to assistive tech, visually hidden, never a visible column.
+    expect(screen.getByText('SECRET_CODE')).toHaveClass('sr-only');
+  });
+
+  it('keeps the pager when a later page comes back empty', async () => {
+    server.use(http.get(AUDIT_URL, ({request}) => {
+      const offset = Number(new URL(request.url).searchParams.get('offset') ?? '0');
+      return HttpResponse.json({ok: true, data: offset === 0 ? page([ENTRY], 60) : page([], 10, offset)});
+    }));
+    const user = userEvent.setup();
+    view();
+    await screen.findByText('Ana Silva via Claude');
+    await user.click(screen.getByRole('button', {name: 'Next page'}));
+    const previous = await screen.findByRole('button', {name: 'Previous page'});
+    await waitFor(() => expect(screen.queryByText('Ana Silva via Claude')).toBeNull());
+    expect(previous).toBeEnabled();
+    await user.click(previous);
+    expect(await screen.findByText('Ana Silva via Claude')).toBeInTheDocument();
   });
 
   it('shows an empty state with no rows', async () => {

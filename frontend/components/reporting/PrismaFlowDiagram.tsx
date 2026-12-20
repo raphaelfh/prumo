@@ -65,7 +65,7 @@ export function PrismaFlowDiagram({flow}: {flow: FlowModel}) {
             {b.title}
           </text>
           {b.lines.map((line, i) => (
-            <text key={line} x={b.x + 12} y={b.y + 22 + 16 * (i + 1)} fontSize={12} fill={INK}>
+            <text key={`${i}-${line}`} x={b.x + 12} y={b.y + 22 + 16 * (i + 1)} fontSize={12} fill={INK}>
               {line}
             </text>
           ))}

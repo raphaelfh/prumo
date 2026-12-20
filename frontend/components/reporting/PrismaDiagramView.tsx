@@ -75,8 +75,8 @@ export function PrismaDiagramView({projectId}: {projectId: string}) {
         <PrismaFlowDiagram flow={flow} />
       </div>
       <ul aria-label={t('reporting', 'diagramTextAlternative')} className="sr-only">
-        {flow.alt.map((sentence) => (
-          <li key={sentence}>{sentence}</li>
+        {flow.alt.map((sentence, i) => (
+          <li key={`${i}-${sentence}`}>{sentence}</li>
         ))}
       </ul>
     </div>

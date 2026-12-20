@@ -77,6 +77,26 @@ describe('PrismaDiagramView', () => {
     expect(within(alternative).getByText(/Records screened\. Screened: 5\./)).toBeInTheDocument();
   });
 
+  it('renders every reason even when clipped labels collide, and keeps full names in the text alternative', async () => {
+    const prefix = 'Wrong population studied in this trial ';
+    const a = `${prefix}A`;
+    const b = `${prefix}B`;
+    server.use(
+      http.get(PRISMA_URL, () =>
+        HttpResponse.json({
+          ok: true,
+          data: {...COUNTS, excluded: 2, excluded_by_reason: [{reason: a, count: 1}, {reason: b, count: 1}]},
+        }),
+      ),
+    );
+    view();
+    const figure = await screen.findByRole('img', {name: /PRISMA 2020 flow diagram/i});
+    const clipped = `${prefix.slice(0, 35)}…`;
+    expect(within(figure).getAllByText(`${clipped}: 1`)).toHaveLength(2);
+    const alternative = screen.getByRole('list', {name: 'Text alternative to the flow diagram'});
+    expect(within(alternative).getByText(new RegExp(`${a}: 1\\. ${b}: 1`))).toBeInTheDocument();
+  });
+
   it('shows a warning instead of a diagram when an invariant is broken', async () => {
     server.use(
       http.get(PRISMA_URL, () =>

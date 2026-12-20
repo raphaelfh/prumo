@@ -1,7 +1,7 @@
 /**
  * Reporting > Audit log (managers): who did what through a connected client or
  * an AI pass, newest first. The rows carry no payload by construction; an
- * error code is shown only as a tooltip on the outcome, never as raw text.
+ * error code is a tooltip plus visually hidden text on the outcome, never a visible column.
  * Export downloads the whole log through the authenticated client.
  */
 import {useId, useState} from 'react';
@@ -84,54 +84,60 @@ export function AuditLogView({projectId}: {projectId: string}) {
           <p className="text-[13px] text-muted-foreground">{t('reporting', 'auditEmptyHint')}</p>
         </div>
       ) : (
-        <>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="border-b border-border/50 text-left text-muted-foreground">
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnWhen')}</th>
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnWho')}</th>
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnAction')}</th>
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnOutcome')}</th>
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnTarget')}</th>
-                  <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnUsage')}</th>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[13px]">
+            <thead>
+              <tr className="border-b border-border/50 text-left text-muted-foreground">
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnWhen')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnWho')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnAction')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnOutcome')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnTarget')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnUsage')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((entry) => (
+                <tr key={entry.id} className="border-b border-border/30">
+                  <td className="whitespace-nowrap px-2 py-1 tabular-nums">{formatTimestamp(entry.occurred_at)}</td>
+                  <td className="px-2 py-1">{who(entry)}</td>
+                  <td className="px-2 py-1">{entry.action}</td>
+                  <td className="px-2 py-1" title={entry.error_code ?? undefined}>
+                    {entry.outcome}
+                    {entry.error_code && <span className="sr-only">{entry.error_code}</span>}
+                  </td>
+                  <td className="px-2 py-1">{entry.target_label}</td>
+                  <td className="whitespace-nowrap px-2 py-1 tabular-nums">{usage(entry)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {items.map((entry) => (
-                  <tr key={entry.id} className="border-b border-border/30">
-                    <td className="whitespace-nowrap px-2 py-1 tabular-nums">{formatTimestamp(entry.occurred_at)}</td>
-                    <td className="px-2 py-1">{who(entry)}</td>
-                    <td className="px-2 py-1">{entry.action}</td>
-                    <td className="px-2 py-1" title={entry.error_code ?? undefined}>{entry.outcome}</td>
-                    <td className="px-2 py-1">{entry.target_label}</td>
-                    <td className="whitespace-nowrap px-2 py-1 tabular-nums">{usage(entry)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex items-center justify-end gap-2">
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {/* An empty page past the first (the log shrank) keeps its pager, so the user can always step back. */}
+      {(items.length > 0 || page > 0) && (
+        <div className="flex items-center justify-end gap-2">
+          {items.length > 0 && (
             <span className="text-[12px] tabular-nums text-muted-foreground">
               {t('reporting', 'pageRange')
                 .replace('{{from}}', String(offset + 1))
                 .replace('{{to}}', String(offset + items.length))
                 .replace('{{total}}', String(total))}
             </span>
-            <IconButton
-              label={t('reporting', 'previousPage')}
-              icon={<ChevronLeft strokeWidth={1.5} />}
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
-            />
-            <IconButton
-              label={t('reporting', 'nextPage')}
-              icon={<ChevronRight strokeWidth={1.5} />}
-              disabled={offset + limit >= total}
-              onClick={() => setPage(page + 1)}
-            />
-          </div>
-        </>
+          )}
+          <IconButton
+            label={t('reporting', 'previousPage')}
+            icon={<ChevronLeft strokeWidth={1.5} />}
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          />
+          <IconButton
+            label={t('reporting', 'nextPage')}
+            icon={<ChevronRight strokeWidth={1.5} />}
+            disabled={offset + limit >= total}
+            onClick={() => setPage(page + 1)}
+          />
+        </div>
       )}
     </section>
   );

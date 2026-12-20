@@ -45,16 +45,32 @@ function clip(label: string): string {
   return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
 }
 
+/** A box line: the clipped text for the SVG and the full text for the text alternative. */
+type Line = string | {box: string; full: string};
+
+const boxText = (l: Line): string => (typeof l === 'string' ? l : l.box);
+const fullText = (l: Line): string => (typeof l === 'string' ? l : l.full);
+
 interface Spec {
   id: string;
   title: string;
-  lines: string[];
+  lines: Line[];
   col: 'left' | 'right';
   row: number;
 }
 
-function reasonLines(items: {reason: string; count: number}[]): string[] {
-  return items.map((i) => fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}));
+function reasonLines(items: {reason: string; count: number}[]): Line[] {
+  return items.map((i) => ({
+    box: fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}),
+    full: fill(t('reporting', 'lineReasonCount'), {reason: i.reason, n: i.count}),
+  }));
+}
+
+function sourceLine(source: string, n: number): Line {
+  return {
+    box: fill(t('reporting', 'lineSource'), {source: clip(source), n}),
+    full: fill(t('reporting', 'lineSource'), {source, n}),
+  };
 }
 
 function specs(c: PrismaCountsRead): Spec[] {
@@ -74,7 +90,7 @@ function specs(c: PrismaCountsRead): Spec[] {
     {
       id: 'identification', title: t('reporting', 'boxIdentification'), col: 'left', row: 0,
       lines: [
-        ...c.identified.map((s) => fill(t('reporting', 'lineSource'), {source: clip(prismaSourceLabel(s.source)), n: s.count})),
+        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source), s.count)),
         fill(t('reporting', 'lineTotal'), {n: c.identified_total}),
       ],
     },
@@ -139,7 +155,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'external', title: t('reporting', 'boxExternal'), col: 'right', row: includedRow,
       lines: [
         fill(t('reporting', 'lineReports'), {n: c.externally_selected}),
-        ...c.externally_selected_groups.map((g) => fill(t('reporting', 'lineSource'), {source: clip(g.source), n: g.count})),
+        ...c.externally_selected_groups.map((g) => sourceLine(g.source, g.count)),
         t('reporting', 'lineBeforeSelection'),
       ],
     });
@@ -162,7 +178,7 @@ export function buildFlow(c: PrismaCountsRead): FlowModel {
   const boxes: FlowBox[] = list.map((s) => ({
     id: s.id,
     title: s.title,
-    lines: s.lines,
+    lines: s.lines.map(boxText),
     x: s.col === 'left' ? LEFT.x : RIGHT.x,
     y: tops[s.row],
     w: s.col === 'left' ? LEFT.w : RIGHT.w,
@@ -186,6 +202,6 @@ export function buildFlow(c: PrismaCountsRead): FlowModel {
     arrows,
     width: WIDTH,
     height: tops[rows - 1] + heights[rows - 1] + 20,
-    alt: boxes.map((b) => `${b.title}. ${b.lines.join('. ')}.`),
+    alt: list.map((s) => `${s.title}. ${s.lines.map(fullText).join('. ')}.`),
   };
 }
