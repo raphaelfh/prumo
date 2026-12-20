@@ -9,6 +9,9 @@ export const reporting = {
   diagramTextAlternative: 'Text alternative to the flow diagram',
   diagramLoading: 'Loading the flow diagram',
   diagramError: 'Could not load the flow diagram',
+  downloadSvg: 'Download SVG',
+  downloadPng: 'Download PNG',
+  downloadError: 'Could not export the diagram',
   diagramBrokenTitle: 'The diagram cannot be drawn',
   diagramBrokenBody:
     'These counts do not add up, so no figure is shown: {{names}}. The Counts view lists the numbers.',

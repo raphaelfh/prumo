@@ -1,12 +1,24 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, within} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {toast} from 'sonner';
+
+import {triggerDownload} from '@/lib/download';
+import {rasterizePng} from '@/lib/reporting/exportFigure';
 import {server} from '@/test/mocks/server';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
+}));
+
+vi.mock('@/lib/download', () => ({triggerDownload: vi.fn()}));
+vi.mock('sonner', () => ({toast: {error: vi.fn()}}));
+vi.mock('@/lib/reporting/exportFigure', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/reporting/exportFigure')>()),
+  rasterizePng: vi.fn(),
 }));
 
 import {PrismaDiagramView} from '@/components/reporting/PrismaDiagramView';
@@ -50,6 +62,8 @@ function view() {
   );
 }
 
+afterEach(() => vi.clearAllMocks());
+
 describe('PrismaDiagramView', () => {
   it('renders an accessible figure with a title, a description and a text alternative', async () => {
     server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: COUNTS})));
@@ -86,5 +100,47 @@ describe('PrismaDiagramView', () => {
     expect(screen.getByLabelText('Loading the flow diagram')).toHaveAttribute('aria-busy', 'true');
     expect(await screen.findByRole('button', {name: /try again/i})).toBeInTheDocument();
     expect(screen.getByText('Could not load the flow diagram')).toBeInTheDocument();
+  });
+});
+
+describe('PrismaDiagramView export', () => {
+  const ready = () => server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: COUNTS})));
+
+  it('downloads the figure as a self-contained SVG', async () => {
+    ready();
+    view();
+    await userEvent.click(await screen.findByRole('button', {name: 'Download SVG'}));
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
+    const [blob, filename] = vi.mocked(triggerDownload).mock.calls[0];
+    expect(blob.type).toContain('image/svg+xml');
+    expect(filename).toBe('prisma-flow-p1.svg');
+    expect(await blob.text()).toContain('Records screened');
+  });
+
+  it('downloads the figure as a PNG', async () => {
+    ready();
+    const png = new Blob(['x'], {type: 'image/png'});
+    vi.mocked(rasterizePng).mockResolvedValue(png);
+    view();
+    await userEvent.click(await screen.findByRole('button', {name: 'Download PNG'}));
+    await waitFor(() => expect(triggerDownload).toHaveBeenCalledWith(png, 'prisma-flow-p1.png'));
+    expect(rasterizePng).toHaveBeenCalledWith(expect.stringContaining('<svg'), 760, expect.any(Number));
+  });
+
+  it('says so when the PNG cannot be produced', async () => {
+    ready();
+    vi.mocked(rasterizePng).mockRejectedValue(new Error('nope'));
+    view();
+    await userEvent.click(await screen.findByRole('button', {name: 'Download PNG'}));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not export the diagram'));
+    expect(triggerDownload).not.toHaveBeenCalled();
+  });
+
+  it('offers no export while an invariant is broken', async () => {
+    server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: {...COUNTS, invariant_violations: ['identified_total']}})));
+    view();
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', {name: 'Download SVG'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Download PNG'})).toBeNull();
   });
 });
