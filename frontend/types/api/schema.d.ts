@@ -866,6 +866,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audit */
+        get: operations["get_audit_api_v1_projects__project_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/connections": {
         parameters: {
             query?: never;
@@ -2960,6 +2977,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[AuditPageRead] */
+        ApiResponse_AuditPageRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["AuditPageRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[CloneTemplateResponse] */
         ApiResponse_CloneTemplateResponse_: {
             /** @description Dados da resposta */
@@ -4788,6 +4822,64 @@ export interface components {
              * @enum {string}
              */
             screening: "configured" | "unconfigured";
+        };
+        /** AuditEntryRead */
+        AuditEntryRead: {
+            /**
+             * Action
+             * @description The tool for an agent row, the pass kind for an AI row.
+             */
+            action: string;
+            /** Actor Name */
+            actor_name: string | null;
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Outcome */
+            outcome: string;
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "agent" | "ai";
+            /**
+             * Target Label
+             * @description Name of the template the action touched.
+             */
+            target_label: string | null;
+            /**
+             * Via
+             * @description Name of the connected client's token, when there was one.
+             */
+            via: string | null;
+        };
+        /** AuditPageRead */
+        AuditPageRead: {
+            /** Items */
+            items: components["schemas"]["AuditEntryRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /**
          * CalibrationFigure
@@ -12657,6 +12749,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ArticleScopeRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audit_api_v1_projects__project_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AuditPageRead_"];
+                };
+            };
+            /** @description Only project managers read the audit log */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

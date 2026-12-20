@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     article_text_blocks,
     articles,
     articles_export,
+    audit,
     duplicates,
     external_selection,
     extraction_batches,
@@ -63,6 +64,7 @@ api_router.include_router(external_selection.router, tags=["external-selection"]
 api_router.include_router(studies.router, tags=["studies"])
 api_router.include_router(prisma.router, tags=["prisma"])
 api_router.include_router(quality_summary.router, tags=["quality"])
+api_router.include_router(audit.router, tags=["audit"])
 api_router.include_router(project_overview.router, tags=["projects"])
 api_router.include_router(article_scope.router, tags=["articles"])
 
