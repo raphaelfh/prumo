@@ -109,16 +109,17 @@ def _export_request(project_id: UUID, payload: ExtractionExportRequest) -> Expor
         include_ai_metadata=payload.include_ai_metadata,
         anonymize_reviewer_names=payload.anonymize_reviewer_names,
         shape=ExportShape(payload.shape.value),
+        scope=payload.scope,
     )
 
 
-def _should_run_sync(payload: ExtractionExportRequest) -> bool:
+def _should_run_sync(payload: ExtractionExportRequest, article_count: int) -> bool:
     """Decide between sync inline delivery and async background job."""
     if payload.mode is ExtractionExportMode.ALL_USERS:
         return False
     if payload.include_ai_metadata:
         return False
-    return len(payload.article_ids) <= SYNC_EXPORT_MAX_ARTICLES
+    return article_count <= SYNC_EXPORT_MAX_ARTICLES
 
 
 # ======================================================================
@@ -151,7 +152,7 @@ async def start_extraction_export(
 
     req = _export_request(project_id, payload)
     try:
-        await authorize_export(db, req, user_id=user.sub)
+        scoped = await authorize_export(db, req, user_id=user.sub)
     except AuthorizationError as exc:
         return _envelope_failure(
             status.HTTP_403_FORBIDDEN, code="FORBIDDEN", message=exc.message, trace_id=trace_id
@@ -177,7 +178,8 @@ async def start_extraction_export(
         target_reviewer_id=str(payload.reviewer_id) if payload.reviewer_id else None,
         template_id=str(payload.template_id),
         article_count=len(payload.article_ids),
-        article_scope=payload.article_scope.value,
+        scope=payload.scope,
+        resolved_count=len(scoped.ids),
         include_ai_metadata=payload.include_ai_metadata,
         anonymize_reviewer_names=payload.anonymize_reviewer_names,
         shape=payload.shape.value,
@@ -185,7 +187,8 @@ async def start_extraction_export(
     )
 
     # --- sync path --------------------------------------------------------
-    if _should_run_sync(payload):
+    article_count = len(payload.article_ids) if payload.scope is None else len(scoped.ids)
+    if _should_run_sync(payload, article_count):
         try:
             file = await build_export(db, req, user_id=user.sub, trace_id=trace_id)
         except EmptyExportError as exc:
@@ -220,12 +223,12 @@ async def start_extraction_export(
             template_id=str(payload.template_id),
             mode=payload.mode.value,
             article_ids=[str(aid) for aid in payload.article_ids],
-            article_scope=payload.article_scope.value,
             user_id=user.sub,
             reviewer_id=(str(payload.reviewer_id) if payload.reviewer_id else None),
             include_ai_metadata=payload.include_ai_metadata,
             anonymize_reviewer_names=payload.anonymize_reviewer_names,
             shape=payload.shape.value,
+            scope=payload.scope,
         )
     except Exception:
         return _envelope_failure(

@@ -104,13 +104,13 @@ async def test_foreign_template_is_404_on_an_async_request(
 
 
 @pytest.mark.parametrize("shape", ["complete", "publication"])
-async def test_selected_only_with_empty_ids_stays_422_for_non_dictionary(
+async def test_empty_ids_without_scope_stays_422_for_non_dictionary(
     db_client: AsyncClient, auth_as_profile: UUID, shape: str
 ) -> None:
-    """R22: the deleted ``selected_only`` 400 was unreachable; 422 is unchanged."""
+    """Empty ids with no scope are refused for article-reading shapes."""
     assert auth_as_profile == SEED.primary_profile
     res = await db_client.post(
         _URL.format(pid=SEED.primary_project),
-        json={**_BODY, "shape": shape, "article_scope": "selected_only"},
+        json={**_BODY, "shape": shape},
     )
     assert res.status_code == 422, res.text

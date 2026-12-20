@@ -87,7 +87,7 @@ def _export_kwargs() -> dict[str, Any]:
         "template_id": str(uuid4()),
         "mode": "consensus",
         "article_ids": [str(uuid4())],
-        "article_scope": "current_list",
+        "scope": None,
         "user_id": str(uuid4()),
         "reviewer_id": None,
         "include_ai_metadata": False,
@@ -101,6 +101,29 @@ def _fake_export_storage() -> MagicMock:
     storage.upload = AsyncMock(return_value=None)
     storage.get_signed_url = AsyncMock(return_value="https://signed.example/url")
     return storage
+
+
+def test_export_extraction_task_accepts_the_legacy_article_scope_kwarg() -> None:
+    """A message queued before the rename still carries ``article_scope``."""
+    from app.services.exports.extraction.run import ExportFile
+    from app.worker.tasks.extraction_export_tasks import export_extraction_task
+
+    kwargs = {**_export_kwargs(), "article_scope": "current_list"}
+    del kwargs["scope"]
+    with (
+        patch(
+            "app.services.exports.extraction.run.build_export",
+            new=AsyncMock(return_value=ExportFile(b"PK..", "f.xlsx")),
+        ),
+        patch("app.core.factories.create_storage_adapter", return_value=_fake_export_storage()),
+        patch(
+            "app.worker._session.worker_session",
+            new=_session_factory_returning(_FakeAsyncSession()),
+        ),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+    ):
+        result = export_extraction_task.apply(kwargs=kwargs, task_id="job-legacy").get(timeout=5)
+    assert result["download_url"] == "https://signed.example/url"
 
 
 def test_export_extraction_task_signature_and_kwargs_alignment() -> None:
