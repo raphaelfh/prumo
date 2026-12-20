@@ -11,6 +11,7 @@ import {useProjectOverview} from '@/hooks/project/useProjectOverview';
 import {t} from '@/lib/copy';
 import {isReadOnly} from '@/lib/screening/records';
 
+import {OverviewCards} from './OverviewCards';
 import {OverviewNewProject} from './OverviewNewProject';
 import {OverviewNextAction} from './OverviewNextAction';
 
@@ -67,6 +68,7 @@ export function OverviewTab({projectId, onOpenImport, onOpenAddArticle}: Overvie
       ) : (
         <OverviewNextAction action={data.next_action}/>
       )}
+      {data.references.total > 0 && <OverviewCards data={data}/>}
     </div>
   );
 }

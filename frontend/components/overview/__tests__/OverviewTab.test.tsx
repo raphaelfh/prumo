@@ -130,6 +130,15 @@ describe('OverviewTab next action', () => {
     expect(await screen.findByRole('link', {name: label})).toHaveAttribute('href', expect.stringContaining('tab=articles'));
   });
 
+  it('renders the stage cards under the next action', async () => {
+    serve();
+    renderTab();
+
+    expect(await screen.findByRole('region', {name: 'Data extraction'})).toBeInTheDocument();
+    expect(screen.getByRole('region', {name: 'Screening'})).toBeInTheDocument();
+    expect(screen.getByRole('region', {name: 'Protocol'})).toBeInTheDocument();
+  });
+
   it('says nothing needs attention when a reviewer has no action', async () => {
     serve({can_manage: false, can_arbitrate: false, next_action: null});
     renderTab();
