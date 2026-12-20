@@ -26,6 +26,9 @@ export const screeningKeys = {
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
+  /** What an export of `request` would include; refreshed with every screening write. */
+  exportPreview: (projectId: string, request: unknown) =>
+    [...screeningKeys.project(projectId), 'export-preview', request] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
 

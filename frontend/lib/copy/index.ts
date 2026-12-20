@@ -23,6 +23,7 @@ import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
 import {aiContext} from './aiContext';
 import {aiBatch} from './aiBatch';
+import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
@@ -63,6 +64,7 @@ const copy = {
     llmConnections,
     aiContext,
     aiBatch,
+    scope,
     personalAccessTokens,
     oauthConsent,
     connectedApps,

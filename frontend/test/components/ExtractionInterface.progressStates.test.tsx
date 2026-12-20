@@ -7,7 +7,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {t} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
 const m = vi.hoisted(() => ({
-  useAuthMock: vi.fn(), fetchArticlesMock: vi.fn(), templatesMock: vi.fn(), valuesMock: vi.fn(), structureMock: vi.fn(),
+  scopeIds: vi.fn((): string[] => ['a1', 'a2']), useAuthMock: vi.fn(), fetchArticlesMock: vi.fn(), templatesMock: vi.fn(), valuesMock: vi.fn(), structureMock: vi.fn(),
 }));
 // Envless CI has no VITE_SUPABASE_* — the real client module throws at import.
 vi.mock('@/integrations/supabase/client', () => ({supabase: {auth: {getUser: vi.fn()}}}));
@@ -21,8 +21,12 @@ vi.mock('@/hooks/extraction/useActiveTemplateStructure', () => ({useActiveTempla
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({useTemplateConfigCaches: () => ({invalidateAfterImport: vi.fn()})}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => ({isManager: true, role: 'manager', loading: false})}));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => m.useAuthMock()}));
-vi.mock('@/services/articleScopeService', async () =>
-  (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['a1', 'a2']));
+vi.mock('@/services/articleScopeService', () => ({
+  fetchArticleScope: async (_p: string, scope: string) => {
+    const ids = m.scopeIds();
+    return {ok: true, data: {scope, ids, count: ids.length, screening: 'unconfigured', awaiting_full_text: 0}};
+  },
+}));
 
 vi.mock('@/services/articlesService', () => ({fetchProjectArticles: (...a: unknown[]) => m.fetchArticlesMock(...a)}));
 vi.mock('@/components/extraction/ArticleExtractionTable', () => ({ArticleExtractionTable: () => null}));
@@ -58,7 +62,7 @@ async function renderResolved() { // precondition: real figures rendered before 
 const expectNoFigures = () => [screen.queryByText(ARTICLES), screen.queryByRole('img', {name: DISTRIBUTION})]
   .forEach((el) => expect(el).toBeNull());
 beforeEach(() => {
-  vi.clearAllMocks(); m.useAuthMock.mockReturnValue({user: {id: 'user-1'}, loading: false});
+  vi.clearAllMocks(); m.scopeIds.mockReturnValue(['a1', 'a2']); m.useAuthMock.mockReturnValue({user: {id: 'user-1'}, loading: false});
   m.fetchArticlesMock.mockResolvedValue({ok: true, data: [{id: 'a1'}, {id: 'a2'}]});
   m.templatesMock.mockReturnValue(templates());
   m.valuesMock.mockReturnValue(values());
@@ -101,11 +105,18 @@ describe('ExtractionInterface dashboard progress states', () => {
     expectNoFigures();
     expect(screen.queryByTestId('dashboard-skeleton')).toBeNull();
   });
+  it('counts only in-scope articles in the denominator and the started numerator', async () => {
+    m.scopeIds.mockReturnValue(['a1']); // rows and values cover a1 and a2
+    renderInterface();
+    expect(await screen.findByText(ARTICLES)).toBeInTheDocument();
+    await waitFor(() => expect(stat(ARTICLES)).toBe('1'));
+    expect(stat(t('extraction', 'dashboardStatInExtraction'))).toBe('1');
+  });
   it('shows the skeleton while the article list is loading', async () => {
     m.fetchArticlesMock.mockReturnValue(new Promise(() => {}));
     renderInterface();
     await waitFor(() => expect(m.fetchArticlesMock).toHaveBeenCalledWith('p1'));
-    expect(screen.getByTestId('dashboard-skeleton')).toBeInTheDocument();
+    expect(await screen.findByTestId('dashboard-skeleton')).toBeInTheDocument();
     expectNoFigures();
   });
   it('renders the error state when the article list fails to load', async () => {

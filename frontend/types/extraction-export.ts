@@ -5,6 +5,11 @@
  * Contract: specs/009-extraction-excel-export/contracts/extraction-export.openapi.yaml
  */
 
+import type {components} from "@/types/api/schema";
+
+export type ExtractionExportPreviewRequest = components["schemas"]["ExtractionExportPreviewRequest"];
+export type ExtractionExportPreview = components["schemas"]["ExtractionExportPreviewRead"];
+
 export type ExtractionExportMode = "consensus" | "single_user" | "all_users";
 
 export type ExtractionArticleScope = "current_list" | "selected_only";

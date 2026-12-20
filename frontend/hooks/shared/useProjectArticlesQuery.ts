@@ -7,11 +7,10 @@
  */
 import {useQuery} from '@tanstack/react-query';
 
+import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {t} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
-import {screeningKeys} from '@/lib/query-keys/screening';
 import type {ListScope} from '@/lib/scope';
-import {fetchArticleScope, type ArticleScopeRead} from '@/services/articleScopeService';
 import {fetchProjectArticles, type ArticleListItem} from '@/services/articlesService';
 
 export function useProjectArticlesQuery(
@@ -32,17 +31,7 @@ export function useProjectArticlesQuery(
       return result.data;
     },
   });
-  const ids = useQuery<ArticleScopeRead, Error>({
-    queryKey: screeningKeys.scope(projectId, scope ?? 'all'),
-    enabled: enabled && !!projectId && scope !== null,
-    // Another reviewer's decision changes the scope.
-    refetchOnMount: 'always',
-    queryFn: async () => {
-      const result = await fetchArticleScope(projectId, scope ?? 'all');
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
-  });
+  const ids = useArticleScopeQuery(projectId, scope ?? 'all', {enabled: enabled && scope !== null});
   const inScope = scope !== null && ids.data ? new Set(ids.data.ids) : null;
   const data = rows.data && inScope ? rows.data.filter((a) => inScope.has(a.id)) : undefined;
   const isError = rows.isError || ids.isError;
