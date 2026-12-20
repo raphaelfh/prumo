@@ -42,6 +42,8 @@ IMPLEMENTATION_TESTS: dict[str, frozenset[str]] = {
             "tests/unit/test_template_diff_read.py",
             "tests/integration/test_template_discard_draft.py",
             "tests/integration/test_template_restore_service.py",
+            "tests/integration/test_analysis_field_config_api.py",
+            "tests/unit/test_analysis_field_config.py",
         }
     ),
     f"{PACKAGE}._diff_read": frozenset(
@@ -51,7 +53,13 @@ IMPLEMENTATION_TESTS: dict[str, frozenset[str]] = {
             "tests/unit/test_template_diff_fingerprint.py",
         }
     ),
-    f"{PACKAGE}._restore": frozenset({"tests/integration/test_template_restore_service.py"}),
+    f"{PACKAGE}._restore": frozenset(
+        {
+            "tests/integration/test_template_restore_service.py",
+            "tests/integration/test_analysis_field_config_api.py",
+            "tests/unit/test_analysis_field_config.py",
+        }
+    ),
     f"{PACKAGE}._discard": frozenset({"tests/unit/test_restrict_violation_sqlstate.py"}),
     f"{PACKAGE}._read": frozenset(
         {

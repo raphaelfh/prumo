@@ -123,6 +123,8 @@ _UPDATE_COLUMN = {
     "allows_no_information": "allows_no_information",
     "is_entity_key": "is_entity_key",
     "allow_other": "allow_other",
+    "analysis_role": "analysis_role",
+    "measure": "measure",
 }
 _OPTION_TYPES = frozenset({"select", "multiselect"})
 
@@ -240,6 +242,8 @@ async def _add(
         allows_not_evaluated=op.allows_not_evaluated,
         allows_no_information=op.allows_no_information,
         allow_other=op.allow_other,
+        analysis_role=op.analysis_role,
+        measure=op.measure,
         sort_order=sort_order,
     )
     field = await template_field_service.create_field(

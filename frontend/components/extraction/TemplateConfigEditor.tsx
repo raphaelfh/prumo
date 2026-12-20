@@ -144,6 +144,8 @@ export function TemplateConfigEditor({
       allows_not_applicable: field.allowsNotApplicable,
       allows_not_evaluated: field.allowsNotEvaluated,
       allows_no_information: field.allowsNoInformation,
+      analysis_role: field.analysisRole,
+      measure: field.measure,
       validation_schema: field.validationSchema ?? {},
       allowed_values: field.allowedValues,
       unit: field.unit,

@@ -42,6 +42,7 @@ from pydantic import (
 )
 
 from app.llm.claim_value import normalize_options
+from app.schemas.analysis_roles import MEASURE_MAX_LENGTH, AnalysisRole
 
 # Re-declared from ExtractionFieldType (app.models.extraction) — see the
 # layering note in the module docstring.
@@ -50,6 +51,14 @@ FieldType = Literal["text", "number", "date", "select", "multiselect", "boolean"
 FieldName = Annotated[
     str,
     StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", min_length=2, max_length=50),
+]
+
+
+# Analysis measure label (0101): trimmed, then 1..80 characters. Whitespace-only
+# is refused rather than stored as NULL; a client clears it with an explicit null.
+Measure = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MEASURE_MAX_LENGTH),
 ]
 
 
@@ -120,6 +129,8 @@ class TemplateFieldCreateRequest(BaseModel):
     # an omitting client must keep it, not silently retire it.
     allows_no_information: bool = True
     is_entity_key: bool = False
+    analysis_role: AnalysisRole | None = None
+    measure: Measure | None = None
     validation_schema: dict[str, Any] | None = Field(default_factory=dict)
     sort_order: int = Field(default=0, ge=0)
 
@@ -173,6 +184,9 @@ class TemplateFieldUpdateRequest(BaseModel):
     # most one per section — the service refuses a second one before the
     # partial unique index has to.
     is_entity_key: bool | None = None
+    # 0101: both clearable with an explicit null (not in ``_NON_NULLABLE_UPDATE_FIELDS``).
+    analysis_role: AnalysisRole | None = None
+    measure: Measure | None = None
     validation_schema: dict[str, Any] | None = None
     sort_order: int | None = Field(default=None, ge=0)
 
@@ -243,6 +257,8 @@ class TemplateFieldRead(BaseModel):
     allows_not_applicable: bool = False
     allows_not_evaluated: bool = False
     allows_no_information: bool = True
+    analysis_role: AnalysisRole | None = None
+    measure: str | None = None
     validation_schema: dict[str, Any] | None = None
     sort_order: int
     created_at: datetime

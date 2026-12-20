@@ -28,8 +28,17 @@ import {CreateCustomTemplateDialog, ImportTemplateDialog} from './dialogs';
 import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
 import {useScopeSelection} from '@/hooks/shared/useScopeSelection';
 import {ScopedView} from '@/components/scope/ScopedView';
+import {AnalysisView} from '@/components/analysis/AnalysisView';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
+
+/** The Extraction sub-views; `sectionViews.ts` registers the same values for the switcher. */
+const EXTRACTION_TABS = ['extraction', 'dashboard', 'analysis', 'configuration'] as const;
+type ExtractionTab = (typeof EXTRACTION_TABS)[number];
+
+function parseExtractionTab(raw: string | null): ExtractionTab | null {
+  return EXTRACTION_TABS.find((tab) => tab === raw) ?? null;
+}
 
 interface ExtractionInterfaceProps {
   projectId: string;
@@ -40,13 +49,10 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const [searchParams, setSearchParams] = useSearchParams();
 
     // Read tab from URL or use default
-  const tabFromUrl = searchParams.get('extractionTab') as 'extraction' | 'dashboard' | 'configuration' | null;
-  const initialTab = (tabFromUrl && ['extraction', 'dashboard', 'configuration'].includes(tabFromUrl))
-    ? tabFromUrl
-    : 'extraction';
+  const initialTab = parseExtractionTab(searchParams.get('extractionTab')) ?? 'extraction';
 
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'extraction' | 'dashboard' | 'configuration'>(initialTab);
+  const [activeTab, setActiveTab] = useState<ExtractionTab>(initialTab);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showCreateCustomDialog, setShowCreateCustomDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
@@ -156,9 +162,8 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
     if (searchParams !== prevSearchParams) {
         setPrevSearchParams(searchParams);
-        const urlTab = searchParams.get('extractionTab') as 'extraction' | 'dashboard' | 'configuration' | null;
-        const valid = urlTab && ['extraction', 'dashboard', 'configuration'].includes(urlTab);
-        if (valid && urlTab !== activeTab) {
+        const urlTab = parseExtractionTab(searchParams.get('extractionTab'));
+        if (urlTab && urlTab !== activeTab) {
             setActiveTab(urlTab);
         }
     }
@@ -171,7 +176,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   }, [activeTab, searchParams, setSearchParams]);
 
     // Change tab and update URL
-  const handleTabChange = (tab: 'extraction' | 'dashboard' | 'configuration') => {
+  const handleTabChange = (tab: ExtractionTab) => {
     setActiveTab(tab);
   };
 
@@ -300,6 +305,20 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     </>
   );
 
+    // Shown by the Worklist and Analysis tabs while the project has no active template.
+  const noTemplateNotice = isManager ? (
+      <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
+  ) : (
+      <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
+          <CardContent className="pt-6 pb-6">
+              <div className="flex items-start gap-3 text-[13px] text-muted-foreground">
+                  <AlertCircle className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5}/>
+                  <p>{t('extraction', 'configContactManagerToConfigure')}</p>
+              </div>
+      </CardContent>
+    </Card>
+  );
+
     // Render tab content (only when not loading templates)
   const renderTabContent = () => {
       if (templatesLoading) {
@@ -323,18 +342,21 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
               />
             )}
           </ScopedView>
-        ) : isManager ? (
-            <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
-        ) : (
-            <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
-                <CardContent className="pt-6 pb-6">
-                    <div className="flex items-start gap-3 text-[13px] text-muted-foreground">
-                        <AlertCircle className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5}/>
-                        <p>{t('extraction', 'configContactManagerToConfigure')}</p>
-                    </div>
-            </CardContent>
-          </Card>
-        );
+        ) : noTemplateNotice;
+
+      case 'analysis':
+        return activeTemplate ? (
+          <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate.id}>
+            {(scope) => (
+              <AnalysisView
+                projectId={projectId}
+                templateId={activeTemplate.id}
+                scope={scope}
+                isManager={isManager}
+              />
+            )}
+          </ScopedView>
+        ) : noTemplateNotice;
 
       case 'dashboard':
         return activeTemplate ? (

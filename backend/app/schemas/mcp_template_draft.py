@@ -16,9 +16,11 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.mcp_templates import McpDraftDiff
 from app.schemas.template_structure import (
     FieldType,
+    Measure,
     OptionItem,
     SectionEntryLabel,
     SectionLabel,
@@ -63,6 +65,8 @@ class AddQuestionOp(BaseModel):
     # TRUE by default, as on the REST create: the marker was universal.
     allows_no_information: bool = True
     allow_other: bool = False
+    analysis_role: AnalysisRole | None = None
+    measure: Measure | None = None
 
     @field_validator("options")
     @classmethod
@@ -102,6 +106,9 @@ class UpdateQuestionOp(BaseModel):
     allows_no_information: bool | None = None
     is_entity_key: bool | None = None
     allow_other: bool | None = None
+    # Nullable columns: a sent null clears the mapping, an omitted key keeps it.
+    analysis_role: AnalysisRole | None = None
+    measure: Measure | None = None
 
     @field_validator(
         "label",

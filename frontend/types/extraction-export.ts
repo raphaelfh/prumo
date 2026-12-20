@@ -14,7 +14,7 @@ export type ExtractionExportPreview = components["schemas"]["ExtractionExportPre
 export type ExtractionExportMode = "consensus" | "single_user" | "all_users";
 
 /** Which sheets the produced workbook carries. Mirrors the backend enum. */
-export type ExtractionExportShape = "complete" | "dictionary" | "publication";
+export type ExtractionExportShape = "complete" | "dictionary" | "publication" | "analysis";
 
 export interface ExtractionExportRequest {
     template_id: string;

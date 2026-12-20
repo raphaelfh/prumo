@@ -740,6 +740,8 @@ _SCALAR_ATTRIBUTES = frozenset(
         "allows_not_evaluated",
         "allows_no_information",
         "is_entity_key",
+        "analysis_role",
+        "measure",
     }
 )
 

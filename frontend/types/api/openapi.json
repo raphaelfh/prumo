@@ -365,6 +365,624 @@
         "title": "AiPolicyUpdateRequest",
         "type": "object"
       },
+      "AnalysisEvidenceRead": {
+        "additionalProperties": false,
+        "properties": {
+          "article_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article File Id"
+          },
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locator"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "article_id",
+          "article_file_id",
+          "page",
+          "locator",
+          "quote",
+          "stale"
+        ],
+        "title": "AnalysisEvidenceRead",
+        "type": "object"
+      },
+      "AnalysisFacetsRead": {
+        "additionalProperties": false,
+        "description": "Distinct identity values of the ROWS RETURNED (the same set as ``missing``).",
+        "properties": {
+          "cohorts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cohorts",
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "outcomes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "timepoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Timepoints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcomes",
+          "timepoints",
+          "models",
+          "cohorts"
+        ],
+        "title": "AnalysisFacetsRead",
+        "type": "object"
+      },
+      "AnalysisGapRead": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "not_extracted",
+              "ambiguous_siblings",
+              "absent",
+              "rejected",
+              "cleared",
+              "nonconforming"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "reason"
+        ],
+        "title": "AnalysisGapRead",
+        "type": "object"
+      },
+      "AnalysisMissingRead": {
+        "additionalProperties": false,
+        "description": "What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):\nhow many rows, how many have a gap, and how many lack each role.",
+        "properties": {
+          "by_role": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisMissingRoleRead"
+            },
+            "title": "By Role",
+            "type": "array"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "rows_with_gaps": {
+            "title": "Rows With Gaps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "rows_with_gaps",
+          "by_role"
+        ],
+        "title": "AnalysisMissingRead",
+        "type": "object"
+      },
+      "AnalysisMissingRoleRead": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "rows"
+        ],
+        "title": "AnalysisMissingRoleRead",
+        "type": "object"
+      },
+      "AnalysisOmittedRead": {
+        "additionalProperties": false,
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "article_label": {
+            "title": "Article Label",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "reason": {
+            "enum": [
+              "no_estimate",
+              "estimate_not_answered",
+              "identity_not_joinable",
+              "not_finalized"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Key"
+          }
+        },
+        "required": [
+          "article_id",
+          "article_label",
+          "unit_key",
+          "detail",
+          "reason"
+        ],
+        "title": "AnalysisOmittedRead",
+        "type": "object"
+      },
+      "AnalysisPreviewRead": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluated_articles": {
+            "title": "Evaluated Articles",
+            "type": "integer"
+          },
+          "facets": {
+            "$ref": "#/components/schemas/AnalysisFacetsRead"
+          },
+          "mapped": {
+            "title": "Mapped",
+            "type": "boolean"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/AnalysisMissingRead"
+          },
+          "omitted": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisOmittedRead"
+            },
+            "title": "Omitted",
+            "type": "array"
+          },
+          "roles_present": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles Present",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisRowRead"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id",
+          "mapped",
+          "roles_present",
+          "evaluated_articles",
+          "truncated",
+          "facets",
+          "missing",
+          "rows",
+          "omitted"
+        ],
+        "title": "AnalysisPreviewRead",
+        "type": "object"
+      },
+      "AnalysisRowRead": {
+        "additionalProperties": false,
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "article_label": {
+            "title": "Article Label",
+            "type": "string"
+          },
+          "cohort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "missing_uncertainty",
+                "unit_mismatch",
+                "repeated_cohort",
+                "shared_study",
+                "open_overlap",
+                "version_differs"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisGapRead"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "se": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se"
+          },
+          "timepoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timepoint"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_key": {
+            "title": "Unit Key",
+            "type": "string"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisValueRead"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "unit_key",
+          "article_id",
+          "article_label",
+          "outcome",
+          "timepoint",
+          "model",
+          "cohort",
+          "measure",
+          "estimate",
+          "lower",
+          "upper",
+          "se",
+          "n",
+          "events",
+          "unit",
+          "flags",
+          "gaps",
+          "values"
+        ],
+        "title": "AnalysisRowRead",
+        "type": "object"
+      },
+      "AnalysisValueRead": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/AnalysisEvidenceRead"
+          },
+          "field_name": {
+            "title": "Field Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "role",
+          "field_name",
+          "status",
+          "value",
+          "unit",
+          "evidence"
+        ],
+        "title": "AnalysisValueRead",
+        "type": "object"
+      },
       "ApiResponse": {
         "description": "Response padronizado da API.\n\nMantem compatibilidade with formato usado nas Edge Functions:\n``{ ok: boolean, data?: T, error?: { code, message }, trace_id?: string }``\n\nSee module docstring for HTTP-status vs envelope semantics.",
         "properties": {
@@ -507,6 +1125,54 @@
           "ok"
         ],
         "title": "ApiResponse[AiPolicyRead]",
+        "type": "object"
+      },
+      "ApiResponse_AnalysisPreviewRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisPreviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dados da resposta"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Indica se a operacao foi bem-sucedida",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rastreamento",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[AnalysisPreviewRead]",
         "type": "object"
       },
       "ApiResponse_Annotated_Union_PubmedDryRunRead__PubmedImportStarted___FieldInfo_annotation_NoneType__required_True__discriminator__kind____": {
@@ -8720,7 +9386,8 @@
         "enum": [
           "complete",
           "dictionary",
-          "publication"
+          "publication",
+          "analysis"
         ],
         "title": "ExtractionExportShape",
         "type": "string"
@@ -11805,6 +12472,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -11839,6 +12530,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "maxLength": 50,
@@ -18664,6 +19368,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -18720,6 +19448,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "maxLength": 50,
@@ -18885,6 +19626,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -18946,6 +19711,17 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "title": "Name",
@@ -19150,6 +19926,30 @@
             ],
             "title": "Allows Not Evaluated"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -19227,6 +20027,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "anyOf": [
@@ -23364,6 +24177,79 @@
         "summary": "Preview External Selection",
         "tags": [
           "external-selection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/extraction-analysis": {
+      "get": {
+        "description": "One row per analysis unit of the finalized reports in ``scope``.\n\nThe template id is bound to the project by ``owned_template`` (one 404 shape for a\nforeign and a missing id). The cap of 5000 rows applies before evidence anchors load.",
+        "operationId": "read_extraction_analysis_api_v1_projects__project_id__extraction_analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "included",
+              "enum": [
+                "included",
+                "all",
+                "external"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AnalysisPreviewRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "404": {
+            "description": "The template is not part of this project"
+          },
+          "422": {
+            "description": "Unknown scope or template id"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Preview the analysis-ready dataset (published values, no calculation)",
+        "tags": [
+          "extraction-analysis"
         ]
       }
     },

@@ -131,6 +131,10 @@ FIELD_ATTRIBUTE_DEFAULTS: dict[str, Any] = {
     # wrote the live flag into every stored snapshot by field id, so an
     # absent key only remains where the field's live row was already gone.
     ENTITY_KEY_KEY: False,
+    # Analysis mapping (0101). Emitted by the snapshot builder only when set, so
+    # an absent key means "unmapped" and must not diff against an explicit null.
+    "analysis_role": None,
+    "measure": None,
 }
 
 #: D2, exhaustive over the comparable keys of both node kinds. Two entries are
@@ -162,6 +166,10 @@ ATTRIBUTE_TIERS: dict[str, ChangeTier] = {
     # value and changes no gate, so it is never destructive — but entries
     # already materialized under the old key will not match a re-run.
     ENTITY_KEY_KEY: ChangeTier.SEMANTIC,
+    # A role or measure changes what an analysis export means, so publishing it
+    # needs the review a type change gets. Not an AI input (``AI_INPUT_ATTRIBUTES``).
+    "analysis_role": ChangeTier.SEMANTIC,
+    "measure": ChangeTier.SEMANTIC,
     # B-8 made entry_label the export record stem + the AI instance-label
     # fallback: changing it silently relabels exported model rows.
     ENTRY_LABEL_KEY: ChangeTier.SEMANTIC,

@@ -58,6 +58,7 @@ export const extraction = {
     // ExtractionInterface tabs
     tabWorklist: 'Worklist',
     tabDashboard: 'Dashboard',
+    tabAnalysis: 'Analysis',
     tabConfiguration: 'Configuration',
     // ExtractionInterface dashboard
     dashboardArticles: 'Articles',
@@ -423,6 +424,9 @@ export const extraction = {
     exportShapeDictionaryDesc: 'The codebook and its options, for wiring R or Python to this template before any run is finalized.',
     exportShapePublication: 'Publication tables',
     exportShapePublicationDesc: 'Characteristics tables with NI/NA/NE codes and DOIs, ready to paste into a manuscript.',
+    exportShapeAnalysis: 'Analysis dataset',
+    exportShapeAnalysisDesc: 'Tidy rows of published values mapped to analysis roles, a data dictionary and the rows left out with reasons. No calculations.',
+    exportAnalysisLocked: 'The analysis dataset uses consensus values from finalized reports only, in a single Excel workbook, so the other sources and the AI detail and reviewer-name options are unavailable.',
     exportTemplatesLabel: 'Templates to export',
     exportTemplatesSingleUserHint: 'Single-user export covers one template at a time.',
     exportPartialFailureTitle: 'Some exports did not run',
@@ -522,6 +526,25 @@ export const extraction = {
     inspectorToggle: 'Show or hide the inspector (⌘./Ctrl+.)',
     inspectorResize: 'Inspector width',
     inspectorSheetTitle: 'Field inspector',
+    // Analysis role control (field inspector)
+    analysisRoleLabel: 'Analysis role',
+    analysisRoleHint:
+      'A role only labels this field for the analysis table and computes nothing. It takes effect after you republish the template.',
+    analysisRoleUnmapped: 'Not mapped',
+    analysisRoleNone: 'Not used in analysis',
+    analysisRoleEstimate: 'Estimate',
+    analysisRoleLower: 'Lower bound',
+    analysisRoleUpper: 'Upper bound',
+    analysisRoleSe: 'Standard error (as reported)',
+    analysisRoleN: 'Sample size',
+    analysisRoleEvents: 'Events',
+    analysisRoleCohort: 'Validation cohort',
+    analysisRoleModel: 'Model',
+    analysisRoleTimepoint: 'Time point',
+    analysisRoleOutcome: 'Outcome',
+    analysisMeasureLabel: 'Measure',
+    analysisMeasureHint: 'For example c-statistic, sensitivity, hazard ratio.',
+    analysisMeasureTooLong: 'Use 80 characters or fewer.',
     // TemplateInstructionControl (general AI instruction, config bar)
     instructionTitle: 'General AI instruction',
     instructionEmpty:

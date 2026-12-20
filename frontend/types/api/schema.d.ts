@@ -1061,6 +1061,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/extraction-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the analysis-ready dataset (published values, no calculation)
+         * @description One row per analysis unit of the finalized reports in ``scope``.
+         *
+         *     The template id is bound to the project by ``owned_template`` (one 404 shape for a
+         *     foreign and a missing id). The cap of 5000 rows applies before evidence anchors load.
+         */
+        get: operations["read_extraction_analysis_api_v1_projects__project_id__extraction_analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/extraction-export": {
         parameters: {
             query?: never;
@@ -2827,6 +2850,165 @@ export interface components {
              */
             max_articles_per_run: number;
         };
+        /** AnalysisEvidenceRead */
+        AnalysisEvidenceRead: {
+            /** Article File Id */
+            article_file_id: string | null;
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Locator */
+            locator: string | null;
+            /** Page */
+            page: number | null;
+            /** Quote */
+            quote: string | null;
+            /** Stale */
+            stale: boolean;
+        };
+        /**
+         * AnalysisFacetsRead
+         * @description Distinct identity values of the ROWS RETURNED (the same set as ``missing``).
+         */
+        AnalysisFacetsRead: {
+            /** Cohorts */
+            cohorts: string[];
+            /** Models */
+            models: string[];
+            /** Outcomes */
+            outcomes: string[];
+            /** Timepoints */
+            timepoints: string[];
+        };
+        /** AnalysisGapRead */
+        AnalysisGapRead: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "not_extracted" | "ambiguous_siblings" | "absent" | "rejected" | "cleared" | "nonconforming";
+            /** Role */
+            role: string;
+        };
+        /**
+         * AnalysisMissingRead
+         * @description What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):
+         *     how many rows, how many have a gap, and how many lack each role.
+         */
+        AnalysisMissingRead: {
+            /** By Role */
+            by_role: components["schemas"]["AnalysisMissingRoleRead"][];
+            /** Rows */
+            rows: number;
+            /** Rows With Gaps */
+            rows_with_gaps: number;
+        };
+        /** AnalysisMissingRoleRead */
+        AnalysisMissingRoleRead: {
+            /** Role */
+            role: string;
+            /** Rows */
+            rows: number;
+        };
+        /** AnalysisOmittedRead */
+        AnalysisOmittedRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Article Label */
+            article_label: string;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_estimate" | "estimate_not_answered" | "identity_not_joinable" | "not_finalized";
+            /** Unit Key */
+            unit_key: string | null;
+        };
+        /** AnalysisPreviewRead */
+        AnalysisPreviewRead: {
+            /** Evaluated Articles */
+            evaluated_articles: number;
+            facets: components["schemas"]["AnalysisFacetsRead"];
+            /** Mapped */
+            mapped: boolean;
+            missing: components["schemas"]["AnalysisMissingRead"];
+            /** Omitted */
+            omitted: components["schemas"]["AnalysisOmittedRead"][];
+            /** Roles Present */
+            roles_present: string[];
+            /** Rows */
+            rows: components["schemas"]["AnalysisRowRead"][];
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** AnalysisRowRead */
+        AnalysisRowRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Article Label */
+            article_label: string;
+            /** Cohort */
+            cohort: string | null;
+            /** Estimate */
+            estimate: number | string | boolean | null;
+            /** Events */
+            events: number | string | boolean | null;
+            /** Flags */
+            flags: ("missing_uncertainty" | "unit_mismatch" | "repeated_cohort" | "shared_study" | "open_overlap" | "version_differs")[];
+            /** Gaps */
+            gaps: components["schemas"]["AnalysisGapRead"][];
+            /** Lower */
+            lower: number | string | boolean | null;
+            /** Measure */
+            measure: string | null;
+            /** Model */
+            model: string | null;
+            /** N */
+            n: number | string | boolean | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Se */
+            se: number | string | boolean | null;
+            /** Timepoint */
+            timepoint: string | null;
+            /** Unit */
+            unit: string | null;
+            /** Unit Key */
+            unit_key: string;
+            /** Upper */
+            upper: number | string | boolean | null;
+            /** Values */
+            values: components["schemas"]["AnalysisValueRead"][];
+        };
+        /** AnalysisValueRead */
+        AnalysisValueRead: {
+            evidence: components["schemas"]["AnalysisEvidenceRead"];
+            /** Field Name */
+            field_name: string;
+            /** Role */
+            role: string;
+            /** Status */
+            status: string;
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: number | string | boolean | null;
+        };
         /**
          * ApiResponse
          * @description Response padronizado da API.
@@ -2876,6 +3058,23 @@ export interface components {
         ApiResponse_AiPolicyRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["AiPolicyRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[AnalysisPreviewRead] */
+        ApiResponse_AnalysisPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["AnalysisPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6205,7 +6404,7 @@ export interface components {
          *     layer never imports the service layer.
          * @enum {string}
          */
-        ExtractionExportShape: "complete" | "dictionary" | "publication";
+        ExtractionExportShape: "complete" | "dictionary" | "publication" | "analysis";
         /**
          * ExtractionExportStatusResponse
          * @description GET /status/{job_id} payload.
@@ -7639,6 +7838,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /**
@@ -7650,6 +7851,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -10550,6 +10753,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /**
@@ -10576,6 +10781,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -10656,6 +10863,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /**
              * Created At
              * Format: date-time
@@ -10689,6 +10898,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -10758,6 +10969,8 @@ export interface components {
             allows_not_applicable?: boolean | null;
             /** Allows Not Evaluated */
             allows_not_evaluated?: boolean | null;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /** Field Type */
@@ -10770,6 +10983,8 @@ export interface components {
             label?: string | null;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name?: string | null;
             /** Other Label */
@@ -13444,6 +13659,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    read_extraction_analysis_api_v1_projects__project_id__extraction_analysis_get: {
+        parameters: {
+            query: {
+                template_id: string;
+                scope?: "included" | "all" | "external";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AnalysisPreviewRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is not part of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown scope or template id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

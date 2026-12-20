@@ -50,11 +50,14 @@ from app.schemas.extraction_run import RunViewEntityType, RunViewField
 # already existed at 0026's revision, update that migration's SQL too
 # (migrations must stay self-contained; they cannot import app code that may
 # change after they are committed). Keys for columns added AFTER 0026's slot
-# (e.g. ``entry_label``, 0051; ``is_entity_key``, 0059) are exempt by
+# (e.g. ``entry_label``, 0051; ``is_entity_key``, 0059; ``analysis_role`` and
+# ``measure``, 0101) are exempt by
 # construction — on a fresh-DB upgrade 0026 runs before the column exists, so
 # mirroring them would fail
 # with UndefinedColumn; readers treat the absent key as its null default
 # (same precedent as ``llm_template_instruction`` in the module docstring).
+# ``analysis_role`` and ``measure`` are emitted ONLY when set, so a template
+# nobody mapped publishes a snapshot byte-identical to what it was before 0101.
 SNAPSHOT_SQL = text(
     """
     SELECT jsonb_build_object(
@@ -93,7 +96,14 @@ SNAPSHOT_SQL = text(
                                     'allows_not_evaluated', f.allows_not_evaluated,
                                     'allows_no_information', f.allows_no_information,
                                     'is_entity_key', f.is_entity_key
-                                ) ORDER BY f.sort_order)
+                                )
+                                || CASE WHEN f.analysis_role IS NOT NULL
+                                    THEN jsonb_build_object('analysis_role', f.analysis_role)
+                                    ELSE '{}'::jsonb END
+                                || CASE WHEN f.measure IS NOT NULL
+                                    THEN jsonb_build_object('measure', f.measure)
+                                    ELSE '{}'::jsonb END
+                                ORDER BY f.sort_order)
                                 FROM public.extraction_fields f
                                 WHERE f.entity_type_id = et.id
                             ),

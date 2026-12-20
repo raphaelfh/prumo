@@ -247,6 +247,7 @@ testclient
 textlayer
 Textract
 timedelta
+timepoint
 timestamptz
 toctou
 tomlsort
