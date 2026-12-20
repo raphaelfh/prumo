@@ -9,9 +9,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.extraction_batch import CreateExtractionBatchRequest
+from app.services import external_selection_service as selection
 from app.services import extraction_batch_service as service_module
-from app.services.article_scope_service import ScopeUnavailableError
 from app.services.extraction_batch_service import BatchScopeError, ExtractionBatchService
 from tests.integration.conftest import SEED, clone_charms
 from tests.integration.fixtures.review_scope import ReviewScope, build_review_scope
@@ -79,12 +80,24 @@ async def test_a_foreign_article_stays_the_oracle_free_error(db_session: AsyncSe
     assert exc.value.left_scope == () and "FOREIGN" not in str(exc.value)
 
 
-async def test_external_scope_is_unavailable(db_session: AsyncSession) -> None:
+async def test_external_scope_batch_covers_the_selection(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    with pytest.raises(ScopeUnavailableError):
+    await selection.select_articles(
+        db_session,
+        scope.project_id,
+        OWNER,
+        ExternalSelectionWrite(article_ids=[scope.never_enrolled], source="Registry"),
+    )
+    batch_id = await ExtractionBatchService(db_session).create(
+        OWNER, _request(scope, tpl, [scope.never_enrolled], scope="external")
+    )
+    assert batch_id is not None and await _batch_rows(db_session, scope.project_id) == 1
+    # an in-project report outside the selection is refused and named
+    with pytest.raises(BatchScopeError) as exc:
         await ExtractionBatchService(db_session).create(
             OWNER, _request(scope, tpl, [scope.inclusion_a], scope="external")
         )
+    assert exc.value.left_scope == (scope.inclusion_a,)
 
 
 async def test_queued_items_survive_a_scope_change(db_session: AsyncSession) -> None:

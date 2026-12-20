@@ -17,10 +17,7 @@ from app.utils.rate_limiter import limiter
 router = APIRouter()
 
 
-@router.get(
-    "/projects/{project_id}/articles/scope",
-    responses={409: {"description": "The scope is not available yet (scope=external)"}},
-)
+@router.get("/projects/{project_id}/articles/scope")
 @limiter.limit("120/minute")
 async def get_article_scope(
     request: Request,

@@ -4350,6 +4350,11 @@ export interface components {
              */
             count: number;
             /**
+             * External Selected
+             * @description Active, live external selections, overlaps included; the selector offers the external scope when above zero.
+             */
+            external_selected: number;
+            /**
              * Ids
              * @description Article ids in the scope, sorted.
              */
@@ -11396,13 +11401,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ArticleScopeRead_"];
                 };
-            };
-            /** @description The scope is not available yet (scope=external) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {

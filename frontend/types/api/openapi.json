@@ -5300,6 +5300,11 @@
             "title": "Count",
             "type": "integer"
           },
+          "external_selected": {
+            "description": "Active, live external selections, overlaps included; the selector offers the external scope when above zero.",
+            "title": "External Selected",
+            "type": "integer"
+          },
           "ids": {
             "description": "Article ids in the scope, sorted.",
             "items": {
@@ -5333,7 +5338,8 @@
           "ids",
           "count",
           "screening",
-          "awaiting_full_text"
+          "awaiting_full_text",
+          "external_selected"
         ],
         "title": "ArticleScopeRead",
         "type": "object"
@@ -19651,9 +19657,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "409": {
-            "description": "The scope is not available yet (scope=external)"
           },
           "422": {
             "content": {

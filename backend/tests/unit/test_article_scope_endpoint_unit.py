@@ -19,7 +19,12 @@ async def test_handler_wraps_the_resolution_in_the_envelope(
 ) -> None:
     project_id = uuid4()
     read = ArticleScopeRead(
-        scope="all", ids=[uuid4()], count=1, screening="configured", awaiting_full_text=0
+        scope="all",
+        ids=[uuid4()],
+        count=1,
+        screening="configured",
+        awaiting_full_text=0,
+        external_selected=0,
     )
     seen: dict[str, Any] = {}
 

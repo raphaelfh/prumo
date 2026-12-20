@@ -43,7 +43,14 @@ async def test_viewer_reads_the_scope(db_session: AsyncSession) -> None:
 async def test_response_carries_outcomes_only(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     data = (await _get(db_session, scope.reviewer_1, scope.project_id)).json()["data"]
-    assert set(data) == {"scope", "ids", "count", "screening", "awaiting_full_text"}
+    assert set(data) == {
+        "scope",
+        "ids",
+        "count",
+        "screening",
+        "awaiting_full_text",
+        "external_selected",
+    }
     assert str(scope.unresolved) not in data["ids"]  # the conflict is just "not included"
 
 
@@ -55,11 +62,13 @@ async def test_all_scope_returns_every_non_removed_article(db_session: AsyncSess
     assert str(scope.removed_duplicate) not in data["ids"]
 
 
-async def test_external_scope_is_unavailable(db_session: AsyncSession) -> None:
+async def test_external_scope_with_no_selection_is_empty(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     response = await _get(db_session, MANAGER, scope.project_id, "external")
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "SCOPE_UNAVAILABLE"
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["scope"] == "external"
+    assert (data["ids"], data["count"], data["external_selected"]) == ([], 0, 0)
 
 
 async def test_unconfigured_screening_returns_empty_ids(db_session: AsyncSession) -> None:
