@@ -121,6 +121,11 @@ const SHAPES: {
         label: t("extraction", "exportShapePublication"),
         description: t("extraction", "exportShapePublicationDesc"),
     },
+    {
+        value: "analysis",
+        label: t("extraction", "exportShapeAnalysis"),
+        description: t("extraction", "exportShapeAnalysisDesc"),
+    },
 ];
 
 /**
@@ -206,6 +211,15 @@ export function HITLExportDialog({
     // the branch makes its own guard false next render, so it terminates.)
     if (mode === "single_user" && selectedTemplateIds.length > 1) {
         setSelectedTemplateIds(selectedTemplateIds.slice(0, 1));
+    }
+
+    // The analysis dataset reads consensus values of finalized runs whatever is asked:
+    // park the options it ignores so the request says what the workbook holds.
+    const analysisShape = shape === "analysis";
+    if (analysisShape && (mode !== "consensus" || includeAiMetadata || anonymizeReviewerNames)) {
+        setMode("consensus");
+        setIncludeAiMetadata(false);
+        setAnonymizeReviewerNames(false);
     }
 
     const reviewerTemplateId = selectedTemplateIds[0] ?? null;
@@ -451,7 +465,7 @@ export function HITLExportDialog({
                                 </Label>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="single_user" id="mode-single"/>
+                                <RadioGroupItem value="single_user" id="mode-single" disabled={analysisShape}/>
                                 <Label
                                     htmlFor="mode-single"
                                     className="text-sm font-normal"
@@ -463,7 +477,7 @@ export function HITLExportDialog({
                                 <RadioGroupItem
                                     value="all_users"
                                     id="mode-all"
-                                    disabled={!isManager}
+                                    disabled={!isManager || analysisShape}
                                     title={
                                         !isManager
                                             ? t(
@@ -623,6 +637,11 @@ export function HITLExportDialog({
                                 </div>
                             ))}
                         </RadioGroup>
+                        {analysisShape && (
+                            <p className="text-xs text-muted-foreground">
+                                {t("extraction", "exportAnalysisLocked")}
+                            </p>
+                        )}
                     </div>
 
                     {/* 4. Additional content */}
@@ -632,6 +651,7 @@ export function HITLExportDialog({
                             <Checkbox
                                 id="include-ai-metadata"
                                 checked={includeAiMetadata}
+                                disabled={analysisShape}
                                 onCheckedChange={(c) => setIncludeAiMetadata(c === true)}
                                 className="mt-0.5"
                             />
@@ -651,6 +671,7 @@ export function HITLExportDialog({
                             <Checkbox
                                 id="anonymize-reviewers"
                                 checked={anonymizeReviewerNames}
+                                disabled={analysisShape}
                                 onCheckedChange={(c) =>
                                     setAnonymizeReviewerNames(c === true)
                                 }

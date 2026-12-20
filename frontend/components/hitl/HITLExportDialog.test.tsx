@@ -597,4 +597,69 @@ describe("HITLExportDialog", () => {
         );
         expect(screen.queryByTestId("extraction-export-scope-preview")).not.toBeInTheDocument();
     });
+    // ---- analysis dataset shape ----------------------------------------
+
+    it("offers the analysis dataset shape with its description", () => {
+        renderDialog();
+        expect(screen.getByRole("radio", {name: "Analysis dataset"})).toBeInTheDocument();
+        expect(
+            screen.getByText(/Tidy rows of published values mapped to analysis roles/),
+        ).toBeInTheDocument();
+    });
+
+    it("sends shape analysis, and still previews the articles it would export", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["x"]),
+            filename: "x.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        // Only the Codebook skips the preview; the analysis shape needs article counts.
+        expect(useExportPreviewMock).toHaveBeenLastCalledWith(
+            "11111111-1111-1111-1111-111111111111",
+            expect.objectContaining({template_id: PROBAST.id, mode: "consensus"}),
+        );
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalled());
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({
+            shape: "analysis",
+            mode: "consensus",
+            include_ai_metadata: false,
+        });
+    });
+
+    it("locks the options the analysis dataset ignores and says why", async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        expect(screen.getByRole("radio", {name: /Single user/i})).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /All users/i})).toBeDisabled();
+        expect(screen.getByLabelText(/Include AI detail/i)).toBeDisabled();
+        expect(screen.getByLabelText(/Anonymize/i)).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /Consensus/i})).toBeChecked();
+        expect(screen.getByText(/uses consensus values from finalized reports only/)).toBeInTheDocument();
+    });
+
+    it("drops a reviewer or AI choice made before switching to the analysis dataset", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["x"]),
+            filename: "x.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByLabelText(/Include AI detail/i));
+        await user.click(screen.getByRole("radio", {name: /Single user/i}));
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalled());
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({
+            shape: "analysis",
+            mode: "consensus",
+            reviewer_id: null,
+            include_ai_metadata: false,
+        });
+    });
 });
