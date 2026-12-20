@@ -1270,6 +1270,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Project Overview
+         * @description Stage cards and the caller's next action, from caller-visible data only.
+         */
+        get: operations["read_project_overview_api_v1_projects__project_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/parser-settings": {
         parameters: {
             query?: never;
@@ -3369,6 +3389,23 @@ export interface components {
         ApiResponse_ProjectDetailsRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ProjectDetailsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProjectOverviewRead] */
+        ApiResponse_ProjectOverviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ProjectOverviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6485,6 +6522,129 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** OverviewFullText */
+        OverviewFullText: {
+            /**
+             * Awaiting Send
+             * @description Title/abstract includes and maybes not yet in full text.
+             */
+            awaiting_send: number;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Missing Pdfs
+             * @description Full-text reports without a MAIN file; null when off.
+             */
+            missing_pdfs: number | null;
+            /** @description Null when full text is off. */
+            progress: components["schemas"]["OverviewPhase"] | null;
+        };
+        /** OverviewNextAction */
+        OverviewNextAction: {
+            /**
+             * Href
+             * @description App-relative query string, e.g. ``?tab=articles``.
+             */
+            href: string;
+            /**
+             * Label Key
+             * @description Copy key the client maps to a label.
+             * @enum {string}
+             */
+            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "enroll_references" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "send_to_full_text" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+        };
+        /** OverviewPersonalWork */
+        OverviewPersonalWork: {
+            /**
+             * Conflicts For You
+             * @description Conflicts the caller may resolve; null unless the caller can arbitrate.
+             */
+            conflicts_for_you: number | null;
+            /**
+             * To Screen
+             * @description Records waiting for the caller's decision.
+             */
+            to_screen: number;
+        };
+        /** OverviewPhase */
+        OverviewPhase: {
+            /** @description Null for a caller with no review or arbitration role. */
+            personal: components["schemas"]["OverviewPersonalWork"] | null;
+            team: components["schemas"]["OverviewTeamProgress"];
+        };
+        /** OverviewProtocol */
+        OverviewProtocol: {
+            /**
+             * Exclusion Reasons
+             * @description Distinct exclusion reasons in the protocol.
+             */
+            exclusion_reasons: number;
+            /**
+             * Inclusion Criteria
+             * @description Distinct inclusion criteria in the protocol.
+             */
+            inclusion_criteria: number;
+            /**
+             * Registration Missing
+             * @description Registration fields still empty.
+             */
+            registration_missing: number;
+            /**
+             * Registration Total
+             * @description Registration fields counted.
+             */
+            registration_total: number;
+        };
+        /** OverviewReferences */
+        OverviewReferences: {
+            /** Removed Duplicates */
+            removed_duplicates: number;
+            /**
+             * Total
+             * @description Every article of the project, removed duplicates included.
+             */
+            total: number;
+        };
+        /** OverviewScreening */
+        OverviewScreening: {
+            /** Configured */
+            configured: boolean;
+            /**
+             * Not Enrolled
+             * @description Live references not yet enrolled in title/abstract.
+             */
+            not_enrolled: number;
+            /** @description Null while screening is not set up. */
+            title_abstract: components["schemas"]["OverviewPhase"] | null;
+        };
+        /** OverviewStage */
+        OverviewStage: {
+            /** Active Templates */
+            active_templates: number;
+            /**
+             * In Scope
+             * @description Included reports (the Included reports scope).
+             */
+            in_scope: number;
+            /**
+             * Published
+             * @description Included reports with a finalized run on an active template.
+             */
+            published: number;
+        };
+        /** OverviewTeamProgress */
+        OverviewTeamProgress: {
+            /**
+             * Decided
+             * @description Records with an outcome; pending and conflict count as not decided.
+             */
+            decided: number;
+            /**
+             * Enrolled
+             * @description Live records in the phase.
+             */
+            enrolled: number;
+        };
         /** ParserSettingsPayload */
         ParserSettingsPayload: {
             /**
@@ -7188,6 +7348,22 @@ export interface components {
         ProjectDetailsUpdate: {
             expected: components["schemas"]["ProjectDetailsExpected"];
             fields: components["schemas"]["ProjectDetailsFields"];
+        };
+        /** ProjectOverviewRead */
+        ProjectOverviewRead: {
+            /** Can Arbitrate */
+            can_arbitrate: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Review */
+            can_review: boolean;
+            extraction: components["schemas"]["OverviewStage"];
+            full_text: components["schemas"]["OverviewFullText"];
+            next_action: components["schemas"]["OverviewNextAction"] | null;
+            protocol: components["schemas"]["OverviewProtocol"];
+            quality: components["schemas"]["OverviewStage"];
+            references: components["schemas"]["OverviewReferences"];
+            screening: components["schemas"]["OverviewScreening"];
         };
         /**
          * ProjectTemplateRead
@@ -12614,6 +12790,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ManagerReviewVisibilityRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_project_overview_api_v1_projects__project_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProjectOverviewRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

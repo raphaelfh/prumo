@@ -88,7 +88,10 @@ guard that drifted or was never made.
   same test. The external scope is `external_selection_service.external_scope_ids`
   (selected, still in the project, minus `screening_review_service.excluded_article_ids`,
   whose test is `screening_outcome.is_exclude`). Outcomes only: nothing a peer
-  decided leaves it. Export
+  decided leaves it. The Overview (`project_overview_service.build_overview`)
+  counts screening only through `assignment_states` + `screening_outcome.caller_status`
+  and reads the included set through `resolve_scope`, so its figures never exceed what
+  the records list shows the same role; it adds no predicate. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
