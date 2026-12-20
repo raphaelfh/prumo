@@ -167,6 +167,15 @@ class ScreeningRepository:
         )
         return list((await self.db.execute(stmt)).scalars().all())
 
+    async def live_article_ids(self, *, project_id: UUID) -> list[UUID]:
+        """The project's article ids that are not removed duplicates, by id."""
+        stmt = (
+            select(Article.id)
+            .where(Article.project_id == project_id, ~removed_duplicate(Article))
+            .order_by(Article.id)
+        )
+        return list((await self.db.execute(stmt)).scalars().all())
+
     async def project_has_decision(self, *, project_id: UUID) -> bool:
         """Any title/abstract decision ever recorded in the project, moved articles included."""
         stmt = select(
