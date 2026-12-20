@@ -30,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, BaseModel, PostgreSQLEnumType, UUIDMixin
 from app.models.extraction_versioning import TemplateKind
+from app.schemas.analysis_roles import ANALYSIS_ROLES, MEASURE_MAX_LENGTH
 
 if TYPE_CHECKING:
     from app.models.extraction_instance import ExtractionInstance
@@ -457,6 +458,12 @@ class ExtractionField(BaseModel):
         Boolean, nullable=False, server_default=text("false")
     )
 
+    # Analysis mapping (migration 0101, spec 5.11): the role the field plays in an
+    # analysis dataset and a free-text measure label. Both optional; they travel in
+    # the version snapshot only when set, and nothing ever computes on them.
+    analysis_role: Mapped[str | None] = mapped_column(Text, nullable=True)
+    measure: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     # Relationships
     entity_type: Mapped["ExtractionEntityType"] = relationship(
         "ExtractionEntityType",
@@ -473,6 +480,17 @@ class ExtractionField(BaseModel):
             "entity_type_id",
             "name",
             unique=True,
+        ),
+        # SHORT names: the ``ck`` naming convention wraps them (backend/AGENTS.md).
+        CheckConstraint(
+            "analysis_role IS NULL OR analysis_role IN ("
+            + ", ".join(f"'{role}'" for role in ANALYSIS_ROLES)
+            + ")",
+            name="analysis_role_enum",
+        ),
+        CheckConstraint(
+            f"measure IS NULL OR char_length(measure) BETWEEN 1 AND {MEASURE_MAX_LENGTH}",
+            name="measure_len",
         ),
         {"schema": "public"},
     )
