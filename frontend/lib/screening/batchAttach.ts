@@ -6,6 +6,7 @@
  * selected one for a target without a MAIN, otherwise as SUPPLEMENT.
  */
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
+import type {FileMatchResult} from '@/services/articleFileMatchService';
 
 export const BATCH_CONCURRENCY = 3;
 export const MAX_BATCH_FILES = 100;
@@ -16,11 +17,18 @@ export interface AttachTarget {
   hasMain: boolean;
 }
 
+/** What the match request said about one file; absent when the user picks by hand. */
+export type MatchState =
+  | {kind: 'matched'}
+  | {kind: 'ambiguous'; candidates: AttachTarget[]}
+  | {kind: 'unmatched'};
+
 export interface BatchEntry {
   id: string;
   file: File;
   target: AttachTarget | null;
   selected: boolean;
+  match?: MatchState;
 }
 
 export type EntryFlag = 'existing-main' | 'shared-target';
@@ -46,6 +54,38 @@ export function assignTarget(entries: BatchEntry[], id: string, target: AttachTa
       entries.some((other) => other.id !== id && other.selected && other.target?.articleId === target.articleId);
     return {...entry, target, selected: target !== null && !target.hasMain && !taken};
   });
+}
+
+const toTarget = (candidate: FileMatchResult['candidates'][number]): AttachTarget => ({
+  articleId: candidate.article_id,
+  title: candidate.title,
+  hasMain: candidate.has_main,
+});
+
+/**
+ * Folds the match results into the entries, by request index. A matched file
+ * takes its report (through `assignTarget`, so a taken target or one with a
+ * MAIN starts unselected); ties and misses stay empty for the user.
+ */
+export function applyMatches(entries: BatchEntry[], results: readonly FileMatchResult[]): BatchEntry[] {
+  let next = entries;
+  for (const result of results) {
+    const current = next[result.index];
+    if (!current) continue;
+    if (result.status === 'matched' && result.candidates.length === 1) {
+      next = assignTarget(next, current.id, toTarget(result.candidates[0]));
+      next = next.map((entry) => (entry.id === current.id ? {...entry, match: {kind: 'matched'}} : entry));
+    } else if (result.status === 'ambiguous') {
+      next = next.map((entry) =>
+        entry.id === current.id
+          ? {...entry, match: {kind: 'ambiguous', candidates: result.candidates.map(toTarget)}}
+          : entry,
+      );
+    } else {
+      next = next.map((entry) => (entry.id === current.id ? {...entry, match: {kind: 'unmatched'}} : entry));
+    }
+  }
+  return next;
 }
 
 export function setSelected(entries: BatchEntry[], id: string, selected: boolean): BatchEntry[] {

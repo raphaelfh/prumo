@@ -6,6 +6,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {delay, http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -15,12 +16,19 @@ vi.mock('@/services/articlesService', () => ({
   uploadArticleFile: vi.fn(),
   fetchMainFileInfo: vi.fn(),
 }));
+const IDS: Record<string, {doi?: string; pmid?: string}> = {};
+vi.mock('@/lib/pdfIdentifiers', () => ({
+  readPdfIdentifiers: vi.fn(async (file: File) => IDS[file.name] ?? {}),
+}));
 
 import {BatchPdfAttachButton} from '@/components/screening/BatchPdfAttachDialog';
 import {articleKeys} from '@/lib/query-keys';
+import {readPdfIdentifiers} from '@/lib/pdfIdentifiers';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {uploadArticleFile} from '@/services/articlesService';
+import type {FileMatchResult, MatchFilesRequest} from '@/services/articleFileMatchService';
 import type {ScreeningRecordRow} from '@/services/screeningService';
+import {server} from '@/test/mocks/server';
 
 import {row} from './screeningWorkspace.fixtures';
 
@@ -37,6 +45,35 @@ function rowsFor(...titles: string[]): ScreeningRecordRow[] {
 }
 
 const pdf = (name: string) => new File(['%PDF'], name, {type: 'application/pdf'});
+
+const MATCH_URL = '*/api/v1/projects/:projectId/articles/match-files';
+const candidate = (articleId: string, title: string, hasMain = false) => ({
+  article_id: articleId,
+  title,
+  has_main: hasMain,
+});
+
+/** Serves match-files: `answer` maps each requested file to its result; the request bodies are recorded. */
+function serveMatches(answer: (filename: string, index: number) => Omit<FileMatchResult, 'index' | 'filename'>) {
+  const bodies: MatchFilesRequest[] = [];
+  server.use(
+    http.post(MATCH_URL, async ({request}) => {
+      const body = (await request.json()) as MatchFilesRequest;
+      bodies.push(body);
+      const results = body.files.map((file, index) => ({index, filename: file.filename, ...answer(file.filename, index)}));
+      return HttpResponse.json({ok: true, data: {results}});
+    }),
+  );
+  return bodies;
+}
+
+const unmatched = () => ({status: 'unmatched' as const, candidates: []});
+
+/** Picks the files, then waits for the matching phase to end: the table is the sign. */
+async function pickFiles(user: ReturnType<typeof userEvent.setup>, ...names: string[]) {
+  await user.upload(screen.getByLabelText('Select PDFs'), names.map(pdf));
+  await screen.findByRole('combobox', {name: `Report for ${names[0]}`});
+}
 
 async function pick(user: ReturnType<typeof userEvent.setup>, trigger: string, option: string) {
   await user.click(screen.getByRole('combobox', {name: trigger}));
@@ -55,6 +92,9 @@ function renderButton(rows: ScreeningRecordRow[]) {
 }
 
 beforeEach(() => {
+  for (const key of Object.keys(IDS)) delete IDS[key];
+  vi.mocked(readPdfIdentifiers).mockClear();
+  serveMatches(unmatched);
   vi.mocked(uploadArticleFile).mockReset();
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -77,10 +117,7 @@ describe('BatchPdfAttachDialog', () => {
     const user = userEvent.setup();
     renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta', 'Has PDF Epsilon'));
     await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
-    await user.upload(
-      screen.getByLabelText('Select PDFs'),
-      ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf'].map(pdf),
-    );
+    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf');
 
     await pick(user, 'Report for a.pdf', 'Alpha');
     await pick(user, 'Report for b.pdf', 'Beta');
@@ -137,7 +174,7 @@ describe('BatchPdfAttachDialog', () => {
     const user = userEvent.setup();
     renderButton(rowsFor('Alpha'));
     await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
-    await user.upload(screen.getByLabelText('Select PDFs'), [pdf('a.pdf')]);
+    await pickFiles(user, 'a.pdf');
     await pick(user, 'Report for a.pdf', 'Alpha');
     await user.click(screen.getByRole('button', {name: 'Attach 1 PDF'}));
 
@@ -160,7 +197,7 @@ describe('BatchPdfAttachDialog', () => {
     const user = userEvent.setup();
     const {invalidate} = renderButton(rowsFor('Alpha', 'Beta'));
     await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
-    await user.upload(screen.getByLabelText('Select PDFs'), [pdf('a.pdf'), pdf('b.pdf')]);
+    await pickFiles(user, 'a.pdf', 'b.pdf');
     await pick(user, 'Report for a.pdf', 'Alpha');
     await pick(user, 'Report for b.pdf', 'Beta');
     await user.click(screen.getByRole('button', {name: 'Attach 2 PDFs'}));
@@ -172,5 +209,53 @@ describe('BatchPdfAttachDialog', () => {
     expect(keys).toContainEqual(articleKeys.library('p1'));
     expect(keys).toContainEqual(articleKeys.files('art1'));
     expect(keys).toContainEqual(articleKeys.files('art2'));
+  });
+  it('shows a loading state while matching and disables confirmation', async () => {
+    server.use(
+      http.post(MATCH_URL, async () => {
+        await delay(150);
+        return HttpResponse.json({
+          ok: true,
+          data: {results: [{index: 0, filename: 'a.pdf', ...{status: 'matched', candidates: [candidate('art1', 'Alpha')]}}]},
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha'));
+    await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
+    await user.upload(screen.getByLabelText('Select PDFs'), [pdf('a.pdf')]);
+
+    expect(await screen.findByText('Matching 1 files…')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('button', {name: /^Attach/, hidden: false})).toBeDisabled();
+
+    expect(await screen.findByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('Alpha');
+    expect(screen.queryByText('Matching 1 files…')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Attach 1 PDF'})).toBeEnabled();
+  });
+
+  it('proposes reports, sends only identifiers, and offers ties only their own candidates', async () => {
+    IDS['a.pdf'] = {doi: '10.1/a'};
+    IDS['b.pdf'] = {pmid: '222'};
+    const bodies = serveMatches((filename) => {
+      if (filename === 'a.pdf') return {status: 'matched', candidates: [candidate('art1', 'Alpha')]};
+      if (filename === 'b.pdf') return {status: 'ambiguous', candidates: [candidate('art2', 'Beta'), candidate('art3', 'Gamma')]};
+      return unmatched();
+    });
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta'));
+    await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
+    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf');
+
+    expect(bodies).toEqual([
+      {files: [{filename: 'a.pdf', doi: '10.1/a'}, {filename: 'b.pdf', pmid: '222'}, {filename: 'c.pdf'}]},
+    ]);
+    expect(screen.getByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('Alpha');
+    expect(screen.getByText('Pick one of 2 matching reports')).toBeInTheDocument();
+    expect(screen.getByText('No report matched')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Attach 1 PDF'})).toBeEnabled();
+
+    await user.click(screen.getByRole('combobox', {name: 'Report for b.pdf'}));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Choose a report', 'Beta', 'Gamma']);
   });
 });

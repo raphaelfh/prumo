@@ -1,8 +1,8 @@
 /**
  * Attach several PDFs to full-text reports in one confirmed batch: pick files,
- * choose by hand the report each belongs to, review the flags (a target that
- * already has a main PDF, a target two files name), confirm, and read one
- * result per file. Failed files retry on their own. Nothing is uploaded until
+ * see the report proposed for each from the DOI or PMID in its metadata, fix
+ * ties and misses by hand, review the flags (a target that already has a main
+ * PDF, a target two files name), confirm, and read one result per file. Failed files retry on their own. Nothing is uploaded until
  * "Attach N PDFs"; the dialog cannot close mid-upload.
  */
 import {Loader2} from 'lucide-react';
@@ -23,23 +23,37 @@ import {
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {useBatchAttach, type FileOutcome} from '@/hooks/screening/useBatchAttach';
+import {useMatchArticleFiles} from '@/hooks/screening/useMatchArticleFiles';
 import {t} from '@/lib/copy';
 import {formatFileSize, validateFile} from '@/lib/file-validation';
+import {readPdfIdentifiers} from '@/lib/pdfIdentifiers';
 import {
+  applyMatches,
   assignTarget,
   MAX_BATCH_FILES,
   planBatch,
   setSelected,
   toUploadItems,
+  type AttachTarget,
   type BatchEntry,
   type PlannedEntry,
   type UploadItem,
 } from '@/lib/screening/batchAttach';
+import type {MatchFilesRequest} from '@/services/articleFileMatchService';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
 const CLEAR_VALUE = '__none__';
 
 const isPdf = (file: File) => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+const fromRows = (rows: ScreeningRecordRow[]): TargetOption[] =>
+  rows.map((row) => ({articleId: row.article_id, title: row.title, hasPdf: row.has_pdf}));
+
+/** A tie offers only its own candidates; every other entry offers every full-text report. */
+const optionsFor = (entry: BatchEntry, rows: ScreeningRecordRow[]): TargetOption[] =>
+  entry.match?.kind === 'ambiguous'
+    ? entry.match.candidates.map((c) => ({articleId: c.articleId, title: c.title, hasPdf: c.hasMain}))
+    : fromRows(rows);
 
 function OutcomeText({outcome}: {outcome: FileOutcome | undefined}) {
   if (!outcome) return null;
@@ -55,16 +69,22 @@ function OutcomeText({outcome}: {outcome: FileOutcome | undefined}) {
   return <span className="text-destructive">{outcome.message}</span>;
 }
 
+interface TargetOption {
+  articleId: string;
+  title: string;
+  hasPdf: boolean;
+}
+
 function EntryRow({
   entry,
-  rows,
+  options,
   outcome,
   locked,
   onTarget,
   onSelected,
 }: {
   entry: PlannedEntry;
-  rows: ScreeningRecordRow[];
+  options: TargetOption[];
   outcome: FileOutcome | undefined;
   locked: boolean;
   onTarget: (articleId: string | null) => void;
@@ -89,10 +109,10 @@ function EntryRow({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={CLEAR_VALUE}>{t('screening', 'batchReportPlaceholder')}</SelectItem>
-            {rows.map((row) => (
-              <SelectItem key={row.article_id} value={row.article_id}>
-                {row.title}
-                {row.has_pdf && (
+            {options.map((option) => (
+              <SelectItem key={option.articleId} value={option.articleId}>
+                {option.title}
+                {option.hasPdf && (
                   <span aria-hidden="true" className="ml-2 text-muted-foreground">
                     {t('screening', 'batchHasPdf')}
                   </span>
@@ -101,6 +121,14 @@ function EntryRow({
             ))}
           </SelectContent>
         </Select>
+        {entry.target === null && entry.match?.kind === 'ambiguous' && (
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {t('screening', 'batchAmbiguous').replace('{{n}}', String(entry.match.candidates.length))}
+          </p>
+        )}
+        {entry.target === null && entry.match?.kind === 'unmatched' && (
+          <p className="mt-1 text-[11px] text-muted-foreground">{t('screening', 'batchUnmatched')}</p>
+        )}
         {entry.flags.includes('existing-main') && (
           <p className="mt-1 text-[11px] text-muted-foreground">{t('screening', 'batchFlagExistingMain')}</p>
         )}
@@ -135,7 +163,10 @@ function BatchPdfAttachDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const {outcomes, running, run, reset} = useBatchAttach(projectId);
+  const match = useMatchArticleFiles(projectId);
   const [entries, setEntries] = useState<BatchEntry[]>([]);
+  const [matching, setMatching] = useState(false);
+  const pickRun = useRef(0);
   const [skipped, setSkipped] = useState(0);
   const [tooMany, setTooMany] = useState(false);
   const [submitted, setSubmitted] = useState<UploadItem[]>([]);
@@ -149,6 +180,8 @@ function BatchPdfAttachDialog({
   const close = (next: boolean) => {
     if (running) return;
     if (!next) {
+      pickRun.current += 1;
+      setMatching(false);
       setEntries([]);
       setSkipped(0);
       setTooMany(false);
@@ -156,6 +189,31 @@ function BatchPdfAttachDialog({
       reset();
     }
     onOpenChange(next);
+  };
+
+  /** Reads each file's identifiers once, then asks the server for one proposal per file. */
+  const proposeReports = async (picked: BatchEntry[]) => {
+    const token = ++pickRun.current;
+    setMatching(true);
+    const files: MatchFilesRequest['files'] = [];
+    for (const entry of picked) {
+      const {doi, pmid} = await readPdfIdentifiers(entry.file);
+      files.push({filename: entry.file.name, ...(doi ? {doi} : {}), ...(pmid ? {pmid} : {})});
+    }
+    if (token !== pickRun.current) return;
+    match.mutate(
+      {files},
+      {
+        onSuccess: ({results}) => {
+          if (token !== pickRun.current) return;
+          setEntries((prev) => applyMatches(prev, results));
+          setMatching(false);
+        },
+        onError: () => {
+          if (token === pickRun.current) setMatching(false);
+        },
+      },
+    );
   };
 
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
@@ -170,18 +228,21 @@ function BatchPdfAttachDialog({
     const valid = picked.filter((file) => isPdf(file) && validateFile(file).valid);
     setTooMany(false);
     setSkipped(picked.length - valid.length);
-    setEntries(valid.map((file) => ({id: crypto.randomUUID(), file, target: null, selected: false})));
+    const next = valid.map((file) => ({id: crypto.randomUUID(), file, target: null, selected: false}));
+    setEntries(next);
+    if (next.length > 0) void proposeReports(next);
   };
 
   const changeTarget = (id: string, articleId: string | null) => {
-    const row = rows.find((candidate) => candidate.article_id === articleId);
-    setEntries((prev) =>
-      assignTarget(
-        prev,
-        id,
-        row ? {articleId: row.article_id, title: row.title, hasMain: row.has_pdf} : null,
-      ),
-    );
+    setEntries((prev) => {
+      const current = prev.find((entry) => entry.id === id);
+      const options = current ? optionsFor(current, rows) : [];
+      const option = options.find((candidate) => candidate.articleId === articleId);
+      const target: AttachTarget | null = option
+        ? {articleId: option.articleId, title: option.title, hasMain: option.hasPdf}
+        : null;
+      return assignTarget(prev, id, target);
+    });
   };
 
   const start = (batch: UploadItem[]) => {
@@ -213,7 +274,12 @@ function BatchPdfAttachDialog({
               tabIndex={-1}
               onChange={onPick}
             />
-            <Button variant="outline" size="sm" disabled={running} onClick={() => inputRef.current?.click()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={running || matching}
+              onClick={() => inputRef.current?.click()}
+            >
               {t('screening', 'batchSelectPdfs')}
             </Button>
           </div>
@@ -227,7 +293,13 @@ function BatchPdfAttachDialog({
               <AlertDescription>{t('screening', 'batchSkipped').replace('{{n}}', String(skipped))}</AlertDescription>
             </Alert>
           )}
-          {plan.length > 0 && (
+          {matching && (
+            <p role="status" className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {t('screening', 'batchMatching').replace('{{n}}', String(entries.length))}
+            </p>
+          )}
+          {!matching && plan.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -242,7 +314,7 @@ function BatchPdfAttachDialog({
                   <EntryRow
                     key={entry.id}
                     entry={entry}
-                    rows={rows}
+                    options={optionsFor(entry, rows)}
                     outcome={outcomes[entry.id]}
                     locked={running}
                     onTarget={(articleId) => changeTarget(entry.id, articleId)}
@@ -263,7 +335,7 @@ function BatchPdfAttachDialog({
             </Button>
           )}
           <Button
-            disabled={running || attempted || items.length === 0}
+            disabled={running || matching || attempted || items.length === 0}
             aria-busy={running || undefined}
             onClick={() => start(items)}
           >
