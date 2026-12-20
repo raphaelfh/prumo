@@ -11805,6 +11805,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -11839,6 +11863,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "maxLength": 50,
@@ -18664,6 +18701,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -18720,6 +18781,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "maxLength": 50,
@@ -18885,6 +18959,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -18946,6 +19044,17 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "title": "Name",
@@ -19150,6 +19259,30 @@
             ],
             "title": "Allows Not Evaluated"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -19227,6 +19360,19 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "anyOf": [

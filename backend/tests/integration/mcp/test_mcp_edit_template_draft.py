@@ -63,10 +63,12 @@ _EDITABLE = [
     "allows_no_information",
     "allows_not_applicable",
     "allows_not_evaluated",
+    "analysis_role",
     "description",
     "instructions",
     "is_entity_key",
     "label",
+    "measure",
     "required",
     "unit",
 ]

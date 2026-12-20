@@ -29,12 +29,14 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.llm.claim_value import normalize_options
+from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.extraction import Framework, InstrumentCode
 from app.schemas.template_structure import (
     AllowedUnits,
     AllowedValues,
     FieldName,
     FieldType,
+    Measure,
     SectionEntryLabel,
     SectionLabel,
     SectionName,
@@ -82,6 +84,10 @@ class PortableField(BaseModel):
     # without it degrades the template to "no key declared", which the AI
     # path refuses rather than duplicating.
     is_entity_key: bool = False
+    # 0101. Optional analysis mapping; absent key means unmapped, and an unmapped
+    # field is omitted on export (defaults are dropped), so old bundles round-trip.
+    analysis_role: AnalysisRole | None = None
+    measure: Measure | None = None
 
     @field_validator("allowed_values", mode="before")
     @classmethod
