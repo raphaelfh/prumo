@@ -14,6 +14,7 @@ from typing import Final
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Index,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy import text as sql_text
@@ -36,6 +38,7 @@ FULL_TEXT: Final = "full_text"
 # SHORT CHECK names: the "ck" convention expands them to ck_<table>_<name>.
 _DECISION_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved')"
 _REASON_CHECK = "exclusion_reason IS NULL OR decision = 'exclude'"
+_AI_FLAG_CHECK = "ai_visible_at_decision = (ai_suggestion_id IS NOT NULL)"
 
 
 class ScreeningAssignment(Base, UUIDMixin):
@@ -90,6 +93,17 @@ class ScreeningDecision(Base, UUIDMixin):
     decision: Mapped[str] = mapped_column(Text, nullable=False)
     exclusion_reason: Mapped[str | None] = mapped_column(Text)
     rationale: Mapped[str | None] = mapped_column(Text)
+    # Which AI suggestion was on screen when this was recorded; the flag is derived,
+    # never client-supplied (screening_ai_service.visible_suggestion).
+    ai_suggestion_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "public.screening_ai_suggestions.id", name="fk_screening_decisions_ai_suggestion_id"
+        ),
+    )
+    ai_visible_at_decision: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=false()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )
@@ -97,9 +111,15 @@ class ScreeningDecision(Base, UUIDMixin):
     __table_args__ = (
         CheckConstraint(_DECISION_CHECK, name="decision"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
+        CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         # Target of the arbitrations' composite FK: a selection stays in its assignment.
         UniqueConstraint("assignment_id", "id", name="uq_screening_decisions_assignment_id_id"),
         Index("ix_screening_decisions_reviewer_id", "reviewer_id"),
+        Index(
+            "ix_screening_decisions_ai_suggestion",
+            "ai_suggestion_id",
+            postgresql_where=sql_text("ai_suggestion_id IS NOT NULL"),
+        ),
         {"schema": "public"},
     )
 
@@ -130,6 +150,15 @@ class ScreeningArbitration(Base, UUIDMixin):
     decided_by: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT"), nullable=False
     )
+    ai_suggestion_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "public.screening_ai_suggestions.id", name="fk_screening_arbitrations_ai_suggestion_id"
+        ),
+    )
+    ai_visible_at_decision: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=false()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )
@@ -137,6 +166,7 @@ class ScreeningArbitration(Base, UUIDMixin):
     __table_args__ = (
         CheckConstraint(_DECISION_CHECK, name="decision"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
+        CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         ForeignKeyConstraint(
             ["assignment_id", "selected_decision_id"],
             ["public.screening_decisions.assignment_id", "public.screening_decisions.id"],
@@ -154,6 +184,11 @@ class ScreeningArbitration(Base, UUIDMixin):
             postgresql_where=sql_text("selected_decision_id IS NOT NULL"),
         ),
         Index("ix_screening_arbitrations_decided_by", "decided_by"),
+        Index(
+            "ix_screening_arbitrations_ai_suggestion",
+            "ai_suggestion_id",
+            postgresql_where=sql_text("ai_suggestion_id IS NOT NULL"),
+        ),
         {"schema": "public"},
     )
 

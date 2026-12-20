@@ -360,6 +360,9 @@ class ScreeningRepository:
         decision: str,
         exclusion_reason: str | None,
         rationale: str | None,
+        *,
+        ai_suggestion_id: UUID | None = None,
+        ai_visible_at_decision: bool = False,
     ) -> ScreeningDecision:
         """One INSERT: a decision row is never updated, a change is a new row."""
         row = ScreeningDecision(
@@ -368,6 +371,8 @@ class ScreeningRepository:
             decision=decision,
             exclusion_reason=exclusion_reason,
             rationale=rationale,
+            ai_suggestion_id=ai_suggestion_id,
+            ai_visible_at_decision=ai_visible_at_decision,
         )
         self.db.add(row)
         await self.db.flush()
@@ -391,6 +396,9 @@ class ScreeningRepository:
         selected_decision_id: UUID | None,
         rationale: str | None,
         decided_by: UUID,
+        *,
+        ai_suggestion_id: UUID | None = None,
+        ai_visible_at_decision: bool = False,
     ) -> ScreeningArbitration:
         """One INSERT: a ruling is never updated, a re-ruling is a new row."""
         row = ScreeningArbitration(
@@ -400,6 +408,8 @@ class ScreeningRepository:
             selected_decision_id=selected_decision_id,
             rationale=rationale,
             decided_by=decided_by,
+            ai_suggestion_id=ai_suggestion_id,
+            ai_visible_at_decision=ai_visible_at_decision,
         )
         self.db.add(row)
         await self.db.flush()

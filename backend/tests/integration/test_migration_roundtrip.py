@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0098_external_selections"
+    expected_head = "0099_screening_ai"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3037,3 +3037,62 @@ async def test_0098_external_selections_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await posture() == expected
+
+
+# --- 0099: AI pre-screening ---------------------------------------------------
+_R99_PROFILE = "00990000-0000-4000-8000-00000000000a"
+_R99_PROJECT = "00990000-0000-4000-8000-000000000001"
+_R99_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R99_PROFILE}', 'ai-0099@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R99_PROFILE}', 'ai-0099@integration-test.prumo.local', 'AI 0099')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R99_PROJECT}', 'AI 0099', '{_R99_PROFILE}', true)",
+    "INSERT INTO public.ai_usage_ledger (project_id, provider, model, pass_kind, "
+    "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
+    f"('{_R99_PROJECT}', 'openai', 'm', 'screen', 'v1', 1, 1, 'ok'), "
+    f"('{_R99_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
+)
+_R99_LEDGER = text(
+    "SELECT count(*) FILTER (WHERE pass_kind = 'screen'), count(*) "
+    "FROM public.ai_usage_ledger WHERE project_id = :pid"
+)
+_R99_STATE = text(
+    "SELECT to_regclass('public.screening_ai_suggestions') IS NOT NULL, "
+    "to_regclass('public.screening_ai_runs') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND column_name IN ('ai_suggestion_id', 'ai_visible_at_decision') "
+    " AND table_name IN ('screening_decisions', 'screening_arbitrations')), "
+    "(SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+    " WHERE conname = 'ck_ai_usage_ledger_pass_kind') LIKE '%''screen''%'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0099_screening_ai_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the AI tables, the four decision/ruling columns and the ``screen`` pass kind
+    exist; the downgrade to 0098 drops them, deletes the ``screen`` ledger rows (keeping the
+    others) and narrows the CHECK; the re-upgrade restores all of it."""
+    session = migration_session
+    params = {"pid": _R99_PROJECT}
+    for stmt in _R99_SEED:
+        await session.execute(text(stmt))
+    await session.commit()
+    assert tuple((await session.execute(_R99_STATE)).one()) == (True, True, 4, True)
+    assert tuple((await session.execute(_R99_LEDGER, params)).one()) == (1, 2)
+    await session.rollback()
+
+    try:
+        _run_alembic("downgrade", "0098_external_selections", database_url=migration_db_url)
+        assert tuple((await session.execute(_R99_STATE)).one()) == (False, False, 0, False)
+        assert tuple((await session.execute(_R99_LEDGER, params)).one()) == (0, 1)
+        await session.rollback()
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+
+    assert tuple((await session.execute(_R99_STATE)).one()) == (True, True, 4, True)
+    await session.rollback()
