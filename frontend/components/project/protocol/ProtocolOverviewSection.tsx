@@ -136,7 +136,6 @@ export function ProtocolOverviewSection({
                     label={t('protocol', 'reviewQuestionLabel')}
                     htmlFor="protocol_review_question"
                     hint={t('protocol', 'reviewQuestionHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
@@ -154,7 +153,6 @@ export function ProtocolOverviewSection({
                     label={t('project', 'reviewRationaleLabel')}
                     htmlFor="review_rationale"
                     hint={t('project', 'reviewRationaleHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
@@ -173,7 +171,6 @@ export function ProtocolOverviewSection({
                     label={t('project', 'reviewContextLabel')}
                     htmlFor="review_context"
                     hint={t('project', 'reviewContextHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
@@ -191,7 +188,6 @@ export function ProtocolOverviewSection({
                     label={t('protocol', 'checkSimilarLabel')}
                     htmlFor="check_similar"
                     hint={t('protocol', 'checkSimilarHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea

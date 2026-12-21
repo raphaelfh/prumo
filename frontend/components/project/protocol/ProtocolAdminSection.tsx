@@ -58,7 +58,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'fundingLabel')} htmlFor="funding" align="start">
+                <SettingsRow label={t('protocol', 'fundingLabel')} htmlFor="funding">
                     <Textarea
                         id="funding"
                         size="sm"
@@ -68,7 +68,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'conflictsLabel')} htmlFor="conflicts_of_interest" align="start">
+                <SettingsRow label={t('protocol', 'conflictsLabel')} htmlFor="conflicts_of_interest">
                     <Textarea
                         id="conflicts_of_interest"
                         size="sm"
@@ -99,7 +99,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'otherRegLabel')} htmlFor="other_registration_details" align="start">
+                <SettingsRow label={t('protocol', 'otherRegLabel')} htmlFor="other_registration_details">
                     <Textarea
                         id="other_registration_details"
                         size="sm"
@@ -109,7 +109,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'sameAuthorLabel')} htmlFor="same_author_existing_review" align="start">
+                <SettingsRow label={t('protocol', 'sameAuthorLabel')} htmlFor="same_author_existing_review">
                     <Textarea
                         id="same_author_existing_review"
                         size="sm"
@@ -119,7 +119,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'additionalInfoLabel')} htmlFor="additional_info" align="start">
+                <SettingsRow label={t('protocol', 'additionalInfoLabel')} htmlFor="additional_info">
                     <Textarea
                         id="additional_info"
                         size="sm"

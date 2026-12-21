@@ -24,7 +24,7 @@ export function ProtocolMethodsSection({meta, onChangeMeta, disabled = false}: P
         <SettingsPage intro={t('protocol', 'methodsIntro')}>
             <SettingsGroup>
                 {FIELDS.map((field) => (
-                    <SettingsRow key={field.key} label={t('protocol', field.label)} htmlFor={field.key} align="start">
+                    <SettingsRow key={field.key} label={t('protocol', field.label)} htmlFor={field.key}>
                         <Textarea
                             id={field.key}
                             size="sm"

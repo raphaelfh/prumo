@@ -44,7 +44,6 @@ export function BasicInfoSection({project, onChange, disabled = false}: BasicInf
                     label={t('project', 'basicDescriptionLabel')}
                     htmlFor="description"
                     hint={t('project', 'basicDescriptionHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea

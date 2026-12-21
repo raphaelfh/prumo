@@ -1,11 +1,10 @@
 import {useId, type ReactNode} from 'react';
 
 import {FieldHint} from '@/components/patterns/FieldHint';
-import {cn} from '@/lib/utils';
 
 /** A container query on SettingsPage's body, not a viewport breakpoint: the
  *  body sits beside a 224px rail. Shared with SettingsActions. */
-export const SETTINGS_ROW_GRID = 'grid gap-x-3 gap-y-1 py-1 @[36rem]/settings:grid-cols-[11rem_minmax(0,1fr)]';
+export const SETTINGS_ROW_GRID = 'grid gap-x-3 gap-y-1 py-1 @[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)] @[36rem]/settings:items-start';
 
 export interface SettingsRowA11y {
   describedBy: string | undefined;
@@ -19,15 +18,13 @@ interface SettingsRowProps {
   required?: boolean;
   /** Plain validation text. react-hook-form rows put FormMessage in the value cell instead. */
   error?: string;
-  /** `start` for textareas, tag lists and multi-line value cells. */
-  align?: 'center' | 'start';
   /** A hinted or errored row uses the render-prop and puts `describedBy` on
    *  the control (or on FormControl). Never cloneElement: the child is often
    *  not the control. */
   children: ReactNode | ((a11y: SettingsRowA11y) => ReactNode);
 }
 
-export function SettingsRow({label, htmlFor, hint, required, error, align = 'center', children}: SettingsRowProps) {
+export function SettingsRow({label, htmlFor, hint, required, error, children}: SettingsRowProps) {
   const generatedId = useId();
   const baseId = htmlFor ?? generatedId;
   const hintId = hint ? `${baseId}-hint` : undefined;
@@ -35,19 +32,12 @@ export function SettingsRow({label, htmlFor, hint, required, error, align = 'cen
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div
-      className={cn(
-        SETTINGS_ROW_GRID,
-        align === 'center' ? '@[36rem]/settings:items-center' : '@[36rem]/settings:items-start',
-      )}
-    >
-      <div
-        className={cn(
-          'flex min-w-0 items-center gap-1 @[36rem]/settings:justify-end',
-          align === 'start' && '@[36rem]/settings:pt-1',
-        )}
-      >
-        <label htmlFor={htmlFor} className="text-[13px] text-muted-foreground @[36rem]/settings:text-right">
+    <div className={SETTINGS_ROW_GRID}>
+      {/* Left-aligned at the top of its cell: `min-h-8` is the compact control's
+          height, so the label centres on the first line of the field however
+          tall the field grows. */}
+      <div className="flex min-w-0 items-center gap-1 @[36rem]/settings:min-h-8">
+        <label htmlFor={htmlFor} className="text-[13px] text-muted-foreground">
           {label}
         </label>
         {/* Siblings of the label, never inside it: they must not join the control's name. */}

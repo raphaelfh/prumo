@@ -113,7 +113,7 @@ describe('ReviewConsensusSection', () => {
     // Today's rules: rendered once permissions load, disabled unless canManageBlindMode.
     const sw = screen.getByRole('switch', {name: consensus.managerVisibilityLabel});
     expect(sw).toBeDisabled();
-    expect(sw.closest('.grid')).toHaveClass('@[36rem]/settings:grid-cols-[11rem_minmax(0,1fr)]');
+    expect(sw.closest('.grid')).toHaveClass('@[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)]');
   });
 
   it('a manager gets a ghost Reset only when customized, and a primary Save', () => {

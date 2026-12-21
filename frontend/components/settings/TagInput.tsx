@@ -1,8 +1,8 @@
 /**
  * Draft input + add control + the added items, each removable. Shared by
- * AdvancedSettingsSection and PICOTSItemEditor. Flat-grid look (spec
- * 2026-09-13-borderless-density-pass §4.1): quiet input, IconButton add,
- * borderless chips and list items tinted with theme tokens.
+ * AdvancedSettingsSection and PICOTSItemEditor. One bordered field (the
+ * standard compact Input) with the add IconButton INSIDE it at the right;
+ * list items and chips keep their theme-token tints with `text-foreground`.
  */
 
 import * as React from 'react';
@@ -71,17 +71,24 @@ export function TagInput({
     };
 
     const draft = disabled ? null : (
-        <div className="flex items-center gap-1">
+        <div className="relative">
             <Input
                 id={id}
                 aria-describedby={ariaDescribedBy}
                 size="sm"
+                className="pr-8"
                 placeholder={placeholder}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={handleKeyDown}
             />
-            <IconButton label={addLabel} icon={<Plus strokeWidth={1.5}/>} onClick={handleAdd}/>
+            <IconButton
+                label={addLabel}
+                size="icon-xs"
+                icon={<Plus strokeWidth={1.5}/>}
+                onClick={handleAdd}
+                className="absolute right-1 top-1/2 -translate-y-1/2"
+            />
         </div>
     );
 
@@ -94,7 +101,7 @@ export function TagInput({
                         {items.map((item, index) => (
                             <span
                                 key={`${item}-${index}`}
-                                className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 py-1 pl-2.5 pr-1.5 text-[13px]"
+                                className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 py-1 pl-2.5 pr-1.5 text-[13px] text-foreground"
                             >
                                 {item}
                                 {!disabled && (
@@ -122,9 +129,9 @@ export function TagInput({
                     {items.map((item, index) => (
                         <li
                             key={`${item}-${index}`}
-                            className={cn('flex items-center gap-2 rounded-md py-0.5 pl-2 pr-0.5 text-[13px]', LIST_ITEM_TINT[listVariant])}
+                            className={cn('flex items-center gap-2 rounded-md py-0.5 pl-2 pr-0.5 text-[13px] text-foreground', LIST_ITEM_TINT[listVariant])}
                         >
-                            <span className="flex-1 text-muted-foreground">{item}</span>
+                            <span className="min-w-0 flex-1 break-words text-foreground">{item}</span>
                             {!disabled && (
                                 <IconButton
                                     label={t('common', 'remove')}

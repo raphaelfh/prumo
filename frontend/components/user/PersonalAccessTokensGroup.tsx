@@ -245,7 +245,7 @@ function ProjectsField({control, projects}: {control: Control<CreateValues>; pro
   const loaded = projects.isSuccess ? projects.data : undefined;
   const canRestrict = loaded !== undefined && loaded.length > 0;
   return (
-    <SettingsRow label={t('personalAccessTokens', 'projectsLabel')} align="start">
+    <SettingsRow label={t('personalAccessTokens', 'projectsLabel')}>
       <FormField
         control={control}
         name="projectMode"
@@ -448,7 +448,7 @@ function CreateDialog({
                 control={form.control}
                 name="ai_run"
                 render={({field}) => (
-                  <SettingsRow label={t('personalAccessTokens', 'aiRunRowLabel')} align="start">
+                  <SettingsRow label={t('personalAccessTokens', 'aiRunRowLabel')}>
                     <div className="flex items-start gap-2 py-1">
                       <Checkbox
                         id="pat-ai-run"

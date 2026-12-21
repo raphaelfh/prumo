@@ -78,7 +78,7 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                         </SelectContent>
                     </Select>
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'publicationPlansLabel')} htmlFor="publication_plans" align="start">
+                <SettingsRow label={t('protocol', 'publicationPlansLabel')} htmlFor="publication_plans">
                     <Textarea
                         id="publication_plans"
                         size="sm"

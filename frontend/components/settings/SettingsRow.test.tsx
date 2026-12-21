@@ -55,12 +55,16 @@ describe('SettingsRow', () => {
   it('lays out on the settings container query, not a viewport breakpoint', () => {
     const {container} = render(<SettingsRow label="A" htmlFor="a"><input id="a" /></SettingsRow>);
     const row = container.firstElementChild as HTMLElement;
-    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[11rem_minmax(0,1fr)]', '@[36rem]/settings:items-center');
+    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)]', '@[36rem]/settings:items-start');
     expect(row.className).not.toMatch(/(^|\s)(sm|md|lg):/);
   });
 
-  it('top-aligns with align="start"', () => {
-    const {container} = render(<SettingsRow label="A" htmlFor="a" align="start"><textarea id="a" /></SettingsRow>);
+  it('left-aligns the label at the top of its cell, centred on the first line of a compact field', () => {
+    const {container} = render(<SettingsRow label="A" htmlFor="a"><textarea id="a" /></SettingsRow>);
+    const cell = screen.getByText('A').parentElement as HTMLElement;
+    expect(cell).toHaveClass('@[36rem]/settings:min-h-8', 'items-center');
+    expect(cell.className).not.toMatch(/justify-end|text-right/);
+    expect(screen.getByText('A').className).not.toMatch(/text-right/);
     expect(container.firstElementChild).toHaveClass('@[36rem]/settings:items-start');
   });
 });

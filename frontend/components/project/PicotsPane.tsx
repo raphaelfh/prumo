@@ -55,6 +55,16 @@ const SLOT_KEYS = [
   'setting_and_intended_use',
 ] as const;
 
+/** The empty-state prompt of each slot, so no description box is ever blank. */
+const SLOT_PLACEHOLDER_KEYS = {
+  population: 'placeholderPopulation',
+  index_models: 'placeholderIndexModels',
+  comparator_models: 'placeholderComparatorModels',
+  outcomes: 'placeholderOutcomes',
+  timing: 'placeholderTiming',
+  setting_and_intended_use: 'placeholderSettingAndIntendedUse',
+} as const satisfies Record<(typeof SLOT_KEYS)[number], string>;
+
 const EMPTY_SLOT: PicotsSlot = {description: '', inclusion: [], exclusion: []};
 const EMPTY_ELIGIBILITY: EligibilityCriteria = {inclusion: [], exclusion: [], notes: ''};
 const EMPTY_STUDY_DESIGN: StudyDesign = {types: [], notes: ''};
@@ -215,7 +225,7 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
             fieldKey={key}
             data={slots[key] ?? EMPTY_SLOT}
             hint={key === 'timing' ? t('aiContext', 'timingHint') : undefined}
-            descriptionPlaceholder=""
+            descriptionPlaceholder={t('aiContext', SLOT_PLACEHOLDER_KEYS[key])}
             showCriteria={key === 'population'}
             disabled={readOnly}
             onUpdate={updateField}
@@ -230,7 +240,6 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           label={t('project', 'advancedInclusionLabel')}
           htmlFor="protocol-eligibility-inclusion"
           hint={t('project', 'advancedSentToAiHint')}
-          align="start"
         >
           {({describedBy}) => (
             <TagInput
@@ -261,7 +270,6 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           label={t('project', 'advancedExclusionLabel')}
           htmlFor="protocol-eligibility-exclusion"
           hint={t('project', 'advancedSentToAiHint')}
-          align="start"
         >
           {({describedBy}) => (
             <TagInput
@@ -288,7 +296,7 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           )}
         </SettingsRow>
 
-        <SettingsRow label={t('project', 'advancedAdditionalNotesLabel')} htmlFor="eligibility_notes" align="start">
+        <SettingsRow label={t('project', 'advancedAdditionalNotesLabel')} htmlFor="eligibility_notes">
           <Textarea
             id="eligibility_notes"
             size="sm"
@@ -303,7 +311,6 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           label={t('project', 'advancedCardStudyTypesTitle')}
           htmlFor="protocol-study-types"
           hint={`${t('project', 'advancedCardStudyTypesDesc')} ${t('project', 'advancedSentToAiHint')}`}
-          align="start"
         >
           {({describedBy}) => (
             <TagInput
@@ -329,7 +336,7 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           )}
         </SettingsRow>
 
-        <SettingsRow label={t('project', 'advancedDesignNotesLabel')} htmlFor="study_design_notes" align="start">
+        <SettingsRow label={t('project', 'advancedDesignNotesLabel')} htmlFor="study_design_notes">
           <Textarea
             id="study_design_notes"
             size="sm"

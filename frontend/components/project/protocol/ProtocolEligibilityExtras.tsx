@@ -35,7 +35,6 @@ export function ProtocolEligibilityExtras({meta, onChangeMeta, disabled = false}
                     label={t('protocol', 'additionalOutcomesLabel')}
                     htmlFor="additional_outcomes"
                     hint={t('protocol', 'notSentToAiHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea

@@ -55,7 +55,7 @@ export function PICOTSItemEditor({
   const exclusionLabel = t('project', 'picotsExclusionCriteriaLabel');
 
   return (
-    <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint} align="start">
+    <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint}>
       {({describedBy}) => (
         <div className="space-y-2">
           <Textarea
@@ -70,8 +70,8 @@ export function PICOTSItemEditor({
 
           {withInclusion && (
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2 px-2">
-                <Label htmlFor={`${fieldKey}_inclusion`} className="text-[13px] font-medium text-muted-foreground">
+              <div className="flex items-baseline gap-2">
+                <Label htmlFor={`${fieldKey}_inclusion`} className="text-[13px] font-medium text-foreground">
                   {inclusionLabel}
                 </Label>
                 <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>
@@ -92,8 +92,8 @@ export function PICOTSItemEditor({
 
           {withExclusion && (
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2 px-2">
-                <Label htmlFor={`${fieldKey}_exclusion`} className="text-[13px] font-medium text-muted-foreground">
+              <div className="flex items-baseline gap-2">
+                <Label htmlFor={`${fieldKey}_exclusion`} className="text-[13px] font-medium text-foreground">
                   {exclusionLabel}
                 </Label>
                 <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>

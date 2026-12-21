@@ -27,7 +27,7 @@ export function ProtocolSearchesSection({
     return (
         <SettingsPage intro={t('protocol', 'searchesIntro')}>
             <SettingsGroup>
-                <SettingsRow label={databasesLabel} htmlFor="protocol-databases" align="start">
+                <SettingsRow label={databasesLabel} htmlFor="protocol-databases">
                     <TagInput
                         id="protocol-databases"
                         addLabel={t('common', 'addToLabel').replace('{{label}}', databasesLabel)}
@@ -75,7 +75,6 @@ export function ProtocolSearchesSection({
                     label={t('project', 'reviewStrategyLabel')}
                     htmlFor="search_strategy"
                     hint={t('project', 'reviewStrategyHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
@@ -90,7 +89,7 @@ export function ProtocolSearchesSection({
                         />
                     )}
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'otherIdMethodsLabel')} htmlFor="other_id_methods" align="start">
+                <SettingsRow label={t('protocol', 'otherIdMethodsLabel')} htmlFor="other_id_methods">
                     <Textarea
                         id="other_id_methods"
                         size="sm"
@@ -100,7 +99,7 @@ export function ProtocolSearchesSection({
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'unpublishedStudiesLabel')} htmlFor="unpublished_studies" align="start">
+                <SettingsRow label={t('protocol', 'unpublishedStudiesLabel')} htmlFor="unpublished_studies">
                     <Textarea
                         id="unpublished_studies"
                         size="sm"
@@ -125,7 +124,6 @@ export function ProtocolSearchesSection({
                     label={keywordsLabel}
                     htmlFor="protocol-keywords"
                     hint={t('project', 'advancedCardKeywordsDesc')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <TagInput
