@@ -222,13 +222,6 @@ class ErrorTrackingService {
         // Here you would integrate with Sentry, LogRocket, etc.
         // For now, just simulate send
         console.warn('Sending error to monitoring service:', errorReport);
-
-        // Example integration with your own API
-      // await fetch('/api/errors', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify(errorReport),
-      // });
     } catch (err) {
       console.error('Failed to send error to monitoring:', err);
     }
@@ -238,13 +231,6 @@ class ErrorTrackingService {
     try {
         // Here you would integrate with DataDog, New Relic, etc.
         console.warn('Sending metric to monitoring service:', metric);
-
-        // Example integration with your own API
-      // await fetch('/api/metrics', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify(metric),
-      // });
     } catch (err) {
       console.error('Failed to send metric to monitoring:', err);
     }
