@@ -15,7 +15,7 @@ import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublication
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
-import {canEditArticleFiles} from '@/types/project';
+import {canEditArticles} from '@/types/project';
 
 export type ArticleSidePanelView = 'details' | 'document' | 'related';
 
@@ -112,7 +112,7 @@ export function ArticleSidePanel({
             onArticleCreated={setCreatedId}
           />
         ) : (
-          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEditArticleFiles(role)}>
+          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEditArticles(role)}>
             {() => <RunPdfContent articleId={effectiveArticleId as string} projectId={projectId}/>}
           </ArticleDocumentsBody>
         )}

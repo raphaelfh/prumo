@@ -8,7 +8,9 @@ import {Link} from 'react-router';
 
 import {ImportMenu, type ImportMethod} from '@/components/articles/ImportMenu';
 import {Button} from '@/components/ui/button';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
+import {canEditArticles} from '@/types/project';
 
 interface ProjectEntryActionsProps {
   projectId: string;
@@ -17,6 +19,7 @@ interface ProjectEntryActionsProps {
 }
 
 export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle}: ProjectEntryActionsProps) {
+  const {role} = useProjectMemberRole(projectId);
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -33,6 +36,7 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
           size="default"
           variant="outline"
           onClick={onOpenAddArticle}
+          disabled={!canEditArticles(role)}
           className="px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
         >
           {t('articles', 'emptyAddManually')}

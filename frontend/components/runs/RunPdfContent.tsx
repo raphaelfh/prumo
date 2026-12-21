@@ -14,7 +14,7 @@ import type {ViewerState} from '@prumo/pdf-viewer';
 import {useArticleDocuments} from '@/hooks/extraction/useArticleDocuments';
 import {useArticleDetail} from '@/hooks/extraction/useArticleDetail';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
-import {canEditArticleFiles} from '@/types/project';
+import {canEditArticles} from '@/types/project';
 import {
   DocumentSwitcher,
   ParseStatusMenuItem,
@@ -71,7 +71,7 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
   // The reparse route needs a reviewer-capable role (a viewer would get a 403),
   // so the entry is not offered to a viewer or while the role is still loading.
   const {role} = useProjectMemberRole(projectId);
-  const canReparse = canEditArticleFiles(role);
+  const canReparse = canEditArticles(role);
 
   // One bar: the switcher sits in the viewer toolbar's centre and re-parse in
   // its ☰ menu, not in a second strip above it. The confirm dialog and the

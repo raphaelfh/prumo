@@ -25,6 +25,7 @@ import {
 import {deleteArticles} from "@/services/articleListService";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 import {useProjectMemberRole} from "@/hooks/useProjectMemberRole";
+import {canEditArticles} from "@/types/project";
 import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
@@ -281,7 +282,7 @@ export function ArticlesList({
     const isNarrow = useIsNarrow();
     const queryClient = useQueryClient();
     // Deleting is manager-only on the server; reviewers get no Delete control.
-    const {isManager} = useProjectMemberRole(projectId);
+    const {isManager, role} = useProjectMemberRole(projectId);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedArticles, setSelectedArticles] = useState<Set<string>>(new Set());
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -1193,6 +1194,7 @@ export function ArticlesList({
                         <ToolbarAction
                             label={t('articles', 'listAddArticle')}
                             icon={Plus}
+                            disabled={!canEditArticles(role)}
                             onClick={onOpenAddArticle}
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
