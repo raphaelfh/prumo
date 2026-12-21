@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-05-24
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
 # Prumo Backend
 
-> **Status:** Stable · Last reviewed: 2026-05-24 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 FastAPI service for prumo — the systematic-review platform.
 
@@ -48,8 +48,7 @@ uv run uvicorn app.main:app --reload --port 8000
 backend/
 ├── app/
 │   ├── api/v1/             # REST endpoints (FastAPI routers)
-│   ├── core/               # Config, security, DI, factories
-│   ├── db/                 # Engine, AsyncSessionLocal
+│   ├── core/               # Config, security, DI (engine + AsyncSessionLocal in deps.py), factories
 │   ├── models/             # SQLAlchemy 2.0 models
 │   ├── repositories/       # CRUD layer (flush, never commit)
 │   ├── schemas/            # Pydantic v2 schemas
@@ -67,12 +66,13 @@ backend/
 
 | Prefix | Domain |
 | --- | --- |
-| `/api/v1/projects` | Project + member management |
-| `/api/v1/articles` | Article CRUD + Zotero import |
-| `/api/v1/extraction` | Extraction-specific operations |
+| `/api/v1/projects` | Project + member management, and the project-scoped article scope, RIS/PubMed imports, screening, studies, reporting and export routes |
+| `/api/v1/articles` | Article CRUD |
+| `/api/v1/zotero` | Zotero import |
+| `/api/v1/extraction` | Section extraction, batches and instances |
 | `/api/v1/runs` | HITL run lifecycle (proposals, decisions, consensus, publish) |
 | `/api/v1/hitl/sessions` | Open HITL session by kind (`extraction` or `quality_assessment`) |
-| `/api/v1/extraction-export` | Excel export of extraction results |
+| `/api/v1/projects/{id}/extraction-export` | Excel export of extraction results |
 | `/health` | Liveness probe |
 
 Full schema is served at `/api/v1/docs` (Swagger UI) and `/api/v1/redoc`.
@@ -98,9 +98,9 @@ fast path is `make db-fresh` from the repo root.
 - [Migration strategy](../docs/reference/migrations.md) — Alembic owns `public`, Supabase CLI owns `auth`/`storage`. Hand-write migrations, one logical change each, RLS on every new table.
 - [Extraction + HITL architecture](../docs/reference/extraction-hitl-architecture.md) — schema, run lifecycle, RLS posture.
 - [Deployment](../docs/reference/deployment.md) — Coolify topology, env vars, gunicorn timeouts, rollback.
-- [Extraction E2E observability](../docs/how-to/observability-extraction.md) — `trace_id`, `run_id`, `db_duration_ms`.
+- [Extraction E2E observability](../docs/reference/observability-extraction.md) — `trace_id`, `run_id`, `db_duration_ms`.
 - [ADRs](../docs/adr/) — recorded architecture decisions.
-- [Constitution](../.specify/memory/constitution.md) — non-negotiable architectural principles (layered architecture, DI first, split migration ownership, security by design, typed everything).
+- [Constitution](../docs/reference/constitution.md) — non-negotiable architectural principles (layered architecture, DI first, split migration ownership, security by design, typed everything).
 
 ## Docker
 

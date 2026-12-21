@@ -42,7 +42,7 @@ export const FILE_ROLE_DESCRIPTIONS: Record<FileRole, string> = {
 };
 
 /**
- * Formatos de arquivo suportados
+ * Supported file formats
  */
 export const FILE_FORMATS = {
   PDF: 'PDF',
@@ -104,17 +104,3 @@ export const FILE_UPLOAD_CONFIG = {
   ALLOWED_MIME_TYPES: Object.keys(MIME_TYPE_TO_FORMAT),
   ALLOWED_EXTENSIONS: Object.keys(EXTENSION_TO_FORMAT)
 } as const;
-
-/**
- * Standardized error messages
- */
-export const FILE_ERROR_MESSAGES = {
-    FILE_TOO_LARGE: `File too large. Maximum size: ${FILE_UPLOAD_CONFIG.MAX_SIZE_MB}MB`,
-    INVALID_TYPE: 'File type not allowed',
-    UPLOAD_FAILED: 'Error uploading file',
-    STORAGE_ERROR: 'Error saving file to storage',
-    DATABASE_ERROR: 'Error registering file in database',
-    NO_FILE_SELECTED: 'No file selected',
-    DUPLICATE_FILE: 'File already exists for this article',
-} as const;
-

@@ -50,14 +50,14 @@ export async function queryEntityTypesWithFallback<T = unknown>(
       .from('extraction_entity_types')
       .select(select);
 
-    // Aplicar filtro de template (project_template_id ou template_id)
+    // Apply the template filter (project_template_id or template_id)
     if (useProjectTemplate) {
       query = query.eq('project_template_id', templateId);
     } else {
       query = query.eq('template_id', templateId);
     }
 
-    // Aplicar filtros customizados se fornecidos
+    // Apply custom filters if provided
     if (filters) {
       query = filters(query);
     }

@@ -53,7 +53,7 @@ export function StudiesReconciliation({projectId, counts}: {projectId: string; c
 
   return (
     <section aria-labelledby={headingId} className="flex w-full max-w-xl flex-col gap-2 text-left">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">
         {t('studies', 'uniqueStudies')}
       </h3>
       <table className="w-full text-[13px]">

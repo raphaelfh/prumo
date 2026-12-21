@@ -48,7 +48,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     value={formData.url_landing}
                     onCommit={(next) => setFormData({...formData, url_landing: next})}
                     inputType="url"
-                    placeholder="https://…"
+                    placeholder={t('articles', 'urlPlaceholder')}
                     disabled={saving}
                 />
                 <ArticleFieldRow
@@ -56,7 +56,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     value={formData.url_pdf}
                     onCommit={(next) => setFormData({...formData, url_pdf: next})}
                     inputType="url"
-                    placeholder="https://…"
+                    placeholder={t('articles', 'urlPlaceholder')}
                     disabled={saving}
                 />
                 <ArticleFieldRow

@@ -25,25 +25,25 @@ export function IdentifiersSection({formData, setFormData}: IdentifiersSectionPr
                     label={t('articles', 'doi')}
                     value={formData.doi}
                     onCommit={(next) => setFormData({...formData, doi: next})}
-                    placeholder="10.xxxx/xxxxx"
+                    placeholder={t('articles', 'doiPlaceholder')}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'pmid')}
                     value={formData.pmid}
                     onCommit={(next) => setFormData({...formData, pmid: next})}
-                    placeholder="PubMed ID"
+                    placeholder={t('articles', 'pmidPlaceholder')}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'pmcidLabel')}
                     value={formData.pmcid}
                     onCommit={(next) => setFormData({...formData, pmcid: next})}
-                    placeholder="PMC ID"
+                    placeholder={t('articles', 'pmcidPlaceholder')}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'arxivIdLabel')}
                     value={formData.arxiv_id}
                     onCommit={(next) => setFormData({...formData, arxiv_id: next})}
-                    placeholder="arXiv:1234.5678"
+                    placeholder={t('articles', 'arxivPlaceholder')}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'piiLabel')}

@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-08-25
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
 # Seed the database
 
-> **Status:** Stable · Last reviewed: 2026-08-25 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 This guide explains how to load seed data after the schema migrations run.
 
@@ -77,13 +77,13 @@ This guide explains how to load seed data after the schema migrations run.
 ### Automatic (recommended)
 
 ```bash
-make reset-db    # Reset + seed in one shot
+make db-fresh    # Reset + migrate + seed in one shot (`make reset-db` only resets)
 ```
 
 ### Manual
 
 ```bash
-make seed                                                       # via the Makefile
+make db-seed                                                    # via the Makefile
 # or
 cd backend && uv run python -m app.seed                         # directly
 ```
@@ -93,10 +93,10 @@ cd backend && uv run python -m app.seed                         # directly
 ### Default — the deploy converges the seed (adopted since #715)
 
 The `prumo-web` service's Dockerfile `CMD` runs the seed on every boot,
-between Alembic and gunicorn:
+between the privilege apply step and gunicorn:
 
 ```dockerfile
-CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
 ```
 
 Because `seed.py` is idempotent, every deploy converges the global template
@@ -182,7 +182,7 @@ QA suite is pinned to. It stays.
 Supabase migrations ran but Alembic did not. Fix:
 
 ```bash
-cd backend && uv run alembic upgrade head && make seed
+cd backend && uv run alembic upgrade head && uv run python -m app.seed
 ```
 
 ### `DATABASE_URL pointing to wrong database`
@@ -191,7 +191,7 @@ A shell-level `DATABASE_URL` is overriding `.env`. Either `unset DATABASE_URL`
 or override explicitly:
 
 ```bash
-DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres" make seed
+cd backend && DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres" uv run python -m app.seed
 ```
 
 ### "Seed appears to do nothing"
@@ -205,7 +205,7 @@ psql "$DATABASE_URL" -c "SELECT name FROM extraction_templates_global;"
 ## References
 
 - Seed script: [`backend/app/seed.py`](../../backend/app/seed.py)
-- Makefile target: `seed` (search the Makefile for `seed:`)
+- Makefile target: `db-seed` (`db-fresh` for reset + migrate + seed)
 - PROBAST source: <https://www.probast.org/>
 - CHARMS source: <https://bmcmedresmethodol.biomedcentral.com/articles/10.1186/s12874-023-01849-0>
 - TRIPOD+AI: <https://www.tripod-statement.org/>

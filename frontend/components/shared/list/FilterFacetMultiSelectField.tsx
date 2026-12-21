@@ -82,7 +82,7 @@ export function FilterFacetMultiSelectField({
                         size="sm"
                         id={`${id}-trigger`}
                         className={cn(
-                            'h-8 w-full justify-between gap-1 px-2.5 font-normal text-[13px]',
+                            'w-full justify-between gap-1 font-normal',
                             value.length > 0 && 'text-foreground'
                         )}
                         aria-expanded={open}

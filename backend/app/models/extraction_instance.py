@@ -16,12 +16,12 @@ if TYPE_CHECKING:
 
 class ExtractionInstance(BaseModel):
     """
-    Instancia especifica de entidade for cada article.
+    Specific entity instance for each article.
 
-    Indices:
-    - project_id, article_id, template_id: FKs indexadas
-    - (article_id, entity_type_id, sort_order): busca ordenada
-    - metadata: GIN for busca em JSONB
+    Indexes:
+    - project_id, article_id, template_id: indexed FKs
+    - (article_id, entity_type_id, sort_order): ordered search
+    - metadata: GIN for JSONB search
     - entity_key: unique per (article, entity type, parent instance)
     """
 
@@ -81,14 +81,14 @@ class ExtractionInstance(BaseModel):
     )
 
     __table_args__ = (
-        # Indice composto for busca ordenada por article
+        # Composite index for ordered search by article
         Index(
             "idx_extraction_instances_article_entity_sort",
             "article_id",
             "entity_type_id",
             "sort_order",
         ),
-        # Indice GIN for metadata
+        # GIN index for metadata
         Index("idx_extraction_instances_metadata_gin", "metadata", postgresql_using="gin"),
         # One identity per coordinate, roots included (0090).
         Index(

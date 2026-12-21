@@ -1,17 +1,17 @@
 #!/bin/bash
-# Script de setup do backend FastAPI
+# Setup script for the FastAPI backend
 # 
-# Uso: ./scripts/setup.sh
+# Usage: ./scripts/setup.sh
 #
-# O script irá:
-# 1. Criar ambiente virtual com uv
-# 2. Instalar dependências
-# 3. Criar arquivo .env se não existir
-# 4. Instruções para iniciar
+# The script will:
+# 1. Create a virtual environment with uv
+# 2. Install dependencies
+# 3. Create a .env file if missing
+# 4. Print start instructions
 
 set -e
 
-# Cores para output
+# Output colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -23,52 +23,52 @@ echo -e "${BLUE}  Prumo Backend - Setup Script${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Navegar para o diretório do backend
+# Change to the backend directory
 cd "$(dirname "$0")/.."
 BACKEND_DIR=$(pwd)
 
-echo -e "${YELLOW}📁 Diretório do backend: ${BACKEND_DIR}${NC}"
+echo -e "${YELLOW}📁 Backend directory: ${BACKEND_DIR}${NC}"
 echo ""
 
-# Verificar se uv está instalado
+# Check that uv is installed
 if ! command -v uv &> /dev/null; then
-    echo -e "${RED}❌ uv não está instalado.${NC}"
-    echo -e "${YELLOW}Instale com: curl -LsSf https://astral.sh/uv/install.sh | sh${NC}"
+    echo -e "${RED}❌ uv is not installed.${NC}"
+    echo -e "${YELLOW}Install with: curl -LsSf https://astral.sh/uv/install.sh | sh${NC}"
     exit 1
 fi
 
-echo -e "${GREEN}✓ uv encontrado: $(uv --version)${NC}"
+echo -e "${GREEN}✓ uv found: $(uv --version)${NC}"
 
-# Criar ambiente virtual
+# Create the virtual environment
 echo ""
-echo -e "${YELLOW}🔧 Criando ambiente virtual...${NC}"
+echo -e "${YELLOW}🔧 Creating the virtual environment...${NC}"
 uv venv
 
-# Ativar ambiente virtual
-echo -e "${YELLOW}🔧 Ativando ambiente virtual...${NC}"
+# Activate the virtual environment
+echo -e "${YELLOW}🔧 Activating the virtual environment...${NC}"
 source .venv/bin/activate
 
-# Instalar dependências
+# Install dependencies
 echo ""
-echo -e "${YELLOW}📦 Instalando dependências...${NC}"
+echo -e "${YELLOW}📦 Installing dependencies...${NC}"
 uv sync
 
-# Instalar dependências de desenvolvimento
-echo -e "${YELLOW}📦 Instalando dependências de desenvolvimento...${NC}"
+# Install development dependencies
+echo -e "${YELLOW}📦 Installing development dependencies...${NC}"
 uv sync --extra dev
 
-# Criar .env se não existir
+# Create .env if missing
 if [ ! -f .env ]; then
     echo ""
-    echo -e "${YELLOW}📄 Criando arquivo .env...${NC}"
+    echo -e "${YELLOW}📄 Creating the .env file...${NC}"
     
     if [ -f .env.example ]; then
         cp .env.example .env
-        echo -e "${GREEN}✓ .env criado a partir de .env.example${NC}"
+        echo -e "${GREEN}✓ .env created from .env.example${NC}"
     else
         cat > .env << 'EOF'
 # Prumo Backend - Environment Variables
-# Copie este arquivo para .env e preencha os valores
+# Copy this file to .env and fill in the values
 
 # App
 DEBUG=true
@@ -79,8 +79,8 @@ API_V1_PREFIX="/api/v1"
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost:8080,http://127.0.0.1:8080
 
 # Supabase
-SUPABASE_URL=https://seu-projeto.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=sua-service-role-key
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
 # Database (PostgreSQL)
 DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
@@ -95,58 +95,58 @@ RATE_LIMIT_PER_MINUTE=60
 # Logfire LLM observability (optional — fully inert when unset)
 # LOGFIRE_TOKEN=
 EOF
-        echo -e "${GREEN}✓ .env criado com valores padrão${NC}"
+        echo -e "${GREEN}✓ .env created with default values${NC}"
     fi
     
-    echo -e "${YELLOW}⚠️  IMPORTANTE: Edite o arquivo .env com suas credenciais${NC}"
+    echo -e "${YELLOW}⚠️  IMPORTANT: Edit the .env file with your credentials${NC}"
 else
     echo ""
-    echo -e "${GREEN}✓ .env já existe${NC}"
+    echo -e "${GREEN}✓ .env already exists${NC}"
 fi
 
-# Verificar lint
+# Check lint
 echo ""
-echo -e "${YELLOW}🔍 Verificando lint...${NC}"
+echo -e "${YELLOW}🔍 Checking lint...${NC}"
 if uv run ruff check . --fix 2>/dev/null; then
-    echo -e "${GREEN}✓ Lint passou${NC}"
+    echo -e "${GREEN}✓ Lint passed${NC}"
 else
-    echo -e "${YELLOW}⚠️  Alguns warnings de lint${NC}"
+    echo -e "${YELLOW}⚠️  Some lint warnings${NC}"
 fi
 
-# Verificar tipos
+# Check types
 echo ""
-echo -e "${YELLOW}🔍 Verificando tipos...${NC}"
+echo -e "${YELLOW}🔍 Checking types...${NC}"
 if uv run mypy app --ignore-missing-imports 2>/dev/null; then
-    echo -e "${GREEN}✓ Type check passou${NC}"
+    echo -e "${GREEN}✓ Type check passed${NC}"
 else
-    echo -e "${YELLOW}⚠️  Alguns warnings de tipo${NC}"
+    echo -e "${YELLOW}⚠️  Some type warnings${NC}"
 fi
 
 echo ""
 echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}  ✓ Setup completo!${NC}"
+echo -e "${GREEN}  ✓ Setup complete!${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
-echo -e "${BLUE}Próximos passos:${NC}"
+echo -e "${BLUE}Next steps:${NC}"
 echo ""
-echo -e "  1. Edite o arquivo ${YELLOW}.env${NC} com suas credenciais"
-echo -e "     ${YELLOW}DATABASE_URL${NC} remoto recomendado (Supabase pooler):"
+echo -e "  1. Edit the ${YELLOW}.env${NC} file with your credentials"
+echo -e "     ${YELLOW}DATABASE_URL${NC} remote recommended (Supabase pooler):"
 echo -e "     ${YELLOW}postgresql://postgres.<project_ref>:<db_password>@aws-1-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require${NC}"
-echo -e "     ${YELLOW}Dica:${NC} evite host db.<project_ref>.supabase.co quando houver erro de DNS local."
+echo -e "     ${YELLOW}Tip:${NC} avoid the db.<project_ref>.supabase.co host when you hit local DNS errors."
 echo ""
-echo -e "  2. Ative o ambiente virtual:"
+echo -e "  2. Activate the virtual environment:"
 echo -e "     ${YELLOW}source .venv/bin/activate${NC}"
 echo ""
-echo -e "  3. Inicie o servidor de desenvolvimento:"
+echo -e "  3. Start the development server:"
 echo -e "     ${YELLOW}uvicorn app.main:app --reload${NC}"
 echo ""
-echo -e "  4. Acesse a documentação:"
+echo -e "  4. Open the documentation:"
 echo -e "     ${YELLOW}http://localhost:8000/api/v1/docs${NC}"
 echo ""
-echo -e "  5. Execute os testes:"
+echo -e "  5. Run the tests:"
 echo -e "     ${YELLOW}pytest${NC}"
 echo ""
-echo -e "  6. Aplicar migrations no banco remoto (quando aplicável):"
+echo -e "  6. Apply migrations to the remote database (when applicable):"
 echo -e "     ${YELLOW}uv run alembic upgrade head${NC}"
 echo ""
 

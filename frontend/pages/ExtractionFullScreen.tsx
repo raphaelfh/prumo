@@ -13,7 +13,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {useNavigate, useParams} from 'react-router';
 import {toast} from 'sonner';
-import {Loader2} from 'lucide-react';
+import {RunScreenSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 import {Button} from '@/components/ui/button';
 import {RunScreenShell} from '@/components/runs/RunScreenShell';
@@ -394,14 +394,7 @@ export default function ExtractionFullScreen() {
   });
 
   if (viewState.kind === 'loading') {
-    return (
-      <div className="h-full flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <Loader2 className="h-12 w-12 animate-spin text-primary mx-auto" />
-          <p className="text-muted-foreground">{t('pages', 'extractionScreenLoading')}</p>
-        </div>
-      </div>
-    );
+    return <RunScreenSkeleton />;
   }
 
   if (viewState.kind === 'load-error') {

@@ -1,8 +1,8 @@
 """
 Factory Functions.
 
-Funcoes factory for criacao de dependencias de forma centralizada.
-Elimina duplicacao and garante consistencia in the inicializacao de componentes.
+Factory functions that create dependencies in one central place.
+Removes duplication and keeps component initialization consistent.
 """
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -17,18 +17,18 @@ _logger = get_logger(__name__)
 
 def create_storage_adapter(supabase: Client) -> StorageAdapter:
     """
-    Create StorageAdapter a partir de cliente Supabase.
+    Create a StorageAdapter from a Supabase client.
 
-    Factory centralizada que elimina duplicacao in the criacao
-    do adapter de storage em multiplos endpoints.
+    Central factory that removes duplicated storage-adapter
+    creation across multiple endpoints.
 
     Args:
-        supabase: Cliente Supabase autenticado.
+        supabase: Authenticated Supabase client.
 
     Returns:
-        StorageAdapter configurado for Supabase.
+        StorageAdapter configured for Supabase.
 
-    Exemplo:
+    Example:
         storage = create_storage_adapter(supabase)
         service = ModelExtractionService(db=db, storage=storage, ...)
     """

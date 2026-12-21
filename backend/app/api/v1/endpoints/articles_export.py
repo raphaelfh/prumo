@@ -1,7 +1,7 @@
 """
 Articles Export Endpoint.
 
-Endpoints for exportacao de articles (CSV, RIS, RDF) with opcao de incluir files.
+Endpoints for article export (CSV, RIS, RDF) with an option to include files.
 """
 
 import contextlib
@@ -33,7 +33,7 @@ from app.worker.tasks.export_tasks import export_articles_task
 router = APIRouter()
 logger = get_logger(__name__)
 
-# Limite for executar export de metadata de forma sincrona (sem Celery)
+# Limit for running a metadata export synchronously (without Celery)
 SYNC_METADATA_ONLY_MAX_ARTICLES = 50
 
 # Redis key prefix used to bind a Celery export job to its owning user.
@@ -80,8 +80,8 @@ def _lookup_export_owner(job_id: str) -> str | None:
 @router.post(
     "",
     response_model=None,
-    summary="Iniciar exportacao de articles",
-    description="Exporta articles em CSV, RIS e/ou RDF; optionalmente inclui files. Return 200 with file (sync) or 202 with jobId (async).",
+    summary="Start article export",
+    description="Exports articles as CSV, RIS and/or RDF, optionally including files. Returns 200 with the file (sync) or 202 with jobId (async).",
 )
 @limiter.limit("10/minute")
 async def start_export(
@@ -91,7 +91,7 @@ async def start_export(
     user: CurrentUser,
     supabase: SupabaseClient,
 ) -> Response | ApiResponse[ExportStartedResponse]:
-    """Inicia exportacao. Metadata-only and poucos articles → 200 with file; caso contrario → 202 with job_id."""
+    """Start the export. Metadata-only with few articles → 200 with the file; otherwise → 202 with job_id."""
     trace_id = str(uuid.uuid4())
     project_id = payload.project_id
     article_ids = payload.article_ids
@@ -150,7 +150,7 @@ async def start_export(
             trace_id=trace_id,
         )
 
-    # Sync: metadata-only and ate SYNC_METADATA_ONLY_MAX_ARTICLES articles
+    # Sync: metadata-only and up to SYNC_METADATA_ONLY_MAX_ARTICLES articles
     if file_scope == "none" and len(article_ids) <= SYNC_METADATA_ONLY_MAX_ARTICLES:
         content, media_type, filename, skipped = await service.run_export(
             project_id, article_ids, formats, file_scope, job_id=None
@@ -171,7 +171,7 @@ async def start_export(
             headers=headers,
         )
 
-    # Async: enfileirar task
+    # Async: enqueue the task
     if not queue_health.is_queue_available():
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -212,7 +212,7 @@ async def start_export(
 @router.get(
     "/status/{job_id}",
     response_model=ApiResponse[ExportStatusResponse],
-    summary="Status do job de exportacao",
+    summary="Export job status",
 )
 @limiter.limit("30/minute")
 async def get_export_status(
@@ -220,7 +220,7 @@ async def get_export_status(
     job_id: str,
     user: CurrentUser,
 ) -> ApiResponse[ExportStatusResponse]:
-    """Return status do job; quando completed, inclui downloadUrl and expiresAt."""
+    """Return the job status; when completed, includes downloadUrl and expiresAt."""
     from celery.result import AsyncResult
 
     from app.worker.celery_app import celery_app
@@ -331,12 +331,12 @@ async def get_export_status(
 @router.post(
     "/status/{job_id}/cancel",
     response_model=ApiResponse[ExportCancelResponse],
-    summary="Cancelar exportacao (POST)",
+    summary="Cancel export (POST)",
 )
 @router.delete(
     "/status/{job_id}",
     response_model=ApiResponse[ExportCancelResponse],
-    summary="Cancelar exportacao (DELETE)",
+    summary="Cancel export (DELETE)",
 )
 @limiter.limit("20/minute")
 async def cancel_export(
@@ -344,7 +344,7 @@ async def cancel_export(
     job_id: str,
     user: CurrentUser,
 ) -> ApiResponse[ExportCancelResponse]:
-    """Revoga o job de exportacao. Se ja concluido, no-op.
+    """Revoke the export job. If already completed, this is a no-op.
 
     Only the user that started the export may cancel it: ownership is
     resolved from the Redis ``export_job_owner:<id>`` key written at start

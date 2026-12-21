@@ -182,7 +182,7 @@ describe("ExtractionFullScreen — paging to the next article", () => {
     await flush();
 
     expect(screen.queryByRole("textbox", {name: "First article field"})).not.toBeInTheDocument();
-    expect(screen.getByText(pages.extractionScreenLoading)).toBeInTheDocument();
+    expect(screen.getByRole('status', {name: pages.extractionScreenLoading})).toBeInTheDocument();
 
     // Once the session for a2 lands, the new article's own form takes over.
     releaseSessionA2?.();

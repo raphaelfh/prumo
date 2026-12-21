@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """check_button_scale.py — prumo fitness function (ratchet).
 
-The button scale in ``frontend/components/ui/button.tsx`` owns button heights.
-A ``h-*`` utility in a ``<Button>`` className means the call site is fighting
-the scale — the drift that let five different heights coexist across 254
+The button scale in ``frontend/components/ui/button.tsx`` owns a button's height,
+text size, padding, radius and fill (hover and active states included). A ``h-*``,
+``text-<size>``, ``p*-*``, ``rounded*`` or ``bg-*`` utility in a ``<Button>``
+className means the call site is fighting the scale — the drift that let five different heights coexist across 254
 buttons. Baselined files may not GROW; no new file may introduce an override.
 Shrinking is always allowed (re-run ``--update-baseline`` to tighten).
 
@@ -31,13 +32,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
 
 # Comments are blanked before scanning: a `<Button className="h-8">` inside a
-# JSDoc usage example is documentation, not drift
-# (frontend/components/patterns/PageHeader.tsx has one).
+# JSDoc usage example is documentation, not drift.
 from _ts_source import QUOTES, strip_comments
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -205,17 +206,36 @@ def split_variants(token: str) -> tuple[list[str], str]:
     return parts[:-1], parts[-1]
 
 
-def is_button_height(token: str) -> bool:
-    """True for a utility that sets the BUTTON's own height.
+TEXT_SIZE = re.compile(r"^text-(xs|sm|base|lg|xl|[2-9]xl|\[[\d.]+(px|rem|em)\])$")
+PADDING = re.compile(r"^-?p[xytrblse]?-")
+RADIUS = re.compile(r"^rounded(-|$)")
+FILL = re.compile(r"^bg-")
+HEIGHT = re.compile(r"^h-.")
 
-    `min-h-9`/`max-h-96` are not height overrides. `[&_svg]:h-3.5` targets a
-    descendant, not the button box. `sm:h-8` IS an override — a breakpoint
-    does not excuse it.
+
+def override_kind(token: str) -> str | None:
+    """What a utility overrides on the BUTTON box, or None.
+
+    The scale owns height, text size, padding, radius and fill (hover, active and
+    disabled included: a `hover:bg-*` is a state override). Variants that target a
+    descendant (`[&_svg]:h-3.5`) never touch the button box. A breakpoint or a
+    coarse-pointer media variant does not excuse an override.
     """
     variants, base = split_variants(token)
     if any("&" in v for v in variants):
-        return False
-    return base.startswith("h-") and len(base) > 2
+        return None
+    base = base.lstrip("!")
+    if HEIGHT.match(base):
+        return "height"
+    if TEXT_SIZE.match(base):
+        return "text-size"
+    if PADDING.match(base):
+        return "padding"
+    if RADIUS.match(base):
+        return "radius"
+    if FILL.match(base):
+        return "fill"
+    return None
 
 
 def scan_file(text: str) -> int:
@@ -223,7 +243,7 @@ def scan_file(text: str) -> int:
     count = 0
     for tag in iter_tags(src, TAG):
         classes = class_text(tag)
-        if any(is_button_height(tok) for tok in classes.split()):
+        if any(override_kind(tok) for tok in classes.split()):
             count += 1
     return count
 

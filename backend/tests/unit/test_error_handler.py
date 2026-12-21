@@ -19,10 +19,10 @@ from app.core.error_handler import (
 
 
 class TestAppError:
-    """Testes para AppError base."""
+    """Tests for the base AppError."""
 
     def test_app_error_creation(self) -> None:
-        """Test criação de AppError."""
+        """Test AppError creation."""
         error = AppError(
             code="TEST_ERROR",
             message="Test message",
@@ -37,7 +37,7 @@ class TestAppError:
         assert str(error) == "Test message"
 
     def test_app_error_defaults(self) -> None:
-        """Test valores padrão de AppError."""
+        """Test AppError default values."""
         error = AppError(code="TEST", message="Test")
 
         assert error.status_code == status.HTTP_400_BAD_REQUEST
@@ -45,10 +45,10 @@ class TestAppError:
 
 
 class TestNotFoundError:
-    """Testes para NotFoundError."""
+    """Tests for NotFoundError."""
 
     def test_not_found_error(self) -> None:
-        """Test criação de NotFoundError."""
+        """Test NotFoundError creation."""
         error = NotFoundError(resource="Article", resource_id="123")
 
         assert error.code == "NOT_FOUND"
@@ -57,22 +57,22 @@ class TestNotFoundError:
         assert error.details["id"] == "123"
 
     def test_not_found_with_custom_message(self) -> None:
-        """Test NotFoundError com mensagem customizada."""
+        """Test NotFoundError with a custom message."""
         error = NotFoundError(
             resource="Article",
-            message="Artigo não encontrado no projeto",
+            message="Article not found in project",
         )
 
-        assert error.message == "Artigo não encontrado no projeto"
+        assert error.message == "Article not found in project"
 
 
 class TestValidationError:
-    """Testes para ValidationError."""
+    """Tests for ValidationError."""
 
     def test_validation_error(self) -> None:
-        """Test criação de ValidationError."""
+        """Test ValidationError creation."""
         error = ValidationError(
-            message="Campo inválido",
+            message="Invalid field",
             field="email",
             details={"format": "email"},
         )
@@ -84,7 +84,7 @@ class TestValidationError:
 
 
 class TestAuthErrors:
-    """Testes para erros de autenticação/autorização."""
+    """Tests for authentication/authorization errors."""
 
     def test_authentication_error(self) -> None:
         """Test AuthenticationError."""
@@ -104,12 +104,12 @@ class TestAuthErrors:
 
 
 class TestConflictError:
-    """Testes para ConflictError."""
+    """Tests for ConflictError."""
 
     def test_conflict_error(self) -> None:
-        """Test criação de ConflictError."""
+        """Test ConflictError creation."""
         error = ConflictError(
-            message="Artigo já existe",
+            message="Article already exists",
             resource="Article",
         )
 
@@ -119,10 +119,10 @@ class TestConflictError:
 
 
 class TestRateLimitError:
-    """Testes para RateLimitError."""
+    """Tests for RateLimitError."""
 
     def test_rate_limit_error(self) -> None:
-        """Test criação de RateLimitError."""
+        """Test RateLimitError creation."""
         error = RateLimitError(retry_after=60)
 
         assert error.code == "RATE_LIMIT_EXCEEDED"
@@ -131,10 +131,10 @@ class TestRateLimitError:
 
 
 class TestExternalServiceError:
-    """Testes para ExternalServiceError."""
+    """Tests for ExternalServiceError."""
 
     def test_external_service_error(self) -> None:
-        """Test criação de ExternalServiceError."""
+        """Test ExternalServiceError creation."""
         error = ExternalServiceError(
             service="OpenAI",
             message="API timeout",
@@ -148,10 +148,10 @@ class TestExternalServiceError:
 
 
 class TestPDFProcessingError:
-    """Testes para PDFProcessingError."""
+    """Tests for PDFProcessingError."""
 
     def test_pdf_processing_error(self) -> None:
-        """Test criação de PDFProcessingError."""
+        """Test PDFProcessingError creation."""
         error = PDFProcessingError(
             message="PDF corrompido",
             details={"page": 5},
@@ -162,12 +162,12 @@ class TestPDFProcessingError:
 
 
 class TestAIExtractionError:
-    """Testes para AIExtractionError."""
+    """Tests for AIExtractionError."""
 
     def test_ai_extraction_error(self) -> None:
-        """Test criação de AIExtractionError."""
+        """Test AIExtractionError creation."""
         error = AIExtractionError(
-            message="Falha na extração",
+            message="Extraction failed",
             model="gpt-4o-mini",
         )
 

@@ -102,7 +102,7 @@ function HistoryRow({
               <Button
                 variant="outline"
                 size="sm"
-                className="shrink-0 text-xs"
+                className="shrink-0"
                 disabled={restoring}
                 onClick={() => onRestore(entry)}
               >

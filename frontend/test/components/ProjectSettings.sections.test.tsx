@@ -52,6 +52,12 @@ vi.mock('@/components/project/settings/AdvancedSettingsSection', () => ({
 
 import {ProjectSettings} from '@/components/project/ProjectSettings';
 
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+
+function TopbarSlot() {
+  return <div data-testid="topbar-slot">{useHeaderActions()}</div>;
+}
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="search">{location.search}</output>;
@@ -60,7 +66,10 @@ function LocationProbe() {
 function renderAt(search: string) {
   return render(
     <MemoryRouter initialEntries={[`/projects/p1${search}`]}>
-      <ProjectSettings projectId="p1" />
+      <HeaderActionsProvider>
+        <TopbarSlot />
+        <ProjectSettings projectId="p1" />
+      </HeaderActionsProvider>
       <LocationProbe />
     </MemoryRouter>,
   );
@@ -125,24 +134,17 @@ describe('ProjectSettings sections', () => {
   });
 });
 
-describe('ProjectSettings header (no layout shift on the first edit)', () => {
-  const header = (container: HTMLElement) => container.querySelector('[data-slot="page-header"]');
-
-  it('keeps the same header mounted before and after the form becomes dirty', async () => {
+describe('ProjectSettings actions', () => {
+  it('puts Save in the top bar slot on the first edit and reserves no page bar', async () => {
     const {container} = renderAt('?tab=settings&section=basic');
-    const before = header(container);
-    expect(before).not.toBeNull();
-    expect(screen.queryByRole('button', {name: /settingsSaveChanges/})).toBeNull();
+    const slot = screen.getByTestId('topbar-slot');
+    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
+    expect(slot).toBeEmptyDOMElement();
 
     await userEvent.click(screen.getByTestId('section-basic'));
 
-    expect(header(container)).toBe(before);
-    expect(within(before as HTMLElement).getByRole('button', {name: /settingsSaveChanges/})).toBeInTheDocument();
-  });
-
-  it('renders no title in the header (the breadcrumb names the page, #901)', () => {
-    const {container} = renderAt('?tab=settings&section=basic');
-    expect(header(container)?.textContent).toBe('');
+    expect(within(slot).getByRole('button', {name: /settingsSaveChanges/})).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
   });
 });
 

@@ -28,7 +28,7 @@ function mockHook(over: Partial<Hook>) {
 
 const renderSection = () => render(<TooltipProvider><ZoteroIntegrationSection /></TooltipProvider>);
 const isGhost = (el: HTMLElement) => {
-  expect(el).toHaveClass('active:bg-accent/80');
+  expect(el).toHaveClass('active:bg-foreground/10');
   expect(el).not.toHaveClass('border');
 };
 

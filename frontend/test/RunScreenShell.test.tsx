@@ -156,9 +156,10 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     expect(screen.queryByText(/Export Data/i)).not.toBeInTheDocument();
   });
 
-  it("surfaces notifications inline and renders the screen's title adornment", () => {
+  it("surfaces notifications (folded into the kebab: jsdom has no width) and renders the screen's title adornment", async () => {
     renderShell(kind);
-    expect(screen.getByRole("button", { name: /notifications/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /more/i }));
+    expect(screen.getByRole("menuitem", { name: /notifications/i })).toBeInTheDocument();
     expect(screen.getByTestId("title-adornment")).toBeInTheDocument();
   });
 

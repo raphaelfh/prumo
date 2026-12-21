@@ -1,7 +1,7 @@
 """
 Article Schemas.
 
-Schemas Pydantic for articles cientificos and files.
+Pydantic schemas for scientific articles and files.
 """
 
 from datetime import datetime
@@ -14,19 +14,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ArticleCreate(BaseModel):
-    """Request for criar article."""
+    """Request to create an article."""
 
     project_id: UUID = Field(..., alias="projectId")
     title: str = Field(..., min_length=1)
     abstract: str | None = None
     language: str | None = None
 
-    # Data de publicacao
+    # Publication date
     publication_year: int | None = Field(default=None, alias="publicationYear", ge=1600, le=2500)
     publication_month: int | None = Field(default=None, alias="publicationMonth", ge=1, le=12)
     publication_day: int | None = Field(default=None, alias="publicationDay", ge=1, le=31)
 
-    # Periodico
+    # Journal
     journal_title: str | None = Field(default=None, alias="journalTitle")
     journal_issn: str | None = Field(default=None, alias="journalIssn")
     journal_eissn: str | None = Field(default=None, alias="journalEissn")
@@ -41,7 +41,7 @@ class ArticleCreate(BaseModel):
     open_access: bool | None = Field(default=None, alias="openAccess")
     license: str | None = None
 
-    # Identificadores
+    # Identifiers
     doi: str | None = None
     pmid: str | None = None
     pmcid: str | None = None
@@ -57,18 +57,18 @@ class ArticleCreate(BaseModel):
     url_landing: str | None = Field(default=None, alias="urlLanding")
     url_pdf: str | None = Field(default=None, alias="urlPdf")
 
-    # Metadata adicionais
+    # Additional metadata
     study_design: str | None = Field(default=None, alias="studyDesign")
     registration: dict[str, Any] = {}
     funding: list[dict[str, Any]] = []
     conflicts_of_interest: str | None = Field(default=None, alias="conflictsOfInterest")
     data_availability: str | None = Field(default=None, alias="dataAvailability")
 
-    # Fonte de ingestao
+    # Ingestion source
     ingestion_source: str | None = Field(default=None, alias="ingestionSource")
     source_payload: dict[str, Any] = Field(default={}, alias="sourcePayload")
 
-    # Campos Zotero
+    # Zotero fields
     zotero_item_key: str | None = Field(default=None, alias="zoteroItemKey")
     zotero_collection_key: str | None = Field(default=None, alias="zoteroCollectionKey")
     zotero_version: int | None = Field(default=None, alias="zoteroVersion")
@@ -77,7 +77,7 @@ class ArticleCreate(BaseModel):
 
 
 class ArticleUpdate(BaseModel):
-    """Request for atualizar article."""
+    """Request to update an article."""
 
     title: str | None = Field(default=None, min_length=1)
     abstract: str | None = None
@@ -105,7 +105,7 @@ class ArticleUpdate(BaseModel):
 
 
 class ArticleResponse(BaseModel):
-    """Response de article."""
+    """Article response."""
 
     id: UUID
     project_id: UUID = Field(..., alias="projectId")
@@ -152,7 +152,7 @@ class ArticleResponse(BaseModel):
     created_at: datetime = Field(..., alias="createdAt")
     updated_at: datetime = Field(..., alias="updatedAt")
 
-    # Relacionamentos carregados
+    # Loaded relationships
     files_count: int | None = Field(default=None, alias="filesCount")
     has_pdf: bool | None = Field(default=None, alias="hasPdf")
 
@@ -163,7 +163,7 @@ class ArticleResponse(BaseModel):
 
 
 class ArticleFileCreate(BaseModel):
-    """Request for criar file de article."""
+    """Request to create an article file."""
 
     article_id: UUID = Field(..., alias="articleId")
     file_type: str = Field(..., alias="fileType")
@@ -179,7 +179,7 @@ class ArticleFileCreate(BaseModel):
 
 
 class ArticleFileResponse(BaseModel):
-    """Response de file de article."""
+    """Article file response."""
 
     id: UUID
     project_id: UUID = Field(..., alias="projectId")
@@ -203,7 +203,7 @@ class ArticleFileResponse(BaseModel):
 
 
 class ArticleFileListItem(BaseModel):
-    """Item de lista de files de um article (document switcher)."""
+    """Item in an article's file list (document switcher)."""
 
     id: UUID
     file_role: str = Field(..., alias="fileRole")
@@ -233,7 +233,7 @@ class ArticleContentMarkdownResponse(BaseModel):
 
 
 class UploadUrlRequest(BaseModel):
-    """Request for obter URL de upload."""
+    """Request to obtain an upload URL."""
 
     article_id: UUID = Field(..., alias="articleId")
     filename: str
@@ -246,7 +246,7 @@ class UploadUrlRequest(BaseModel):
 
 
 class UploadUrlResponse(BaseModel):
-    """Response with URL de upload."""
+    """Response with the upload URL."""
 
     upload_url: str = Field(..., alias="uploadUrl")
     storage_key: str = Field(..., alias="storageKey")
@@ -256,7 +256,7 @@ class UploadUrlResponse(BaseModel):
 
 
 class ConfirmUploadRequest(BaseModel):
-    """Request for confirmar upload."""
+    """Request to confirm an upload."""
 
     article_id: UUID = Field(..., alias="articleId")
     storage_key: str = Field(..., alias="storageKey")
@@ -274,16 +274,16 @@ class ConfirmUploadRequest(BaseModel):
 
 
 class ExtractTextRequest(BaseModel):
-    """Request for extrair texto de PDF."""
+    """Request to extract text from a PDF."""
 
     file_id: UUID = Field(..., alias="fileId")
-    force: bool = False  # Forcar re-extraction
+    force: bool = False  # Force re-extraction
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class ExtractTextResponse(BaseModel):
-    """Response de extraction de texto."""
+    """Text extraction response."""
 
     file_id: UUID = Field(..., alias="fileId")
     status: Literal["pending", "completed", "failed"]
@@ -298,7 +298,7 @@ class ExtractTextResponse(BaseModel):
 
 
 class ArticleListItem(BaseModel):
-    """Item de lista de articles (resumido)."""
+    """Item in the article list (summarized)."""
 
     id: UUID
     title: str
@@ -316,7 +316,7 @@ class ArticleListItem(BaseModel):
 
 
 class ArticleListResponse(BaseModel):
-    """Response de listagem de articles."""
+    """Article listing response."""
 
     items: list[ArticleListItem]
     total: int
@@ -331,22 +331,22 @@ class ArticleListResponse(BaseModel):
 
 
 class ArticleSearchRequest(BaseModel):
-    """Request for busca de articles."""
+    """Request to search articles."""
 
     query: str | None = None
     project_id: UUID | None = Field(default=None, alias="projectId")
 
-    # Filtros
+    # Filters
     publication_year_min: int | None = Field(default=None, alias="publicationYearMin")
     publication_year_max: int | None = Field(default=None, alias="publicationYearMax")
     has_pdf: bool | None = Field(default=None, alias="hasPdf")
     ingestion_source: str | None = Field(default=None, alias="ingestionSource")
 
-    # Paginacao
+    # Pagination
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
 
-    # Ordenacao
+    # Sorting
     sort_by: Literal["created_at", "title", "publication_year"] = Field(
         default="created_at",
         alias="sortBy",

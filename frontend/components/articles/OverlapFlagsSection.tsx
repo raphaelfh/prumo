@@ -39,7 +39,7 @@ export function OverlapFlagsSection({projectId, articleId, flags, isManager}: Pr
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-muted-foreground">{t('studies', 'flagsHeading')}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{t('studies', 'flagsHeading')}</h3>
       <p className="text-xs text-muted-foreground">{t('studies', 'flagsNote')}</p>
       {mine.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('studies', 'flagsEmpty')}</p>

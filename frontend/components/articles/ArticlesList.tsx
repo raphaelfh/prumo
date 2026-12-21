@@ -25,6 +25,7 @@ import {
 import {deleteArticles} from "@/services/articleListService";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 import {useProjectMemberRole} from "@/hooks/useProjectMemberRole";
+import {canEditArticles} from "@/types/project";
 import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
@@ -113,10 +114,10 @@ const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
         ]
     },
     {
-        id: 'sync_state', label: 'Sync state', type: 'categorical', options: [
-            {value: 'active', label: 'Active'},
-            {value: 'removed_at_source', label: 'Removed at source'},
-            {value: 'conflict', label: 'Conflict'},
+        id: 'sync_state', label: t('articles', 'listFilterSyncState'), type: 'categorical', options: [
+            {value: 'active', label: t('articles', 'listFilterSyncActive')},
+            {value: 'removed_at_source', label: t('articles', 'listFilterSyncRemoved')},
+            {value: 'conflict', label: t('articles', 'listFilterSyncConflict')},
         ]
     },
 ];
@@ -281,7 +282,7 @@ export function ArticlesList({
     const isNarrow = useIsNarrow();
     const queryClient = useQueryClient();
     // Deleting is manager-only on the server; reviewers get no Delete control.
-    const {isManager} = useProjectMemberRole(projectId);
+    const {isManager, role} = useProjectMemberRole(projectId);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedArticles, setSelectedArticles] = useState<Set<string>>(new Set());
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -825,7 +826,7 @@ export function ArticlesList({
                                                       e.stopPropagation();
                                                       openUploadDialog(article.id);
                                                   }}
-                                                  className="h-6 px-1.5 text-[11px] font-medium rounded text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
+                                                  className="font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
                                               >
                                                   <Plus className="h-2.5 w-2.5 mr-0.5"/>
                                                   {t('articles', 'listAddPdf')}
@@ -961,7 +962,7 @@ export function ArticlesList({
                                                       </TooltipTrigger>
                                                       <TooltipContent side="top" className="max-w-sm">
                                                           <p className="break-all text-xs">{article.doi}</p>
-                                                          <p className="text-[11px] text-background/70 mt-1">{t('articles', 'listDoiOpenHint')}</p>
+                                                          <p className="text-[11px] text-muted-foreground mt-1">{t('articles', 'listDoiOpenHint')}</p>
                                                       </TooltipContent>
                                                   </Tooltip>
                                           ) : (
@@ -1081,7 +1082,7 @@ export function ArticlesList({
                     primaryAction={
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="ghost" className="h-8 gap-1"
+                                <Button size="sm" variant="ghost" className="gap-1"
                                         onClick={(e) => e.stopPropagation()}>
                                     <MoreHorizontal className="h-3.5 w-3.5"/>
                                 </Button>
@@ -1129,7 +1130,7 @@ export function ArticlesList({
                     <div className="flex flex-wrap items-center gap-2 w-full">
                         <ListToolbarSearch
                             ref={searchInputRef}
-                            placeholder="Search... (⌘F / Ctrl+F)"
+                            placeholder={t('articles', 'listSearchPlaceholder')}
                             value={searchTerm}
                             onChange={setSearchTerm}
                         />
@@ -1193,6 +1194,7 @@ export function ArticlesList({
                         <ToolbarAction
                             label={t('articles', 'listAddArticle')}
                             icon={Plus}
+                            disabled={!canEditArticles(role)}
                             onClick={onOpenAddArticle}
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />

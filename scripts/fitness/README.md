@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-18 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # `scripts/fitness/` — deterministic architectural fitness functions
 
@@ -18,9 +18,9 @@ Conventions that exist only as "code review will catch it" rot. Each invariant w
 
 - Each check is a single executable file in this directory.
 - Every `.py` check reads `--repo-root PATH`. `--scope GLOB` only where a narrowed scan is meaningful (today `check_legacy_concepts.py`, the one gate `run_all.sh --scope` forwards to). Most also accept `--jsonl-out PATH` + `--emit-telemetry PATH` (see [Harness contract](#harness-contract)); five accept neither: `check_diff_attribute_copy.py`, `check_file_size.py`, `check_response_descriptions.py`, `check_retired_symbols.py`, `check_ui_primitives.py`. `.sh` checks are thin wrappers when an existing script already enforces the invariant.
-- Each `.py` check ships with **two** pytest tests under `backend/tests/unit/scripts/`:
-  - `test_<check>.py` — green-path: assert exit 0 against the current tree (or against baseline if `.baseline` exists).
-  - `test_<check>_canary.py` — **negative test**: plant a deliberate violation in a `tmp_path` repo root, run the check, assert exit 1. A check without a canary is decorative.
+- Each `.py` check ships with pytest tests under `backend/tests/unit/scripts/`; the rule that matters is the **negative test**:
+  - A **canary** (`test_<check>_canary.py`, or a `tmp_path` test inside `test_<check>.py` as `check_retired_symbols.py` does) plants a deliberate violation in a synthetic `tmp_path` repo root, runs the check, and asserts exit 1. It must never depend on the real tree, so it keeps failing if the scanner goes blind. A check without one is decorative.
+  - A **green-path** test (`test_<check>.py`) asserts exit 0 against the current tree (or against the baseline if a `.baseline` exists). `check_legacy_concepts.py` and `check_response_descriptions.py` have only a canary file today.
 - `run_all.sh` aggregates results, returns 0 iff all checks pass.
 
 ## Current checks
@@ -40,7 +40,7 @@ Conventions that exist only as "code review will catch it" rot. Each invariant w
 | `check_frontend_data_path.py` | Ratchet for the single read path (constitution §VI): in browser code (outside `frontend/integrations/`, tests and e2e), counts `supabase.from(<table>)` reads and `import.meta.env.VITE_API_URL` per file. Whole-file scan with comments blanked, so a chain split across lines counts and a comment does not. Baselined `file\|table:count`; a new key or a higher count fails, and a read moved to another file is a new key. |
 | `check_file_size.py` | Freeze ratchet: exit 1 when a baselined oversized file grows or a new file crosses 800 lines. Re-baseline per path (`--update-baseline <path>...`) when shrinking. |
 | `check_button_scale.py` | No `h-*` utility in a `<Button>` `className` — the size scale in `ui/button.tsx` owns height. A real tag parser, not a regex, so `className={cn("h-8")}` and `onClick={() => …}` cannot hide an override. `min-h-*`, `max-h-*` and descendant selectors (`[&_svg]:h-3.5`) are not overrides; `sm:h-8` is. Baselined `path:count`. |
-| `check_ui_primitives.py` | Five interaction-primitive rules: `icon-button` (icon-only `<Button>` outside `IconButton`, which requires a label), `tooltip-provider` (one root provider), `cursor-class` (the cursor lives in `index.css`), `overlay-size` (the `size` prop owns dialog and sheet frames), `settings-frame` (no `ui/card` / `ui/alert` import and no bordered, rounded box on settings surfaces). Hard zero: no baseline file, pinned by `test_baseline_file_is_gone`. |
+| `check_ui_primitives.py` | Six interaction-primitive rules: `icon-button` (icon-only `<Button>` outside `IconButton`, which requires a label), `tooltip-provider` (one root provider), `cursor-class` (the cursor lives in `index.css`), `overlay-size` (the `size` prop owns dialog and sheet frames), `field-affordance` (a field keeps its resting border, focus ring and placeholder: no `variant="quiet"`, no `border-0` / `ring-0` on `Input`, `Textarea`, `SelectTrigger`, no fixed-size `Textarea`; a lint over literal tag attributes), `settings-frame` (no `ui/card` / `ui/alert` import and no bordered, rounded box on settings surfaces). Hard zero: no baseline file, pinned by `test_baseline_file_is_gone`. |
 | `check_scope_guards.py` | An ownership predicate is written ONCE. `duplicate-predicate`: the same `(model, {id, scope columns})` filtered in two functions (shrink-only baseline; mutating statements carry the scope inline and are grandfathered with a reason). `membership-sql`: raw `public.project_members` SQL anywhere in `backend/app` — no module is exempt, `api/deps/security.py` included, and the baseline holds none. Detects duplication, not absence: a missing guard produces no finding, and `.filter()`, `.in_()`, `text()` SQL and a guard split across chained `.where()` calls are invisible to it. |
 | `check_retired_symbols.py` | No symbol in its `RETIRED` list (each with the spec that retired it and why) comes back. Word match on code only (comments and docstrings stripped) in `.py` / `.ts` / `.tsx` under `backend/app`, `backend/tests` and `frontend`; generated API types and the two integration tests that assert the drops are excluded. Absolute: no baseline — bringing a symbol back means editing `RETIRED`, with the reason. |
 

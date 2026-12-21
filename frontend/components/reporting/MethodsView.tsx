@@ -53,7 +53,7 @@ export function MethodsView({projectId}: {projectId: string}) {
 
   return (
     <section aria-labelledby={headingId} className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-6">
-      <h2 id={headingId} className="text-sm font-medium text-foreground">
+      <h2 id={headingId} className="text-sm font-semibold text-foreground">
         {t('reporting', 'methodsTitle')}
       </h2>
       <p className="text-[13px] text-muted-foreground">{t('reporting', 'methodsDraftNote')}</p>

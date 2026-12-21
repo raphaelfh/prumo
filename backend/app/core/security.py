@@ -1,11 +1,11 @@
 """
 Security Module - JWT Validation with Supabase Auth.
 
-Este modulo implementa validacao de JWT compativel com:
+This module implements JWT validation compatible with:
 - Supabase Cloud (RS256 via JWKS)
 - Supabase Local (HS256 via JWT_SECRET)
 
-Referencia: https://supabase.com/docs/guides/auth/jwts
+Reference: https://supabase.com/docs/guides/auth/jwts
 """
 
 import hashlib
@@ -23,15 +23,15 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-# Security scheme for extrair Bearer token
-# FastAPI gera automaticamente o security scheme in the OpenAPI
+# Security scheme to extract the Bearer token
+# FastAPI automatically generates the security scheme in the OpenAPI
 security = HTTPBearer(
     scheme_name="Supabase JWT",
-    description="JWT token do Supabase Auth",
+    description="Supabase Auth JWT token",
 )
 
-# JWT Secret for Supabase local (HS256)
-# Em producao, JWKS e usado (RS256)
+# JWT secret for local Supabase (HS256)
+# In production, JWKS is used (RS256)
 SUPABASE_LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 LOCAL_JWT_ALGS = {"HS256"}
 JWKS_JWT_ALGS = {"RS256", "ES256"}
@@ -44,9 +44,9 @@ JWT_LEEWAY_SECONDS = 10
 
 class TokenPayload(BaseModel):
     """
-    Payload extraido do JWT do Supabase.
+    Payload extracted from the Supabase JWT.
 
-    Contem claims padrao do Supabase Auth.
+    Contains the standard Supabase Auth claims.
     """
 
     sub: str  # User ID (UUID)
@@ -62,10 +62,10 @@ class TokenPayload(BaseModel):
 
 class JWKSCache:
     """
-    Cache for JWKS do Supabase.
+    Cache for the Supabase JWKS.
 
-    Evita requisicoes repetidas ao endpoint JWKS mantendo
-    as keys em cache por um periodo configuravel.
+    Avoids repeated requests to the JWKS endpoint by keeping
+    the keys cached for a configurable period.
     """
 
     def __init__(self, ttl_seconds: int = 300):
@@ -75,13 +75,13 @@ class JWKSCache:
 
     async def get_jwks(self, jwks_url: str) -> dict[str, Any]:
         """
-        Return JWKS, buscando do endpoint se cache expirado.
+        Return the JWKS, fetching from the endpoint if the cache has expired.
 
         Args:
-            jwks_url: URL do endpoint JWKS.
+            jwks_url: JWKS endpoint URL.
 
         Returns:
-            Dict with as keys publicas (JWKS).
+            Dict with the public keys (JWKS).
         """
         now = datetime.utcnow()
 
@@ -97,23 +97,23 @@ class JWKSCache:
         return self._jwks
 
 
-# Instancia global do cache
+# Global cache instance
 _jwks_cache = JWKSCache()
 
 
 async def get_jwks() -> dict[str, Any]:
     """
-    Fetch JWKS do Supabase with cache.
+    Fetch the Supabase JWKS with caching.
 
     Returns:
-        Dict with as keys publicas JWKS.
+        Dict with the public JWKS keys.
     """
     jwks_url = f"{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json"
     return await _jwks_cache.get_jwks(jwks_url)
 
 
 def _expected_issuer() -> str:
-    """Return o issuer esperado with base in the SUPABASE_URL."""
+    """Return the expected issuer, based on SUPABASE_URL."""
     return f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1"
 
 
@@ -123,7 +123,7 @@ async def _decode_with_jwks(
     kid: str | None,
     expected_issuer: str,
 ) -> dict[str, Any]:
-    """Decodifica JWT usando JWKS do Supabase."""
+    """Decode a JWT using the Supabase JWKS."""
     jwks = await get_jwks()
 
     signing_jwk: dict[str, Any] | None = None
@@ -160,37 +160,37 @@ async def verify_supabase_jwt(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> TokenPayload:
     """
-    Valida JWT do Supabase Auth.
+    Validate a Supabase Auth JWT.
 
-    Suporta dois modos:
-    - Supabase Cloud: Validacao via JWKS (RS256)
-    - Supabase Local: Validacao via JWT_SECRET (HS256)
+    Supports two modes:
+    - Supabase Cloud: validation via JWKS (RS256)
+    - Supabase Local: validation via JWT_SECRET (HS256)
 
     Args:
-        credentials: Credenciais extraidas do header Authorization.
+        credentials: Credentials extracted from the Authorization header.
 
     Returns:
-        TokenPayload with data do user.
+        TokenPayload with the user data.
 
     Raises:
-        HTTPException 401: Token invalid or expirado.
+        HTTPException 401: Invalid or expired token.
     """
     token = credentials.credentials
 
     logger.debug("jwt_validation_start")
 
     try:
-        # Decodificar header sem verificar for pegar algoritmo
+        # Decode the header without verifying, to read the algorithm
         unverified_header = jwt.get_unverified_header(token)
         kid = unverified_header.get("kid")
         alg = unverified_header.get("alg", "HS256")
         expected_issuer = _expected_issuer()
         supabase_env = settings.supabase_env
 
-        # Segredo for validacao local (HS256)
+        # Secret for local validation (HS256)
         jwt_secret = settings.SUPABASE_JWT_SECRET or SUPABASE_LOCAL_JWT_SECRET
 
-        # Supabase Local usa HS256 with JWT_SECRET
+        # Local Supabase uses HS256 with JWT_SECRET
         if supabase_env == "local":
             if alg in LOCAL_JWT_ALGS:
                 logger.debug(
@@ -199,7 +199,7 @@ async def verify_supabase_jwt(
                     supabase_env=supabase_env,
                 )
 
-                # Em local, se falhar a primeira vez, tentamos ser mais flexiveis
+                # Locally, if the first attempt fails, we try to be more lenient
                 try:
                     payload = jwt.decode(
                         token,
@@ -214,7 +214,7 @@ async def verify_supabase_jwt(
                         "jwt_validation_local_strict_failed_retrying_flexible",
                         error=str(e),
                     )
-                    # Tenta sem verificar issuer and audience se for local
+                    # Try without verifying issuer and audience when running locally
                     payload = jwt.decode(
                         token,
                         jwt_secret,
@@ -258,7 +258,7 @@ async def verify_supabase_jwt(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Supabase Cloud usa RS256 with JWKS
+        # Supabase Cloud uses RS256 with JWKS
         logger.debug(
             "jwt_validation_mode",
             mode=alg,
@@ -309,7 +309,7 @@ async def verify_supabase_jwt(
         ) from e
 
 
-# Alias for uso mais legivel
+# Alias for more readable usage
 get_current_user = verify_supabase_jwt
 
 
@@ -317,9 +317,9 @@ async def get_current_active_user(
     user: TokenPayload = Depends(get_current_user),
 ) -> TokenPayload:
     """
-    Return user atual verificando se esta ativo.
+    Return the current user after checking that it is active.
 
-    Pode ser expandido for verificar status do user in the banco.
+    Can be extended to check the user status in the database.
     """
     # Verify token is not expired (already done by jwt.decode, but double-check)
     if user.exp:
@@ -336,9 +336,9 @@ async def get_current_active_user(
 
 def require_aal2(user: TokenPayload = Depends(get_current_user)) -> TokenPayload:
     """
-    Dependency que exige MFA (AAL2).
+    Dependency that requires MFA (AAL2).
 
-    Use em endpoints que requerem autenticacao multi-fator.
+    Use on endpoints that require multi-factor authentication.
     """
     if user.aal != "aal2":
         raise HTTPException(
@@ -370,15 +370,15 @@ def check_encryption_key() -> None:
 
 def derive_encryption_key(user_id: str) -> bytes:
     """
-    Deriva key de criptografia unica por user.
+    Derive a unique encryption key per user.
 
-    Usado for criptografar data sensiveis como API keys.
+    Used to encrypt sensitive data such as API keys.
 
     Args:
-        user_id: user for derivar key.
+        user_id: User to derive the key for.
 
     Returns:
-        Bytes da key derivada.
+        Bytes of the derived key.
     """
     combined = f"{settings.ENCRYPTION_KEY}{user_id}".encode()
     return hashlib.pbkdf2_hmac(

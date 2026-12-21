@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
 import { useRunHeader } from './RunHeaderContext';
 
@@ -26,7 +25,7 @@ export function PrimaryAction() {
       disabled={submitting}
       aria-disabled={gated || undefined}
       aria-describedby={gated ? helperId : undefined}
-      className={cn('shrink-0 whitespace-nowrap font-medium hover:bg-primary-hover', gated && 'opacity-70')}
+      className="shrink-0 whitespace-nowrap font-medium"
     >
       {submitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
       {transition.label}

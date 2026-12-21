@@ -128,7 +128,7 @@ export function AllowedUnitsList({
 
   return (
     <div className="space-y-3">
-      {/* Input para adicionar */}
+      {/* Input to add */}
       <div className="flex gap-2">
         <div className="flex-1">
           <Input

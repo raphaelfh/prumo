@@ -207,9 +207,9 @@ describe('AiEngineSection', () => {
     // ui/button.tsx: variant "default" renders bg-primary; "ghost" renders hover:bg-accent.
     const save = screen.getByRole('button', {name: t('llmConnections', 'saveButton')});
     expect(save).toHaveClass('bg-primary');
-    expect(save).not.toHaveClass('hover:bg-accent');
+    expect(save).not.toHaveClass('hover:bg-foreground/[0.06]');
     const cancel = screen.getByRole('button', {name: t('llmConnections', 'cancelButton')});
-    expect(cancel).toHaveClass('hover:bg-accent');
+    expect(cancel).toHaveClass('hover:bg-foreground/[0.06]');
     expect(cancel).not.toHaveClass('bg-primary');
   });
 

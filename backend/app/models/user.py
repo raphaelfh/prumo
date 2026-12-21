@@ -1,8 +1,8 @@
 """
 User Models.
 
-Modelo for perfis de users.
-Sincronizado with tabela profiles criada pelo Supabase Auth.
+Model for user profiles.
+Synchronized with the profiles table created by Supabase Auth.
 """
 
 from uuid import UUID
@@ -16,10 +16,10 @@ from app.models.base import Base, TimestampMixin
 
 class Profile(Base, TimestampMixin):
     """
-    Perfil de user do sistema.
+    System user profile.
 
-    Esta tabela e sincronizada with auth.users do Supabase.
-    O id e o mesmo do user in the Supabase Auth.
+    This table is synchronized with the Supabase auth.users.
+    The id is the same as the user's id in Supabase Auth.
     """
 
     __tablename__ = "profiles"
@@ -46,7 +46,7 @@ class Profile(Base, TimestampMixin):
         foreign_keys="ProjectMember.user_id",
     )
 
-    # Integracao Zotero
+    # Zotero integration
     zotero_integration: Mapped["ZoteroIntegration | None"] = relationship(  # type: ignore  # noqa: F821
         "ZoteroIntegration",
         back_populates="user",

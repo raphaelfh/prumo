@@ -93,7 +93,7 @@ function Outside({k}: {k: CalibrationKeyRead}) {
   ] as const;
   return (
     <div className="flex flex-col gap-1">
-      <h4 className="text-xs font-medium text-muted-foreground">{t('screeningAi', 'outsideTitle')}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{t('screeningAi', 'outsideTitle')}</h4>
       <table className="w-full max-w-md text-[13px]">
         <tbody>
           {rows.map(([label, n]) => (
@@ -115,7 +115,7 @@ function Disagreements({k}: {k: CalibrationKeyRead}) {
   const withheld = k.disagreements_withheld ?? 0;
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-xs font-medium text-muted-foreground">{t('screeningAi', 'disagreementsTitle')}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{t('screeningAi', 'disagreementsTitle')}</h4>
       {listed.length === 0 && withheld === 0 && (
         <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'disagreementsNone')}</p>
       )}
@@ -159,7 +159,7 @@ function KeyBlock({k}: {k: CalibrationKeyRead}) {
     .replace('{{revision}}', String(k.prompt.protocol_revision));
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-[13px] font-medium text-foreground">{heading}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{heading}</h3>
       <Matrix k={k} />
       <table className="w-full max-w-md text-[13px]">
         <caption className="sr-only">{t('screeningAi', 'figuresCaption')}</caption>
@@ -204,7 +204,7 @@ export function CalibrationReport({projectId}: {projectId: string}) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2 id={headingId} className="text-sm font-medium text-foreground">
+      <h2 id={headingId} className="text-sm font-semibold text-foreground">
         {t('screeningAi', 'calibrationHeading')}
       </h2>
       {query.isPending && <LoadingState />}

@@ -12,9 +12,14 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.core.logging import get_logger
+from app.infrastructure.storage import StorageAdapter
+from app.infrastructure.storage.base import StorageError
+from app.infrastructure.storage.keys import is_plain_key
 from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
@@ -23,6 +28,42 @@ logger = get_logger(__name__)
 
 
 PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
+ARTICLES_BUCKET = "articles"
+
+
+class StorageUnavailableError(AppError):
+    """Storage could not say whether the object exists; nothing was registered."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="STORAGE_UNAVAILABLE",
+            message="Storage is temporarily unavailable, so the upload could not be verified. Retry shortly.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
+class UploadedObjectSizeMismatchError(AppError):
+    """The registered byte size is not the size of the object in storage."""
+
+    def __init__(self, storage_key: str) -> None:
+        super().__init__(
+            code="UPLOADED_OBJECT_SIZE_MISMATCH",
+            message="The uploaded file's size does not match the size sent; upload it again before registering.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            details={"storage_key": storage_key},
+        )
+
+
+class UploadedObjectMissingError(AppError):
+    """The key to register names no object in the articles bucket (the upload never landed)."""
+
+    def __init__(self, storage_key: str) -> None:
+        super().__init__(
+            code="UPLOADED_OBJECT_MISSING",
+            message="The uploaded file was not found in storage; upload it again before registering.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            details={"storage_key": storage_key},
+        )
 
 
 class ParseEnqueueError(Exception):
@@ -31,6 +72,19 @@ class ParseEnqueueError(Exception):
     The row is left as ``parse_failed`` (committed), so the caller maps this to
     a retryable HTTP error and the stored state stays truthful.
     """
+
+
+def key_in_article_path(storage_key: str, project_id: UUID, article_id: UUID) -> bool:
+    """True when ``storage_key`` is a plain key under ``{project}/{article}/``.
+
+    The one predicate binding a client-supplied key to its article: the prefix, then
+    the key's own shape (``is_plain_key``: addressable exactly as written, no
+    escapes, query, fragment, backslash or control characters, no empty, ``.`` or
+    ``..`` segment). The service role bypasses RLS, so this is what keeps a key
+    from reaching another project's object.
+    """
+    prefix = f"{project_id}/{article_id}/"
+    return storage_key.startswith(prefix) and is_plain_key(storage_key)
 
 
 class ArticleFileService:
@@ -62,8 +116,15 @@ class ArticleFileService:
         file_role: str,
         user_id: str,
         trace_id: str | None,
+        storage: StorageAdapter,
     ) -> ArticleFile:
         """Create the ``article_files`` row and enqueue its parse.
+
+        The object must already exist at ``storage_key`` in the articles bucket: the key
+        is a client claim, so a missing object raises :class:`UploadedObjectMissingError` (a size that differs
+        from the claimed one raises :class:`UploadedObjectSizeMismatchError`; a storage
+        failure raises :class:`StorageUnavailableError`) before any row is written. Binding the key to the article's prefix is the
+        caller's (the endpoint's) job.
 
         The browser already stored the object, so the row is the only handle on
         those bytes: it is kept whatever the queue does. A parse that could not
@@ -71,13 +132,22 @@ class ArticleFileService:
         through :meth:`reparse`) and the caller reports that status; this never
         raises for it.
         """
+        try:
+            stored_bytes = await storage.object_size(ARTICLES_BUCKET, storage_key)
+        except StorageError as exc:
+            logger.warning("article_file_storage_check_failed", error=str(exc), trace_id=trace_id)
+            raise StorageUnavailableError from exc
+        if stored_bytes is None:
+            raise UploadedObjectMissingError(storage_key)
+        if bytes_ is not None and bytes_ != stored_bytes:
+            raise UploadedObjectSizeMismatchError(storage_key)
         article_file = ArticleFile(
             project_id=project_id,
             article_id=article_id,
             file_type=file_type,
             storage_key=storage_key,
             original_filename=original_filename,
-            bytes=bytes_,
+            bytes=stored_bytes,
             file_role=file_role,
         )
         await self._repo.create(article_file)

@@ -1,17 +1,17 @@
 """
 SQLAlchemy Models.
 
-Exporta todos os modelos for facilitar importacao e
-garantir que o Alembic detecte todas as tabelas.
+Exports all models to ease importing and
+to make sure Alembic detects every table.
 
-IMPORTANTE: A ordem de importacao importa!
-- Modelos base primeiro (Base, BaseModel)
-- Modelos sem dependencias (User, Project)
-- Modelos que dependem de outros (Article, Extraction, etc.)
+IMPORTANT: import order matters!
+- Base models first (Base, BaseModel)
+- Models without dependencies (User, Project)
+- Models that depend on others (Article, Extraction, etc.)
 """
 
-# Base models primeiro
-# Modelos que dependem of the anteriores
+# Base models first
+# Models that depend on the previous ones
 from app.models.agent_action import AgentAction
 from app.models.ai_usage_ledger import AiUsageLedger
 from app.models.article import Article, ArticleFile, FileRole
@@ -68,34 +68,34 @@ from app.models.screening import ScreeningArbitration, ScreeningAssignment, Scre
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 
-# Modelos sem dependencias (ou with dependencias minimas)
+# Models without dependencies (or with minimal dependencies)
 from app.models.user import Profile
 
 
-# Forca o registro de todas as tabelas in the metadata
-# Isso garante que todas as foreign keys sejam resolvidas corretamente
+# Force every table to be registered in the metadata
+# This ensures all foreign keys are resolved correctly
 def _prepare_metadata() -> None:
     """
-    Prepara o metadata do SQLAlchemy registrando todas as tabelas.
+    Prepare the SQLAlchemy metadata by registering all tables.
 
-    Isso garante que todas as foreign keys sejam resolvidas corretamente,
-    mesmo quando ha dependencias circulares entre modelos.
+    This ensures all foreign keys are resolved correctly,
+    even when there are circular dependencies between models.
 
-    A estrategia e forcar o processamento de cada modelo in the ordem correta
-    acessando seus atributos de tabela, garantindo que todas as foreign keys
-    sejam resolvidas antes de processar modelos dependentes.
+    The strategy is to force each model to be processed in the correct order
+    by accessing its table attributes, ensuring all foreign keys
+    are resolved before dependent models are processed.
     """
-    # Forcar o processamento de cada modelo in the ordem de dependencia
-    # Isso garante que as tabelas sejam registradas antes de serem referenciadas
+    # Force each model to be processed in dependency order
+    # This ensures tables are registered before they are referenced
 
-    # 1. Profile primeiro (sem dependencias)
+    # 1. Profile first (no dependencies)
     _ = Profile.__table__
 
-    # 2. Project (depende de Profile)
+    # 2. Project (depends on Profile)
     _ = Project.__table__
     _ = ProjectMember.__table__
 
-    # 3. Article (depende de Project)
+    # 3. Article (depends on Project)
     _ = Article.__table__
     _ = ArticleFile.__table__
     _ = ArticleAuthor.__table__
@@ -103,12 +103,12 @@ def _prepare_metadata() -> None:
     _ = ArticleSyncRun.__table__
     _ = ArticleSyncEvent.__table__
 
-    # 4. Extraction models (dependem de Article, Project, etc.)
-    # Apenas acessar o metadata ja forca o processamento de todos
+    # 4. Extraction models (depend on Article, Project, etc.)
+    # Merely accessing the metadata already forces processing of all of them
     _ = Base.metadata.tables
 
 
-# Executar preparacao do metadata apos todas as importacoes
+# Prepare the metadata after all imports
 _prepare_metadata()
 
 __all__ = [

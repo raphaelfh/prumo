@@ -1,10 +1,10 @@
 """
-Testes de integração para queries no banco de dados.
+Integration tests for database queries.
 
-Estes testes validam:
-- Queries de leitura em tabelas existentes
-- Contagem de registros
-- Joins entre tabelas
+These tests validate:
+- Read queries on existing tables
+- Record counts
+- Joins between tables
 """
 
 import pytest
@@ -14,18 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 @pytest.mark.asyncio
 class TestProjectsQueries:
-    """Testes de queries na tabela projects."""
+    """Tests for queries on the projects table."""
 
     async def test_count_projects(self, db_session: AsyncSession) -> None:
-        """Conta projetos existentes."""
+        """Count existing projects."""
         result = await db_session.execute(text("SELECT COUNT(*) FROM projects"))
         row = result.fetchone()
         assert row is not None
-        # Pode ter 0 ou mais projetos
+        # May have 0 or more projects
         assert row[0] >= 0
 
     async def test_select_projects_with_owner(self, db_session: AsyncSession) -> None:
-        """Query de projetos com join no criador."""
+        """Projects query joined with the creator."""
         result = await db_session.execute(
             text("""
                 SELECT p.id, p.name, p.review_type, pr.full_name as owner_name
@@ -35,23 +35,23 @@ class TestProjectsQueries:
             """)
         )
         rows = result.fetchall()
-        # Pode retornar 0 ou mais linhas
+        # May return 0 or more rows
         assert isinstance(rows, list)
 
 
 @pytest.mark.asyncio
 class TestArticlesQueries:
-    """Testes de queries na tabela articles."""
+    """Tests for queries on the articles table."""
 
     async def test_count_articles(self, db_session: AsyncSession) -> None:
-        """Conta artigos existentes."""
+        """Count existing articles."""
         result = await db_session.execute(text("SELECT COUNT(*) FROM articles"))
         row = result.fetchone()
         assert row is not None
         assert row[0] >= 0
 
     async def test_select_articles_with_project(self, db_session: AsyncSession) -> None:
-        """Query de artigos com join no projeto."""
+        """Articles query joined with the project."""
         result = await db_session.execute(
             text("""
                 SELECT a.id, a.title, a.created_at, p.name as project_name
@@ -66,24 +66,24 @@ class TestArticlesQueries:
 
 @pytest.mark.asyncio
 class TestExtractionQueries:
-    """Testes de queries nas tabelas de extração."""
+    """Tests for queries on the extraction tables."""
 
     async def test_count_extraction_templates(self, db_session: AsyncSession) -> None:
-        """Conta templates de extração globais."""
+        """Count global extraction templates."""
         result = await db_session.execute(text("SELECT COUNT(*) FROM extraction_templates_global"))
         row = result.fetchone()
         assert row is not None
         assert row[0] >= 0
 
     async def test_count_extraction_entity_types(self, db_session: AsyncSession) -> None:
-        """Conta tipos de entidade."""
+        """Count entity types."""
         result = await db_session.execute(text("SELECT COUNT(*) FROM extraction_entity_types"))
         row = result.fetchone()
         assert row is not None
         assert row[0] >= 0
 
     async def test_templates_with_entity_types(self, db_session: AsyncSession) -> None:
-        """Query de templates com tipos de entidade."""
+        """Templates query with entity types."""
         result = await db_session.execute(
             text("""
                 SELECT 
@@ -103,10 +103,10 @@ class TestExtractionQueries:
 
 @pytest.mark.asyncio
 class TestIntegrationQueries:
-    """Testes de queries nas tabelas de integração."""
+    """Tests for queries on the integration tables."""
 
     async def test_count_zotero_integrations(self, db_session: AsyncSession) -> None:
-        """Conta integrações Zotero."""
+        """Count Zotero integrations."""
         result = await db_session.execute(text("SELECT COUNT(*) FROM zotero_integrations"))
         row = result.fetchone()
         assert row is not None
@@ -115,10 +115,10 @@ class TestIntegrationQueries:
 
 @pytest.mark.asyncio
 class TestComplexQueries:
-    """Testes de queries complexas com múltiplos joins."""
+    """Tests for complex queries with multiple joins."""
 
     async def test_project_summary_query(self, db_session: AsyncSession) -> None:
-        """Query de resumo de projeto com contagens."""
+        """Project summary query with counts."""
         result = await db_session.execute(
             text("""
                 SELECT 

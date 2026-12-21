@@ -1,7 +1,7 @@
 """
 Pydantic Schemas.
 
-Exporta todos os schemas for facilitar importacao.
+Exports all schemas to ease importing.
 """
 
 from app.schemas.article import (

@@ -274,7 +274,7 @@ export function AISuggestionEvidence(props: AISuggestionEvidenceProps) {
           <Button
             variant="ghost"
             size="sm"
-            className="w-fit gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            className="w-fit gap-1 text-muted-foreground hover:text-foreground"
             onClick={(e) => {
               e.stopPropagation();
               setExpanded((prev) => !prev);

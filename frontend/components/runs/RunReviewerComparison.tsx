@@ -470,7 +470,6 @@ function ResolveTable({
               variant={filter === c.id ? 'secondary' : 'ghost'}
               aria-pressed={filter === c.id}
               onClick={() => setFilter(c.id)}
-              className="h-7 text-xs"
               data-testid={`consensus-filter-${c.id}`}
             >
               {c.label}
@@ -647,7 +646,6 @@ function ResolveRow({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-6 text-xs"
                       disabled={disabled}
                       aria-label={t('consensus', 'adoptValueAria')}
                       onClick={() =>
@@ -706,7 +704,6 @@ function ResolveRow({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-6 text-xs"
                   disabled={disabled}
                   onClick={() => {
                     setEditing(true);
@@ -731,7 +728,6 @@ function ResolveRow({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-6 text-xs"
                   disabled={disabled}
                   onClick={() => setOverrideOpen(true)}
                   data-testid={`consensus-override-toggle-${row.coordKey}`}
@@ -743,7 +739,6 @@ function ResolveRow({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 text-xs"
                   disabled={disabled}
                   onClick={close}
                   data-testid={`consensus-cancel-edit-${row.coordKey}`}

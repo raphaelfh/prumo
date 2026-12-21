@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import LoggerMixin
 from app.infrastructure.storage import StorageAdapter
+from app.infrastructure.storage.keys import build_article_object_key
 from app.models.article import ArticleFile
 from app.models.article_author import ArticleAuthorLink, ArticleSyncRun
 from app.repositories.article_author_repository import (
@@ -30,7 +31,7 @@ from app.services.zotero_service import ZoteroService, is_article_item
 
 @dataclass
 class ZoteroImportItemResult:
-    """Resultado de importacao de um item."""
+    """Result of importing one item."""
 
     zotero_key: str
     title: str
@@ -42,7 +43,7 @@ class ZoteroImportItemResult:
 
 @dataclass
 class ZoteroImportResult:
-    """Resultado agregado da importacao."""
+    """Aggregated import result."""
 
     total_items: int
     imported: int
@@ -57,12 +58,12 @@ class ZoteroImportResult:
 
 class ZoteroImportService(LoggerMixin):
     """
-    Service for importacao de itens do Zotero.
+    Service for importing Zotero items.
 
-    Responsavel por:
-    - Fetch de itens via ZoteroService
-    - Criacao de articles and files
-    - Upload de PDFs for storage
+    Responsible for:
+    - Fetching items via ZoteroService
+    - Creating articles and files
+    - Uploading PDFs to storage
     """
 
     def __init__(
@@ -112,16 +113,16 @@ class ZoteroImportService(LoggerMixin):
         predefined_items: list[dict[str, Any]] | None = None,
     ) -> ZoteroImportResult:
         """
-        Importa itens de uma collection do Zotero.
+        Import the items of a Zotero collection.
 
         Args:
-            project_id: project.
-            collection_key: Key da collection.
-            max_items: Maximo de itens a importar.
-            import_pdfs: Se deve importar PDFs.
+            project_id: Project ID.
+            collection_key: Collection key.
+            max_items: Maximum number of items to import.
+            import_pdfs: Whether to import PDFs.
 
         Returns:
-            ZoteroImportResult with estatisticas.
+            ZoteroImportResult with statistics.
         """
         self.logger.info(
             "zotero_import_start",
@@ -344,7 +345,7 @@ class ZoteroImportService(LoggerMixin):
         update_existing: bool,
         sync_run_id: UUID,
     ) -> ZoteroImportItemResult:
-        """Processa um item do Zotero."""
+        """Process one Zotero item."""
         zotero_key = item.get("key", "")
         data = item.get("data", {})
         title = data.get("title") or "Untitled"
@@ -422,7 +423,7 @@ class ZoteroImportService(LoggerMixin):
         project_id: UUID,
         zotero_key: str,
     ) -> bool:
-        """Importa o primeiro PDF disponivel for o item."""
+        """Import the first available PDF for the item."""
         try:
             attachments_result = await self._zotero.fetch_attachments(zotero_key)
             attachments = attachments_result.get("attachments", [])
@@ -443,7 +444,15 @@ class ZoteroImportService(LoggerMixin):
             download_result = await self._zotero.download_attachment(attachment_key)
             pdf_bytes = base64.b64decode(download_result["base64"])
 
-            storage_key = f"{project_id}/{article_id}/{download_result['filename']}"
+            filename = download_result.get("filename")
+            # Re-sync idempotency: the key is no longer the filename, so ask the rows that
+            # recorded it (legacy rows keyed by filename carry the same original_filename).
+            if any(
+                f.original_filename == filename
+                for f in await self._article_files.list_for_article_ordered(article_id)
+            ):
+                return False
+            storage_key = build_article_object_key(project_id, article_id, filename)
             await self.storage.upload(
                 bucket="articles",
                 path=storage_key,
@@ -456,7 +465,7 @@ class ZoteroImportService(LoggerMixin):
                 article_id=article_id,
                 file_type=download_result.get("content_type", "application/pdf"),
                 storage_key=storage_key,
-                original_filename=download_result.get("filename"),
+                original_filename=filename,
                 bytes=len(pdf_bytes),
                 file_role="MAIN",
             )

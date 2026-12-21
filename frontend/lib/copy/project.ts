@@ -26,6 +26,8 @@ export const project = {
 
     // Project settings page
     settingsLoading: 'Loading settings…',
+    settingsSectionsAria: 'Configuration sections',
+    protocolSectionsAria: 'Protocol sections',
     settingsSaveChanges: 'Save changes',
     settingsSaving: 'Saving…',
     settingsSaveSuccess: 'Changes saved successfully!',

@@ -191,7 +191,7 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
-              className="group w-full justify-start gap-1.5 px-2 font-normal text-muted-foreground hover:text-foreground"
+              className="group w-full justify-start gap-1.5 font-normal text-muted-foreground hover:text-foreground"
             >
               {/* Radix puts data-state on the TRIGGER, which is this button —
                   so the group is the button, not a wrapper. */}

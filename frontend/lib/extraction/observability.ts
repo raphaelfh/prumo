@@ -40,9 +40,6 @@ const CONFIG = {
 
     // Enable performance metrics
   enableMetrics: true,
-
-    // Send to analytics (Sentry, etc.)
-  enableAnalytics: false,
 };
 
 // =================== STORAGE ===================
@@ -187,11 +184,6 @@ class ExtractionLogger {
     if (CONFIG.enableConsole) {
       this.consoleLog(entry);
     }
-
-      // Send to analytics if error and enabled
-    if (level === 'error' && CONFIG.enableAnalytics && error) {
-      this.sendToAnalytics(entry);
-    }
   }
 
   /**
@@ -216,19 +208,6 @@ class ExtractionLogger {
     } else {
       logFn(prefix, entry.message);
     }
-  }
-
-  /**
-   * Sends error to analytics system (Sentry, etc)
-   */
-  private sendToAnalytics(_entry: LogEntry) {
-    // TODO: Integrar com Sentry ou similar
-    // if (window.Sentry) {
-    //   window.Sentry.captureException(entry.error, {
-    //     tags: { operation: entry.operation },
-    //     extra: entry.context
-    //   });
-    // }
   }
 }
 
@@ -383,10 +362,10 @@ function exportLogs(): string {
   }, null, 2);
 }
 
-// =================== HELPER PARA DEBUGGING ===================
+// =================== DEBUGGING HELPER ===================
 
 /**
- * Adicionar logs ao window para debug no console
+ * Expose logs on window for console debugging
  */
 if (import.meta.env.DEV) {
   (window as any).extractionDebug = {

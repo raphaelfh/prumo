@@ -113,7 +113,7 @@ export function ListFilterPanel({
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="w-full text-[12px] text-muted-foreground"
+                    className="w-full text-muted-foreground"
                     onClick={() => {
                         const next: FilterValues = {};
                         fields.forEach((f) => {

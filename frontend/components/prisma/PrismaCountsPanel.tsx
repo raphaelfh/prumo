@@ -32,7 +32,7 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">
         {title}
       </h3>
       <table className="w-full text-[13px]">
@@ -175,7 +175,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
-      <h2 className="text-sm font-medium text-foreground">{t('screening', 'prismaTitle')}</h2>
+      <h2 className="text-sm font-semibold text-foreground">{t('screening', 'prismaTitle')}</h2>
       <CountsSection title={t('screening', 'prismaIdentification')} lines={identificationLines(counts)} />
       {counts.externally_selected > 0 && (
         <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />

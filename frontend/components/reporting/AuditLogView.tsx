@@ -64,7 +64,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
   return (
     <section aria-labelledby={headingId} className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 id={headingId} className="text-sm font-medium text-foreground">
+        <h2 id={headingId} className="text-sm font-semibold text-foreground">
           {t('reporting', 'auditTitle')}
         </h2>
         <div className="flex gap-1">

@@ -31,7 +31,6 @@ export function AISuggestionActions({
           label={isAccepted ? t('shared', 'suggestionAccepted') : t('shared', 'acceptSuggestion')}
           onClick={onAccept}
           className={cn(
-            "rounded-full",
             isAccepted && "ring-1 ring-success bg-success/10",
             "text-success hover:text-success hover:bg-success/10"
           )}
@@ -44,7 +43,6 @@ export function AISuggestionActions({
           label={isRejected ? t('shared', 'suggestionRejected') : t('shared', 'rejectSuggestion')}
           onClick={onReject}
           className={cn(
-            "rounded-full",
             isRejected && "ring-1 ring-destructive bg-destructive/10",
             "text-destructive hover:text-destructive hover:bg-destructive/10"
           )}

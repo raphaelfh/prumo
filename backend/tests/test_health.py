@@ -90,6 +90,6 @@ async def test_response_time_header_present(client: AsyncClient) -> None:
     assert response.status_code == 200
     assert "x-response-time" in response.headers
 
-    # Deve ser um valor com "ms"
+    # Must be a value containing "ms"
     time_str = response.headers["x-response-time"]
     assert "ms" in time_str

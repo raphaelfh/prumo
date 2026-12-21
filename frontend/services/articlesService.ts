@@ -12,6 +12,7 @@
  */
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
+import {ApiError} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {deleteOne} from '@/lib/supabase/baseRepository';
 import {detectFileFormat} from '@/lib/file-validation';
@@ -265,6 +266,9 @@ export interface UploadFileParams {
   role: FileRole;
 }
 
+/** Files whose bytes are in storage but whose registration has not succeeded yet. */
+const landedUploads = new WeakMap<File, {articleId: string; storageKey: string}>();
+
 /**
  * What a successful upload tells the caller: the file is saved either way, and
  * `parseQueued` is false when the server could not schedule its parse (the row
@@ -283,24 +287,40 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
   return toResult(async () => {
     const detectedFormat = detectFileFormat(params.file);
 
-    const {error: uploadError} = await supabase.storage
-      .from('articles')
-      .upload(params.storageKey, params.file);
+    // A retry of the same File re-sends only the register step under the key whose
+    // bytes already landed; a new key would orphan that object (nothing can delete it).
+    const landed = landedUploads.get(params.file);
+    const storageKey = landed?.articleId === params.articleId ? landed.storageKey : params.storageKey;
+    if (storageKey !== landed?.storageKey) {
+      const {error: uploadError} = await supabase.storage
+        .from('articles')
+        .upload(storageKey, params.file);
 
-    if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
+      if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
+      landedUploads.set(params.file, {articleId: params.articleId, storageKey});
+    }
 
     // No storage rollback on a failed registration: no row exists then, and the
     // storage DELETE policy requires a matching article_files row, so the delete
     // would be denied silently. A registered file whose parse could not be queued
     // answers 201 with `parse_failed`; its bytes are what reparse recovers.
-    const registered = await confirmArticleFileUpload({
-      articleId: params.articleId,
-      storageKey: params.storageKey,
-      originalFilename: params.file.name,
-      contentType: detectedFormat,
-      bytes: params.file.size,
-      fileRole: params.role,
-    });
+    let registered: ArticleFileResponse;
+    try {
+      registered = await confirmArticleFileUpload({
+        articleId: params.articleId,
+        storageKey,
+        originalFilename: params.file.name,
+        contentType: detectedFormat,
+        bytes: params.file.size,
+        fileRole: params.role,
+      });
+    } catch (err) {
+      // 4xx: the object itself was refused (missing, wrong size, bad key), so a retry
+      // must upload afresh. Anything else (503, network) keeps the key for a re-register.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) landedUploads.delete(params.file);
+      throw err;
+    }
+    landedUploads.delete(params.file);
     return {parseQueued: registered.extractionStatus !== 'parse_failed'};
   }, 'articlesService.uploadArticleFile');
 }

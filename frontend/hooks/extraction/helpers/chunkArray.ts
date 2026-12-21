@@ -6,11 +6,11 @@
  */
 
 /**
- * Divide um array em chunks de tamanho fixo
+ * Splits an array into fixed-size chunks
  * 
- * @param array - Array a ser dividido
- * @param chunkSize - Tamanho de cada chunk
- * @returns Array de chunks
+ * @param array - Array to split
+ * @param chunkSize - Size of each chunk
+ * @returns Array of chunks
  * 
  * @example
  * ```ts

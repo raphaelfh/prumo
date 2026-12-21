@@ -1,5 +1,5 @@
 /**
- * Valor sugerido truncado com tooltip
+ * Suggested value truncated with a tooltip
  * Shared reusable component
  */
 

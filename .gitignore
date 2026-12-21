@@ -23,7 +23,7 @@ build/
 !.env.template
 !.env.e2e.example
 
-# Supabase Edge Functions - variáveis de ambiente
+# Supabase Edge Functions - environment variables
 supabase/functions/.env
 supabase/functions/.env.*
 !supabase/functions/.env.example

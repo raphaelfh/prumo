@@ -1,6 +1,6 @@
+import {t} from '@/lib/copy';
 import {
     EXTENSION_TO_FORMAT,
-    FILE_ERROR_MESSAGES,
     FILE_FORMATS,
     FILE_UPLOAD_CONFIG,
     type FileFormat,
@@ -40,7 +40,7 @@ export function validateFile(file: File | null): FileValidationResult {
   if (!file) {
     return {
       valid: false,
-      error: FILE_ERROR_MESSAGES.NO_FILE_SELECTED
+      error: t('articles', 'fileErrorNoFile')
     };
   }
 
@@ -48,7 +48,7 @@ export function validateFile(file: File | null): FileValidationResult {
   if (file.size > FILE_UPLOAD_CONFIG.MAX_SIZE_BYTES) {
     return {
       valid: false,
-      error: FILE_ERROR_MESSAGES.FILE_TOO_LARGE
+      error: t('articles', 'fileErrorTooLarge').replace('{{max}}', String(FILE_UPLOAD_CONFIG.MAX_SIZE_MB))
     };
   }
 
@@ -63,7 +63,7 @@ export function validateFile(file: File | null): FileValidationResult {
     if (!isValidType) {
       return {
         valid: false,
-          error: `${FILE_ERROR_MESSAGES.INVALID_TYPE}. Allowed types: ${FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(', ')}`
+          error: `${t('articles', 'fileErrorInvalidType')}. ${t('articles', 'fileErrorAllowedTypes').replace('{{types}}', FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(', '))}`
       };
     }
   }
@@ -79,6 +79,22 @@ export function validateFile(file: File | null): FileValidationResult {
 }
 
 
+const MAX_EXTENSION_LENGTH = 10;
+const FALLBACK_EXTENSION = 'bin';
+
+/**
+ * The file's extension as a storage-safe token: lowercase letters and digits only,
+ * bounded, `bin` when the name has none. A raw `split('.').pop()` can carry `%`, `#`,
+ * `?`, spaces or a whole dotless filename into the key, and the server refuses keys
+ * with escapes, query or fragment characters.
+ */
+function safeExtension(filename: string): string {
+  if (!filename.includes('.')) return FALLBACK_EXTENSION;
+  const raw = filename.split('.').pop() ?? '';
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, MAX_EXTENSION_LENGTH);
+  return cleaned || FALLBACK_EXTENSION;
+}
+
 /**
  * Generates a unique, safe storage key
  */
@@ -89,8 +105,7 @@ export function generateStorageKey(
 ): string {
   const timestamp = Date.now();
   const randomString = Math.random().toString(36).substring(2, 11);
-  const extension = filename.split('.').pop();
-  const safeFilename = `${timestamp}-${randomString}.${extension}`;
+  const safeFilename = `${timestamp}-${randomString}.${safeExtension(filename)}`;
   
   return `${projectId}/${articleId}/${safeFilename}`;
 }

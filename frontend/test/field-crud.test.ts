@@ -1,16 +1,16 @@
 /**
- * Testes básicos para validação de CRUD de campos
+ * Basic tests for field CRUD validation
  * 
- * Valida se:
- * 1. Estruturas de dados estão corretas
- * 2. Validações básicas funcionam
- * 3. Tipos são consistentes
+ * Checks that:
+ * 1. Data structures are correct
+ * 2. Basic validations work
+ * 3. Types are consistent
  */
 
 import {describe, expect, it} from 'vitest';
 
 describe('Field CRUD Validation', () => {
-  it('deve validar estrutura de campo básico', () => {
+  it('should validate a basic field structure', () => {
     const basicField = {
       id: 'test-field-id',
       name: 'test_field',
@@ -27,7 +27,7 @@ describe('Field CRUD Validation', () => {
     expect(typeof basicField.sort_order).toBe('number');
   });
 
-  it('deve validar tipos de campo diferentes', () => {
+  it('should validate different field types', () => {
     const fieldTypes = ['text', 'number', 'date', 'select', 'multiselect', 'boolean'];
     
     fieldTypes.forEach(type => {
@@ -42,7 +42,7 @@ describe('Field CRUD Validation', () => {
     });
   });
 
-  it('deve validar campo numérico com unidade', () => {
+  it('should validate a numeric field with a unit', () => {
     const numberField = {
       name: 'age_field',
       field_type: 'number',
@@ -54,7 +54,7 @@ describe('Field CRUD Validation', () => {
     expect(numberField.unit).toBe('years');
   });
 
-  it('deve validar campo de seleção com opções', () => {
+  it('should validate a select field with options', () => {
     const selectField = {
       name: 'study_type',
       field_type: 'select',
@@ -68,7 +68,7 @@ describe('Field CRUD Validation', () => {
     expect(selectField.allowed_values).toContain('RCT');
   });
 
-  it('deve validar ordenação de campos', () => {
+  it('should validate field ordering', () => {
     const fields = [
       { name: 'field_1', sort_order: 1 },
       { name: 'field_2', sort_order: 2 },
@@ -82,7 +82,7 @@ describe('Field CRUD Validation', () => {
     expect(sortedFields[2].name).toBe('field_3');
   });
 
-  it('deve validar atualização de campo', () => {
+  it('should validate a field update', () => {
     const originalField = {
       id: 'field-1',
       label: 'Original Label',
@@ -101,6 +101,6 @@ describe('Field CRUD Validation', () => {
     expect(updatedField.label).toBe('Updated Label');
     expect(updatedField.description).toBe('Updated description');
     expect(updatedField.is_required).toBe(true);
-    expect(updatedField.id).toBe(originalField.id); // ID não muda
+    expect(updatedField.id).toBe(originalField.id); // ID does not change
   });
 });

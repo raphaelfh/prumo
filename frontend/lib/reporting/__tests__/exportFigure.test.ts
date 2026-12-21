@@ -31,6 +31,26 @@ describe('serializeSvg', () => {
     expect(text).not.toMatch(/@import|@font-face|<style|url\(["']?https?:/);
   });
 
+  it('appends a wrapped footnote below the figure and grows the canvas to hold it', () => {
+    const note = 'The plot shows only the first reports in scope; export the assessment to get every report.';
+    const back = new DOMParser().parseFromString(serializeSvg(svgElement(), note), 'image/svg+xml');
+    const lines = [...back.querySelectorAll('text[data-role="note"]')].map((n) => n.textContent);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(' ')).toBe(note);
+    const root = back.documentElement;
+    const height = Number(root.getAttribute('height'));
+    expect(height).toBeGreaterThan(50);
+    expect(root.getAttribute('viewBox')).toBe(`0 0 100 ${height}`);
+    for (const n of back.querySelectorAll('text[data-role="note"]')) expect(Number(n.getAttribute('y'))).toBeGreaterThan(50);
+    expect(back.querySelectorAll('rect')).toHaveLength(2);
+  });
+
+  it('without a note the figure is untouched', () => {
+    const back = new DOMParser().parseFromString(serializeSvg(svgElement()), 'image/svg+xml');
+    expect(back.querySelector('text[data-role="note"]')).toBeNull();
+    expect(back.documentElement.getAttribute('height')).toBe('50');
+  });
+
   it('does not touch the live element', () => {
     const el = svgElement();
     serializeSvg(el);

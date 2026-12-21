@@ -44,7 +44,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         disabled={disabled}
         aria-label={label}
         aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
-        className={cn('shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted', className)}
+        className={cn('shrink-0 text-muted-foreground hover:text-foreground', className)}
         {...props}
       >
         {icon}
@@ -66,14 +66,10 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
           <span className="flex items-center gap-1.5">
             <span>{tooltip ?? label}</span>
             {shortcut ? (
-              <KbdBadge
-                keys={[...shortcut]}
-                variant={shortcutVariant}
-                className="border-background/20 bg-background/10 text-background/80"
-              />
+              <KbdBadge keys={[...shortcut]} variant={shortcutVariant} />
             ) : null}
           </span>
-          {hint ? <span className="block text-background/70">{hint}</span> : null}
+          {hint ? <span className="block text-muted-foreground">{hint}</span> : null}
         </TooltipContent>
       </Tooltip>
     );

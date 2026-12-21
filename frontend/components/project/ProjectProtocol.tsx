@@ -38,12 +38,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {cn} from '@/lib/utils';
-import {PageHeader} from '@/components/patterns/PageHeader';
+import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {useAiContext} from '@/hooks/project/useAiContext';
 import type {Json} from '@/integrations/supabase/types';
+import {SectionLayout} from '@/components/settings/SectionLayout';
 import {t} from '@/lib/copy';
 
 import {ReviewQuestionSection} from './settings/ReviewQuestionSection';
@@ -169,72 +169,52 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
     toast.success(t('protocol', 'exportedSuccess'));
   };
 
+  const actions = (
+    <div className="flex items-center gap-1.5">
+      {project && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleCopyProspero()}
+            title={t('protocol', 'copyProspero')}
+          >
+            <Copy className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[48rem]/headerbar:not-sr-only">{t('protocol', 'copyProspero')}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleExportProspero}
+            title={t('protocol', 'exportProspero')}
+          >
+            <Download className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[48rem]/headerbar:not-sr-only">{t('protocol', 'exportProspero')}</span>
+          </Button>
+        </>
+      )}
+      {isManager && hasUnsavedChanges && (
+        <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0">
+          <Save className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+          <span className="sr-only @[48rem]/headerbar:not-sr-only">
+            {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
+          </span>
+        </Button>
+      )}
+    </div>
+  );
+
+  // The top bar's slot at every width: no second bar, and the first edit moves nothing.
+  useSetHeaderActions(actions);
+
   return (
     <div className="@container/view h-full flex flex-col bg-background">
-      <PageHeader
-        className="px-4 lg:px-6"
-        actions={
-          <div className="flex items-center gap-1.5">
-            {project && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void handleCopyProspero()}
-                  title={t('protocol', 'copyProspero')}
-                  className="text-[13px]"
-                >
-                  <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleExportProspero}
-                  title={t('protocol', 'exportProspero')}
-                  className="text-[13px]"
-                >
-                  <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
-                </Button>
-              </>
-            )}
-            {isManager && hasUnsavedChanges && (
-              <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0 text-[13px]">
-                <Save className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
-                {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
-              </Button>
-            )}
-          </div>
-        }
-      />
-
-      <div className="flex-1 flex flex-col overflow-hidden @[42rem]/view:flex-row">
-        <aside className="shrink-0 overflow-x-auto border-b border-border/40 @[42rem]/view:w-56 @[42rem]/view:overflow-y-auto @[42rem]/view:border-b-0 @[42rem]/view:border-r">
-          <nav className="flex gap-1 px-4 py-2 @[42rem]/view:block @[42rem]/view:space-y-0.5 @[42rem]/view:px-2 @[42rem]/view:py-4">
-            {SECTIONS.map((section) => {
-              const Icon = section.icon;
-              const isActive = activeSection === section.id;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  onClick={() => requestSection(section.id)}
-                  className={cn(
-                    'flex shrink-0 items-center gap-2 whitespace-nowrap px-2 py-1.5 rounded-md text-left text-[13px] font-medium transition-colors duration-75 @[42rem]/view:w-full',
-                    'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-                    isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                  {section.label}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        <main className="min-w-0 flex-1 overflow-y-auto bg-background">
+      <SectionLayout
+        items={SECTIONS}
+        activeId={activeSection}
+        onSelect={requestSection}
+        ariaLabel={t('project', 'protocolSectionsAria')}
+      >
           <div className="w-full p-2">
             {staleFields.length > 0 && (
               <Alert
@@ -289,8 +269,7 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
               <ProtocolAdminSection meta={meta} onChangeMeta={updateMeta} disabled={!isManager} />
             )}
           </div>
-        </main>
-      </div>
+      </SectionLayout>
 
       <AlertDialog open={pendingSection !== null} onOpenChange={(open) => !open && setPendingSection(null)}>
         <AlertDialogContent>

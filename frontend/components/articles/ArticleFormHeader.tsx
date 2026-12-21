@@ -33,12 +33,12 @@ interface ArticleFormActionsProps {
 export function ArticleFormActions({mode, saving, disabled, onCancel, onSave}: ArticleFormActionsProps) {
     return (
         <div className="flex items-center gap-2" data-testid="article-form-actions">
-            <Button variant="outline" size="sm" className="h-8 px-3 text-[12px]" onClick={onCancel}>
+            <Button variant="outline" size="sm" onClick={onCancel}>
                 {t('common', 'cancel')}
             </Button>
             <Button
                 size="sm"
-                className="h-8 px-3 text-[12px] font-medium"
+                className="font-medium"
                 onClick={onSave}
                 disabled={disabled}
             >

@@ -1,7 +1,7 @@
 """
 Article Models.
 
-Modelos for articles cientificos and seus files.
+Models for scientific articles and their files.
 """
 
 from datetime import datetime
@@ -23,9 +23,9 @@ if TYPE_CHECKING:
 
 class FileRole(str, PyEnum):
     """
-    Papel/tipo do file do article.
+    Role/type of the article file.
 
-    Valores alinhados with o enum 'file_role' in the PostgreSQL.
+    Values aligned with the PostgreSQL 'file_role' enum.
     """
 
     MAIN = "MAIN"
@@ -39,17 +39,17 @@ class FileRole(str, PyEnum):
 
 class Article(BaseModel):
     """
-    Artigo cientifico incluido em um project de revisao.
+    Scientific article included in a review project.
 
-    Contem metadata bibliograficos completos.
+    Holds the complete bibliographic metadata.
 
-    Indices:
-    - project_id: FK for project (index=True)
-    - (publication_year, journal_title): busca por ano/periodico
-    - title: trigram for busca por similaridade
-    - keywords, mesh_terms: GIN for busca em arrays
-    - source_payload: GIN for busca em JSONB
-    - (project_id, zotero_item_key): unique parcial
+    Indexes:
+    - project_id: FK to project (index=True)
+    - (publication_year, journal_title): search by year/journal
+    - title: trigram for similarity search
+    - keywords, mesh_terms: GIN for array search
+    - source_payload: GIN for JSONB search
+    - (project_id, zotero_item_key): partial unique
     """
 
     __tablename__ = "articles"
@@ -61,17 +61,17 @@ class Article(BaseModel):
         index=True,
     )
 
-    # Campos basicos
+    # Basic fields
     title: Mapped[str] = mapped_column(Text, nullable=False)
     abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
     language: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Data de publicacao
+    # Publication date
     publication_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     publication_month: Mapped[int | None] = mapped_column(Integer, nullable=True)
     publication_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    # Informacoes do periodico
+    # Journal information
     journal_title: Mapped[str | None] = mapped_column(Text, nullable=True)
     journal_issn: Mapped[str | None] = mapped_column(String, nullable=True)
     journal_eissn: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -86,14 +86,14 @@ class Article(BaseModel):
     open_access: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     license: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Identificadores
+    # Identifiers
     doi: Mapped[str | None] = mapped_column(Text, nullable=True)
     pmid: Mapped[str | None] = mapped_column(Text, nullable=True)
     pmcid: Mapped[str | None] = mapped_column(Text, nullable=True)
     arxiv_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     pii: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # Arrays de texto
+    # Text arrays
     keywords: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     authors: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     mesh_terms: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
@@ -102,20 +102,20 @@ class Article(BaseModel):
     url_landing: Mapped[str | None] = mapped_column(Text, nullable=True)
     url_pdf: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # Metadata adicionais
+    # Additional metadata
     study_design: Mapped[str | None] = mapped_column(String, nullable=True)
     registration: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=True)
     funding: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=True)
     conflicts_of_interest: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_availability: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # Controle de versao and ingestao
+    # Version control and ingestion
     hash_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
     ingestion_source: Mapped[str | None] = mapped_column(String, nullable=True)
     source_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=True)
     row_version: Mapped[int] = mapped_column(BigInteger, default=1, nullable=False)
 
-    # Campos Zotero
+    # Zotero fields
     zotero_item_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     zotero_collection_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     zotero_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -147,26 +147,26 @@ class Article(BaseModel):
         back_populates="article",
     )
 
-    # Indices definidos via __table_args__ (Infrastructure as Code)
+    # Indexes defined via __table_args__ (Infrastructure as Code)
     __table_args__ = (
-        # Indice composto for busca por ano/periodico
+        # Composite index for search by year/journal
         Index("idx_articles_biblio", "publication_year", "journal_title"),
-        # Indice trigram for busca por similaridade in the titulo
-        # Requer extensao pg_trgm habilitada
+        # Trigram index for title similarity search
+        # Requires the pg_trgm extension to be enabled
         Index(
             "idx_articles_trgm_title",
             "title",
             postgresql_using="gin",
             postgresql_ops={"title": "gin_trgm_ops"},
         ),
-        # Indices GIN for arrays (busca eficiente with @> and &&)
+        # GIN indexes for arrays (efficient search with @> and &&)
         Index("idx_articles_keywords", "keywords", postgresql_using="gin"),
         Index("idx_articles_mesh", "mesh_terms", postgresql_using="gin"),
-        # Indice GIN for JSONB
+        # GIN index for JSONB
         Index("idx_articles_source_payload_gin", "source_payload", postgresql_using="gin"),
-        # NOTA: o unique partial index uq_articles_project_zotero_item e gerenciado
-        # via SQL in the migration inicial (CREATE UNIQUE INDEX ... WHERE zotero_item_key IS NOT NULL).
-        # Nao definir UniqueConstraint aqui for evitar conflito with autogenerate.
+        # NOTE: the partial unique index uq_articles_project_zotero_item is managed
+        # via SQL in the initial migration (CREATE UNIQUE INDEX ... WHERE zotero_item_key IS NOT NULL).
+        # Do not define a UniqueConstraint here, to avoid conflicts with autogenerate.
         {"schema": "public"},
     )
 
@@ -176,11 +176,11 @@ class Article(BaseModel):
 
 class ArticleFile(BaseModel):
     """
-    Arquivo PDF or outro documento associado a um article.
+    PDF or other document associated with an article.
 
-    Indices:
-    - project_id, article_id: FKs indexadas
-    - (article_id, file_role): busca por tipo de file
+    Indexes:
+    - project_id, article_id: indexed FKs
+    - (article_id, file_role): search by file type
     """
 
     __tablename__ = "article_files"
@@ -217,7 +217,7 @@ class ArticleFile(BaseModel):
     content_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
     content_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
-    # Status de extraction
+    # Extraction status
     extraction_status: Mapped[str] = mapped_column(
         String,
         default="pending",
@@ -241,9 +241,9 @@ class ArticleFile(BaseModel):
         passive_deletes=True,
     )
 
-    # Indices definidos via __table_args__
+    # Indexes defined via __table_args__
     __table_args__ = (
-        # Indice composto for busca por article and tipo de file
+        # Composite index for search by article and file type
         Index("idx_article_files_article_role", "article_id", "file_role"),
         {"schema": "public"},
     )

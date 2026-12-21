@@ -1,6 +1,7 @@
-import { Children, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { NotificationCenter } from '@/components/navigation/NotificationCenter';
+import { countUnreadJobs, useBackgroundJobs } from '@/stores/useBackgroundJobs';
 import { t } from '@/lib/copy';
 import { Menu, MenuItem } from './Menu';
 import { Help, HelpDialog } from './Help';
@@ -12,6 +13,8 @@ interface UtilityProps {
    * TOP of the kebab, above the folded help item.
    */
   children?: ReactNode;
+  /** Narrow-bar fold of the source-panel toggle (the bar hides its own button there). */
+  onTogglePanel?: () => void;
 }
 
 /**
@@ -20,7 +23,7 @@ interface UtilityProps {
  * The full-screen run pages have no global Topbar, so notifications + help must
  * live here. The cluster degrades by width to keep the bar from crowding:
  *
- * - **Bell** is inline at every width — its badge/active-job dot must stay
+ * - **Bell** is inline when wide and folds into the kebab when narrow (see below); its badge/active-job dot stays
  *   glanceable, and nesting its dropdown inside the kebab is awkward.
  * - **Help** is inline when the header is wide and **folds into the kebab**
  *   ("three dots") when it is narrow. The fold is driven by a measured header
@@ -38,10 +41,11 @@ interface UtilityProps {
  * is the accepted price of a single entry point; re-adding a trigger here is
  * what this change removed.
  */
-export function Utility({ children }: UtilityProps) {
+export function Utility({ children, onTogglePanel }: UtilityProps) {
   const { ref, compact } = useHeaderCompact();
   const [helpOpen, setHelpOpen] = useState(false);
-  const hasBusinessItems = Children.toArray(children).length > 0;
+  const [bellOpen, setBellOpen] = useState(false);
+  const unread = useBackgroundJobs((s) => countUnreadJobs(s.jobs, s.lastReadAt));
 
   return (
     <>
@@ -49,11 +53,21 @@ export function Utility({ children }: UtilityProps) {
       <span ref={ref} aria-hidden="true" className="hidden" />
       {/* Separator before the cluster — only when items sit inline. */}
       {!compact && <span className="mx-1 h-5 w-px bg-border/60" aria-hidden="true" />}
-      <NotificationCenter />
+      {/* Wide: the bell is inline. Narrow: it folds into the kebab (a "Notifications" item with
+          the unread count, a dot on the kebab) which frees the second row for the status label. */}
+      <NotificationCenter folded={compact ? { open: bellOpen, onOpenChange: setBellOpen } : undefined} />
       {!compact && <Help />}
-      <Menu>
+      <Menu attention={compact && unread > 0}>
+        {compact && (
+          <MenuItem onSelect={() => setBellOpen(true)}>
+            {t('navigation', 'notifications')}{unread > 0 ? ` (${unread})` : ''}
+          </MenuItem>
+        )}
         {children}
-        {compact && hasBusinessItems && <DropdownMenuSeparator />}
+        {compact && onTogglePanel && (
+          <MenuItem onSelect={onTogglePanel}>{t('runs', 'togglePanel')}</MenuItem>
+        )}
+        {compact && <DropdownMenuSeparator />}
         {compact && (
           <MenuItem onSelect={() => setHelpOpen(true)}>{t('runs', 'helpButton')}</MenuItem>
         )}

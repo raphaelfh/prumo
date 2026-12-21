@@ -158,7 +158,7 @@ export function RemoveEntryDialog({
             </ul>
           </div>
 
-          {/* Erro */}
+          {/* Error */}
           {error && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />

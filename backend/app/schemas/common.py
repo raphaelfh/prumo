@@ -1,8 +1,8 @@
 """
 Common Schemas.
 
-Schemas compartilhados usados em toda a API.
-Mantem padrao de resposta consistente with Edge Functions anteriores.
+Schemas shared across the whole API.
+Keeps the response shape consistent with the earlier Edge Functions.
 
 API contract — error semantics
 ==============================
@@ -112,22 +112,22 @@ class ErrorDetail(BaseModel):
 
 class ApiResponse(BaseModel, Generic[T]):
     """
-    Response padronizado da API.
+    Standardized API response.
 
-    Mantem compatibilidade with formato usado nas Edge Functions:
+    Compatible with the format used by the earlier Edge Functions:
     ``{ ok: boolean, data?: T, error?: { code, message }, trace_id?: string }``
 
     See module docstring for HTTP-status vs envelope semantics.
     """
 
-    ok: bool = Field(..., description="Indica se a operacao foi bem-sucedida")
-    data: T | None = Field(default=None, description="Dados da resposta")
+    ok: bool = Field(..., description="Whether the operation succeeded")
+    data: T | None = Field(default=None, description="Response data")
     error: ErrorDetail | None = Field(default=None, description="Error details")
-    trace_id: str | None = Field(default=None, description="rastreamento")
+    trace_id: str | None = Field(default=None, description="Trace identifier")
 
     @classmethod
     def success(cls, data: T, trace_id: str | None = None) -> "ApiResponse[T]":
-        """Create resposta de sucesso."""
+        """Create a success response."""
         return cls(ok=True, data=data, trace_id=trace_id)
 
     @classmethod
@@ -154,22 +154,22 @@ class ApiResponse(BaseModel, Generic[T]):
 
 
 class PaginatedResponse(BaseModel, Generic[T]):
-    """Response paginada for listagens."""
+    """Paginated response for list endpoints."""
 
-    items: list[T] = Field(..., description="List de itens")
-    total: int = Field(..., description="Total de itens disponiveis")
-    page: int = Field(..., description="Pagina atual")
-    page_size: int = Field(..., description="Tamanho da pagina")
-    has_more: bool = Field(..., description="Indica se ha mais paginas")
+    items: list[T] = Field(..., description="List of items")
+    total: int = Field(..., description="Total number of available items")
+    page: int = Field(..., description="Current page")
+    page_size: int = Field(..., description="Page size")
+    has_more: bool = Field(..., description="Whether more pages exist")
 
     @property
     def total_pages(self) -> int:
-        """Calcula total de paginas."""
+        """Total number of pages."""
         return (self.total + self.page_size - 1) // self.page_size
 
 
 class HealthResponse(BaseModel):
-    """Response do health check."""
+    """Health check response."""
 
     status: str = Field(default="healthy")
     version: str = Field(default="0.1.0")

@@ -38,8 +38,7 @@ Headers should be thin (h-12 / 48px) and serve as a navigation anchor, not just 
 Sidebars should feel integrated into the window, not like a separate drawer.
 
 - **Background:** `bg-sidebar` — the `--sidebar-*` tokens flip per theme. Do
-  **not** hardcode `bg-[#fafafa]`/`bg-[#0c0c0c]`. Note
-  `components/layout/ProjectSidebar.tsx` still does; it predates this rule.
+  **not** hardcode `bg-[#fafafa]`/`bg-[#0c0c0c]`.
 - **Active State:** A subtle `bg-muted` or `bg-primary/5`, never a heavy highlight.
 - **Icons:** Always `h-4 w-4` with `strokeWidth={1.5}`.
 - **Collapse is binary:** fully visible or fully hidden (width 0, no icon rail,
@@ -54,34 +53,71 @@ Sidebars should feel integrated into the window, not like a separate drawer.
 - **Padding:** `p-1` for the container, `px-2 py-1.5` for items.
 - **Corner Radius:** `rounded-md` (6px: `--radius` is 8px, `rounded-lg` = 8px, `rounded-md` = 6px, `rounded-sm` = 4px). Fields are `rounded-lg`; see § 9.
 
+### Dark theme ramp
+
+One cool ramp (hue 213-220), stepped by lightness; never a hex in a component.
+
+| Level | Token | HSL | Role |
+|---|---|---|---|
+| Recessed | `--sidebar-background` | 220 45% 3.5% | Sidebars, step rails |
+| Page | `--background` | 215 26% 7% | App canvas |
+| Card | `--card` | 215 25% 9% | Cards on the canvas |
+| Raised | `--popover` | 215 22% 11.5% | Menus, popovers, dialogs: one step lighter than the page |
+| Fill | `--muted`/`--secondary`/`--accent` | 217 19% 15% | Hover and active fills |
+| Hairline | `--border` | 216 14% 21% | Dividers, visible on page, card and popover |
+
+`--input` keeps >= 3:1 on every surface a field sits on. The steps and contrast
+are pinned in `frontend/test/tokens.contrast.test.ts`. Intentionally white:
+the PDF page, exported figures (PRISMA, traffic-light plot).
+
 ### Buttons
 
-**Never write a height into a Button's `className`.** The scale owns height.
-Overriding it is what let five different heights coexist across 254 buttons —
-`sm` used to be `h-9`, which never fit this language, so half the call sites
-routed around it. `scripts/fitness/check_button_scale.py` now fails the build
-on a new override (and it parses the tag, so `className={cn("h-8")}` and an
-`onClick={() => …}` before `className` do not hide one).
+**Never write height, text size, padding, radius or fill into a `<Button>`'s
+`className`.** The scale owns them (`scripts/fitness/check_button_scale.py`
+fails the build, baseline zero; it parses the tag, so `cn(...)` and an
+`onClick={() => …}` before `className` do not hide one). Colour, layout
+(`w-full`, `justify-start`, `shrink-0`) and weight may be passed.
 
-| Size | Height | Use |
-|---|---|---|
-| `sm` | h-7 | **The default** (a Button with no `size` renders it): toolbars, dialog footers, row actions, cards |
-| `xs` | h-6 | Nested density only — inside a popover, inline chips |
-| `default` | h-10 | CTAs only, opted into explicitly: empty states, auth, marketing |
-| `icon` | h-7 w-7 | Icon-only at chrome density |
-| `icon-xs` | h-6 w-6 | Icon-only nested density |
+**Painted size and touch target are separate.** A coarse pointer never paints a
+bigger button; it grows an invisible hit box (`ui/touch.ts`, an `after:` box,
+44px tall, `min-w-11`). Never write `[@media(pointer:coarse)]:h-11` on a text button.
+
+| Size | Desktop | Coarse (painted / target) | Use |
+|---|---|---|---|
+| `sm` | h-7, 13px | h-9, px-3.5, text-sm / 44 | **Default**: toolbars, footers, row actions |
+| `xs` | h-6, 12px | h-8, px-3, 13px / 44 | Nested density: popovers, inline chips |
+| `default` | h-10 | h-10 | CTAs only: empty states, auth |
+| `icon` | 28 square | 36 square / 44 | Icon-only chrome |
+| `icon-xs` | 24 square | 36 square / 44 | Icon-only nested |
+
+One radius for every button: `rounded-lg` (8px). Stacked buttons keep a gap of
+at least 8px so their 44px boxes do not overlap. A `<Button>` is `relative`:
+do not pass `absolute`/`fixed`/`sticky` or your own `after:` to it.
 
 | Variant | Use |
 |---|---|
-| `ghost` | **Every chrome and row action.** No border ever; `hover:bg-accent`, `active:bg-accent/80`. `IconButton` (the icon-only case) uses a muted fill instead — `hover:bg-muted/60`, `active:bg-muted` — for a quieter hover on icon-dense bars. |
-| `outline` | Only the secondary action beside a primary in a dialog footer. |
-| `default` / `destructive` | The one primary action of a footer or an empty state — high contrast (Black in light mode, White in dark mode). |
+| `default` / `destructive` | The one filled primary of a screen or footer: only the step that moves the work forward. Hover `primary-hover`, pressed darker. |
+| `outline` | Cancel or secondary beside the primary. |
+| `ghost` | Every chrome and row action. Nothing at rest; hover a faint `foreground/6` fill, pressed/open (`aria-pressed`, `aria-expanded`, `data-state=open|on`) `foreground/10`. |
 
-Font size lives in the size, not the base, so a dense call site never has to
-override it. Every dense size carries `[@media(pointer:coarse)]:h-11` (and the
-square sizes bump width too) so touch targets reach 44px — that belongs in the
-scale, never at the call site. A square button takes an `icon*` size: dropping
-a height while leaving `w-8` renders a 28×32 rectangle.
+`aria-disabled=true` dims like `disabled`. Dialog footers: outline cancel, then
+exactly one filled primary, same order and size everywhere.
+
+**Icon buttons.** Bare icon at rest (no border, no ring). Hover is a faint
+rounded-lg square, pressed/open a stronger one. One icon size and stroke in a
+toolbar (`h-4 w-4`, `strokeWidth={1.5}`). The square is 28px on desktop, 36px on
+coarse, inside the 44px target. Use `IconButton` (label = name and tooltip).
+
+**Tabs and view switchers are pills** (`ui/pill.ts`, one shared style for `Tabs`,
+`ToggleGroup`, `SectionViewSwitcher`, `SectionLayout`'s phone strip, Dashboard and
+screening status tabs): `rounded-full`, no border, no underline, no box around
+the list. Inactive = muted text on nothing; hover = faint fill; active = stronger
+fill, foreground text. Same weight in every state, so selecting never shifts the
+row. The phone strip is text only; icons return in the desktop rail. Selection is
+a fill, focus is a ring: keep them distinct (§ 4.6).
+
+**Tooltip**: small, `rounded-lg`, popover surface with a hairline border, never
+shown on a coarse pointer.
 
 ## 4. Interaction Patterns
 
@@ -223,6 +259,7 @@ anything under 24×24.
 - [ ] No `TooltipProvider` outside `App.tsx`; no `cursor-pointer`, `cursor-default` or
       `cursor-not-allowed` except in a `peer-*`/`group-*` relation — other cursor
       utilities (`cursor-help`, `cursor-grab`, `col-resize`, `grabbing`) remain legitimate.
+- [ ] Phone check passed: one column, 44px coarse targets, no horizontal scroll at 360/390/430 (§ 10).
 - [ ] Fields follow § 9 (resting border, placeholder, focus ring, growing text area, left labels, no clipped header action).
 - [ ] Configuration lives in a view; a popup is a confirm, a short form or a sheet (§ 8).
 - [ ] Overlays use a `size` and header/body/footer — no size or padding class on the content.
@@ -301,8 +338,9 @@ without saying so. Each rule is checkable; the gates are named.
 9. **Add controls live inside the field.** A field with an add action
    (`TagInput`) is one bordered box with an `IconButton` at its right edge;
    Enter also adds. Removable rows keep their tint with `text-foreground`.
-10. **Header actions never clip.** A `PageHeader` action folds its label to
-    `sr-only` on the `@[<w>]/pageheader` container query (icon stays, `title`
+10. **Header actions never clip.** Page actions live in the top bar's slot
+    (`useSetHeaderActions`) at every width. A label folds to `sr-only` on the
+    `@[48rem]/headerbar` container query (icon stays, `title`
     carries the hover text; never `aria-label`, which replaces the composed
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectProtocol` and
@@ -325,3 +363,32 @@ classes built through variables or `cn()` helpers, spread props, or wrapper
 components. The real guarantee is `tokens.contrast.test.ts` plus the primitives'
 own tests (`field-affordance.test.tsx`); a new wrapper must go through the
 primitives, not re-style a native input.
+
+### Label hierarchy
+
+One style per tier (`ui/typography.ts`; `Label`, `SettingsRow`, `SettingsGroup` and
+`SettingsSection` already use it). A child is never stronger than its parent.
+
+| Tier | Style | Use |
+|---|---|---|
+| Page heading | `text-lg font-semibold` | One per page |
+| Section heading | `SECTION_HEADING` = `text-sm font-semibold text-foreground` | Settings groups, report and panel headings |
+| Field label | `FIELD_LABEL` = `text-[13px] font-medium text-foreground` | Every top-level field: Population, Timing, Project name, Send to the AI. The `Label` primitive default. |
+| Child label | `CHILD_LABEL` = `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |
+| Optional / caption | `OPTIONAL_TAG` = `text-[11px] text-muted-foreground` | "Optional", micro-captions (uppercase filter captions stay 11px muted) |
+
+Never pass a colour or weight to a `Label` to make it quieter or louder; pick the tier.
+
+## 10. Mobile and touch
+
+A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each checkable:
+
+1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
+2. **One column.** A sectioned page (Protocol, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
+3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale and pills reach it through the transparent `after:` hit box of `ui/touch.ts` while painting 36/32px (painted size and target are separate); rail rows, `SectionNavRail` and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
+4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. Action labels fold with `sr-only @[48rem]/headerbar:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
+5. **Breadcrumb.** The current page name is never truncated before an ancestor: the project crumb is capped (`max-w-[7rem]`) on a narrow bar, the section crumb is `shrink-0`.
+6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
+7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).
+8. **No horizontal page scroll.** At 360, 390 and 430 wide `document.documentElement.scrollWidth <= innerWidth` on every page. Check it in the browser loop (Playwright `isMobile: true, hasTouch: true`, which also makes `pointer: coarse` match) and list targets under 44x44 with the target census of § 6.
+

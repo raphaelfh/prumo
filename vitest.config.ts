@@ -32,11 +32,11 @@ export default defineConfig({
       // source, so a stale copy runs its old tests against current code.
       '.claude/worktrees/**',
       '.worktrees/**',
-      // Excluir testes de Edge Functions (Deno) - devem ser executados com deno test
+      // Exclude Edge Function tests (Deno) - they must be run with deno test
       'supabase/functions/**/*.test.ts',
       'supabase/functions/**/*.spec.ts',
       'supabase/functions/**/tests/**',
-      // Excluir testes de bibliotecas em node_modules
+      // Exclude tests of libraries in node_modules
       '**/node_modules/**/*.test.*',
       '**/node_modules/**/*.spec.*',
     ],

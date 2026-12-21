@@ -44,7 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.models.base import Base
 
-# Type var for modelo SQLAlchemy
+# Type var for the SQLAlchemy model
 T = TypeVar("T", bound=Base)
 logger = get_logger(__name__)
 
@@ -68,24 +68,24 @@ class BaseRepository(Generic[T]):
 
     def __init__(self, db: AsyncSession, model: type[T]):
         """
-        Inicializa o repository.
+        Initialize the repository.
 
         Args:
-            db: Sessao async do SQLAlchemy.
-            model: Classe do modelo.
+            db: SQLAlchemy async session.
+            model: Model class.
         """
         self.db = db
         self.model = model
 
     async def get_by_id(self, id: UUID | str) -> T | None:
         """
-        Fetch entidade por ID.
+        Fetch an entity by ID.
 
         Args:
-            id: UUID or string do ID.
+            id: UUID or string ID.
 
         Returns:
-            Entidade encontrada or None.
+            The entity found, or None.
         """
         if isinstance(id, str):
             id = UUID(id)
@@ -206,13 +206,13 @@ class BaseRepository(Generic[T]):
 
     async def exists(self, id: UUID | str) -> bool:
         """
-        Check se entidade existe.
+        Check whether an entity exists.
 
         Args:
-            id: entidade.
+            id: Entity ID.
 
         Returns:
-            True se existe.
+            True if it exists.
         """
         if isinstance(id, str):
             id = UUID(id)
@@ -222,10 +222,10 @@ class BaseRepository(Generic[T]):
 
     async def count(self) -> int:
         """
-        Conta total de entidades.
+        Count the total number of entities.
 
         Returns:
-            Numero total de entidades.
+            Total number of entities.
         """
         result = await self.db.execute(select(func.count()).select_from(self.model))
         return result.scalar_one()

@@ -42,7 +42,7 @@ export function ActiveFilterChips({
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="text-[11px] text-muted-foreground hover:text-foreground h-6 px-1.5"
+                    className="text-muted-foreground hover:text-foreground"
                     onClick={onClearAll}
                 >
                     {clearAllLabel}

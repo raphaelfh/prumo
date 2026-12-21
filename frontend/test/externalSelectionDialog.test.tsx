@@ -77,7 +77,7 @@ describe('ExternalSelectionDialog', () => {
   it('shows a busy status while the preview loads and keeps confirm disabled', async () => {
     vi.mocked(previewExternalSelection).mockReturnValue(new Promise<never>(() => {}));
     renderDialog();
-    expect(await screen.findByRole('status')).toHaveTextContent('Checking the selected reports...');
+    expect(await screen.findByRole('status')).toHaveTextContent('Checking the selected reports…');
     expect(confirm()).toBeDisabled();
   });
 
@@ -226,7 +226,7 @@ describe('ExternalSelectionDialog', () => {
     await screen.findByText('2 reports will be selected');
     await user.type(screen.getByLabelText('Source'), 'Registry');
     await user.click(confirm());
-    const busy = await screen.findByRole('button', {name: 'Selecting...'});
+    const busy = await screen.findByRole('button', {name: 'Selecting…'});
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
   });

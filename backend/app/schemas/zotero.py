@@ -1,7 +1,7 @@
 """
 Zotero Schemas.
 
-Schemas Pydantic for integracao with Zotero API.
+Pydantic schemas for the Zotero API integration.
 """
 
 from datetime import datetime
@@ -23,7 +23,7 @@ class SaveCredentialsRequest(BaseModel):
 
 
 class FetchItemsRequest(BaseModel):
-    """Request for buscar items de uma collection."""
+    """Request to fetch the items of a collection."""
 
     collection_key: str = Field(..., alias="collectionKey", min_length=1)
     limit: int = Field(default=100, ge=1, le=100)
@@ -33,7 +33,7 @@ class FetchItemsRequest(BaseModel):
 
 
 class FetchAttachmentsRequest(BaseModel):
-    """Request for buscar attachments de um item."""
+    """Request to fetch the attachments of an item."""
 
     item_key: str = Field(..., alias="itemKey", min_length=1)
 
@@ -41,7 +41,7 @@ class FetchAttachmentsRequest(BaseModel):
 
 
 class DownloadAttachmentRequest(BaseModel):
-    """Request for download de attachment."""
+    """Request to download an attachment."""
 
     attachment_key: str = Field(..., alias="attachmentKey", min_length=1)
 
@@ -49,7 +49,7 @@ class DownloadAttachmentRequest(BaseModel):
 
 
 class ImportToProjectRequest(BaseModel):
-    """Request for importar items do Zotero for project."""
+    """Request to import Zotero items into a project."""
 
     project_id: str = Field(..., alias="projectId")
     collection_key: str = Field(..., alias="collectionKey")
@@ -95,18 +95,18 @@ class SyncItemResultRequest(BaseModel):
 
 
 class ZoteroCreator(BaseModel):
-    """Autor or criador in the Zotero."""
+    """Author or creator in Zotero."""
 
     creator_type: str = Field(alias="creatorType")
     first_name: str | None = Field(default=None, alias="firstName")
     last_name: str | None = Field(default=None, alias="lastName")
-    name: str | None = None  # Para corporate authors
+    name: str | None = None  # For corporate authors
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class ZoteroItemData(BaseModel):
-    """Dados de um item in the Zotero."""
+    """Data of a Zotero item."""
 
     key: str
     version: int
@@ -116,26 +116,26 @@ class ZoteroItemData(BaseModel):
     abstract_note: str | None = Field(default=None, alias="abstractNote")
     date: str | None = None
 
-    # Campos de publicacao
+    # Publication fields
     publication_title: str | None = Field(default=None, alias="publicationTitle")
     journal_abbreviation: str | None = Field(default=None, alias="journalAbbreviation")
     volume: str | None = None
     issue: str | None = None
     pages: str | None = None
 
-    # Identificadores
+    # Identifiers
     doi: str | None = Field(default=None, alias="DOI")
     issn: str | None = Field(default=None, alias="ISSN")
     url: str | None = None
 
-    # Tags and notas
+    # Tags and notes
     tags: list[dict[str, str]] = []
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 
 
 class ZoteroItem(BaseModel):
-    """Item completo do Zotero."""
+    """Full Zotero item."""
 
     key: str
     version: int
@@ -148,7 +148,7 @@ class ZoteroItem(BaseModel):
 
 
 class ZoteroCollection(BaseModel):
-    """Collection do Zotero."""
+    """Zotero collection."""
 
     key: str
     version: int
@@ -161,7 +161,7 @@ class ZoteroCollection(BaseModel):
 
 
 class ZoteroAttachment(BaseModel):
-    """Attachment do Zotero."""
+    """Zotero attachment."""
 
     key: str
     version: int
@@ -180,7 +180,7 @@ class SaveCredentialsResponse(BaseModel):
 
 
 class TestConnectionResponse(BaseModel):
-    """Response de teste de conexao."""
+    """Connection test response."""
 
     success: bool
     user_name: str | None = None
@@ -190,13 +190,13 @@ class TestConnectionResponse(BaseModel):
 
 
 class ListCollectionsResponse(BaseModel):
-    """Response de listar collections."""
+    """Response for listing collections."""
 
     collections: list[dict[str, Any]]
 
 
 class FetchItemsResponse(BaseModel):
-    """Response de buscar items."""
+    """Response for fetching items."""
 
     items: list[dict[str, Any]]
     total_results: int | None = None
@@ -204,13 +204,13 @@ class FetchItemsResponse(BaseModel):
 
 
 class FetchAttachmentsResponse(BaseModel):
-    """Response de buscar attachments."""
+    """Response for fetching attachments."""
 
     attachments: list[dict[str, Any]]
 
 
 class DownloadAttachmentResponse(BaseModel):
-    """Response de download de attachment."""
+    """Attachment download response."""
 
     base64: str
     filename: str
@@ -219,7 +219,7 @@ class DownloadAttachmentResponse(BaseModel):
 
 
 class ImportResult(BaseModel):
-    """Resultado da importacao de um item."""
+    """Result of importing one item."""
 
     zotero_key: str
     article_id: str | None = None
@@ -229,7 +229,7 @@ class ImportResult(BaseModel):
 
 
 class ImportToProjectResponse(BaseModel):
-    """Response da importacao for project."""
+    """Response for the project import."""
 
     total_items: int
     imported: int

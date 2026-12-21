@@ -1,7 +1,7 @@
 """
-Error Handler Centralizado.
+Centralized error handler.
 
-Set excecoes customizadas and handlers for a API.
+Defines the custom exceptions and the API exception handlers.
 """
 
 from typing import Any
@@ -21,9 +21,9 @@ logger = get_logger(__name__)
 
 class AppError(Exception):
     """
-    Excecao base da aplicacao.
+    Base application exception.
 
-    Todas as excecoes customizadas devem herdar desta classe.
+    All custom exceptions must inherit from this class.
     """
 
     def __init__(
@@ -58,7 +58,7 @@ class NotFoundError(AppError):
 
 
 class ValidationError(AppError):
-    """Erro de validacao."""
+    """Validation error."""
 
     def __init__(
         self,
@@ -75,7 +75,7 @@ class ValidationError(AppError):
 
 
 class AuthenticationError(AppError):
-    """Erro de autenticacao."""
+    """Authentication error."""
 
     def __init__(self, message: str = "Authentication required"):
         super().__init__(
@@ -86,7 +86,7 @@ class AuthenticationError(AppError):
 
 
 class AuthorizationError(AppError):
-    """Erro de autorizacao."""
+    """Authorization error."""
 
     def __init__(self, message: str = "Permission denied"):
         super().__init__(
@@ -97,7 +97,7 @@ class AuthorizationError(AppError):
 
 
 class ConflictError(AppError):
-    """Conflito de data."""
+    """Data conflict."""
 
     def __init__(
         self,
@@ -113,7 +113,7 @@ class ConflictError(AppError):
 
 
 class RateLimitError(AppError):
-    """Rate limit excedido."""
+    """Rate limit exceeded."""
 
     def __init__(
         self,
@@ -129,7 +129,7 @@ class RateLimitError(AppError):
 
 
 class ExternalServiceError(AppError):
-    """Erro em service externo (OpenAI, Zotero, etc)."""
+    """Error in an external service (OpenAI, Zotero, etc.)."""
 
     def __init__(
         self,
@@ -146,7 +146,7 @@ class ExternalServiceError(AppError):
 
 
 class PDFProcessingError(AppError):
-    """Erro in the processamento de PDF."""
+    """Error while processing a PDF."""
 
     def __init__(
         self,
@@ -162,7 +162,7 @@ class PDFProcessingError(AppError):
 
 
 class AIExtractionError(AppError):
-    """Erro in the extraction with IA."""
+    """Error during AI extraction."""
 
     def __init__(
         self,
@@ -182,7 +182,7 @@ class AIExtractionError(AppError):
 
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    """Handler for excecoes AppError."""
+    """Handler for AppError exceptions."""
     trace_id = getattr(request.state, "trace_id", None)
 
     logger.warning(
@@ -209,7 +209,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
-    """Handler for HTTPException do FastAPI."""
+    """Handler for FastAPI HTTPException."""
     trace_id = getattr(request.state, "trace_id", None)
 
     logger.warning(
@@ -316,10 +316,10 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
 
 def register_exception_handlers(app: Any) -> None:
     """
-    Registra todos os exception handlers in the aplicacao.
+    Register all exception handlers on the application.
 
     Args:
-        app: Instancia do FastAPI.
+        app: FastAPI instance.
     """
     app.add_exception_handler(AppError, app_error_handler)
     app.add_exception_handler(HTTPException, http_exception_handler)

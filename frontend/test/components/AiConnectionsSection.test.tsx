@@ -172,7 +172,7 @@ describe('AiConnectionsSection', () => {
     expect(line).toHaveClass('text-[13px]', 'text-destructive');
     expect(container.firstElementChild).toContainElement(line);
     const retry = screen.getByRole('button', {name: t('llmConnections', 'retry')});
-    expect(retry).toHaveClass('active:bg-accent/80');
+    expect(retry).toHaveClass('active:bg-foreground/10');
     expect(retry).not.toHaveClass('border');
   });
 
@@ -187,7 +187,7 @@ describe('AiConnectionsSection', () => {
     expect(item).toHaveTextContent('OpenAI');
     expect(item).toHaveTextContent(t('llmConnections', 'statusUnverified'));
     const add = screen.getByRole('button', {name: t('llmConnections', 'addButton')});
-    expect(add).toHaveClass('active:bg-accent/80');
+    expect(add).toHaveClass('active:bg-foreground/10');
     expect(add).not.toHaveClass('border');
   });
 
@@ -204,7 +204,7 @@ describe('AiConnectionsSection', () => {
     expect(labelInput).toHaveClass('border-input');
     expect(screen.getByRole('button', {name: t('llmConnections', 'saveButton')})).toHaveClass('bg-primary');
     const cancel = screen.getByRole('button', {name: t('llmConnections', 'cancelButton')});
-    expect(cancel).toHaveClass('active:bg-accent/80');
+    expect(cancel).toHaveClass('active:bg-foreground/10');
     const form = screen.getByRole('combobox').closest('form');
     expect(form).toHaveClass('space-y-1');
     expect(form).not.toHaveClass('border');

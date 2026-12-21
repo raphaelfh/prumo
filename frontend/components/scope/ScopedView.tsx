@@ -55,7 +55,7 @@ function ScopeBar({projectId, selection, templateId, isManager}: {
         <span id="scope-note" className="text-[12px] text-muted-foreground">
           {t('scope', 'unconfiguredNote')}{' '}
           {isManager && (
-            <Link className="underline" to={`/projects/${projectId}?tab=screening&screeningTab=settings`}>
+            <Link className="inline-flex items-center underline [@media(pointer:coarse)]:min-h-11" to={`/projects/${projectId}?tab=screening&screeningTab=settings`}>
               {t('scope', 'unconfiguredLink')}
             </Link>
           )}

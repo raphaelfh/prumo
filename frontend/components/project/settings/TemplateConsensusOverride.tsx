@@ -117,7 +117,7 @@ export function TemplateConsensusOverride({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] transition-colors [@media(pointer:coarse)]:min-h-11 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
       >
         {expanded ? (
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />

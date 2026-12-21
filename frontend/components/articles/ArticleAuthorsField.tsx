@@ -225,7 +225,7 @@ export function ArticleAuthorsField({rows, onChange, disabled}: ArticleAuthorsFi
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 text-[11px] text-muted-foreground"
+                    className="text-muted-foreground"
                     onClick={addAtEnd}
                     disabled={disabled}
                 >
