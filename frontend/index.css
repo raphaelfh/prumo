@@ -165,7 +165,7 @@
       --secondary-foreground: 240 5.9% 10%;
 
       --muted: 240 4.8% 95.9%;
-      --muted-foreground: 240 3.8% 46.1%;
+      --muted-foreground: 240 3.8% 40%;
 
       --accent: 240 4.8% 95.9%;
       --accent-foreground: 240 5.9% 10%;
@@ -177,13 +177,17 @@
     --success: 142 71% 25%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
+    /* Status colours serve as TEXT on the page and as a FILL with their own
+       foreground, so each is tuned for >= 4.5:1 in both roles (gate:
+       frontend/test/tokens.contrast.test.ts). Before: destructive 60.2% =
+       3.76:1, warning 50% = 2.14:1, info 48% = 2.85:1 on white. */
+    --warning: 30 95% 30%;
     --warning-foreground: 0 0% 100%;
 
-      --destructive: 0 84.2% 60.2%;
+      --destructive: 0 72% 45%;
       --destructive-foreground: 0 0% 98%;
 
-    --info: 199 89% 48%;
+    --info: 199 89% 30%;
     --info-foreground: 0 0% 100%;
 
     /* AI accent — used by AI suggestion surfaces (FieldInput pending state,
@@ -222,8 +226,11 @@
        tailwind.config.ts:colors.primary.hover. */
     --primary-hover: 240 5.9% 20%;
 
+      /* --border is the hairline DIVIDER; --input is the FIELD boundary and
+         must reach 3:1 (WCAG 1.4.11) on background, card and muted. They were
+         the same token at 1.27:1. */
       --border: 240 5.9% 90%;
-      --input: 240 5.9% 90%;
+      --input: 240 4% 54%;
       --ring: 240 5.9% 10%;
 
     --radius: 0.5rem;
@@ -260,17 +267,20 @@
       --accent: 240 3.7% 15.9%;
       --accent-foreground: 0 0% 98%;
 
+    /* Lifted fills read as text on the dark page, so their foreground is the
+       page colour (dark on light), not white. Before: destructive 30.6% was
+       1.99:1 as text. */
     --success: 142 71% 45%;
-    --success-foreground: 0 0% 100%;
-    
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 100%;
+    --success-foreground: 240 10% 3.9%;
 
-      --destructive: 0 62.8% 30.6%;
-      --destructive-foreground: 0 0% 98%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 240 10% 3.9%;
+
+      --destructive: 0 84% 62%;
+      --destructive-foreground: 240 10% 3.9%;
 
     --info: 199 89% 48%;
-    --info-foreground: 0 0% 100%;
+    --info-foreground: 240 10% 3.9%;
 
     /* AI accent — lifted slightly in dark for legibility on dark surfaces. */
     --ai: 262 83% 68%;
@@ -296,7 +306,7 @@
     --primary-hover: 0 0% 88%;
 
       --border: 240 3.7% 15.9%;
-      --input: 240 3.7% 15.9%;
+      --input: 240 5% 48%;
       --ring: 240 4.9% 83.9%;
 
       --sidebar-background: 240 5.9% 10%;
