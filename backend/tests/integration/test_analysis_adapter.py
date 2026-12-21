@@ -43,8 +43,8 @@ async def test_one_unit_per_model_entry_with_identity_joined_from_the_singleton(
         assert u.identity["outcome"] == "Mortality" and u.identity["timepoint"] == "1 year"
         assert u.joinable and u.measure == "c-statistic" and not u.version_differs
     third = next(u for u in units if u.identity["model"] is None)
-    # The reviewer's unpublished 9.99 is in no unit: only the consensus slot is read.
-    assert all(v.value != 9.99 for u in units for v in u.values)
+    # The reviewer's unpublished 7654.321 is in no unit: only the consensus slot is read.
+    assert all(v.value != 7654.321 for u in units for v in u.values)
     assert not [v for v in third.values if v.role == "estimate"]
 
 

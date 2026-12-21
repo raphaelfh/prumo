@@ -250,7 +250,7 @@ async def build_prediction_fixture(
         field_id=f_est,
         reviewer_id=SEED.reviewer_profile,
         decision=ExtractionReviewerDecisionType.EDIT,
-        value={"value": 9.99},
+        value={"value": 7654.321},
     )
     if finalize:
         await lifecycle.advance_stage(
