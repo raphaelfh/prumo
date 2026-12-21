@@ -172,7 +172,8 @@ def test_failure_names_file_and_per_path_command(tmp_path: Path) -> None:
     assert "run --update-baseline and commit" not in proc.stdout
 
 
-def test_warn_only_exits_zero_on_regression(tmp_path: Path) -> None:
+def test_warn_only_flag_is_gone(tmp_path: Path) -> None:
+    """A mode that turns a red ratchet into exit 0 hides a regression from every caller."""
     _mk(tmp_path, "backend/app/god.py", 90)
     baseline = tmp_path / "bl"
     baseline.write_text("backend/app/god.py:80\n")
@@ -192,6 +193,5 @@ def test_warn_only_exits_zero_on_regression(tmp_path: Path) -> None:
         text=True,
         timeout=15,
     )
-    assert proc.returncode == 0, proc.stdout
-    assert "WARN" in proc.stdout
-    assert "god.py" in proc.stdout
+    assert proc.returncode != 0
+    assert "unrecognized arguments: --warn-only" in proc.stderr
