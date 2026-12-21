@@ -17,7 +17,7 @@
 
 import { useRef } from "react";
 import { useParams } from "react-router";
-import { Loader2 } from "lucide-react";
+import { RunFormSkeleton } from "@/components/runs/RunScreenSkeleton";
 
 import { OverallJudgmentBanner } from "@/components/assessment/OverallJudgmentBanner";
 import { QASectionAccordion } from "@/components/assessment/QASectionAccordion";
@@ -304,10 +304,7 @@ export default function QualityAssessmentFullScreen() {
       ) : null}
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {t("qa", "loadingTemplate")}
-        </div>
+        <RunFormSkeleton label={t("qa", "loadingTemplate")} />
       ) : null}
 
       {showForm && lifecycle.compare.active ? (

@@ -12,7 +12,7 @@ import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
-import {Loader2} from "lucide-react";
+import {ShellSkeleton} from "@/components/layout/RouteSkeleton";
 import {t} from "@/lib/copy";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import React from "react";
@@ -48,11 +48,7 @@ const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Loading component for Suspense
-const PageLoader = () => (
-  <div className="flex items-center justify-center min-h-screen">
-    <Loader2 className="h-8 w-8 animate-spin text-primary" />
-  </div>
-);
+const PageLoader = () => <ShellSkeleton />;
 
 // QueryClient configured with optimized options
 const queryClient = new QueryClient({
