@@ -139,7 +139,12 @@ async def test_all_users_mode_yields_the_same_consensus_only_workbook_without_na
     consensus, all_users = await build(ExportMode.CONSENSUS), await build(ExportMode.ALL_USERS)
     assert _rows(all_users, "Analysis") == _rows(consensus, "Analysis")
     dump = str([list(ws.iter_rows(values_only=True)) for ws in all_users]).lower()
-    for banned in ("7654.321", "integration reviewer", "integration primary", "reviewer secret label"):
+    for banned in (
+        "7654.321",
+        "integration reviewer",
+        "integration primary",
+        "reviewer secret label",
+    ):
         assert banned not in dump
 
 
