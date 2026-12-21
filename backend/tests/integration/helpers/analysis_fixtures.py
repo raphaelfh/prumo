@@ -116,12 +116,14 @@ async def build_prediction_fixture(
     second_estimate: bool = False,
     timepoint_kind: str = "text",
     timepoint_value: object = "1 year",
+    forest_estimate: object = 0.83,
 ) -> PredictionFixture:
     """``unmapped`` drops those roles (a diagnostic-style template without an interval);
     ``timepoint_in_arms`` holds the time point only on a repeating section that is not an
     ancestor of the unit, so no row can be joined to it. ``second_estimate`` adds a second
     estimate field beside lower/upper in the models section (siblings become ambiguous);
-    ``timepoint_kind``/``timepoint_value`` store the time point as another field kind."""
+    ``timepoint_kind``/``timepoint_value`` store the time point as another field kind;
+    ``forest_estimate`` is the published estimate of the second model, verbatim."""
     project_id, template_id, article_id = (
         SEED.primary_project,
         SEED.primary_template,
@@ -200,7 +202,7 @@ async def build_prediction_fixture(
     await publish(outcome_instance, f_time, timepoint_value)
     for instance, name, est, low, high in (
         (m1, "Logistic", 0.81, 0.77, 0.85),
-        (m2, "Forest", 0.83, 0.79, None),
+        (m2, "Forest", forest_estimate, 0.79, None),
     ):
         await publish(instance, f_model, name)
         await publish(instance, f_cohort, "UK Biobank")
