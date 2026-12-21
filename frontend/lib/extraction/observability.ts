@@ -362,10 +362,10 @@ function exportLogs(): string {
   }, null, 2);
 }
 
-// =================== HELPER PARA DEBUGGING ===================
+// =================== DEBUGGING HELPER ===================
 
 /**
- * Adicionar logs ao window para debug no console
+ * Expose logs on window for console debugging
  */
 if (import.meta.env.DEV) {
   (window as any).extractionDebug = {

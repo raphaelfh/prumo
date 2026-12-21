@@ -163,8 +163,7 @@ prumo/
 ├── supabase/migrations/     # Auth + Storage migrations only
 ├── docs/                    # Documentation (Diátaxis)
 ├── scripts/                 # Automation scripts
-├── vercel.json              # Frontend project config
-└── docker-compose.yml       # Optional backend + Postgres containers (not used by `make start`)
+└── vercel.json              # Frontend project config
 ```
 
 ## 🚢 Deployment

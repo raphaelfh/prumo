@@ -1,13 +1,13 @@
 -- =====================================================
 -- MIGRATION: Storage Bucket for Articles
 -- =====================================================
--- Descrição: Cria bucket de storage para arquivos de artigos
--- e suas políticas RLS de acesso
+-- Description: Creates the storage bucket for article files
+-- and its RLS access policies
 -- =====================================================
 
 -- =================== STORAGE BUCKET ===================
 
--- Criar bucket para arquivos de artigos
+-- Create bucket for article files
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('articles',
         'articles',

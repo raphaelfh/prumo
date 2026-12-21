@@ -1,8 +1,8 @@
 """
 Application Configuration.
 
-Manages todas as configuracoes da aplicacao via variaveis de ambiente
-usando Pydantic Settings.
+Manages all application settings through environment variables
+using Pydantic Settings.
 """
 
 from functools import lru_cache
@@ -30,9 +30,9 @@ def _to_asyncpg_url(database_url: str) -> str:
 
 class Settings(BaseSettings):
     """
-    Configuracoes da aplicacao carregadas de variaveis de ambiente.
+    Application settings loaded from environment variables.
 
-    Todas as variaveis podem ser sobrescritas via .env or environment.
+    Every variable can be overridden through .env or the environment.
     """
 
     model_config = SettingsConfigDict(
@@ -171,11 +171,11 @@ class Settings(BaseSettings):
     SUPABASE_ENV: str | None = None
 
     # =================== DATABASE ===================
-    # Connection string do Postgres (Supabase or local)
+    # Postgres connection string (Supabase or local)
     DATABASE_URL: PostgresDsn
     # Direct connection (bypasses PgBouncer) — required for Alembic migrations.
     # Set this to the Supabase "Direct connection" URL (port 5432, db.xxx.supabase.co).
-    # Falls back to DATABASE_URL in local dev where there is in the pooler.
+    # Falls back to DATABASE_URL in local dev where there is no pooler.
     DIRECT_DATABASE_URL: str | None = None
     # The web engine's pool (one gunicorn worker per container). Production
     # reaches the Supabase pooler in session mode, capped at 15 clients: the
@@ -189,7 +189,7 @@ class Settings(BaseSettings):
 
     @property
     def async_database_url(self) -> str:
-        """Return a URL do banco for uso with asyncpg."""
+        """Return the database URL for use with asyncpg."""
         return _to_asyncpg_url(str(self.DATABASE_URL))
 
     @property
@@ -274,7 +274,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # =================== SECURITY ===================
-    # Chave for criptografia de data sensiveis (ex: Zotero API key)
+    # Key for encrypting sensitive data (e.g. Zotero API key)
     ENCRYPTION_KEY: str = "review_hub_default_key_change_me_in_production"
     # SSRF escape hatch for custom LLM endpoints (app/core/net_guard.py):
     # allows private/loopback ranges and plain http. Honored ONLY when
@@ -302,7 +302,7 @@ class Settings(BaseSettings):
 
     @property
     def supabase_env(self) -> str:
-        """Return o ambiente do Supabase (local | production)."""
+        """Return the Supabase environment (local | production)."""
         value = (self.SUPABASE_ENV or "").strip().lower()
         return "local" if value == "local" else "production"
 
@@ -316,9 +316,9 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     """
-    Return instance singleton of the configuracoes.
+    Return the singleton settings instance.
 
-    Usa lru_cache for evitar re-parsing of the variaveis de ambiente.
+    Uses lru_cache to avoid re-parsing the environment variables.
     """
     return Settings()  # type: ignore[call-arg]
 

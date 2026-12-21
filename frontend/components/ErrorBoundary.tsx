@@ -18,7 +18,7 @@ interface ErrorBoundaryProps {
   fallback?: ReactNode;
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
   showDetails?: boolean;
-  context?: string; // Contexto onde o erro ocorreu (ex: "PDF Viewer", "Assessment")
+  context?: string; // Context where the error occurred (e.g. "PDF Viewer", "Assessment")
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       errorInfo,
     });
 
-    // Capturar erro no errorTracker para observabilidade centralizada
+    // Capture the error in errorTracker for centralized observability
     errorTracker.captureError(error, {
       component: this.props.context || 'ErrorBoundary',
       metadata: {
@@ -56,7 +56,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       },
     });
 
-    // Log do erro no console para desenvolvimento (mantido para debug)
+    // Log the error to the console for development (kept for debugging)
     if (import.meta.env.DEV) {
       console.error(`[ErrorBoundary${this.props.context ? ` - ${this.props.context}` : ''}]`, {
         error: error.message,
@@ -67,12 +67,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       });
     }
 
-    // Callback personalizado para tratamento adicional
+    // Custom callback for additional handling
     if (this.props.onError) {
       this.props.onError(error, errorInfo);
     }
 
-    // Toast de erro para feedback imediato
+    // Error toast for immediate feedback
       toast.error(
           t('common', 'errorBoundaryToastTitle') + (this.props.context ? t('common', 'errorBoundaryToastContext').replace('{{context}}', this.props.context) : ''),
           {description: t('common', 'errorBoundaryToastDesc'), duration: 5000}
@@ -118,7 +118,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {/* Detalhes do erro (apenas em desenvolvimento) */}
+              {/* Error details (development only) */}
               {this.props.showDetails && this.state.error && (
                 <details className="rounded-md border p-3 text-sm">
                   <summary className="font-medium text-foreground hover:text-foreground/90">
@@ -178,4 +178,4 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
 // Hook to use error boundary in functional components
 
-// HOC para wrappear componentes com ErrorBoundary
+// HOC to wrap components with ErrorBoundary

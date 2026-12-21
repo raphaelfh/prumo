@@ -36,7 +36,7 @@ class ErrorTrackingService {
   private isDevelopment = import.meta.env.DEV;
 
   /**
-   * Captura e reporta um erro
+   * Captures and reports an error
    */
   captureError(error: Error, context: ErrorContext = {}): string {
     const errorId = this.generateErrorId();

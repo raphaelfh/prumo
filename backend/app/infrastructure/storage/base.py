@@ -1,8 +1,8 @@
 """
 Base Storage Adapter.
 
-Interface abstrata for adapters de storage.
-Permite trocar implementacao (Supabase, S3, local) sem afetar services.
+Abstract interface for storage adapters.
+Allows swapping the implementation (Supabase, S3, local) without affecting services.
 """
 
 from abc import ABC, abstractmethod
@@ -11,25 +11,25 @@ from collections.abc import Sequence
 
 class StorageAdapter(ABC):
     """
-    Interface abstrata for storage de files.
+    Abstract interface for file storage.
 
-    Implementacoes:
+    Implementations:
     - SupabaseStorageAdapter: Supabase Storage
-    - S3StorageAdapter: AWS S3 (futuro)
-    - LocalStorageAdapter: Sistema de files local (dev/testes)
+    - S3StorageAdapter: AWS S3 (future)
+    - LocalStorageAdapter: local file system (dev/tests)
     """
 
     @abstractmethod
     async def download(self, bucket: str, path: str) -> bytes:
         """
-        Faz download de um file.
+        Download a file.
 
         Args:
-            bucket: Nome do bucket.
-            path: Caminho do file in the bucket.
+            bucket: Bucket name.
+            path: File path in the bucket.
 
         Returns:
-            Conteudo do file em bytes.
+            File content as bytes.
 
         Raises:
             FileNotFoundError: If file does not exist.
@@ -46,16 +46,16 @@ class StorageAdapter(ABC):
         content_type: str = "application/octet-stream",
     ) -> str:
         """
-        Faz upload de um file.
+        Upload a file.
 
         Args:
-            bucket: Nome do bucket.
-            path: Caminho de destino in the bucket.
-            data: Conteudo do file.
-            content_type: MIME type do file.
+            bucket: Bucket name.
+            path: Destination path in the bucket.
+            data: File content.
+            content_type: MIME type of the file.
 
         Returns:
-            URL or path do file criado.
+            URL or path of the created file.
 
         Raises:
             StorageError: On upload error.
@@ -65,11 +65,11 @@ class StorageAdapter(ABC):
     @abstractmethod
     async def delete(self, bucket: str, path: str) -> bool:
         """
-        Remove um file.
+        Remove a file.
 
         Args:
-            bucket: Nome do bucket.
-            path: Caminho do file.
+            bucket: Bucket name.
+            path: File path.
 
         Returns:
             True if removed, False if it did not exist.
@@ -102,28 +102,28 @@ class StorageAdapter(ABC):
     @abstractmethod
     async def exists(self, bucket: str, path: str) -> bool:
         """
-        Check se file existe.
+        Check whether a file exists.
 
         Args:
-            bucket: Nome do bucket.
-            path: Caminho do file.
+            bucket: Bucket name.
+            path: File path.
 
         Returns:
-            True se existe.
+            True if it exists.
         """
         pass
 
     @abstractmethod
     async def get_public_url(self, bucket: str, path: str) -> str:
         """
-        Obtem URL publica do file.
+        Get the public URL of a file.
 
         Args:
-            bucket: Nome do bucket.
-            path: Caminho do file.
+            bucket: Bucket name.
+            path: File path.
 
         Returns:
-            URL publica for acesso.
+            Public URL for access.
         """
         pass
 
@@ -152,7 +152,7 @@ class StorageAdapter(ABC):
 
 
 class StorageError(Exception):
-    """Erro generico de storage."""
+    """Generic storage error."""
 
     def __init__(self, message: str, bucket: str = "", path: str = ""):
         self.bucket = bucket
