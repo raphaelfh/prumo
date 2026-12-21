@@ -25,7 +25,6 @@ import {duplicatesQueryOptions} from '@/hooks/screening/useDuplicates';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
-import {cn} from '@/lib/utils';
 import type {screening} from '@/lib/copy/screening';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {excludedReportsCsv} from '@/lib/screening/records';
@@ -244,9 +243,9 @@ export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}
 export function MissingPdfsShortcut({count, active, onToggle}: {count: number; active: boolean; onToggle: () => void}) {
   return (
     <Button
-      variant="outline"
+      variant={active ? 'secondary' : 'outline'}
       size="sm"
-      className={cn('shrink-0', active && 'bg-accent')}
+      className="shrink-0"
       aria-pressed={active}
       onClick={onToggle}
     >

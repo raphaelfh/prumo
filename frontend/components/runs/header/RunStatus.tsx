@@ -112,7 +112,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
 
   return (
     <Popover open={actualOpen} onOpenChange={setOpen}>
-      <div className="flex min-w-0 shrink-0 items-center gap-2">
+      <div className="mr-auto flex min-w-0 shrink-0 items-center gap-2 @[40rem]/headerbar:mr-0">
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
@@ -120,11 +120,14 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
             aria-label={t('runs', 'runStatusChipLabel').replace('{{stage}}', chipLabel)}
             data-testid="run-stage-current"
             data-stage={cs}
-            className="h-7 shrink-0 gap-1.5 rounded-full border border-border/60 px-2.5 text-[13px] font-medium"
+            className="shrink-0 gap-1.5 font-medium"
           >
             <span className={cn('h-[7px] w-[7px] rounded-full', DOT_BG[cs])} aria-hidden="true" />
-            <span className="hidden @[58rem]/headerbar:inline">{chipLabel}</span>
-            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[58rem]/headerbar:block" aria-hidden="true" />
+            {/* Label shows when the bar has room: 26rem+ on the phone's second row (it is
+                the only thing on that row's left), folds away on the one-row mid widths
+                (40-58rem) and returns at 58rem. Below that it is a plain ghost icon button. */}
+            <span className="hidden @[26rem]/headerbar:inline @[40rem]/headerbar:hidden @[58rem]/headerbar:inline">{chipLabel}</span>
+            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[26rem]/headerbar:block @[40rem]/headerbar:hidden @[58rem]/headerbar:block" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         {showAvatars && (
@@ -214,7 +217,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
               <GitFork className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.5} aria-hidden="true" />
               {t('runs', 'reviewersDiffer').replace('{{count}}', String(reviewers.divergent))}
               {onJumpToDivergence && (
-                <Button size="sm" variant="outline" className="ml-auto h-6 px-2 text-xs" onClick={() => { setOpen(false); onJumpToDivergence(); }}>
+                <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onJumpToDivergence(); }}>
                   {t('runs', 'statusViewDivergence')}
                 </Button>
               )}
@@ -233,7 +236,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
                 )}
               </span>
               {canReveal && onReveal && (
-                <Button size="sm" variant="outline" className="ml-auto h-6 px-2 text-xs" onClick={() => { setOpen(false); onReveal(); }}>
+                <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onReveal(); }}>
                   {t('runs', 'reveal')}
                 </Button>
               )}

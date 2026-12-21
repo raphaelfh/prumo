@@ -81,7 +81,7 @@ export function HITLActiveTemplateBar({ templates, activeTemplate, onSelect }: P
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="min-w-0 max-w-full gap-1.5 text-[13px]"
+                  className="min-w-0 max-w-full gap-1.5"
                   data-testid={`${TEST_ID}-trigger`}
                 >
                   {content}

@@ -136,7 +136,7 @@ export default function SectionNavRail({
                     variant="outline"
                     onClick={onJumpToNextPending}
                     aria-keyshortcuts={ariaKeyShortcuts(['mod', 'Enter'])}
-                    className="mt-2 w-full justify-start gap-1.5 px-2 text-[11px] font-normal"
+                    className="mt-2 w-full justify-start gap-1.5 font-normal"
                   >
                     <ArrowDown className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{t('extraction', 'sectionNavJumpNext')}</span>

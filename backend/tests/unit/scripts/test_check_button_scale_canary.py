@@ -156,7 +156,7 @@ def test_min_and_max_height_are_not_flagged(tmp_path: Path) -> None:
 
 def test_descendant_variant_height_is_not_flagged(tmp_path: Path) -> None:
     """`[&_svg]:h-3.5` targets a child element, not the button box."""
-    _mk(tmp_path, "frontend/x/Desc.tsx", '<Button className="[&_svg]:h-3.5 px-2">A</Button>\n')
+    _mk(tmp_path, "frontend/x/Desc.tsx", '<Button className="[&_svg]:h-3.5 text-muted-foreground">A</Button>\n')
     proc = _run(tmp_path, _empty_baseline(tmp_path))
     assert proc.returncode == 0, proc.stdout
 
@@ -207,3 +207,61 @@ def test_jsonl_out_emits_one_line_per_finding(tmp_path: Path) -> None:
     lines = [ln for ln in out.read_text().splitlines() if ln.strip()]
     assert len(lines) == 1
     assert "fitness:check_button_scale.py" in lines[0]
+
+
+# --------------------------------------------------------------------------
+# The scale owns text size, padding, radius and fill too (round 3)
+# --------------------------------------------------------------------------
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "classes",
+    [
+        "text-[12px]",
+        "text-xs",
+        "px-2",
+        "py-1.5",
+        "p-0",
+        "rounded-full",
+        "rounded",
+        "bg-success/10",
+        "hover:bg-muted/50",
+        "active:bg-accent",
+        "!bg-primary",
+    ],
+)
+def test_text_size_padding_radius_and_fill_overrides_are_flagged(
+    tmp_path: Path, classes: str
+) -> None:
+    _mk(tmp_path, "frontend/x/Canary.tsx", f'<Button size="sm" className="{classes}">A</Button>\n')
+    proc = _run(tmp_path, _empty_baseline(tmp_path))
+    assert proc.returncode == 1, f"{classes!r} slipped through\n{proc.stdout}"
+
+
+@pytest.mark.parametrize(
+    "classes",
+    [
+        "text-muted-foreground hover:text-foreground",
+        "text-destructive",
+        "w-full justify-start gap-1.5 font-normal",
+        "shrink-0 whitespace-nowrap",
+        "[&_svg]:h-3.5",
+        "ml-auto",
+    ],
+)
+def test_colour_layout_and_weight_are_not_flagged(tmp_path: Path, classes: str) -> None:
+    _mk(tmp_path, "frontend/x/Ok.tsx", f'<Button className="{classes}">A</Button>\n')
+    proc = _run(tmp_path, _empty_baseline(tmp_path))
+    assert proc.returncode == 0, f"{classes!r} wrongly flagged\n{proc.stdout}"
+
+
+def test_override_inside_cn_is_flagged(tmp_path: Path) -> None:
+    _mk(
+        tmp_path,
+        "frontend/x/Cn.tsx",
+        "<Button className={cn('shrink-0', active && 'bg-accent')}>A</Button>\n",
+    )
+    assert _run(tmp_path, _empty_baseline(tmp_path)).returncode == 1

@@ -62,7 +62,7 @@ function Right({ children }: { children: ReactNode }) {
   // half, it pushes and the pager slides left rather than overlapping.
   // Below 40rem the header stacks (HeaderShell `stack`): this track takes the
   // whole second row, right-aligned, so the controls never clip.
-  return <div className={cn('flex w-full basis-full items-center justify-end gap-1 @[40rem]/headerbar:w-auto @[40rem]/headerbar:flex-1 @[40rem]/headerbar:basis-0 @[48rem]/headerbar:gap-2')}>{children}</div>;
+  return <div className={cn('flex w-full basis-full items-center justify-end gap-2 @[40rem]/headerbar:gap-1 @[40rem]/headerbar:w-auto @[40rem]/headerbar:flex-1 @[40rem]/headerbar:basis-0 @[48rem]/headerbar:gap-2')}>{children}</div>;
 }
 
 function RunHeaderRoot({

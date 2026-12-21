@@ -73,23 +73,24 @@ describe('DispositionRow', () => {
   });
 
   it('the active disposition gets the accepted-style success ring, not just a shade', () => {
-    // Consistency with the accepted-suggestion affordance (ring-success +
-    // bg-success/10) so "selected" is unmistakable even though the input is blank.
+    // Consistency with the accepted-suggestion affordance (ring-success) so "selected" is
+    // unmistakable even though the input is blank; the fill is the primitive's aria-pressed one.
     renderRow({}, NO_INFO);
     const btn = screen.getByRole('button', { name: /dispositionNoInformation/ });
     expect(btn.className).toContain('ring-success');
-    expect(btn.className).toContain('bg-success/10');
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
+    expect(btn.className).toContain('aria-pressed:bg-foreground/10');
   });
 
   it('uses the named button size rather than a hand-rebuilt one', () => {
     // The consensus copy hand-rebuilt `size="xs"` as `size="sm" className="h-6
-    // px-2 text-xs"`. That matched on every box metric — the coarse-pointer
-    // bump survives a plain `h-*` (different twMerge group) — but inherited the
+    // px-2 text-xs"`. That matched on every box metric but inherited the
     // base `[&_svg]:size-4`, so its Check glyph rendered a size larger.
     renderRow({});
     const btn = screen.getByRole('button', { name: 'dispositionNoInformation' });
     expect(btn.className).toContain('[&_svg]:size-3.5');
-    expect(btn.className).toContain('[@media(pointer:coarse)]:h-11');
+    expect(btn.className).toContain('[@media(pointer:coarse)]:h-8');
+    expect(btn.className).toContain('[@media(pointer:coarse)]:after:h-11');
   });
 
   it('renders the active hint only while a disposition is active', () => {

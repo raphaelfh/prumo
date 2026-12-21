@@ -179,7 +179,6 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
             size="sm"
             onClick={() => void handleCopyProspero()}
             title={t('protocol', 'copyProspero')}
-            className="text-[13px]"
           >
             <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
             <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
@@ -189,7 +188,6 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
             size="sm"
             onClick={handleExportProspero}
             title={t('protocol', 'exportProspero')}
-            className="text-[13px]"
           >
             <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
             <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
@@ -197,7 +195,7 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
         </>
       )}
       {isManager && hasUnsavedChanges && (
-        <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0 text-[13px]">
+        <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0">
           <Save className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
           <span className="sr-only @[40rem]/pageheader:not-sr-only">
             {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}

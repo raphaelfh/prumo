@@ -401,7 +401,7 @@ export function TemplateConfigEditor({
           <Button
             variant="ghost"
             size="sm"
-            className="shrink-0 hover:bg-warning/20 hover:text-warning"
+            className="shrink-0 hover:text-warning"
             onClick={() => void invalidateStructure()}
           >
             {t("common", "tryAgain")}

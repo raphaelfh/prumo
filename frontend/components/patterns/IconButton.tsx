@@ -44,7 +44,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         disabled={disabled}
         aria-label={label}
         aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
-        className={cn('shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted', className)}
+        className={cn('shrink-0 text-muted-foreground hover:text-foreground', className)}
         {...props}
       >
         {icon}

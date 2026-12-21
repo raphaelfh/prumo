@@ -17,6 +17,7 @@ import {pairKey, sourceLabel, type DuplicateStatusView} from '@/lib/duplicates/p
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
 import type {DuplicatePair} from '@/services/duplicatesService';
+import {PILL} from '@/components/ui/pill';
 
 type CopyKey = keyof typeof duplicates;
 
@@ -174,7 +175,7 @@ export function DuplicatePairList({
         <div
           role="tablist"
           aria-label={t('duplicates', 'tabDuplicates')}
-          className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-muted/40 p-0.5"
+          className="flex max-w-full items-center gap-1 overflow-x-auto py-1"
         >
           {DUPLICATE_STATUS_VIEWS.map((candidate) => {
             const active = candidate === view;
@@ -185,14 +186,7 @@ export function DuplicatePairList({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onViewChange(candidate)}
-                className={cn(
-                  'h-7 shrink-0 whitespace-nowrap rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11',
-                  active
-                    ? 'bg-background text-foreground shadow-xs'
-                    : counts[candidate] === 0
-                      ? 'text-muted-foreground/60 hover:text-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
-                )}
+                className={cn(PILL, !active && counts[candidate] === 0 && 'text-muted-foreground/60')}
               >
                 <span>{t('duplicates', VIEW_LABEL[candidate])}</span>{' '}
                 <span className="tabular-nums opacity-70">{counts[candidate]}</span>

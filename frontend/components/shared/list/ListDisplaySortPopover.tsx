@@ -1,3 +1,4 @@
+import {Button} from '@/components/ui/button';
 import * as React from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
@@ -98,19 +99,17 @@ export function ListDisplaySortPopover({
                             </p>
                             <div className="flex flex-wrap gap-1.5">
                                 {columns!.map(({key, label, disabled}) => (
-                                    <button
+                                    <Button
                                         key={key}
                                         type="button"
+                                        size="xs"
+                                        variant={visibleKeys[key] ? 'secondary' : 'outline'}
+                                        aria-pressed={!!visibleKeys[key]}
                                         disabled={disabled}
                                         onClick={() => !disabled && onToggleColumn?.(key)}
-                                        className={`rounded-md border px-2 py-1 text-[12px] transition-colors disabled:opacity-60 ${
-                                            visibleKeys[key]
-                                                ? 'border-primary/50 bg-primary/10 text-foreground'
-                                                : 'border-border/40 bg-muted/30 text-muted-foreground hover:bg-muted/50'
-                                        }`}
                                     >
                                         {label}
-                                    </button>
+                                    </Button>
                                 ))}
                             </div>
                         </div>

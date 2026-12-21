@@ -10,8 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
+import {PILL} from '@/components/ui/pill';
 
 export function SectionViewSwitcher() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,7 +50,7 @@ export function SectionViewSwitcher() {
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="hidden items-center gap-0.5 rounded-md bg-muted/40 p-0.5 @[34rem]/headerbar:flex"
+        className="hidden items-center gap-1 @[34rem]/headerbar:flex"
       >
         {views.map(({ value, label }) => (
           <button
@@ -60,14 +60,7 @@ export function SectionViewSwitcher() {
             aria-selected={active === value}
             data-testid={section === 'quality' ? `hitl-quality_assessment-tab-${value}` : undefined}
             onClick={() => select(value)}
-            className={cn(
-              // Matches the `sm` Button used as this control's collapsed
-              // alternate below — one control must not carry two type sizes.
-              'h-7 rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11',
-              active === value
-                ? 'bg-background text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
+            className={PILL}
           >
             {label}
           </button>

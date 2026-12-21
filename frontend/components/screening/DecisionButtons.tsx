@@ -109,7 +109,7 @@ export function DecisionButtons({
               variant={isRecorded ? 'outline' : variant}
               aria-keyshortcuts={key}
               aria-pressed={recorded ? isRecorded : undefined}
-              className={cn(isRecorded && 'bg-success/10 text-success ring-1 ring-success hover:bg-success/10')}
+              className={cn(isRecorded && 'text-success ring-1 ring-success hover:text-success')}
               disabled={disabled}
               onClick={() => decide(decision)}
             >

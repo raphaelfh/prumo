@@ -318,7 +318,6 @@ export function NotificationCenter() {
               variant="ghost"
               size="sm"
               onClick={handleClearAll}
-              className="h-6 px-2 text-xs"
             >
                 {t('navigation', 'clear')}
             </Button>
@@ -502,7 +501,7 @@ function AiBatchStatus({job, onCancelBatch}: AiBatchNotificationBodyProps) {
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-xs relative z-10"
+            className="relative z-10"
             onClick={(e) => {
               e.stopPropagation();
               onCancelBatch(batchId);

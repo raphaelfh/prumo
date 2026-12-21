@@ -156,7 +156,7 @@ export function TemplateConfigPublishControls({
           <Button
             variant="ghost"
             size="xs"
-            className="rounded-full border border-warning/50 bg-warning/10 px-2.5 text-xs font-semibold text-warning hover:bg-warning/20 hover:text-warning"
+            className="border border-warning/50 font-semibold text-warning hover:text-warning"
             onClick={() => onDiffSheetOpenChange(true)}
           >
             {draftChangeCount == null
@@ -188,7 +188,7 @@ export function TemplateConfigPublishControls({
           <Button
             variant="ghost"
             size="xs"
-            className="rounded-full border border-border px-2.5 text-xs font-normal text-muted-foreground"
+            className="border border-border font-normal text-muted-foreground"
             onClick={() => setHistoryOpen(true)}
           >
             {t("extraction", "configPublishedVersion").replace(
@@ -218,7 +218,6 @@ export function TemplateConfigPublishControls({
               <Button
                 variant="outline"
                 size="sm"
-                className="text-xs"
                 disabled={takingOver}
                 onClick={() => void takeOver()}
               >

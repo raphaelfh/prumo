@@ -126,11 +126,11 @@ describe('ReviewConsensusSection', () => {
     // ui/button.tsx: ghost → hover:bg-accent, default → bg-primary; size sm → text-[13px]
     // (no call-site text override left to beat it through cn()).
     const reset = screen.getByRole('button', {name: consensus.resetProjectDefault});
-    expect(reset).toHaveClass('hover:bg-accent', 'text-[13px]');
+    expect(reset).toHaveClass('hover:bg-foreground/[0.06]', 'text-[13px]');
     expect(reset).not.toHaveClass('bg-primary');
     const save = screen.getByRole('button', {name: consensus.saveProjectDefault});
     expect(save).toHaveClass('bg-primary', 'text-[13px]');
-    expect(save).not.toHaveClass('hover:bg-accent');
+    expect(save).not.toHaveClass('hover:bg-foreground/[0.06]');
     expect(save).toBeEnabled();
   });
 

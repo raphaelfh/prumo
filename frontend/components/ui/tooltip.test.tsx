@@ -42,13 +42,15 @@ describe('Tooltip', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Add author');
   });
 
-  it('draws an inverted pill with no border and a plain fade', async () => {
+  it('draws a small raised surface with a hairline border, a plain fade, and never shows on touch', async () => {
     render(<Tip />);
     await userEvent.tab();
     const content = await screen.findByRole('tooltip');
     const classes = content.className.split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['bg-foreground', 'text-background', 'motion-reduce:animate-none']));
-    expect(classes).not.toContain('border');
+    expect(classes).toEqual(
+      expect.arrayContaining(['bg-popover', 'text-popover-foreground', 'border', 'border-border', 'rounded-lg', 'motion-reduce:animate-none', '[@media(pointer:coarse)]:hidden']),
+    );
+    expect(classes).not.toContain('bg-foreground');
     expect(classes.some((c) => c.includes('zoom-') || c.includes('slide-in'))).toBe(false);
   });
 });

@@ -39,7 +39,7 @@ export function EmptyListState({
                     variant="ghost"
                     size="sm"
                     onClick={onAction}
-                    className="mt-6 text-[12px] font-semibold underline underline-offset-4 hover:bg-transparent"
+                    className="mt-6 font-semibold underline underline-offset-4"
                 >
                     {actionLabel}
                 </Button>

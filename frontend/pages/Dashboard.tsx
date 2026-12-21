@@ -15,6 +15,7 @@ import {useArchiveProject} from "@/hooks/useArchiveProject";
 import type {ProjectListItem} from "@/types/project";
 import {t} from '@/lib/copy';
 import {cn} from "@/lib/utils";
+import {PILL} from '@/components/ui/pill';
 
 type StatusFilter = 'active' | 'archived';
 type SortField = 'name' | 'created_at' | 'updated_at';
@@ -81,10 +82,7 @@ export default function Dashboard() {
       role="tab"
       aria-selected={status === value}
       onClick={() => setStatus(value)}
-      className={cn(
-        'h-7 [@media(pointer:coarse)]:h-11 shrink-0 rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-        status === value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
-      )}
+      className={PILL}
     >
       {label}
     </button>
@@ -104,7 +102,7 @@ export default function Dashboard() {
         <div
           role="tablist"
           aria-label={t('pages', 'dashboardFilterStatusAria')}
-          className="flex shrink-0 items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
+          className="flex shrink-0 items-center gap-1"
         >
           {statusTab('active', t('pages', 'dashboardFilterActive'))}
           {statusTab('archived', t('pages', 'dashboardFilterArchived'))}
@@ -128,7 +126,7 @@ export default function Dashboard() {
           size="sm"
           onClick={() => setAddDialogOpen(true)}
           disabled={creating}
-          className="shrink-0 gap-1.5 rounded-md text-[12px] font-medium shadow-xs transition-all motion-reduce:transition-none"
+          className="shrink-0 gap-1.5 font-medium shadow-xs transition-all motion-reduce:transition-none"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true"/>
           {/* Folds to sr-only, never to `hidden`: `hidden` would strip the word
@@ -190,7 +188,7 @@ export default function Dashboard() {
           </p>
           <Button
             onClick={() => setAddDialogOpen(true)}
-            className="rounded-md px-6 text-xs font-medium shadow-xs transition-all motion-reduce:transition-none"
+            className="font-medium shadow-xs transition-all motion-reduce:transition-none"
           >
             <Plus className="mr-2 h-3.5 w-3.5"/>
             {t('pages', 'dashboardCreateProject')}

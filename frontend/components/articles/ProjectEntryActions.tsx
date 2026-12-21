@@ -24,10 +24,7 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap items-center justify-center gap-3">
         <ImportMenu projectId={projectId} onSelect={onSelectImport}>
-          <Button
-            size="default"
-            className="px-6 text-[13px] font-medium rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs"
-          >
+          <Button size="default">
             <Import className="mr-2 h-4 w-4"/>
             {t('articles', 'importReferences')}
           </Button>
@@ -37,7 +34,6 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
           variant="outline"
           onClick={onOpenAddArticle}
           disabled={!canEditArticles(role)}
-          className="px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
         >
           {t('articles', 'emptyAddManually')}
         </Button>

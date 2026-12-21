@@ -45,7 +45,9 @@ const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 max-w-xs rounded-md bg-foreground px-2 py-1 text-[12px] leading-4 text-background shadow-elev-popover dark:shadow-none',
+        // One tooltip look everywhere: small, rounded, a raised surface with a hairline
+        // border. Never on touch: there is no hover, and a long-press must not leave one stuck.
+        'z-50 max-w-xs rounded-lg border border-border bg-popover px-2 py-1 text-xs leading-4 text-popover-foreground shadow-elev-popover [@media(pointer:coarse)]:hidden',
         'duration-100 animate-in fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-reduce:animate-none',
         className,
       )}

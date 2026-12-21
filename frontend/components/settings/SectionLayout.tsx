@@ -1,5 +1,6 @@
 import {useEffect, useRef, type ComponentType, type ReactNode} from 'react';
 
+import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
 interface SectionLayoutItem<Id extends string> {
@@ -72,12 +73,12 @@ export function SectionLayout<Id extends string>({
                   data-active={isActive}
                   onClick={() => onSelect(item.id)}
                   className={cn(
-                    'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors duration-75 [@media(pointer:coarse)]:min-h-11 @[42rem]/section:w-full @[42rem]/section:px-2',
-                    'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-                    isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
+                    // Phone strip: PILLS (text only). Rail from 42rem: a full-width row.
+                    PILL,
+                    '@[42rem]/section:h-auto @[42rem]/section:min-h-8 @[42rem]/section:w-full @[42rem]/section:justify-start @[42rem]/section:rounded-lg @[42rem]/section:px-2 @[42rem]/section:py-1.5 @[42rem]/section:text-left @[42rem]/section:[@media(pointer:coarse)]:min-h-11',
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                  <Icon className="hidden h-4 w-4 shrink-0 @[42rem]/section:block" strokeWidth={1.5} aria-hidden="true" />
                   {item.label}
                 </button>
               );

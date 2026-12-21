@@ -116,7 +116,7 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
         actions={
           isManager &&
           hasUnsavedChanges && (
-            <Button onClick={saveProject} disabled={loading} size="sm" className="text-[13px]">
+            <Button onClick={saveProject} disabled={loading} size="sm">
               <Save className="mr-2 h-4 w-4" strokeWidth={1.5} />
               {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
             </Button>

@@ -3,18 +3,13 @@
  * `deriveSidebarNav`, with no badges and no resize. Navigation writes the URL
  * and closes the drawer.
  *
- * No `h-8` here: the Button scale owns height, and its `sm` tier already
- * carries `[@media(pointer:coarse)]:h-11`, so the drawer gets a 44px touch
- * target on exactly the devices it exists for — better than the fixed 32px it
- * used to hardcode. That override was the file's one entry in
- * `check_button_scale.baseline`, and this rewrite is what lets the baseline
- * shrink (Step 9) rather than hiding the override behind a helper the gate's
- * tag walk cannot see.
+ * Drawer items are ROWS (`ROW_BASE`), not standard Buttons: they keep the focus ring
+ * and a 44px minimum height on touch.
  */
 import React from 'react';
 import {useLocation, useNavigate} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
-import {Button} from '@/components/ui/button';
+import {ROW_BASE} from './sidebarRow';
 import {SidebarSection} from './SidebarSection';
 import {SidebarFooter} from './SidebarFooter';
 import {BrandMark} from './SidebarBrandHeader';
@@ -70,13 +65,14 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <Button
+                    <button
                       key={item.id}
-                      variant="ghost"
+                      type="button"
                       onClick={() => go(item.path)}
                       aria-current={item.active ? 'page' : undefined}
                       className={cn(
-                        'w-full justify-start gap-2.5 px-2.5 rounded-md transition-colors duration-75',
+                        ROW_BASE,
+                        'h-9 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75',
                         item.active
                           ? 'bg-muted text-foreground font-medium'
                           : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
@@ -84,7 +80,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                     >
                       <Icon className={cn('h-4 w-4 shrink-0', item.active && 'text-foreground')} strokeWidth={1.5} />
                       <span className="text-[13px]">{item.label}</span>
-                    </Button>
+                    </button>
                   );
                 })}
               </SidebarSection>

@@ -115,7 +115,7 @@ function SystemPromptStep({index, text}: {index: number; text: string}) {
       <Button
         size="xs"
         variant="ghost"
-        className="mt-1 px-1 text-[11px] text-muted-foreground hover:text-foreground"
+        className="mt-1 text-muted-foreground hover:text-foreground"
         onClick={() => setOpen((prev) => !prev)}
       >
         {open ? t('extraction', 'generationShowLess') : t('extraction', 'generationShowAll')}

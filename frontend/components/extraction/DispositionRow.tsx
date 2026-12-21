@@ -111,9 +111,9 @@ export function DispositionRow({
                   disabled={disabled}
                   onClick={() => setDisposition(d.code)}
                   className={cn(
-                    'gap-1 px-2 text-xs',
+                    'gap-1',
                     active
-                      ? 'text-success ring-1 ring-inset ring-success bg-success/10 hover:bg-success/15 hover:text-success'
+                      ? 'text-success ring-1 ring-inset ring-success hover:text-success'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >

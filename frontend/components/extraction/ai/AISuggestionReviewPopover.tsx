@@ -139,7 +139,7 @@ function ProvenanceSummaryRow({
       <Button
         size="xs"
         variant="ghost"
-        className="shrink-0 gap-1 px-1.5 text-[11px] font-medium text-ai hover:text-ai"
+        className="shrink-0 gap-1 font-medium text-ai hover:text-ai"
         onClick={onOpenDetails}
       >
         {t('extraction', 'provenanceToggle')}
@@ -276,7 +276,7 @@ function VersionRow({version, ranByName, isSelected, selectedChipLabel, marks, o
               {selectedChipLabel ?? t('extraction', 'reviewSelected')}
             </span>
           ) : readOnly ? null : (
-            <Button size="sm" variant="outline" className="px-2 text-xs" onClick={onUse}>
+            <Button size="sm" variant="outline" onClick={onUse}>
               {t('extraction', 'reviewUseThisVersion')}
             </Button>
           )}
@@ -289,7 +289,7 @@ function VersionRow({version, ranByName, isSelected, selectedChipLabel, marks, o
         <Button
           size="xs"
           variant="ghost"
-          className="mt-1.5 gap-1 px-1 text-xs text-muted-foreground hover:text-foreground"
+          className="mt-1.5 gap-1 text-muted-foreground hover:text-foreground"
           onClick={() => setExpanded((prev) => !prev)}
         >
           {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
