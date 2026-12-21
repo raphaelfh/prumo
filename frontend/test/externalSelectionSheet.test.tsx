@@ -155,7 +155,7 @@ describe('ExternalSelectionEntry and sheet', () => {
     expect(within(sheet).getByText('Excluded trial')).toBeInTheDocument();
   });
 
-  it('disables the row and says Removing... while the request is in flight', async () => {
+  it('disables the row and says Removing… while the request is in flight', async () => {
     vi.mocked(fetchExternalSelection).mockResolvedValue(listing());
     vi.mocked(removeExternalSelections).mockReturnValue(new Promise<never>(() => {}));
     const user = userEvent.setup();
@@ -163,7 +163,7 @@ describe('ExternalSelectionEntry and sheet', () => {
     const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole('button', {name: 'Remove Registry trial'}));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Remove'}));
-    const busy = await within(rowOf(sheet, 'Registry trial')).findByRole('button', {name: 'Removing...'});
+    const busy = await within(rowOf(sheet, 'Registry trial')).findByRole('button', {name: 'Removing…'});
     expect(busy).toBeDisabled();
   });
 
