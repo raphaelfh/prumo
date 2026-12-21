@@ -16,11 +16,13 @@ from app.api.v1.endpoints.article_files import (
     confirm_article_file_upload,
     reparse_article_file,
 )
+from app.infrastructure.storage.base import StorageError
 from app.models.article import ArticleFile
 from app.schemas.article import ConfirmUploadRequest
 from app.services.article_file_service import (
     ArticleFileService,
     ParseEnqueueError,
+    StorageUnavailableError,
     UploadedObjectMissingError,
 )
 from app.services.article_read_service import ArticleNotFoundError
@@ -90,6 +92,73 @@ async def test_register_uploaded_file_refuses_a_key_with_no_object_and_writes_no
     svc._repo.create.assert_not_awaited()
     db.commit.assert_not_awaited()
     ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_a_storage_outage_is_503_not_missing() -> None:
+    svc, db = _make_service()
+    storage = MagicMock()
+    storage.exists = AsyncMock(side_effect=StorageError("down", "articles", "p/a/f.pdf"))
+    with patch(_INGEST), pytest.raises(StorageUnavailableError) as exc:
+        await svc.register_uploaded_file(
+            project_id=uuid4(),
+            article_id=uuid4(),
+            storage_key="p/a/f.pdf",
+            file_type="PDF",
+            original_filename="f.pdf",
+            bytes_=1,
+            file_role="MAIN",
+            user_id="u",
+            trace_id=None,
+            storage=storage,
+        )
+    assert exc.value.status_code == 503
+    assert "upload it again" not in exc.value.message
+    svc._repo.create.assert_not_awaited()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tail", ["../other/x.pdf", "a/./x.pdf", "a//x.pdf", "x.pdf/", ""])
+async def test_confirm_endpoint_rejects_traversal_and_empty_segments(tail) -> None:
+    aid, pid = uuid4(), uuid4()
+    body = _confirm_body(aid, pid, key=f"{pid}/{aid}/{tail}")
+    with (
+        patch(f"{_EP}.get_article_project_id", AsyncMock(return_value=pid)),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
+        patch(f"{_EP}.ArticleFileService") as svc,
+        pytest.raises(HTTPException) as exc,
+    ):
+        await confirm_article_file_upload(
+            article_id=aid,
+            body=body,
+            request=_request(),
+            db=AsyncMock(),
+            supabase=MagicMock(),
+            current_user_sub=uuid4(),
+        )
+    assert exc.value.status_code == 400
+    svc.return_value.register_uploaded_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_confirm_endpoint_rejects_a_leading_slash() -> None:
+    aid, pid = uuid4(), uuid4()
+    body = _confirm_body(aid, pid, key=f"/{pid}/{aid}/f.pdf")
+    with (
+        patch(f"{_EP}.get_article_project_id", AsyncMock(return_value=pid)),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
+        pytest.raises(HTTPException) as exc,
+    ):
+        await confirm_article_file_upload(
+            article_id=aid,
+            body=body,
+            request=_request(),
+            db=AsyncMock(),
+            supabase=MagicMock(),
+            current_user_sub=uuid4(),
+        )
+    assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio

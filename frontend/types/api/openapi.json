@@ -21325,6 +21325,9 @@
           },
           "422": {
             "description": "No object exists in storage at the given key"
+          },
+          "503": {
+            "description": "Storage could not confirm the object exists"
           }
         },
         "security": [

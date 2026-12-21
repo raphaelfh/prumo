@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import TokenPayload, get_current_user
+from app.infrastructure.storage.base import StorageError
 from app.main import app
 from app.models.article import Article, ArticleFile
 from app.models.screening import FULL_TEXT
@@ -147,6 +148,25 @@ async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
     assert res.status_code == 422, res.text
     assert "not found in storage" in res.json()["error"]["message"]
     exists.assert_awaited_once_with("articles", f"{project_id}/{article_id}/doc.pdf")
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_answers_503_when_storage_cannot_answer_and_saves_no_row(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    project_id, _, article_id = member_article
+    down = AsyncMock(side_effect=StorageError("down", "articles", "k"))
+    with patch(_EXISTS, down), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 503, res.text
+    assert "upload it again" not in res.json()["error"]["message"]
     enq.assert_not_called()
     rows = (
         await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))

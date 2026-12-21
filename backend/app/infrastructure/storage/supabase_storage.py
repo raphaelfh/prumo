@@ -8,6 +8,7 @@ Manages PDFs and other article files.
 import asyncio
 from collections.abc import Sequence
 
+from storage3.exceptions import StorageApiError
 from supabase import Client
 
 from app.core.logging import LoggerMixin
@@ -16,6 +17,9 @@ from app.infrastructure.storage.base import StorageAdapter, StorageError
 # Supabase limits `remove` to 1000 objects per call:
 # https://supabase.com/docs/guides/storage/management/delete-objects
 _REMOVE_CHUNK = 1000
+# How the storage API answers an info call for a key with no object.
+_NOT_FOUND_STATUSES = frozenset({"404"})
+_NOT_FOUND_CODES = frozenset({"not_found", "notfound"})
 
 
 class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
@@ -180,29 +184,33 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
 
     async def exists(self, bucket: str, path: str) -> bool:
         """
-        Check if file exists in Supabase Storage.
+        Check if the exact object exists, asking the storage API for that key.
+
+        Uses the object-info call, so the answer does not depend on a folder
+        listing (no page limit). Only "no such object" is False: any other failure
+        (outage, auth, 5xx) raises ``StorageError`` instead of reading as missing.
 
         Args:
             bucket: Bucket name.
             path: File path.
 
         Returns:
-            True if exists.
+            True if it exists, False if the storage API says it does not.
+
+        Raises:
+            StorageError: If storage could not answer.
         """
         try:
-            # Try to list the specific file
-            folder = "/".join(path.split("/")[:-1]) or ""
-            filename = path.split("/")[-1]
-
-            response = self.client.storage.from_(bucket).list(folder)
-
-            if response:
-                return any(f.get("name") == filename for f in response)
-
-            return False
-
-        except Exception:
-            return False
+            self.client.storage.from_(bucket).info(path)
+            return True
+        except StorageApiError as e:
+            if str(e.status) in _NOT_FOUND_STATUSES or e.code.lower() in _NOT_FOUND_CODES:
+                return False
+            self.logger.error("storage_exists_error", bucket=bucket, path=path, error=str(e))
+            raise StorageError(f"Existence check failed: {e.message}", bucket, path) from e
+        except Exception as e:
+            self.logger.error("storage_exists_error", bucket=bucket, path=path, error=str(e))
+            raise StorageError(f"Existence check failed: {e}", bucket, path) from e
 
     async def get_public_url(self, bucket: str, path: str) -> str:
         """

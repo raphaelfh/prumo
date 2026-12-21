@@ -52,6 +52,9 @@ def _trace(request: Request) -> str | None:
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "No object exists in storage at the given key"
         },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Storage could not confirm the object exists"
+        },
     },
 )
 async def confirm_article_file_upload(
@@ -82,7 +85,10 @@ async def confirm_article_file_upload(
     # The service role bypasses RLS, so the storage key must be proven to
     # live under the resolved project/article prefix (not a client claim).
     expected_prefix = f"{project_id}/{article_id}/"
-    if not body.storage_key.startswith(expected_prefix):
+    key_tail = body.storage_key[len(expected_prefix) :]
+    if not body.storage_key.startswith(expected_prefix) or any(
+        segment in ("", ".", "..") for segment in key_tail.split("/")
+    ):
         raise HTTPException(status_code=400, detail="storage_key outside article path")
 
     article_file = await ArticleFileService(db).register_uploaded_file(

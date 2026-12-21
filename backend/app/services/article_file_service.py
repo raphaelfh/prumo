@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import AppError
 from app.core.logging import get_logger
 from app.infrastructure.storage import StorageAdapter
+from app.infrastructure.storage.base import StorageError
 from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
@@ -27,6 +28,17 @@ logger = get_logger(__name__)
 
 PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
 ARTICLES_BUCKET = "articles"
+
+
+class StorageUnavailableError(AppError):
+    """Storage could not say whether the object exists; nothing was registered."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="STORAGE_UNAVAILABLE",
+            message="Storage is temporarily unavailable, so the upload could not be verified. Retry shortly.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 
 class UploadedObjectMissingError(AppError):
@@ -83,8 +95,8 @@ class ArticleFileService:
         """Create the ``article_files`` row and enqueue its parse.
 
         The object must already exist at ``storage_key`` in the articles bucket: the key
-        is a client claim, so a missing object raises :class:`UploadedObjectMissingError`
-        before any row is written. Binding the key to the article's prefix is the
+        is a client claim, so a missing object raises :class:`UploadedObjectMissingError` (a storage
+        failure raises :class:`StorageUnavailableError`) before any row is written. Binding the key to the article's prefix is the
         caller's (the endpoint's) job.
 
         The browser already stored the object, so the row is the only handle on
@@ -93,7 +105,12 @@ class ArticleFileService:
         through :meth:`reparse`) and the caller reports that status; this never
         raises for it.
         """
-        if not await storage.exists(ARTICLES_BUCKET, storage_key):
+        try:
+            found = await storage.exists(ARTICLES_BUCKET, storage_key)
+        except StorageError as exc:
+            logger.warning("article_file_storage_check_failed", error=str(exc), trace_id=trace_id)
+            raise StorageUnavailableError from exc
+        if not found:
             raise UploadedObjectMissingError(storage_key)
         article_file = ArticleFile(
             project_id=project_id,

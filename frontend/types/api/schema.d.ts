@@ -11702,6 +11702,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Storage could not confirm the object exists */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_finalized_run_api_v1_articles__article_id__finalized_run_get: {
