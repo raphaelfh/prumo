@@ -13,6 +13,7 @@ from supabase import Client
 
 from app.core.logging import LoggerMixin
 from app.infrastructure.storage.base import StorageAdapter, StorageError
+from app.infrastructure.storage.keys import round_trips
 
 # Supabase limits `remove` to 1000 objects per call:
 # https://supabase.com/docs/guides/storage/management/delete-objects
@@ -42,6 +43,12 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
         """
         self.client = client
 
+    @staticmethod
+    def _require_exact_key(bucket: str, path: str) -> None:
+        """Refuse a key the storage client would rewrite into another object (never normalise)."""
+        if not round_trips(path):
+            raise StorageError("Storage key is not addressable as written", bucket, path)
+
     async def download(self, bucket: str, path: str) -> bytes:
         """
         Download a file from Supabase Storage.
@@ -57,6 +64,7 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
             FileNotFoundError: If file does not exist.
             StorageError: On connection error.
         """
+        self._require_exact_key(bucket, path)
         try:
             response = self.client.storage.from_(bucket).download(path)
 
@@ -183,34 +191,36 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
         return failed
 
     async def exists(self, bucket: str, path: str) -> bool:
+        """True if the exact object exists; a storage failure raises ``StorageError``."""
+        return await self.object_size(bucket, path) is not None
+
+    async def object_size(self, bucket: str, path: str) -> int | None:
         """
-        Check if the exact object exists, asking the storage API for that key.
+        Size of the exact object, asked of the storage API by key (the object-info call).
 
-        Uses the object-info call, so the answer does not depend on a folder
-        listing (no page limit). Only "no such object" is False: any other failure
-        (outage, auth, 5xx) raises ``StorageError`` instead of reading as missing.
-
-        Args:
-            bucket: Bucket name.
-            path: File path.
-
-        Returns:
-            True if it exists, False if the storage API says it does not.
+        Not a folder listing, so no page limit applies. Only "no such object" is
+        None: any other failure (outage, auth, 5xx, an answer without a size)
+        raises ``StorageError`` instead of reading as missing.
 
         Raises:
-            StorageError: If storage could not answer.
+            StorageError: If the key is not addressable as written, or storage could not answer.
         """
+        self._require_exact_key(bucket, path)
         try:
-            self.client.storage.from_(bucket).info(path)
-            return True
+            # The supabase client is synchronous: keep it off the event loop.
+            info = await asyncio.to_thread(self.client.storage.from_(bucket).info, path)
         except StorageApiError as e:
             if str(e.status) in _NOT_FOUND_STATUSES or e.code.lower() in _NOT_FOUND_CODES:
-                return False
+                return None
             self.logger.error("storage_exists_error", bucket=bucket, path=path, error=str(e))
             raise StorageError(f"Existence check failed: {e.message}", bucket, path) from e
         except Exception as e:
             self.logger.error("storage_exists_error", bucket=bucket, path=path, error=str(e))
             raise StorageError(f"Existence check failed: {e}", bucket, path) from e
+        size = info.get("size") if isinstance(info, dict) else None
+        if not isinstance(size, int) or isinstance(size, bool):
+            raise StorageError("Storage answered without an object size", bucket, path)
+        return size
 
     async def get_public_url(self, bucket: str, path: str) -> str:
         """
@@ -224,6 +234,7 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
             Public URL.
         """
         try:
+            self._require_exact_key(bucket, path)
             response = self.client.storage.from_(bucket).get_public_url(path)
             return response
         except Exception as e:
@@ -247,6 +258,7 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
             Signed URL.
         """
         try:
+            self._require_exact_key(bucket, path)
             response = self.client.storage.from_(bucket).create_signed_url(path, expires_in)
             return response.get("signedURL", "")
         except Exception as e:

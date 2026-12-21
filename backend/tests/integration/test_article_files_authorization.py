@@ -116,8 +116,8 @@ async def test_reviewer_and_manager_can_register_a_file(
     with (
         patch(_ENQUEUE, return_value="task"),
         patch(
-            "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.exists",
-            AsyncMock(return_value=True),
+            "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.object_size",
+            AsyncMock(return_value=10),
         ),
     ):
         reviewer = await client_as_reviewer.post(

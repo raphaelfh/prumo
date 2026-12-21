@@ -207,7 +207,8 @@ export interface paths {
          * Confirm Article File Upload
          * @description Register an already-uploaded object and enqueue its parse.
          *
-         *     The object must exist in storage at ``storageKey`` (422 otherwise, nothing saved).
+         *     The object must exist in storage at ``storageKey`` with the size sent (422
+         *     otherwise, nothing saved); the stored size is what the row records.
          *
          *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
          *     about the parse (``pending`` when queued, ``parse_failed`` when it could not

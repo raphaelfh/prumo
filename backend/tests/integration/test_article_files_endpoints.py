@@ -52,7 +52,7 @@ async def member_article(
         app.dependency_overrides.pop(get_current_user, None)
 
 
-_EXISTS = "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.exists"
+_EXISTS = "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.object_size"
 _ENQUEUE = "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest"
 
 
@@ -73,7 +73,7 @@ async def test_confirm_creates_row_and_enqueues(
 ) -> None:
     project_id, _, article_id = member_article
     with (
-        patch(_EXISTS, AsyncMock(return_value=True)),
+        patch(_EXISTS, AsyncMock(return_value=1234)),
         patch(_ENQUEUE, return_value="task-123") as enq,
     ):
         res = await db_client.post(
@@ -117,7 +117,7 @@ async def test_confirm_reports_a_saved_file_whose_parse_was_not_queued(
     """The row and the object are saved, so the answer is 201 and says the parse failed."""
     project_id, _, article_id = member_article
     with (
-        patch(_EXISTS, AsyncMock(return_value=True)),
+        patch(_EXISTS, AsyncMock(return_value=1234)),
         patch(_ENQUEUE, side_effect=RuntimeError("broker down at redis://secret-host")),
     ):
         res = await db_client.post(
@@ -140,7 +140,7 @@ async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
     db_client: AsyncClient, db_session: AsyncSession, member_article
 ) -> None:
     project_id, _, article_id = member_article
-    exists = AsyncMock(return_value=False)
+    exists = AsyncMock(return_value=None)
     with patch(_EXISTS, exists), patch(_ENQUEUE) as enq:
         res = await db_client.post(
             f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
@@ -148,6 +148,24 @@ async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
     assert res.status_code == 422, res.text
     assert "not found in storage" in res.json()["error"]["message"]
     exists.assert_awaited_once_with("articles", f"{project_id}/{article_id}/doc.pdf")
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_refuses_a_size_that_differs_from_the_stored_object(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    project_id, _, article_id = member_article
+    with patch(_EXISTS, AsyncMock(return_value=999)), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 422, res.text
+    assert "size" in res.json()["error"]["message"]
     enq.assert_not_called()
     rows = (
         await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
@@ -308,7 +326,7 @@ async def test_attaching_after_not_retrieved_leaves_the_outcome(db_session: Asyn
     try:
         async with client_as(str(scope.reviewer_1), db_session) as client:
             with (
-                patch(_EXISTS, AsyncMock(return_value=True)),
+                patch(_EXISTS, AsyncMock(return_value=10)),
                 patch(_ENQUEUE, return_value="task-1"),
             ):
                 response = await client.post(f"/api/v1/articles/{article_id}/files", json=body)

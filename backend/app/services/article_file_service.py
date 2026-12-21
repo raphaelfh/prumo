@@ -19,6 +19,7 @@ from app.core.error_handler import AppError
 from app.core.logging import get_logger
 from app.infrastructure.storage import StorageAdapter
 from app.infrastructure.storage.base import StorageError
+from app.infrastructure.storage.keys import is_plain_key
 from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
@@ -41,6 +42,18 @@ class StorageUnavailableError(AppError):
         )
 
 
+class UploadedObjectSizeMismatchError(AppError):
+    """The registered byte size is not the size of the object in storage."""
+
+    def __init__(self, storage_key: str) -> None:
+        super().__init__(
+            code="UPLOADED_OBJECT_SIZE_MISMATCH",
+            message="The uploaded file's size does not match the size sent; upload it again before registering.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            details={"storage_key": storage_key},
+        )
+
+
 class UploadedObjectMissingError(AppError):
     """The key to register names no object in the articles bucket (the upload never landed)."""
 
@@ -59,6 +72,19 @@ class ParseEnqueueError(Exception):
     The row is left as ``parse_failed`` (committed), so the caller maps this to
     a retryable HTTP error and the stored state stays truthful.
     """
+
+
+def key_in_article_path(storage_key: str, project_id: UUID, article_id: UUID) -> bool:
+    """True when ``storage_key`` is a plain key under ``{project}/{article}/``.
+
+    The one predicate binding a client-supplied key to its article: the prefix, then
+    the key's own shape (``is_plain_key``: addressable exactly as written, no
+    escapes, query, fragment, backslash or control characters, no empty, ``.`` or
+    ``..`` segment). The service role bypasses RLS, so this is what keeps a key
+    from reaching another project's object.
+    """
+    prefix = f"{project_id}/{article_id}/"
+    return storage_key.startswith(prefix) and is_plain_key(storage_key)
 
 
 class ArticleFileService:
@@ -95,7 +121,8 @@ class ArticleFileService:
         """Create the ``article_files`` row and enqueue its parse.
 
         The object must already exist at ``storage_key`` in the articles bucket: the key
-        is a client claim, so a missing object raises :class:`UploadedObjectMissingError` (a storage
+        is a client claim, so a missing object raises :class:`UploadedObjectMissingError` (a size that differs
+        from the claimed one raises :class:`UploadedObjectSizeMismatchError`; a storage
         failure raises :class:`StorageUnavailableError`) before any row is written. Binding the key to the article's prefix is the
         caller's (the endpoint's) job.
 
@@ -106,19 +133,21 @@ class ArticleFileService:
         raises for it.
         """
         try:
-            found = await storage.exists(ARTICLES_BUCKET, storage_key)
+            stored_bytes = await storage.object_size(ARTICLES_BUCKET, storage_key)
         except StorageError as exc:
             logger.warning("article_file_storage_check_failed", error=str(exc), trace_id=trace_id)
             raise StorageUnavailableError from exc
-        if not found:
+        if stored_bytes is None:
             raise UploadedObjectMissingError(storage_key)
+        if bytes_ is not None and bytes_ != stored_bytes:
+            raise UploadedObjectSizeMismatchError(storage_key)
         article_file = ArticleFile(
             project_id=project_id,
             article_id=article_id,
             file_type=file_type,
             storage_key=storage_key,
             original_filename=original_filename,
-            bytes=bytes_,
+            bytes=stored_bytes,
             file_role=file_role,
         )
         await self._repo.create(article_file)

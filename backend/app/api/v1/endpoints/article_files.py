@@ -25,7 +25,11 @@ from app.schemas.article import (
     ConfirmUploadRequest,
 )
 from app.schemas.common import ApiResponse
-from app.services.article_file_service import ArticleFileService, ParseEnqueueError
+from app.services.article_file_service import (
+    ArticleFileService,
+    ParseEnqueueError,
+    key_in_article_path,
+)
 from app.services.article_read_service import ArticleNotFoundError, get_article_project_id
 from app.services.article_text_block_read_service import (
     ArticleFileNotFoundError,
@@ -67,7 +71,8 @@ async def confirm_article_file_upload(
 ) -> ApiResponse[ArticleFileResponse]:
     """Register an already-uploaded object and enqueue its parse.
 
-    The object must exist in storage at ``storageKey`` (422 otherwise, nothing saved).
+    The object must exist in storage at ``storageKey`` with the size sent (422
+    otherwise, nothing saved); the stored size is what the row records.
 
     The row is saved whatever the queue does; ``extractionStatus`` is the truth
     about the parse (``pending`` when queued, ``parse_failed`` when it could not
@@ -84,11 +89,7 @@ async def confirm_article_file_upload(
 
     # The service role bypasses RLS, so the storage key must be proven to
     # live under the resolved project/article prefix (not a client claim).
-    expected_prefix = f"{project_id}/{article_id}/"
-    key_tail = body.storage_key[len(expected_prefix) :]
-    if not body.storage_key.startswith(expected_prefix) or any(
-        segment in ("", ".", "..") for segment in key_tail.split("/")
-    ):
+    if not key_in_article_path(body.storage_key, project_id, article_id):
         raise HTTPException(status_code=400, detail="storage_key outside article path")
 
     article_file = await ArticleFileService(db).register_uploaded_file(

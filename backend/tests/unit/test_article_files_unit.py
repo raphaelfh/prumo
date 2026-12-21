@@ -24,6 +24,7 @@ from app.services.article_file_service import (
     ParseEnqueueError,
     StorageUnavailableError,
     UploadedObjectMissingError,
+    UploadedObjectSizeMismatchError,
 )
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.article_text_block_read_service import ArticleFileNotFoundError
@@ -63,16 +64,16 @@ def _make_service():
 # --------------------------------------------------------------------------
 
 
-def _storage(exists: bool) -> MagicMock:
+def _storage(size: int | None) -> MagicMock:
     storage = MagicMock()
-    storage.exists = AsyncMock(return_value=exists)
+    storage.object_size = AsyncMock(return_value=size)
     return storage
 
 
 @pytest.mark.asyncio
 async def test_register_uploaded_file_refuses_a_key_with_no_object_and_writes_nothing() -> None:
     svc, db = _make_service()
-    storage = _storage(False)
+    storage = _storage(None)
     with patch(_INGEST) as ingest, pytest.raises(UploadedObjectMissingError) as exc:
         await svc.register_uploaded_file(
             project_id=uuid4(),
@@ -88,17 +89,57 @@ async def test_register_uploaded_file_refuses_a_key_with_no_object_and_writes_no
         )
     assert exc.value.status_code == 422
     assert "not found in storage" in exc.value.message
-    storage.exists.assert_awaited_once_with("articles", "p/a/ghost.pdf")
+    storage.object_size.assert_awaited_once_with("articles", "p/a/ghost.pdf")
     svc._repo.create.assert_not_awaited()
     db.commit.assert_not_awaited()
     ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
 
 
 @pytest.mark.asyncio
+async def test_register_uploaded_file_refuses_a_size_that_differs_and_writes_nothing() -> None:
+    svc, db = _make_service()
+    with patch(_INGEST), pytest.raises(UploadedObjectSizeMismatchError) as exc:
+        await svc.register_uploaded_file(
+            project_id=uuid4(),
+            article_id=uuid4(),
+            storage_key="p/a/f.pdf",
+            file_type="PDF",
+            original_filename="f.pdf",
+            bytes_=5,
+            file_role="MAIN",
+            user_id="u",
+            trace_id=None,
+            storage=_storage(6),
+        )
+    assert exc.value.status_code == 422
+    svc._repo.create.assert_not_awaited()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_stores_the_size_storage_reports() -> None:
+    svc, _ = _make_service()
+    with patch(_INGEST):
+        result = await svc.register_uploaded_file(
+            project_id=uuid4(),
+            article_id=uuid4(),
+            storage_key="p/a/f.pdf",
+            file_type="PDF",
+            original_filename="f.pdf",
+            bytes_=6,
+            file_role="MAIN",
+            user_id="u",
+            trace_id=None,
+            storage=_storage(6),
+        )
+    assert result.bytes == 6
+
+
+@pytest.mark.asyncio
 async def test_register_uploaded_file_a_storage_outage_is_503_not_missing() -> None:
     svc, db = _make_service()
     storage = MagicMock()
-    storage.exists = AsyncMock(side_effect=StorageError("down", "articles", "p/a/f.pdf"))
+    storage.object_size = AsyncMock(side_effect=StorageError("down", "articles", "p/a/f.pdf"))
     with patch(_INGEST), pytest.raises(StorageUnavailableError) as exc:
         await svc.register_uploaded_file(
             project_id=uuid4(),
@@ -119,7 +160,23 @@ async def test_register_uploaded_file_a_storage_outage_is_503_not_missing() -> N
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("tail", ["../other/x.pdf", "a/./x.pdf", "a//x.pdf", "x.pdf/", ""])
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "../other/x.pdf",
+        "a/./x.pdf",
+        "a//x.pdf",
+        "x.pdf/",
+        "",
+        "%2e%2e/%2e%2e/other/x.pdf",
+        "%2E%2E/x.pdf",
+        "a%2Fb.pdf",
+        "x.pdf?y",
+        "x.pdf#y",
+        "x%00.pdf",
+        "x\\y.pdf",
+    ],
+)
 async def test_confirm_endpoint_rejects_traversal_and_empty_segments(tail) -> None:
     aid, pid = uuid4(), uuid4()
     body = _confirm_body(aid, pid, key=f"{pid}/{aid}/{tail}")
@@ -175,7 +232,7 @@ async def test_register_uploaded_file_commits_before_enqueue() -> None:
             file_role="MAIN",
             user_id="u",
             trace_id=None,
-            storage=_storage(True),
+            storage=_storage(1),
         )
     assert isinstance(result, ArticleFile)
     svc._repo.create.assert_awaited_once()
@@ -199,7 +256,7 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed() -> No
             file_role="MAIN",
             user_id="u",
             trace_id="t",
-            storage=_storage(True),
+            storage=_storage(1),
         )
     # the row is kept and says so; the caller is not told to treat it as lost
     assert article_file.extraction_status == "parse_failed"
