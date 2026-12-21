@@ -97,7 +97,7 @@ export default function UserSettings() {
                     type="button"
                     className={cn(
                         'flex shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium transition-colors duration-75',
-                        'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:ring-offset-1',
+                        'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                         'md:w-full',
                         isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
                     )}

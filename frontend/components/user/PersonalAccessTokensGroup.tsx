@@ -504,7 +504,7 @@ export function PersonalAccessTokensGroup() {
   };
 
   const createButton = (
-    <Button size="sm" variant="ghost" onClick={() => setCreating(true)} disabled={tokens.isPending}>
+    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setCreating(true)} disabled={tokens.isPending}>
       <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />{t('personalAccessTokens', 'createButton')}
     </Button>
   );

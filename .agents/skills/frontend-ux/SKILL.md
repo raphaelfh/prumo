@@ -286,13 +286,15 @@ without saying so. Each rule is checkable; the gates are named.
 5. **Size.** Default is `h-10` text-base/sm; settings, protocol and toolbar
    forms use `size="sm"` (`h-8`, 13px, `px-2.5`). Never a height class.
 6. **Text areas grow.** `Textarea` auto-sizes (`field-sizing: content`) from a
-   2-row (`sm`) or 3-row minimum to a 24rem cap, then scrolls; `rows` is ignored
-   by it. Where the property is unsupported it falls back to `resize-y`. No
-   `resize-none` on a `Textarea` (gate). A taller minimum is a `min-h-*` class.
+   one-row (`sm`, the height of the sm Input) or two-row minimum to a 24rem cap,
+   then scrolls; `rows` is ignored by it. Where the property is unsupported
+   (Firefox ESR, older Safari) the minimum height applies and `resize-y`
+   remains. No `resize-none` on a `Textarea` (gate). Prose fields (rationale,
+   search strategy, methods, feedback) set a taller `min-h-*` class.
 7. **Never empty.** Every text field has a non-empty placeholder from
    `lib/copy` (`placeholder=""` fails the gate). Sub-labels inside a field
    group are real `<Label htmlFor>`s in `text-foreground`, not muted body text.
-8. **Labels.** In a two-column `SettingsRow` the label is left-aligned in a 9rem
+8. **Labels.** In a two-column `SettingsRow` the label is left-aligned in a 10rem
    column, vertically centred on the first line of the field; stacked below the
    `@[36rem]/settings` container width. Intro, group headers and labels share
    the left edge.
@@ -305,10 +307,21 @@ without saying so. Each rule is checkable; the gates are named.
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectProtocol` and
     `ProjectSettings` do.
-11. **Status text contrast.** `text-destructive|warning|info|success` are
-    tuned to >= 4.5:1 on `--background` in both themes, and each is also a fill
-    with its `-foreground` at >= 4.5:1. Chips on tinted fills (`bg-success/10`,
-    `bg-destructive/10`) use `text-foreground`.
+11. **Status color.** Fills (`bg-|border-|ring-destructive|warning|info|success`)
+    keep their hue; `text-<status>` resolves, with no call-site change, to a
+    darker `--<status>-text` token (`--text-color-*` in `@theme`) that is >= 4.5:1
+    on background, card and muted. The destructive fill carries white at >= 4.5:1.
+    Chips on tinted fills (`bg-success/10`, `bg-destructive/10`) use
+    `text-foreground`. A placeholder is `text-placeholder` (quieter than
+    `text-muted-foreground`, still >= 4.5:1), so it never reads like a value or a
+    label; an empty native date shows its hint in the same color.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
     `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
     `icon-xs` (24px).
+
+**What the gates can and cannot see.** `field-affordance` in
+`check_ui_primitives.py` is a lint over literal tag attributes. It cannot see
+classes built through variables or `cn()` helpers, spread props, or wrapper
+components. The real guarantee is `tokens.contrast.test.ts` plus the primitives'
+own tests (`field-affordance.test.tsx`); a new wrapper must go through the
+primitives, not re-style a native input.

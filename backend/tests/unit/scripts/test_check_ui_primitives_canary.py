@@ -106,6 +106,8 @@ VIOLATIONS = [
     ("field-affordance", "frontend/components/a/X.tsx", '<SelectTrigger className="border-transparent" />'),
     ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="border-none" />'),
     ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="resize-none" />'),
+    ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="field-sizing-fixed" />'),
+    ("field-affordance", "frontend/components/a/X.tsx", '<Input className="focus-visible:ring-transparent" />'),
     (
         "field-affordance",
         "frontend/components/a/X.tsx",

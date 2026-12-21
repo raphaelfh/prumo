@@ -198,7 +198,7 @@ describe('AiEngineSection', () => {
     ];
     for (const field of fields) {
       // SETTINGS_ROW_GRID (Task 2b): each control sits in its own SettingsRow.
-      expect(field.closest('.grid')).toHaveClass('@[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)]');
+      expect(field.closest('.grid')).toHaveClass('@[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)]');
       for (let el = field.parentElement; el && el !== document.body; el = el.parentElement) {
         const classes = Array.from(el.classList);
         expect(classes.includes('border') && classes.some((c) => c.startsWith('rounded'))).toBe(false);

@@ -12,7 +12,7 @@ import {cn} from "@/lib/utils";
 // the default size's `md:text-sm` would otherwise win from 768px up.
 // Guard: field-affordance.test.tsx.
 const inputVariants = cva(
-  "flex w-full min-w-0 rounded-lg border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input",
+  "flex w-full min-w-0 rounded-lg border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input",
   {
     variants: {
       size: {

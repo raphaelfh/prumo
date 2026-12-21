@@ -55,7 +55,7 @@ describe('SettingsRow', () => {
   it('lays out on the settings container query, not a viewport breakpoint', () => {
     const {container} = render(<SettingsRow label="A" htmlFor="a"><input id="a" /></SettingsRow>);
     const row = container.firstElementChild as HTMLElement;
-    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)]', '@[36rem]/settings:items-start');
+    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)]', '@[36rem]/settings:items-start');
     expect(row.className).not.toMatch(/(^|\s)(sm|md|lg):/);
   });
 

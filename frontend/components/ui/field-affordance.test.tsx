@@ -11,7 +11,7 @@ import {Input} from './input';
 import {Select, SelectTrigger, SelectValue} from './select';
 import {Textarea} from './textarea';
 
-const REST = ['border', 'border-input', 'bg-background', 'rounded-lg', 'placeholder:text-muted-foreground'];
+const REST = ['border', 'border-input', 'bg-background', 'rounded-lg', 'placeholder:text-placeholder'];
 const INTERACTION = [
   'hover:border-muted-foreground',
   'focus-visible:ring-2',
@@ -85,11 +85,11 @@ describe('Textarea grows with its content', () => {
       expect.arrayContaining(['field-sizing-content', 'max-h-[24rem]', 'overflow-y-auto', 'resize-y']),
     );
   });
-  it('minimum height is 2 rows for sm and 3 for default', () => {
+  it('minimum height is one row (h-8) for sm and two for default', () => {
     render(<Textarea aria-label="A" />);
     render(<Textarea size="sm" aria-label="B" />);
     const [a, b] = screen.getAllByRole('textbox').map(classesOf);
-    expect(a).toContain('min-h-[4.75rem]');
-    expect(b).toContain('min-h-[3.25rem]');
+    expect(a).toContain('min-h-[3.625rem]');
+    expect(b).toContain('min-h-8');
   });
 });

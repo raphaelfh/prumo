@@ -14,7 +14,7 @@ const SelectValue = SelectPrimitive.Value;
 // `focus-visible:` only: Radix returns focus to the trigger after every mouse
 // pick, so a `focus:` ring would look stuck. Guard: field-affordance.test.tsx.
 const selectTriggerVariants = cva(
-  "flex w-full items-center justify-between rounded-lg border border-input bg-background ring-offset-background placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input [&>span]:line-clamp-1",
+  "flex w-full items-center justify-between rounded-lg border border-input bg-background ring-offset-background placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input data-[placeholder]:text-placeholder [&>span]:line-clamp-1",
   {
     variants: {
       size: {

@@ -175,6 +175,7 @@ export function ProtocolOverviewSection({
                     {({describedBy}) => (
                         <Textarea
                             id="review_context"
+                            className="min-h-[6.5rem]"
                             size="sm"
                             value={project.review_context ?? ''}
                             onChange={(e) => onChangeProject({review_context: e.target.value})}
@@ -192,6 +193,7 @@ export function ProtocolOverviewSection({
                     {({describedBy}) => (
                         <Textarea
                             id="check_similar"
+                            className="min-h-[6.5rem]"
                             size="sm"
                             value={meta.check_similar}
                             onChange={(e) => onChangeMeta({check_similar: e.target.value})}

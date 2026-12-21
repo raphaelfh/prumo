@@ -145,7 +145,7 @@ export function ZoteroIntegrationSection() {
               href="https://www.zotero.org/settings/keys"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-2 text-[12px] text-muted-foreground hover:underline"
+              className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:underline"
             >
               {t('project', 'zoteroHowToFind')}
               <ExternalLink className="h-3 w-3" strokeWidth={1.5}/>

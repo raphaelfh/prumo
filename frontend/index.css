@@ -69,6 +69,13 @@
 
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-placeholder: hsl(var(--placeholder));
+
+  /* `text-<status>` reads the text tokens; bg-/border-/ring- keep the fills. */
+  --text-color-destructive: hsl(var(--destructive-text));
+  --text-color-warning: hsl(var(--warning-text));
+  --text-color-info: hsl(var(--info-text));
+  --text-color-success: hsl(var(--success-text));
 
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
@@ -148,6 +155,15 @@
 /* Definition of the design system inspired by Linear. */
 
 @layer base {
+  /* An empty native date/time input shows its dd/mm/yyyy hint in the
+     placeholder colour, not the value colour. Chromium/Safari only; elsewhere
+     the hint keeps the value colour, which is harmless. */
+  input[type="date"]:not([value])::-webkit-datetime-edit,
+  input[type="date"][value=""]::-webkit-datetime-edit,
+  input[type="time"]:not([value])::-webkit-datetime-edit,
+  input[type="time"][value=""]::-webkit-datetime-edit {
+    color: hsl(var(--placeholder));
+  }
   :root {
     --background: 0 0% 100%;
       --foreground: 240 10% 3.9%;
@@ -165,7 +181,10 @@
       --secondary-foreground: 240 5.9% 10%;
 
       --muted: 240 4.8% 95.9%;
-      --muted-foreground: 240 3.8% 40%;
+      --muted-foreground: 240 3.8% 43%;
+      /* Placeholder: lighter than a value or label, still >= 4.5:1 on the
+         page and card (close to the lightest grey that passes on white). */
+      --placeholder: 240 3.8% 47%;
 
       --accent: 240 4.8% 95.9%;
       --accent-foreground: 240 5.9% 10%;
@@ -177,18 +196,22 @@
     --success: 142 71% 25%;
     --success-foreground: 0 0% 100%;
 
-    /* Status colours serve as TEXT on the page and as a FILL with their own
-       foreground, so each is tuned for >= 4.5:1 in both roles (gate:
-       frontend/test/tokens.contrast.test.ts). Before: destructive 60.2% =
-       3.76:1, warning 50% = 2.14:1, info 48% = 2.85:1 on white. */
-    --warning: 30 95% 30%;
+    --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-      --destructive: 0 72% 45%;
+      --destructive: 0 84.2% 47%;
       --destructive-foreground: 0 0% 98%;
 
-    --info: 199 89% 30%;
+    --info: 199 89% 48%;
     --info-foreground: 0 0% 100%;
+
+    /* Status colour used as TEXT. The fills above keep their hue; these are the
+       same hues darkened until they read >= 4.5:1 on background, card and
+       muted. `text-<status>` resolves to them via --text-color-* in @theme. */
+    --destructive-text: 0 72% 47%;
+    --warning-text: 30 95% 33%;
+    --info-text: 199 89% 33%;
+    --success-text: 142 71% 25%;
 
     /* AI accent — used by AI suggestion surfaces (FieldInput pending state,
        AISuggestionReviewPopover). Replaces hard-coded purple-*. Same hue in
@@ -230,7 +253,7 @@
          must reach 3:1 (WCAG 1.4.11) on background, card and muted. They were
          the same token at 1.27:1. */
       --border: 240 5.9% 90%;
-      --input: 240 4% 54%;
+      --input: 240 4% 56%;
       --ring: 240 5.9% 10%;
 
     --radius: 0.5rem;
@@ -263,24 +286,27 @@
 
       --muted: 240 3.7% 15.9%;
       --muted-foreground: 240 5% 64.9%;
+      --placeholder: 240 4% 56%;
 
       --accent: 240 3.7% 15.9%;
       --accent-foreground: 0 0% 98%;
 
-    /* Lifted fills read as text on the dark page, so their foreground is the
-       page colour (dark on light), not white. Before: destructive 30.6% was
-       1.99:1 as text. */
     --success: 142 71% 45%;
-    --success-foreground: 240 10% 3.9%;
+    --success-foreground: 0 0% 100%;
 
     --warning: 38 92% 50%;
-    --warning-foreground: 240 10% 3.9%;
+    --warning-foreground: 0 0% 100%;
 
-      --destructive: 0 84% 62%;
-      --destructive-foreground: 240 10% 3.9%;
+      --destructive: 0 62.8% 30.6%;
+      --destructive-foreground: 0 0% 98%;
 
     --info: 199 89% 48%;
-    --info-foreground: 240 10% 3.9%;
+    --info-foreground: 0 0% 100%;
+
+    --destructive-text: 0 84% 66%;
+    --warning-text: 38 92% 50%;
+    --info-text: 199 89% 48%;
+    --success-text: 142 71% 45%;
 
     /* AI accent — lifted slightly in dark for legibility on dark surfaces. */
     --ai: 262 83% 68%;

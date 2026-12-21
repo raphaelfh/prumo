@@ -8,10 +8,10 @@
  *   actions={<Button>Add Article</Button>}
  * />
  *
- * The bar is a container (`@container/pageheader`): actions fold their labels
- * to `sr-only` through `the pageheader container-query not-sr-only variant` (icon stays, `title`
- * carries the hover text) before anything can clip, and the primary action
- * takes `shrink-0` so it is the last thing to give way. Never `hidden`.
+ * The bar is a container (`@container/pageheader`). Action labels fold to
+ * `sr-only` on a narrow bar (the icon stays and `title` carries the hover
+ * text) before anything can clip; the primary action is `shrink-0` so it is
+ * the last thing to give way. Never `hidden`.
  */
 
 import React from 'react';

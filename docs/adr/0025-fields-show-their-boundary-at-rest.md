@@ -35,12 +35,20 @@ boundary and the hairline divider were also the same token (`--border` =
 ## Decision Outcome
 
 Chosen option: **B**. `--input` is split from `--border` and tuned to >= 3:1 on
-background, card and muted in both themes; the status tokens reach 4.5:1 as text
-and as fill. `Input`, `Textarea` and `SelectTrigger` share one look with a
+background, card and muted in both themes. Status fills keep their hue; text in a
+status color reads new `--<status>-text` tokens (>= 4.5:1) through Tailwind's
+`--text-color-*` namespace, with no call-site edits. A `--placeholder` token keeps
+placeholders quieter than values. `Input`, `Textarea` and `SelectTrigger` share one look with a
 `default | sm` size axis; `quiet` is deleted and 67 call sites moved to
-`size="sm"`. `Textarea` auto-sizes. Labels are left-aligned in a 9rem gutter.
+`size="sm"`. `Textarea` auto-sizes. Labels are left-aligned in a 10rem gutter.
 Gates: `frontend/test/tokens.contrast.test.ts` and the `field-affordance` rule
 of `scripts/fitness/check_ui_primitives.py`. Rules: `frontend-ux` § 9.
+
+The `field-affordance` rule is a lint over literal tag attributes: it cannot see
+classes built through variables or `cn()`, spread props or wrapper components.
+The token contrast test is the real guarantee. `field-sizing` is unsupported in
+Firefox ESR and older Safari; there the minimum height applies and `resize-y`
+remains.
 
 ### Consequences
 

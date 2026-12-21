@@ -187,7 +187,7 @@ export function AiConnectionsSection() {
   const retryBoth = () => { void connections.refetch(); void providers.refetch(); };
   const userProviders = (providers.data ?? []).filter((p) => p.scopes.includes('user'));
   const addButton = (
-    <Button size="sm" variant="ghost" onClick={() => setAdding(true)} disabled={!providers.data || adding}>
+    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={!providers.data || adding}>
       <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />{t('llmConnections', 'addButton')}
     </Button>
   );

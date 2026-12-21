@@ -59,7 +59,7 @@ describe('SettingsActions', () => {
       <SettingsActions><Button>Save</Button><Button variant="ghost">Cancel</Button></SettingsActions>,
     );
     const root = container.firstElementChild as HTMLElement;
-    expect(root).toHaveClass('grid', 'gap-x-3', '@[36rem]/settings:grid-cols-[9rem_minmax(0,1fr)]');
+    expect(root).toHaveClass('grid', 'gap-x-3', '@[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)]');
     const [labelCell, valueCell] = Array.from(root.children) as HTMLElement[];
     expect(labelCell).toBeEmptyDOMElement();
     expect(valueCell).toHaveClass('flex', 'flex-wrap', 'gap-2');

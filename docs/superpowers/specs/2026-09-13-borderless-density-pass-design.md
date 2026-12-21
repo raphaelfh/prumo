@@ -9,7 +9,7 @@ owner: '@raphaelfh'
 > field now has a resting `--input` boundary at 3:1, an 8px radius and a visible
 > placeholder, with a `size="sm"` axis replacing `variant="quiet"`. The flat
 > label grid, the frame removal and the density rules below stand, except that
-> the labels are left-aligned in a 9rem gutter. See
+> the labels are left-aligned in a 10rem gutter. See
 > [ADR 0025](../../adr/0025-fields-show-their-boundary-at-rest.md) and
 > `.agents/skills/frontend-ux/SKILL.md` § 9 (Forms and fields). The text below is
 > kept as history.

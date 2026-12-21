@@ -26,12 +26,15 @@ Interaction-primitive rules (docs/superpowers/specs/
 * ``field-affordance`` — a field must be visible at rest and keep its focus
   ring (frontend-ux § Forms and fields). Flags, on ``<Input>``, ``<Textarea>``,
   ``<SelectTrigger>`` and ``<CommandInput>``: ``variant="quiet"`` (retired),
-  a ``ring-0`` utility under a ``focus``/``focus-visible`` variant; on
+  a ``ring-0``/``ring-transparent`` utility under a ``focus``/``focus-visible`` variant; on
   ``<Input>``, ``<Textarea>`` and ``<SelectTrigger>``: ``border-0``,
-  ``border-none`` or ``border-transparent``; on ``<Textarea>``: ``resize-none``
+  ``border-none`` or ``border-transparent``; on ``<Textarea>``: ``resize-none`` or ``field-sizing-fixed``
   (it auto-sizes and resizes; a fixed-size box clips). Anywhere in a ``.tsx``
   file, an empty ``placeholder`` or ``*Placeholder`` prop. No inline waivers:
   the tree holds zero hits, so an exception is a design decision, not a flag.
+  It is a LINT over literal tag attributes. It cannot see classes built through
+  variables or ``cn()`` helpers, spread props, or wrapper components; the real
+  guarantee is the token contrast test and the primitives' own tests.
 
 Tags are walked, not regexed, reusing check_button_scale's parser (a ``>`` in
 ``() =>`` must not end a tag early). Test files are not scanned.
@@ -155,11 +158,11 @@ def scan_file(rel: str, text: str) -> dict[str, int]:
                     bump("field-affordance")
                 for tok in class_text(tag).split():
                     variants, base = split_variants(tok)
-                    if base == "ring-0" and FOCUS_VARIANTS & set(variants):
+                    if base in {"ring-0", "ring-transparent"} and FOCUS_VARIANTS & set(variants):
                         bump("field-affordance")
                     if name in BORDERED_FIELD_TAGS and base in HIDDEN_BORDERS:
                         bump("field-affordance")
-                    if name == "<Textarea" and base == "resize-none":
+                    if name == "<Textarea" and base in {"resize-none", "field-sizing-fixed"}:
                         bump("field-affordance")
         for _ in EMPTY_PLACEHOLDER.finditer(src):
             bump("field-affordance")

@@ -61,6 +61,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'fundingLabel')} htmlFor="funding">
                     <Textarea
                         id="funding"
+                        className="min-h-[6.5rem]"
                         size="sm"
                         value={meta.funding}
                         onChange={(e) => onChangeMeta({funding: e.target.value})}
@@ -71,6 +72,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'conflictsLabel')} htmlFor="conflicts_of_interest">
                     <Textarea
                         id="conflicts_of_interest"
+                        className="min-h-[6.5rem]"
                         size="sm"
                         value={meta.conflicts_of_interest}
                         onChange={(e) => onChangeMeta({conflicts_of_interest: e.target.value})}
@@ -122,6 +124,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'additionalInfoLabel')} htmlFor="additional_info">
                     <Textarea
                         id="additional_info"
+                        className="min-h-[6.5rem]"
                         size="sm"
                         value={meta.additional_info}
                         onChange={(e) => onChangeMeta({additional_info: e.target.value})}

@@ -175,7 +175,7 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
       },
     );
   const addButton = (
-    <Button size="sm" variant="ghost" onClick={() => setAdding(true)} disabled={adding}>
+    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={adding}>
       <Plus strokeWidth={1.5} />
       {t('llmConnections', 'sharedAddButton')}
     </Button>
