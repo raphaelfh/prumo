@@ -269,12 +269,17 @@ both origins allow-listed.
 ## Migrations
 
 Alembic runs automatically as part of `prumo-web`'s Dockerfile `CMD`,
-followed by the seed, which converges the global template catalogue on
-every deploy:
+followed by the privilege apply step and the seed, which converges the
+global template catalogue on every deploy:
 
 ```text
-alembic upgrade head && python -m app.seed && gunicorn ...
+alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn ...
 ```
+
+The privilege step makes the ACLs of `public` equal the checked-in manifest
+(`docs/reference/migrations.md` § Privilege manifest). It fails the boot when
+a table, sequence or function is not in the manifest, or a grant cannot be
+changed by the migration role.
 
 The seed is idempotent end to end — every template seeder early-returns on
 an existing row and the instruction backfill is fill-if-null — so a deploy
@@ -327,6 +332,15 @@ loss, not loss of the VPS.
 
 Restore into an empty database (never over prod without a ruling):
 `pg_restore --no-owner --no-privileges -d "<target url>" prumo-<ts>.dump`.
+
+`--no-privileges` drops every ACL, and Supabase's default privileges then
+grant every restored table and function to `anon` and `authenticated`:
+each REVOKE a migration made is gone (the advisors show every
+`SECURITY DEFINER` function executable by `anon`). Right after the restore,
+and before the app takes traffic, run
+`cd backend && uv run python -m app.infrastructure.privileges apply` against
+the target (the first deploy boot does it too). It revokes the extra grants
+and prints each change; a second run prints `privileges: no changes`.
 
 ## Deploys are triggered by
 

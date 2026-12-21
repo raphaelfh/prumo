@@ -233,6 +233,33 @@ idempotent w.r.t. seed and gives you a clean reproducible baseline in
 one command. The local stack is shared by every session and worktree, so
 a reset wipes theirs too: `backend/AGENTS.md` § Local database.
 
+## Privilege manifest
+
+`backend/app/infrastructure/privileges/manifest.json` is the single source
+of truth for what `anon`, `authenticated` and PUBLIC (functions only) hold
+on every non-extension table, sequence and function in `public`. A REVOKE
+in a migration is not durable on its own: `pg_restore --no-privileges` drops
+every ACL and Supabase's default privileges re-grant everything.
+
+- **Changing grants** (a new table, function or sequence, or a GRANT/REVOKE):
+  write the statements in the migration, apply it locally, then
+  `cd backend && uv run python -m app.infrastructure.privileges regenerate`
+  and commit the manifest diff. Regenerate only against a database built by
+  the migrations, never a restored one. The integration test
+  `test_privilege_manifest.py` fails on any difference, naming this command.
+- **Deploy**: the Dockerfile runs
+  `python -m app.infrastructure.privileges apply` after `alembic upgrade head`.
+  It revokes and grants until the live ACLs equal the manifest, in one
+  transaction, and exits non-zero on an object the manifest does not know
+  (or the reverse). A second run prints `privileges: no changes`.
+- **Never granted to a client role**: trigger functions (they fire without a
+  grant) and `SECURITY DEFINER` functions to `anon` or PUBLIC; the
+  invariant tests hold whatever the manifest says. Extension-owned objects
+  (`pg_trgm` in `public`) are outside the manifest.
+- `alembic_version` is in the manifest with no client grants.
+- Migration 0102 also sets the migration role's default privileges so new
+  objects start closed to `anon` and (functions) PUBLIC.
+
 ## RLS in migrations
 
 When a migration creates a table that contains user-scoped data, it
