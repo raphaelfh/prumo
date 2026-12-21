@@ -77,7 +77,7 @@ const FILL_DEBT: Record<string, Record<string, number>> = {
 };
 
 describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
-  it.each(['background', 'card', 'muted'])('field boundary (--input) is >= 3:1 on %s', (surface) => {
+  it.each(['background', 'card', 'muted', 'popover'])('field boundary (--input) is >= 3:1 on %s', (surface) => {
     expect(ratio(t.input, t[surface])).toBeGreaterThanOrEqual(3);
   });
 
@@ -85,7 +85,7 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     expect(ratio(t.border, t.background)).toBeLessThan(ratio(t.input, t.background));
   });
 
-  it.each(['background', 'card'])('focus ring (--ring) is >= 3:1 on %s', (surface) => {
+  it.each(['background', 'card', 'popover'])('focus ring (--ring) is >= 3:1 on %s', (surface) => {
     expect(ratio(t.ring, t[surface])).toBeGreaterThanOrEqual(3);
   });
 
@@ -94,7 +94,7 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
   });
 
   describe.each(STATUS)('%s', (s) => {
-    it.each(['background', 'card', 'muted'])('text token is >= 4.5:1 on %s', (surface) => {
+    it.each(['background', 'card', 'muted', 'popover'])('text token is >= 4.5:1 on %s', (surface) => {
       expect(ratio(t[`${s}-text`], t[surface])).toBeGreaterThanOrEqual(4.5);
     });
 
@@ -110,7 +110,7 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
   });
 
   it('muted-foreground is >= 4.5:1 on background, card, muted and the tints', () => {
-    for (const surface of ['background', 'card', 'muted']) {
+    for (const surface of ['background', 'card', 'muted', 'popover']) {
       expect(ratio(t['muted-foreground'], t[surface])).toBeGreaterThanOrEqual(4.5);
     }
     for (const s of ['success', 'destructive'] as const) {
@@ -118,8 +118,51 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     }
   });
 
-  it.each(['background', 'card'])('placeholder is >= 4.5:1 on %s and quieter than muted-foreground', (surface) => {
+  it.each(['background', 'card', 'popover'])('placeholder is >= 4.5:1 on %s and quieter than muted-foreground', (surface) => {
     expect(ratio(t.placeholder, t[surface])).toBeGreaterThanOrEqual(4.5);
     expect(ratio(t.placeholder, t[surface])).toBeLessThan(ratio(t['muted-foreground'], t[surface]));
+  });
+
+  it.each(['background', 'card', 'popover', 'sidebar-background'])('body text is >= 4.5:1 on %s', (surface) => {
+    const fg = surface === 'sidebar-background' ? t['sidebar-foreground'] : t.foreground;
+    expect(ratio(fg, t[surface])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('--border is a visible hairline (>= 1.15:1) on page, card and popover', () => {
+    for (const surface of ['background', 'card', 'popover']) {
+      expect(ratio(t.border, t[surface]), surface).toBeGreaterThanOrEqual(1.15);
+    }
+  });
+
+  it('hover and active fills (--muted) are visible on page, card and popover (>= 1.1:1, dark only: the light fill predates this gate)', () => {
+    if (name !== 'dark') return;
+    for (const surface of ['background', 'card', 'popover']) {
+      expect(ratio(t.muted, t[surface]), surface).toBeGreaterThanOrEqual(1.1);
+    }
+  });
+});
+
+/**
+ * The dark ramp is one cool hue with stepped lightness. Threshold 1.04:1: below
+ * that two neighbouring levels read as one on an ordinary monitor (the page vs
+ * the card are only 1.1 apart by design, separated further by --border). Steps
+ * must be monotonic: sidebar (recessed) < page < card < popover (raised) < active fill.
+ */
+describe('dark ramp steps', () => {
+  const d = themes.dark;
+  const L = (k: string) => luminance(d[k]);
+  it('orders recessed < page < card < popover < active fill', () => {
+    const order = ['sidebar-background', 'background', 'card', 'popover', 'muted'];
+    for (let i = 1; i < order.length; i++) {
+      expect(L(order[i]), `${order[i - 1]} < ${order[i]}`).toBeGreaterThan(L(order[i - 1]));
+    }
+  });
+  it.each([
+    ['sidebar-background', 'background'],
+    ['background', 'card'],
+    ['card', 'popover'],
+    ['popover', 'muted'],
+  ])('%s and %s are distinguishable (>= 1.04:1)', (a, b) => {
+    expect(ratio(d[a], d[b])).toBeGreaterThanOrEqual(1.04);
   });
 });

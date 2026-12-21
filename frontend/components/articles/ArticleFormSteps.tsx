@@ -51,7 +51,7 @@ export function ArticleFormSteps({steps, activeStep, onSelect, titleMissing, com
     return (
         <aside
             className={cn(
-                'shrink-0 bg-[#fafafa] dark:bg-[#0c0c0c]',
+                'shrink-0 bg-sidebar',
                 compact
                     // The panel puts this rail on the RIGHT at lg+ (`lg:flex-row-reverse`
                     // on the split container in ArticleForm.tsx) — the divider follows it

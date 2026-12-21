@@ -28,10 +28,14 @@ Protocol, Configuration and User settings each hand-rolled the same rail beside 
 
 ## Decision Outcome
 
-Chosen option: **B**. `components/settings/SectionLayout.tsx` owns the container (`@[42rem]/section`), the strip, scroll-into-view of the active item and the 44px coarse targets; `ProjectProtocol`, `ProjectSettings` and `UserSettings` pass their items. A strip keeps every section one tap away and visible at once, where a select hides them. `check_ui_primitives.py` (`section-rail-fork`, zero baseline) fails a hand-rolled `w-56` rail on a `@[42rem]` query. Touch: `Button` `sm`/`xs` gain `min-w-11`, `ToggleGroupItem`, `SectionNavRail` rows and disclosure rows gain a coarse height, `Checkbox` and `Switch` grow their hit area through a pseudo-element. `PageHeader` is `hidden lg:flex` when empty. The top bar's right slot is content-sized below 48rem and the project crumb is capped so the section name stays whole. Dialog footers pad with `env(safe-area-inset-bottom)` and the viewport meta carries `viewport-fit=cover`. Rules: `frontend-ux` § 10.
+Chosen option: **B**. `components/settings/SectionLayout.tsx` owns the container (`@[42rem]/section`), the strip, scroll-into-view of the active item and the 44px coarse targets; `ProjectProtocol`, `ProjectSettings` and `UserSettings` pass their items. A strip keeps every section one tap away and visible at once, where a select hides them. `check_ui_primitives.py` (`section-rail-fork`, zero baseline) fails a hand-rolled `w-56` rail on a `@[42rem]` query. Touch: painted size and touch target are separate. `Button` sm/xs/icon and the tab pills paint 36/32px on a coarse pointer and reach 44px through a transparent `after:` box (`ui/touch.ts`); `SectionNavRail` rows and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` grow their hit area through a pseudo-element. `PageHeader` is `hidden lg:flex` when empty. The top bar's right slot is content-sized below 48rem and the project crumb is capped so the section name stays whole. Dialog footers pad with `env(safe-area-inset-bottom)` and the viewport meta carries `viewport-fit=cover`. Rules: `frontend-ux` § 10.
 
 ### Consequences
 
 - Good — Every sectioned page is one column on a phone and cannot drift apart.
 - Good — Desktop at >= 1024 is unchanged, except User settings rail padding aligning with the other two pages.
 - Bad — Swipe-to-close is not offered: the sheet primitive has no gesture support and a gesture library is out of scope.
+
+## Addendum: dark ramp and pills
+
+The dark theme is one cool ramp (recessed sidebar 220 45% 3.5%, page 215 26% 7%, card 9%, popover/dialog 11.5%, fills 217 19% 15%, hairline 216 14% 21%) defined in `index.css` `.dark` and pinned by `tokens.contrast.test.ts`; `ProjectSidebar` and `ArticleFormSteps` use `bg-sidebar`. Tabs and view switchers are pills (`ui/pill.ts`); the phone strip is text only.
