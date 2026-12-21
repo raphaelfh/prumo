@@ -9,6 +9,7 @@ export const common = {
     error: 'Error',
     success: 'Success',
     close: 'Close',
+    copyFailed: 'Could not copy to the clipboard. Check browser permissions and try again.',
     confirm: 'Confirm',
     delete: 'Delete',
     attention: 'Attention',
