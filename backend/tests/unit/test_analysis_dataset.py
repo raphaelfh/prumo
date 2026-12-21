@@ -309,6 +309,35 @@ def test_identity_text_keeps_stored_text_and_prints_numbers_like_the_export() ->
     assert _text(label, field) == "A"
 
 
+@pytest.mark.parametrize(
+    ("num", "sent"),
+    [
+        (2**53 - 1, 2**53 - 1),
+        (-(2**53 - 1), -(2**53 - 1)),
+        (2**53, "9007199254740992"),
+        (12345678901234567890, "12345678901234567890"),
+        (-12345678901234567890, "-12345678901234567890"),
+        (0.00001, 0.00001),
+        (1e300, 1e300),
+    ],
+)
+def test_an_integer_a_json_number_cannot_hold_travels_as_its_digits(num, sent) -> None:
+    from app.services.analysis.adapter import _scalar
+    from app.services.exports.values import ExportValue
+
+    got = _scalar(ExportValue(raw={"value": num}, status="answered", value_num=num))
+    assert got == sent and type(got) is type(sent)
+
+
+def test_a_stored_text_number_keeps_its_spelling() -> None:
+    from app.services.analysis.adapter import _scalar
+    from app.services.exports.values import ExportValue
+
+    for text in ("1e-5", "-0", "0.50", "12345678901234567890"):
+        got = _scalar(ExportValue(raw={"value": text}, status="answered", value_num=float(text)))
+        assert got == text and type(got) is str
+
+
 # --- the source guard: no numeric library and no arithmetic in the analysis modules --------
 
 _BACKEND = Path(__file__).resolve().parents[2] / "app"

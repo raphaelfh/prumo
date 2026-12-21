@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
 from app.services.analysis.dataset import (
@@ -47,12 +47,25 @@ if TYPE_CHECKING:  # a runtime import closes the exports <-> export-service cycl
 _SIBLING_ROLES = tuple(role for role in VALUE_ROLES if role != "estimate")
 
 
+#: Bits of the integers a JS number (and an Excel cell) holds exactly (magnitude up to
+#: 2**53 - 1, sign aside); one beyond is read back as its nearest double, so it travels,
+#: on screen and in the export alike, as its decimal digits.
+_EXACT_INT_BITS: Final = 53
+
+
 def _scalar(v: ExportValue) -> Scalar:
     """The published value as stored: a number as the stored number, or as the stored
-    text when the stored payload is text; never parsed, rounded or reformatted."""
+    text when the stored payload is text; never parsed, rounded or reformatted. An
+    integer wider than ``_EXACT_INT_BITS`` is sent as the text of its digits, since the
+    reader (JSON.parse, a spreadsheet cell) would otherwise round it."""
     if v.value_num is not None:
         payload = peel_envelope(v.raw).value
-        return payload if isinstance(payload, str) else v.value_num
+        if isinstance(payload, str):
+            return payload
+        num = v.value_num
+        if isinstance(num, int) and num.bit_length() > _EXACT_INT_BITS:
+            return str(num)
+        return num
     if v.value_bool is not None:
         return v.value_bool
     return v.value_label or v.other_text or v.value_text

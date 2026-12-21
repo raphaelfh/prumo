@@ -189,3 +189,28 @@ async def test_a_measure_that_looks_like_a_formula_is_stored_as_text(
     header = [c.value for c in sheet[1]]
     cell = sheet.cell(row=2, column=header.index("measure") + 1)
     assert cell.value == "=HYPERLINK(1)" and cell.data_type == "s"
+
+
+async def test_the_export_cell_is_the_value_the_screen_gets(
+    client_as_manager: AsyncClient, db_session: AsyncSession
+) -> None:
+    """One dataset feeds both: an integer beyond 2**53 is the same exact digits in the
+    Analysis sheet (a text cell, not a double) as in the JSON of the table."""
+    fx = await build_prediction_fixture(db_session, forest_estimate=12345678901234567890)
+    shown = await client_as_manager.get(
+        f"/api/v1/projects/{fx.project_id}/extraction-analysis"
+        f"?template_id={fx.template_id}&scope=all"
+    )
+    on_screen = next(r for r in shown.json()["data"]["rows"] if r["model"] == "Forest")["estimate"]
+    res = await _post(client_as_manager, fx.project_id, _body(fx))
+    sheet = _workbook(res.content)["Analysis"]
+    header = [c.value for c in sheet[1]]
+    column = header.index("estimate") + 1
+    forest_row = header.index("model") + 1
+    cell = next(
+        sheet.cell(row=r, column=column)
+        for r in range(2, sheet.max_row + 1)
+        if sheet.cell(row=r, column=forest_row).value == "Forest"
+    )
+    assert on_screen == "12345678901234567890"
+    assert cell.value == on_screen and cell.data_type == "s"

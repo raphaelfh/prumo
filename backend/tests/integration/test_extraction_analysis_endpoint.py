@@ -171,3 +171,40 @@ async def test_row_and_omitted_order_is_deterministic(
         ("Forest", "c-statistic"),
         ("Forest", "AUC"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("stored", "sent"),
+    [
+        (12345678901234567890, "12345678901234567890"),  # beyond 2**53: JSON.parse would round
+        (-9007199254740993, "-9007199254740993"),
+        (9007199254740991, 9007199254740991),  # the last safe integer stays a number
+        (0.00001, 0.00001),  # an ordinary double: JS reads the same value back
+    ],
+)
+async def test_a_stored_number_reaches_the_client_without_losing_digits(
+    client_as_manager: AsyncClient, db_session: AsyncSession, stored: object, sent: object
+) -> None:
+    fx = await build_prediction_fixture(db_session, forest_estimate=stored)
+    res = await client_as_manager.get(_url(fx.project_id, fx.template_id))
+    assert res.status_code == 200, res.text
+    forest = next(r for r in res.json()["data"]["rows"] if r["model"] == "Forest")
+    assert forest["estimate"] == sent and type(forest["estimate"]) is type(sent)
+    value = next(v for v in forest["values"] if v["role"] == "estimate")
+    assert value["value"] == sent and type(value["value"]) is type(sent)
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [("1e-5", 0.00001), ("-0", 0), ("0.50", 0.5)],
+)
+async def test_the_spelling_typed_into_a_number_field_is_not_stored(
+    client_as_manager: AsyncClient, db_session: AsyncSession, typed: str, stored: object
+) -> None:
+    """Storage limit, pinned: the write contract (``value_contract._number``) turns a typed
+    number into a JSON number before it is saved, so the spelling is gone before any read.
+    The read side can only be faithful to what is stored."""
+    fx = await build_prediction_fixture(db_session, forest_estimate=typed)
+    res = await client_as_manager.get(_url(fx.project_id, fx.template_id))
+    forest = next(r for r in res.json()["data"]["rows"] if r["model"] == "Forest")
+    assert forest["estimate"] == stored and type(forest["estimate"]) is type(stored)
