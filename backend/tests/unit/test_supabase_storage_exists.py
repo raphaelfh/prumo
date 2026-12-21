@@ -94,3 +94,12 @@ async def test_a_key_storage3_would_rewrite_never_reaches_the_client(key: str) -
     bucket.download.assert_not_called()
     bucket.create_signed_url.assert_not_called()
     bucket.get_public_url.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["p/a/%2e%2e/%2e%2e/q/b/x.pdf", "p/a/x.pdf?y", "p/a/x#y"])
+async def test_upload_refuses_a_key_storage3_would_rewrite(key: str) -> None:
+    adapter, bucket = _adapter()
+    with pytest.raises(StorageError):
+        await adapter.upload("articles", key, b"x")
+    bucket.upload.assert_not_called()

@@ -107,6 +107,7 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
         Raises:
             StorageError: On upload error.
         """
+        self._require_exact_key(bucket, path)
         try:
             _ = self.client.storage.from_(bucket).upload(
                 path,

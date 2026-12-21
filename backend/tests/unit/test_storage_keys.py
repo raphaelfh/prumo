@@ -72,3 +72,24 @@ def test_a_plain_key_under_the_article_is_accepted(key: str) -> None:
 def test_another_articles_prefix_is_refused() -> None:
     assert not key_in_article_path(f"{P}/{uuid4()}/x.pdf", P, A)
     assert not key_in_article_path(f"{uuid4()}/{A}/x.pdf", P, A)
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "../../x.pdf",
+        "%2e%2e/%2e%2e/q/b/x.pdf",
+        "a/b.pdf",
+        "x?y#z.pdf",
+        "é.pdf",
+        "n" * 500,
+        None,
+        "",
+    ],
+)
+def test_a_built_key_is_plain_and_inside_the_article(filename) -> None:
+    from app.infrastructure.storage.keys import build_article_object_key
+
+    key = build_article_object_key(P, A, filename)
+    assert key_in_article_path(key, P, A) and key.count("/") == 2
+    assert len(key.rsplit(".", 1)[-1]) <= 10

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import LoggerMixin
 from app.infrastructure.storage import StorageAdapter
+from app.infrastructure.storage.keys import build_article_object_key
 from app.models.article import ArticleFile
 from app.models.article_author import ArticleAuthorLink, ArticleSyncRun
 from app.repositories.article_author_repository import (
@@ -443,7 +444,15 @@ class ZoteroImportService(LoggerMixin):
             download_result = await self._zotero.download_attachment(attachment_key)
             pdf_bytes = base64.b64decode(download_result["base64"])
 
-            storage_key = f"{project_id}/{article_id}/{download_result['filename']}"
+            filename = download_result.get("filename")
+            # Re-sync idempotency: the key is no longer the filename, so ask the rows that
+            # recorded it (legacy rows keyed by filename carry the same original_filename).
+            if any(
+                f.original_filename == filename
+                for f in await self._article_files.list_for_article_ordered(article_id)
+            ):
+                return False
+            storage_key = build_article_object_key(project_id, article_id, filename)
             await self.storage.upload(
                 bucket="articles",
                 path=storage_key,
@@ -456,7 +465,7 @@ class ZoteroImportService(LoggerMixin):
                 article_id=article_id,
                 file_type=download_result.get("content_type", "application/pdf"),
                 storage_key=storage_key,
-                original_filename=download_result.get("filename"),
+                original_filename=filename,
                 bytes=len(pdf_bytes),
                 file_role="MAIN",
             )
