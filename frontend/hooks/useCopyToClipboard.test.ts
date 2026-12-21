@@ -1,7 +1,12 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {t} from '@/lib/copy';
+
 import {useCopyToClipboard} from './useCopyToClipboard';
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({toast: {error: toastError}}));
 
 // jsdom does not provide navigator.clipboard (only @testing-library/user-event
 // installs a stub). renderHook tests don't use user-event, so define it here.
@@ -16,6 +21,7 @@ function mockWriteText(impl: () => Promise<void>): ReturnType<typeof vi.fn> {
 }
 
 afterEach(() => {
+  toastError.mockReset();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -30,7 +36,9 @@ describe('useCopyToClipboard', () => {
     const writeText = mockWriteText(() => Promise.resolve());
     const {result} = renderHook(() => useCopyToClipboard());
 
-    act(() => result.current.copy('hello'));
+    await act(async () => {
+      await result.current.copy('hello');
+    });
 
     expect(writeText).toHaveBeenCalledWith('hello');
     await waitFor(() => expect(result.current.copied).toBe(true));
@@ -49,6 +57,48 @@ describe('useCopyToClipboard', () => {
     expect(writeText).toHaveBeenCalledOnce();
     expect(result.current.copied).toBe(false);
     expect(errSpy).toHaveBeenCalled();
+  });
+
+  it('reports failure to the user (toast) and resolves false when the write rejects', async () => {
+    mockWriteText(() => Promise.reject(new Error('denied')));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const {result} = renderHook(() => useCopyToClipboard());
+
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.copy('hello');
+    });
+
+    expect(ok).toBe(false);
+    expect(toastError).toHaveBeenCalledWith(t('common', 'copyFailed'));
+    expect(result.current.copied).toBe(false);
+  });
+
+  it('reports failure when the Clipboard API is unavailable (insecure context)', async () => {
+    Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true, writable: true});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const {result} = renderHook(() => useCopyToClipboard());
+
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.copy('hello');
+    });
+
+    expect(ok).toBe(false);
+    expect(toastError).toHaveBeenCalledWith(t('common', 'copyFailed'));
+  });
+
+  it('resolves true and shows no toast on success', async () => {
+    mockWriteText(() => Promise.resolve());
+    const {result} = renderHook(() => useCopyToClipboard());
+
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.copy('hello');
+    });
+
+    expect(ok).toBe(true);
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it('reverts copied to false after resetMs', async () => {
