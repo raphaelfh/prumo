@@ -12,7 +12,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from app.api.deps.security import ensure_project_member, get_current_user_sub
+from app.api.deps.security import (
+    ensure_project_member,
+    get_current_user_sub,
+)
 from app.core.deps import DbSession
 from app.schemas.article import (
     ArticleFileListItem,
@@ -44,7 +47,12 @@ async def confirm_article_file_upload(
     db: DbSession,
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ArticleFileResponse]:
-    """Register an already-uploaded object and enqueue its parse."""
+    """Register an already-uploaded object and enqueue its parse.
+
+    The row is saved whatever the queue does; ``extractionStatus`` is the truth
+    about the parse (``pending`` when queued, ``parse_failed`` when it could not
+    be scheduled, retriable through the reparse route).
+    """
     trace_id = _trace(request)
     if body.article_id != article_id:
         raise HTTPException(status_code=400, detail="article_id mismatch")
@@ -60,20 +68,17 @@ async def confirm_article_file_upload(
     if not body.storage_key.startswith(expected_prefix):
         raise HTTPException(status_code=400, detail="storage_key outside article path")
 
-    try:
-        article_file = await ArticleFileService(db).register_uploaded_file(
-            project_id=project_id,
-            article_id=article_id,
-            storage_key=body.storage_key,
-            file_type=body.content_type,
-            original_filename=body.original_filename,
-            bytes_=body.bytes,
-            file_role=body.file_role,
-            user_id=str(current_user_sub),
-            trace_id=trace_id,
-        )
-    except ParseEnqueueError as e:
-        raise HTTPException(status_code=503, detail=_ENQUEUE_FAILED_DETAIL) from e
+    article_file = await ArticleFileService(db).register_uploaded_file(
+        project_id=project_id,
+        article_id=article_id,
+        storage_key=body.storage_key,
+        file_type=body.content_type,
+        original_filename=body.original_filename,
+        bytes_=body.bytes,
+        file_role=body.file_role,
+        user_id=str(current_user_sub),
+        trace_id=trace_id,
+    )
 
     return ApiResponse.success(ArticleFileResponse.model_validate(article_file), trace_id=trace_id)
 
@@ -106,7 +111,7 @@ async def reparse_article_file(
     db: DbSession,
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ArticleFileResponse]:
-    """Re-enqueue a parse for an existing ArticleFile (recovery)."""
+    """Re-enqueue a parse for an existing ArticleFile (recovery); 503 when it was not queued."""
     trace_id = _trace(request)
     try:
         project_id = await get_article_file_project_id(db, article_file_id)

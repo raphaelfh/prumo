@@ -20788,7 +20788,7 @@
     },
     "/api/v1/article-files/{article_file_id}/reparse": {
       "post": {
-        "description": "Re-enqueue a parse for an existing ArticleFile (recovery).",
+        "description": "Re-enqueue a parse for an existing ArticleFile (recovery); 503 when it was not queued.",
         "operationId": "reparse_article_file_api_v1_article_files__article_file_id__reparse_post",
         "parameters": [
           {
@@ -21216,7 +21216,7 @@
         ]
       },
       "post": {
-        "description": "Register an already-uploaded object and enqueue its parse.",
+        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
         "operationId": "confirm_article_file_upload_api_v1_articles__article_id__files_post",
         "parameters": [
           {

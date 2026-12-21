@@ -5,6 +5,7 @@
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {toast} from 'sonner';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn()}}));
@@ -52,7 +53,7 @@ async function pickAndSubmit(files: File[]) {
 
 describe('ArticleFileUploadDialogNew invalidation', () => {
     it('refreshes the project article lists so the Articles PDF badge re-reads', async () => {
-        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined} as never);
+        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}} as never);
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
 
         await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
@@ -61,7 +62,7 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
     });
 
     it('invalidates the screening family and the article files after an upload', async () => {
-        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined} as never);
+        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}} as never);
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
 
         await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
@@ -71,7 +72,7 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
 
     it('invalidates the screening family and the article files after a partial upload', async () => {
         vi.mocked(uploadArticleFile)
-            .mockResolvedValueOnce({ok: true, data: undefined} as never)
+            .mockResolvedValueOnce({ok: true, data: {parseQueued: true}} as never)
             .mockResolvedValueOnce({ok: false, error: {message: 'boom'}} as never);
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf'), PDF('b.pdf')]);
 
@@ -89,5 +90,16 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
         await new Promise((r) => setTimeout(r, 250));
         expect(onFileUploaded).not.toHaveBeenCalled();
         expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it('reports a saved file whose parse was not queued as saved, never as plain success', async () => {
+        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: false}} as never);
+        const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
+
+        await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
+        expect(toast.warning).toHaveBeenCalledWith('uploadSavedParseNotQueued');
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(await screen.findByText('uploadParseNotQueuedNote')).toBeInTheDocument();
+        expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.files('art-1')});
     });
 });

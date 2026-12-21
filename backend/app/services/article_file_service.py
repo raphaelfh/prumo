@@ -22,11 +22,14 @@ from app.services.article_file_ingest_service import ArticleFileIngestService
 logger = get_logger(__name__)
 
 
-class ParseEnqueueError(Exception):
-    """Raised when scheduling the parse fails after the row was persisted.
+PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
 
-    The row is left as ``parse_failed`` (committed) so the caller can map
-    this to a retryable HTTP error without losing the failure state.
+
+class ParseEnqueueError(Exception):
+    """Raised by :meth:`ArticleFileService.reparse` when the retry was not queued.
+
+    The row is left as ``parse_failed`` (committed), so the caller maps this to
+    a retryable HTTP error and the stored state stays truthful.
     """
 
 
@@ -62,7 +65,11 @@ class ArticleFileService:
     ) -> ArticleFile:
         """Create the ``article_files`` row and enqueue its parse.
 
-        Raises ``ParseEnqueueError`` if the parse could not be scheduled.
+        The browser already stored the object, so the row is the only handle on
+        those bytes: it is kept whatever the queue does. A parse that could not
+        be scheduled leaves the committed row as ``parse_failed`` (retriable
+        through :meth:`reparse`) and the caller reports that status; this never
+        raises for it.
         """
         article_file = ArticleFile(
             project_id=project_id,
@@ -77,7 +84,7 @@ class ArticleFileService:
         # Commit BEFORE enqueue: the Celery task loads the row in its own session.
         await self._db.commit()
         await self._db.refresh(article_file)
-        await self._enqueue_or_fail(
+        await self._enqueue_or_mark_failed(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
         )
         return article_file
@@ -93,7 +100,8 @@ class ArticleFileService:
         """Reset an existing file to pending and re-enqueue its parse.
 
         Returns ``None`` if the file does not exist. Raises
-        ``ParseEnqueueError`` if the parse could not be scheduled.
+        ``ParseEnqueueError`` if the parse could not be scheduled: unlike an
+        upload, nothing new was saved, so success would be a false answer.
         """
         article_file = await self._repo.get_by_id(article_file_id)
         if article_file is None:
@@ -102,19 +110,21 @@ class ArticleFileService:
         article_file.extraction_error = None
         await self._db.commit()
         await self._db.refresh(article_file)
-        await self._enqueue_or_fail(
+        if not await self._enqueue_or_mark_failed(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
-        )
+        ):
+            raise ParseEnqueueError
         return article_file
 
-    async def _enqueue_or_fail(
+    async def _enqueue_or_mark_failed(
         self,
         article_file: ArticleFile,
         *,
         project_id: UUID,
         user_id: str,
         trace_id: str | None,
-    ) -> None:
+    ) -> bool:
+        """Enqueue the parse; True when queued, else the row is committed ``parse_failed``."""
         try:
             ArticleFileIngestService().enqueue_parse_at_ingest(
                 article_file_id=article_file.id,
@@ -122,7 +132,7 @@ class ArticleFileService:
                 user_id=user_id,
                 trace_id=trace_id,
             )
-        except Exception as exc:  # do NOT swallow — persist failure + signal caller
+        except Exception as exc:  # the row stays; the failure is persisted and returned
             logger.warning(
                 "article_file_enqueue_failed",
                 trace_id=trace_id,
@@ -130,6 +140,8 @@ class ArticleFileService:
                 error=str(exc),
             )
             article_file.extraction_status = "parse_failed"
-            article_file.extraction_error = f"enqueue failed: {exc}"[:500]
+            article_file.extraction_error = PARSE_NOT_QUEUED_ERROR
             await self._db.commit()
-            raise ParseEnqueueError(str(exc)) from exc
+            await self._db.refresh(article_file)
+            return False
+        return True

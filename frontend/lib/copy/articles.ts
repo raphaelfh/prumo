@@ -193,6 +193,8 @@ export const articles = {
     uploadProgressCount: '{{completed}} of {{total}} completed',
     uploadPleaseWait: 'Please wait…',
     uploadDone: 'Done',
+    uploadParseNotQueuedNote: 'Saved, but parsing could not be scheduled. Retry it from the document viewer.',
+    uploadSavedParseNotQueued: '{{n}} file(s) saved, but parsing could not be scheduled. Retry it from the document viewer.',
     uploadPartialCount: '{{completed}} file(s) uploaded, but {{failed}} failed. Check errors above.',
     // ZoteroImportDialog
     zoteroTitle: 'Import from Zotero',

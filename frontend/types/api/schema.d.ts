@@ -36,7 +36,7 @@ export interface paths {
         put?: never;
         /**
          * Reparse Article File
-         * @description Re-enqueue a parse for an existing ArticleFile (recovery).
+         * @description Re-enqueue a parse for an existing ArticleFile (recovery); 503 when it was not queued.
          */
         post: operations["reparse_article_file_api_v1_article_files__article_file_id__reparse_post"];
         delete?: never;
@@ -206,6 +206,10 @@ export interface paths {
         /**
          * Confirm Article File Upload
          * @description Register an already-uploaded object and enqueue its parse.
+         *
+         *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
+         *     about the parse (``pending`` when queued, ``parse_failed`` when it could not
+         *     be scheduled, retriable through the reparse route).
          */
         post: operations["confirm_article_file_upload_api_v1_articles__article_id__files_post"];
         delete?: never;
