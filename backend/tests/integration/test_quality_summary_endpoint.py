@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.services import external_selection_service as selection
+from app.services import quality_summary_service
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.qa_fixtures import QAFixture, seed_finalized_qa_run
@@ -140,7 +141,7 @@ async def test_reviewer_sees_nothing_of_an_unfinished_assessment(db_session: Asy
     assert body["data"]["rows"] == []
     assert set(body["data"]) == {
         "template_id", "template_name", "instrument", "status", "traffic_light",
-        "scope", "in_scope", "domains", "overall_labels", "rows",
+        "scope", "in_scope", "domains", "overall_labels", "rows", "truncated",
     }  # fmt: skip
 
 
@@ -172,3 +173,20 @@ async def test_reviewer_reads_only_the_finalized_consensus_in_every_scope(
     assert data == manager["data"]
     assert set(row) == {"article_id", "label", "cells", "overalls"}
     assert set(row["cells"][0]) == {"label", "tone"}
+
+
+async def test_rows_are_capped_and_the_response_says_so(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fx = await _fixture(db_session)
+    qs = f"?scope=all&template_id={fx.qa_template_id}"
+    _, whole = await _get(db_session, fx.project_id, fx.user_id, qs)
+    assert whole["data"]["truncated"] is False
+    assert len(whole["data"]["rows"]) == 1
+
+    monkeypatch.setattr(quality_summary_service, "ROW_CAP", 0)
+    _, capped = await _get(db_session, fx.project_id, fx.user_id, qs)
+
+    assert capped["data"]["truncated"] is True
+    assert capped["data"]["rows"] == []
+    assert capped["data"]["in_scope"] == whole["data"]["in_scope"]

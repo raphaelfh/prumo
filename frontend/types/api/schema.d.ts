@@ -8788,6 +8788,11 @@ export interface components {
              * @description True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.
              */
             traffic_light: boolean;
+            /**
+             * Truncated
+             * @description True when more rows existed than the response cap; `rows` is the first of them.
+             */
+            truncated: boolean;
         };
         /** QualitySummaryRow */
         QualitySummaryRow: {
