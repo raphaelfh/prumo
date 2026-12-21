@@ -118,12 +118,12 @@ export function isManagerRole(role: MemberRole | null | undefined): boolean {
 }
 
 /**
- * The ONE client-side answer to "may this role add, overwrite or delete an
- * article file?" (manager / reviewer / consensus). Mirrors the RLS policies and
- * `ensure_project_reviewer`. A role not yet known (`null`, still loading) and a
+ * The ONE client-side answer to "may this role add or edit an article, or add,
+ * overwrite or delete its files?" (manager / reviewer / consensus). Mirrors the
+ * RLS write policies (`public.is_project_reviewer`) and `ensure_project_reviewer`. A role not yet known (`null`, still loading) and a
  * viewer both answer false, so the controls never flash for a viewer.
  */
-export function canEditArticleFiles(role: MemberRole | null | undefined): boolean {
+export function canEditArticles(role: MemberRole | null | undefined): boolean {
     return role != null && role !== 'viewer';
 }
 
