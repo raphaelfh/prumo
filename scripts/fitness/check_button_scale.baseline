@@ -1,29 +1,16 @@
 # button-scale ratchet baseline — files still overriding button height.
 # May shrink (re-run --update-baseline to tighten), never grow.
 # The scale owns height: see .agents/skills/frontend-ux/SKILL.md.
-frontend/components/articles/ArticleAuthorsField.tsx:4
-frontend/components/articles/ArticleFileUploadDialogNew.tsx:1
+frontend/components/articles/ArticleAuthorsField.tsx:1
 frontend/components/articles/ArticleFormHeader.tsx:2
-frontend/components/articles/ArticleKeywordsField.tsx:3
 frontend/components/articles/ArticlesList.tsx:2
 frontend/components/articles/ArticlesSelectionBar.tsx:1
 frontend/components/assessment/DerivedDefaultChip.tsx:1
-frontend/components/hitl/HITLActiveTemplateBar.tsx:1
-frontend/components/hitl/HITLArticleTable.tsx:1
 frontend/components/layout/SidebarHeader.tsx:1
 frontend/components/layout/SidebarNavItem.tsx:1
-frontend/components/layout/ThemeToggle.tsx:1
 frontend/components/navigation/NotificationCenter.tsx:2
-frontend/components/runs/FieldAITrace.tsx:1
-frontend/components/runs/ReviewerAITrace.tsx:1
 frontend/components/runs/RunReviewerComparison.tsx:5
-frontend/components/runs/header/AIActions.tsx:1
 frontend/components/runs/header/RunStatus.tsx:3
-frontend/components/shared/ai-suggestions/AISuggestionActions.tsx:2
-frontend/components/shared/list/ActiveFilterChips.tsx:2
-frontend/components/shared/list/FilterButtonWithPopover.tsx:1
+frontend/components/shared/list/ActiveFilterChips.tsx:1
 frontend/components/shared/list/FilterCategoricalField.tsx:1
 frontend/components/shared/list/FilterFacetMultiSelectField.tsx:1
-frontend/components/shared/list/ListDisplaySortPopover.tsx:2
-frontend/components/shared/list/SortIconHeader.tsx:1
-frontend/pdf-viewer/ui/SearchBar.tsx:3
