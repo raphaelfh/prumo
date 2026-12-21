@@ -1,31 +1,31 @@
 /**
- * Teste específico para verificar RLS de seções e campos
- * Foca no problema reportado: erro ao adicionar campo em seção múltipla
+ * Specific test to verify RLS for sections and fields
+ * Focuses on the reported problem: error when adding a field to a multiple (many) section
  */
 
 import {beforeAll, describe, expect, it} from 'vitest';
 
-describe('RLS - Seções e Campos', () => {
+describe('RLS - Sections and Fields', () => {
   let mockProjectId: string;
   let mockTemplateId: string;
   let mockEntityTypeId: string;
 
   beforeAll(() => {
-    // IDs de exemplo baseados nos dados reais que vimos
+    // Example IDs based on the real data we saw
     mockProjectId = '3cc77c90-48e0-476c-bb35-900fc275587f';
     mockTemplateId = '80248134-0cb0-4a18-94e8-2eea3dec6cfb';
     mockEntityTypeId = 'f4742036-dbd4-4a74-8c9c-d3ea50090b82';
   });
 
-  it('deve validar estrutura de entity_type correta', () => {
-    // Mock de entity type criado corretamente
+  it('should validate a correct entity_type structure', () => {
+    // Mock of a correctly created entity type
     const mockEntityType = {
       id: mockEntityTypeId,
-      project_template_id: mockTemplateId, // Corrigido: agora usa project_template_id
-      template_id: null, // Deve ser null para templates de projeto
+      project_template_id: mockTemplateId, // Fixed: now uses project_template_id
+      template_id: null, // Must be null for project templates
       name: 'test_section',
-      label: 'Seção de Teste',
-      cardinality: 'many', // Seção múltipla
+      label: 'Test Section',
+      cardinality: 'many', // Multiple (many) section
       sort_order: 1,
       is_required: false
     };
@@ -35,13 +35,13 @@ describe('RLS - Seções e Campos', () => {
     expect(mockEntityType.cardinality).toBe('many');
   });
 
-  it('deve validar estrutura de campo correta', () => {
-    // Mock de campo que deveria ser aceito pelas políticas RLS
+  it('should validate a correct field structure', () => {
+    // Mock of a field that should be accepted by the RLS policies
     const mockField = {
       id: 'test-field-id',
-      entity_type_id: mockEntityTypeId, // Vincula ao entity_type correto
+      entity_type_id: mockEntityTypeId, // Links to the correct entity_type
       name: 'test_field',
-      label: 'Campo de Teste',
+      label: 'Test Field',
       field_type: 'text',
       is_required: false,
       sort_order: 1
@@ -51,8 +51,8 @@ describe('RLS - Seções e Campos', () => {
     expect(mockField.field_type).toBe('text');
   });
 
-  it('deve simular política RLS de insertion', () => {
-    // Simula a lógica da política RLS que estava falhando
+  it('should simulate the RLS insert policy', () => {
+    // Simulates the logic of the RLS policy that was failing
     const mockUser = {
       id: 'bf19752f-adf0-4534-b517-20c12a3021af',
       role: 'manager'
@@ -74,7 +74,7 @@ describe('RLS - Seções e Campos', () => {
       role: 'manager'
     };
 
-    // Simula a verificação da política RLS:
+    // Simulates the RLS policy check:
     // EXISTS (SELECT 1 FROM extraction_entity_types eet
     //   JOIN project_extraction_templates pet ON eet.project_template_id = pet.id
     //   JOIN project_members pm ON pm.project_id = pet.project_id
@@ -92,10 +92,10 @@ describe('RLS - Seções e Campos', () => {
     expect(rlsCheck).toBe(true);
   });
 
-  it('deve rejeitar se não for manager', () => {
+  it('should reject if not a manager', () => {
     const mockUser = {
       id: 'test-user-id',
-      role: 'reviewer' // Não é manager
+      role: 'reviewer' // Not a manager
     };
 
     const mockProjectMember = {
@@ -108,14 +108,14 @@ describe('RLS - Seções e Campos', () => {
     expect(rlsCheck).toBe(false);
   });
 
-  it('deve rejeitar se entity_type não tem project_template_id', () => {
+  it('should reject if entity_type has no project_template_id', () => {
     const mockEntityType = {
       id: mockEntityTypeId,
-      project_template_id: null, // Problema: não tem project_template_id
+      project_template_id: null, // Problem: has no project_template_id
       template_id: 'some-global-template-id'
     };
 
-    // A política RLS falha se não há project_template_id
+    // The RLS policy fails if there is no project_template_id
     const rlsCheck = mockEntityType.project_template_id !== null;
     expect(rlsCheck).toBe(false);
   });

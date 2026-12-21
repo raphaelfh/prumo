@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Aplica as migrations SQL do diretório supabase/migrations em um Postgres
-# apontado por DATABASE_URL.
+# Apply the SQL migrations from supabase/migrations to the Postgres
+# that DATABASE_URL points at.
 #
-# Uso:
+# Usage:
 #   DATABASE_URL=postgresql://... ./backend/scripts/apply_supabase_migrations.sh
 #
-# Requisitos:
-#   - psql instalado
-#   - DATABASE_URL setado
+# Requirements:
+#   - psql installed
+#   - DATABASE_URL set
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
-  echo "ERROR: DATABASE_URL não está definido"
+  echo "ERROR: DATABASE_URL is not set"
   exit 1
 fi
 
 if ! command -v psql >/dev/null 2>&1; then
-  echo "ERROR: psql não encontrado. Instale o postgresql-client."
+  echo "ERROR: psql not found. Install postgresql-client."
   exit 1
 fi
 
@@ -26,26 +26,26 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 MIGRATIONS_DIR="${REPO_ROOT}/supabase/migrations"
 
 if [[ ! -d "${MIGRATIONS_DIR}" ]]; then
-  echo "ERROR: diretório de migrations não encontrado: ${MIGRATIONS_DIR}"
+  echo "ERROR: migrations directory not found: ${MIGRATIONS_DIR}"
   exit 1
 fi
 
 echo "Using DATABASE_URL=${DATABASE_URL}"
 echo "Applying migrations from: ${MIGRATIONS_DIR}"
 
-# Garantir que o glob expanda corretamente (evita iterar com o literal '*.sql')
+# Make sure the glob expands correctly (avoids iterating over the literal '*.sql')
 shopt -s nullglob
 migrations=("${MIGRATIONS_DIR}"/*.sql)
 shopt -u nullglob
 
 if (( ${#migrations[@]} == 0 )); then
-  echo "ERROR: nenhum arquivo .sql encontrado em ${MIGRATIONS_DIR}"
+  echo "ERROR: no .sql file found in ${MIGRATIONS_DIR}"
   exit 1
 fi
 
-# Importante:
-# - os arquivos são prefixados (0001_, 0002_, ...) então a ordenação lexicográfica funciona.
-# - ON_ERROR_STOP garante fail-fast se alguma migration falhar.
+# Important:
+# - files are prefixed (0001_, 0002_, ...) so lexicographic ordering works.
+# - ON_ERROR_STOP fails fast if any migration fails.
 for file in "${migrations[@]}"; do
   echo "Applying: $(basename "${file}")"
   psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -f "${file}"

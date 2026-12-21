@@ -1,7 +1,7 @@
 """
 Integration Models.
 
-Modelos for integracoes externas como Zotero.
+Models for external integrations such as Zotero.
 """
 
 from datetime import datetime
@@ -20,9 +20,9 @@ if TYPE_CHECKING:
 
 class ZoteroIntegration(BaseModel):
     """
-    Integracao Zotero por user.
+    Per-user Zotero integration.
 
-    API keys sao criptografadas with Fernet (key derivada do user_id).
+    API keys are encrypted with Fernet (key derived from the user_id).
     """
 
     __tablename__ = "zotero_integrations"
@@ -44,7 +44,7 @@ class ZoteroIntegration(BaseModel):
         nullable=True,
     )
 
-    # API key criptografada
+    # Encrypted API key
     encrypted_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Relationships

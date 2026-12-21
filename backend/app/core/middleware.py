@@ -1,10 +1,10 @@
 """
-Middlewares da Aplicacao.
+Application middlewares.
 
-Inclui:
-- RequestIdMiddleware: Adiciona trace_id a todas as requests
-- LoggingMiddleware: Log de requests/responses
-- TimingMiddleware: Mede duracao of the requests
+Includes:
+- RequestIdMiddleware: adds a trace_id to every request
+- LoggingMiddleware: logs requests/responses
+- TimingMiddleware: measures request duration
 - PathScopedCORSMiddleware: CORSMiddleware except for the OAuth paths
 """
 
@@ -24,13 +24,13 @@ logger = get_logger(__name__)
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
     """
-    Middleware que adiciona trace_id a todas as requests.
+    Middleware that adds a trace_id to every request.
 
-    O trace_id e:
-    1. Lido do header X-Trace-Id (se presente)
+    The trace_id is:
+    1. Read from the X-Trace-Id header (if present)
     2. Generated automatically (if not present)
-    3. Adicionado ao response header
-    4. Disponivel em request.state.trace_id
+    3. Added to the response header
+    4. Available as request.state.trace_id
     """
 
     async def dispatch(
@@ -38,36 +38,36 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
-        # Pegar trace_id do header or gerar novo
+        # Take the trace_id from the header or generate a new one
         trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
 
-        # Adicionar ao state da request
+        # Add to the request state
         request.state.trace_id = trace_id
 
-        # Adicionar ao contexto de logging
+        # Add to the logging context
         log_context(trace_id=trace_id)
 
         try:
             response = await call_next(request)
 
-            # Adicionar trace_id ao response header
+            # Add the trace_id to the response header
             response.headers["X-Trace-Id"] = trace_id
 
             return response
         finally:
-            # Limpar contexto de logging
+            # Clear the logging context
             clear_log_context()
 
 
 class LoggingMiddleware(BaseHTTPMiddleware):
     """
-    Middleware for logging de requests and responses.
+    Middleware for logging requests and responses.
 
-    Loga:
-    - Metodo and path
+    Logs:
+    - Method and path
     - Status code
-    - Duracao
-    - User agent (truncado)
+    - Duration
+    - User agent (truncated)
     """
 
     # Paths that should not be logged
@@ -78,14 +78,14 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
-        # Skip paths excluidos
+        # Skip excluded paths
         if request.url.path in self.EXCLUDED_PATHS:
             return await call_next(request)
 
         start_time = time.time()
         trace_id = getattr(request.state, "trace_id", None)
 
-        # Log da request
+        # Log the request
         logger.info(
             "request_started",
             trace_id=trace_id,
@@ -98,7 +98,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             duration_ms = (time.time() - start_time) * 1000
 
-            # Log do response
+            # Log the response
             log_level = "info" if response.status_code < 400 else "warning"
             getattr(logger, log_level)(
                 "request_completed",
@@ -127,9 +127,9 @@ class LoggingMiddleware(BaseHTTPMiddleware):
 
 class TimingMiddleware(BaseHTTPMiddleware):
     """
-    Middleware que adiciona header X-Response-Time.
+    Middleware that adds the X-Response-Time header.
 
-    Util for debugging and monitoramento de performance.
+    Useful for debugging and performance monitoring.
     """
 
     async def dispatch(
@@ -166,15 +166,15 @@ class PathScopedCORSMiddleware:
 
 def register_middlewares(app: Any) -> None:
     """
-    Registra todos os middlewares in the aplicacao.
+    Register all middlewares on the application.
 
-    A ordem importa! Os middlewares sao executados in the ordem inversa
-    de registro (ultimo registrado = primeiro executado).
+    Order matters! Middlewares run in reverse registration order
+    (last registered = first executed).
 
     Args:
-        app: Instancia do FastAPI.
+        app: FastAPI instance.
     """
-    # Ordem de execucao: Timing -> Logging -> RequestId
+    # Execution order: Timing -> Logging -> RequestId
     app.add_middleware(TimingMiddleware)
     app.add_middleware(LoggingMiddleware)
     app.add_middleware(RequestIdMiddleware)

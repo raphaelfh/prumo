@@ -1,7 +1,7 @@
 """
 Extraction Schemas.
 
-Schemas Pydantic for extraction de data de articles cientificos.
+Pydantic schemas for data extraction from scientific articles.
 """
 
 from datetime import datetime
@@ -80,10 +80,10 @@ class ExtractionOptions(BaseModel):
 
 
 class EvidencePassage(BaseModel):
-    """Passagem de texto citada como evidencia."""
+    """Text passage cited as evidence."""
 
-    text: str = Field(..., description="Texto extraido do documento")
-    page_number: int | None = Field(default=None, description="Numero da pagina")
+    text: str = Field(..., description="Text extracted from the document")
+    page_number: int | None = Field(default=None, description="Page number")
     confidence: float | None = Field(default=None, ge=0, le=1)
 
     model_config = ConfigDict(populate_by_name=True)
@@ -93,7 +93,7 @@ class EvidencePassage(BaseModel):
 
 
 class SectionExtractionRequest(BaseModel):
-    """Request for extraction de section."""
+    """Section extraction request."""
 
     request_id: UUID | None = Field(default=None, alias="requestId")
 
@@ -101,17 +101,17 @@ class SectionExtractionRequest(BaseModel):
     article_id: UUID = Field(..., alias="articleId")
     template_id: UUID = Field(..., alias="templateId")
 
-    # Para extraction de section unica
+    # For single-section extraction
     entity_type_id: UUID | None = Field(default=None, alias="entityTypeId")
 
-    # Para extraction em batch de todas as sections
+    # For batch extraction of all sections
     parent_instance_id: UUID | None = Field(default=None, alias="parentInstanceId")
     extract_all_sections: bool = Field(default=False, alias="extractAllSections")
 
-    # Filtrar sections especificas (para chunking)
+    # Filter specific sections (for chunking)
     section_ids: list[UUID] | None = Field(default=None, alias="sectionIds")
 
-    # Opcoes de extraction
+    # Extraction options
     options: ExtractionOptions | None = None
 
     # Reuse an existing run instead of creating a new one. Used by the
@@ -150,7 +150,7 @@ class SectionExtractionRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_extraction_mode(self) -> "SectionExtractionRequest":
-        """Valida que os fields corretos estao presentes for cada modo."""
+        """Validate that the correct fields are present for each mode."""
         # QA / pre-opened-run mode: caller passes ``run_id`` and the
         # service iterates every top-level entity_type of that run's
         # template. No parent_instance_id / entity_type_id required.
@@ -183,7 +183,7 @@ class SectionOutcome(BaseModel):
 
 
 class SingleSectionResult(BaseModel):
-    """Resultado de extraction de section unica."""
+    """Single-section extraction result."""
 
     mode: Literal["single"] = "single"
     extraction_run_id: str = Field(..., alias="extractionRunId")
@@ -198,7 +198,7 @@ class SingleSectionResult(BaseModel):
 
 
 class BatchSectionResult(BaseModel):
-    """Resultado de extraction em batch."""
+    """Batch extraction result."""
 
     mode: Literal["batch"] = "batch"
     extraction_run_id: str = Field(..., alias="extractionRunId")
@@ -335,7 +335,7 @@ class EntryCreateResponse(BaseModel):
 
 
 class CreateInstanceRequest(BaseModel):
-    """Request for criar instance de extraction."""
+    """Request to create an extraction instance."""
 
     project_id: UUID = Field(..., alias="projectId")
     article_id: UUID = Field(..., alias="articleId")
@@ -349,7 +349,7 @@ class CreateInstanceRequest(BaseModel):
 
 
 class InstanceResponse(BaseModel):
-    """Response de instance de extraction."""
+    """Extraction instance response."""
 
     id: UUID
     project_id: UUID = Field(..., alias="projectId")
@@ -369,7 +369,7 @@ class InstanceResponse(BaseModel):
 
 
 class SaveValueRequest(BaseModel):
-    """Request for salvar valor extraido."""
+    """Request to save an extracted value."""
 
     instance_id: UUID = Field(..., alias="instanceId")
     field_id: UUID = Field(..., alias="fieldId")
@@ -382,7 +382,7 @@ class SaveValueRequest(BaseModel):
 
 
 class ValueResponse(BaseModel):
-    """Response de valor extraido."""
+    """Extracted value response."""
 
     id: UUID
     instance_id: UUID = Field(..., alias="instanceId")

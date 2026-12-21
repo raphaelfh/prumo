@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-06-20
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-05-24 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # Extraction & HITL Test Strategy
 
@@ -177,22 +177,12 @@ Each entry: file → invariant it pins → what breaks if it's removed.
   - The fully-loaded CHARMS shape renders study-level → parent →
     children in that order.
 
-- **`frontend/test/extractionValueService.test.ts`** — pins
-  `findActiveRun` and `findLatestFinalizedRun`:
-  - `kind='extraction'` filter is non-optional (no QA-run leak).
-  - DESC ordering on `created_at`.
-  - Stage filter respects the non-terminal list.
-  - APIError thrown on supabase failure (not silent).
-
-- **`frontend/test/hooks/useModelManagement.test.tsx`** — edges around
-  `createModel`:
-  - Missing `modelParentEntityTypeId` → return null, no service call.
-  - Trims model name.
-  - Persists `modelling_method` only when active run exists and the
-    template carries the field.
-  - Swallows ReviewerDecision write errors so they don't abort model
-    creation (degrades to "set via the form").
-  - `removeModel` rethrows so the dialog can show failures.
+- **`frontend/test/services/extractionValueService.test.ts`** — pins
+  `findLatestFinalizedRun`:
+  - Returns null when the API returns null; maps a `RunSummaryResponse`
+    to a `RunRef`.
+  - Calls the typed API with the `template_id` query only when given.
+  - Never touches supabase (ADR-0007).
 
 ## 4. House conventions for new tests
 

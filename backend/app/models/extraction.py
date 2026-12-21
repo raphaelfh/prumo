@@ -1,8 +1,8 @@
 """
 Extraction Models.
 
-Modelos for templates de extraction, entidades, fields,
-instances, valores and suggestions de IA.
+Models for extraction templates, entities, fields,
+instances, values and AI suggestions.
 """
 
 from datetime import datetime
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 
 class ExtractionFramework(str, PyEnum):
-    """Framework de extraction de data."""
+    """Data extraction framework."""
 
     CHARMS = "CHARMS"
     PICOS = "PICOS"
@@ -45,7 +45,7 @@ class ExtractionFramework(str, PyEnum):
 
 
 class ExtractionFieldType(str, PyEnum):
-    """Tipo de field de extraction."""
+    """Extraction field type."""
 
     TEXT = "text"
     NUMBER = "number"
@@ -56,7 +56,7 @@ class ExtractionFieldType(str, PyEnum):
 
 
 class ExtractionCardinality(str, PyEnum):
-    """Cardinalidade da entidade."""
+    """Entity cardinality."""
 
     ONE = "one"
     MANY = "many"
@@ -132,7 +132,7 @@ class ExtractionRunStage(str, PyEnum):
 
 
 class ExtractionRunStatus(str, PyEnum):
-    """Status da execucao de extraction."""
+    """Status of the extraction run."""
 
     PENDING = "pending"
     RUNNING = "running"
@@ -302,12 +302,12 @@ class ProjectExtractionTemplate(BaseModel):
 
 class ExtractionEntityType(BaseModel):
     """
-    Tipo de entidade definida nos templates (dataset, model, etc.).
+    Entity type defined in the templates (dataset, model, etc.).
     """
 
     __tablename__ = "extraction_entity_types"
 
-    # FK mutuamente exclusiva - or template global or template de project
+    # Mutually exclusive FK - either a global template or a project template
     template_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("public.extraction_templates_global.id", ondelete="CASCADE"),
@@ -392,7 +392,7 @@ class ExtractionEntityType(BaseModel):
 
 class ExtractionField(BaseModel):
     """
-    Campo especifico de cada tipo de entidade.
+    Field specific to each entity type.
     """
 
     __tablename__ = "extraction_fields"
@@ -422,7 +422,7 @@ class ExtractionField(BaseModel):
 
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    # Descricao for LLM
+    # Description for the LLM
     llm_description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # "Other" option support for select/multiselect fields
@@ -501,11 +501,11 @@ class ExtractionField(BaseModel):
 
 class ExtractionEvidence(BaseModel):
     """
-    Evidencias que suportam valores extraidos or instances.
+    Evidence supporting extracted values or instances.
 
-    Indices:
+    Indexes:
     - project_id, article_id and each workflow link: btree
-    - position: GIN for busca em JSONB
+    - position: GIN for JSONB search
     """
 
     __tablename__ = "extraction_evidence"
@@ -570,7 +570,7 @@ class ExtractionEvidence(BaseModel):
     )
 
     __table_args__ = (
-        # Indice GIN for position JSONB
+        # GIN index for position JSONB
         Index("idx_extraction_evidence_position_gin", "position", postgresql_using="gin"),
         # One btree per workflow link: the CASCADE from each target and the
         # per-target reads would otherwise scan the table (migration 0086).
@@ -603,12 +603,12 @@ class ExtractionEvidence(BaseModel):
 
 class ExtractionRun(Base, UUIDMixin):
     """
-    Execucao de IA for sugerir valores de extraction.
+    AI run that suggests extraction values.
 
-    Indices:
-    - project_id, article_id, template_id: FKs indexadas
-    - (status, stage): busca por status de execucao
-    - parameters, results: GIN for busca em JSONB
+    Indexes:
+    - project_id, article_id, template_id: indexed FKs
+    - (status, stage): search by run status
+    - parameters, results: GIN for JSONB search
     """
 
     __tablename__ = "extraction_runs"
@@ -699,9 +699,9 @@ class ExtractionRun(Base, UUIDMixin):
     )
 
     __table_args__ = (
-        # Indice composto for busca por status and estagio
+        # Composite index for search by status and stage
         Index("idx_extraction_runs_status_stage", "status", "stage"),
-        # Indices GIN for JSONB
+        # GIN indexes for JSONB
         Index("idx_extraction_runs_parameters_gin", "parameters", postgresql_using="gin"),
         Index("idx_extraction_runs_results_gin", "results", postgresql_using="gin"),
         # One-live-run invariant (migration 0045): at most ONE non-terminal

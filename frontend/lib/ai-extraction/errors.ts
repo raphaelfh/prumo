@@ -27,7 +27,7 @@ class AIExtractionError extends Error {
 
 
 /**
- * Erro de rede/API
+ * Network/API error
  */
 export class APIError extends AIExtractionError {
   constructor(

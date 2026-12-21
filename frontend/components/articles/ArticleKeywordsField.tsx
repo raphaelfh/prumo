@@ -9,7 +9,7 @@ interface ArticleKeywordsFieldProps {
     value: string[];
     onChange: (keywords: string[]) => void;
     disabled?: boolean;
-    /** id do input de nova keyword (acessibilidade com SettingsField) */
+    /** id of the new-keyword input (accessibility with SettingsField) */
     draftInputId?: string;
     className?: string;
 }

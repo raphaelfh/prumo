@@ -1,9 +1,9 @@
 """
 SQLAlchemy Base Model.
 
-Set a classe base for todos os modelos ORM.
-Inclui mixins comuns como timestamps and UUID primary keys.
-Inclui PostgreSQLEnumType for mapeamento correto de ENUMs PostgreSQL.
+Defines the base class for all ORM models.
+Includes common mixins such as timestamps and UUID primary keys.
+Includes PostgreSQLEnumType for correct mapping of PostgreSQL ENUMs.
 """
 
 from datetime import datetime
@@ -17,11 +17,11 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 # =============================================================================
-# MAPEAMENTO DE ENUMS POSTGRESQL
+# POSTGRESQL ENUM MAPPING
 # =============================================================================
-# Fonte da verdade: supabase/migrations/0002_enums.sql
-# Cada key e o nome do tipo ENUM in the PostgreSQL,
-# and o valor e a lista de valores permitidos.
+# Source of truth: supabase/migrations/0002_enums.sql
+# Each key is the name of the ENUM type in PostgreSQL,
+# and the value is the list of allowed values.
 # =============================================================================
 
 POSTGRESQL_ENUM_VALUES: dict[str, list[str]] = {
@@ -61,26 +61,26 @@ POSTGRESQL_ENUM_VALUES: dict[str, list[str]] = {
 
 class PostgreSQLEnumType(TypeDecorator[str]):
     """
-    TypeDecorator que forca o uso correto do tipo ENUM nativo do PostgreSQL.
+    TypeDecorator that forces correct use of the native PostgreSQL ENUM type.
 
-    Este TypeDecorator resolve o problema de casting ::VARCHAR que ocorre
-    with asyncpg + SQLAlchemy quando se usa Enum do Python diretamente.
+    This TypeDecorator solves the ::VARCHAR casting problem that occurs
+    with asyncpg + SQLAlchemy when a Python Enum is used directly.
 
-    Uso:
-        # No model
+    Usage:
+        # In the model
         status: Mapped[str] = mapped_column(
             PostgreSQLEnumType("extraction_run_status"),
             default="pending",
             nullable=False,
         )
 
-    Funcionamento:
-        - Em PostgreSQL: usa o tipo ENUM nativo (sem ::VARCHAR)
-        - Em outros dialetos: usa String como fallback
-        - Aceita tanto string quanto Enum Python como valor
+    How it works:
+        - On PostgreSQL: uses the native ENUM type (no ::VARCHAR)
+        - On other dialects: falls back to String
+        - Accepts both a string and a Python Enum as the value
 
     Args:
-        enum_name: Nome do tipo ENUM in the PostgreSQL (deve existir em POSTGRESQL_ENUM_VALUES)
+        enum_name: Name of the ENUM type in PostgreSQL (must exist in POSTGRESQL_ENUM_VALUES)
 
     Raises:
         ValueError: If enum_name is not registered in POSTGRESQL_ENUM_VALUES
@@ -93,7 +93,7 @@ class PostgreSQLEnumType(TypeDecorator[str]):
         super().__init__(*args, **kwargs)
         self.enum_name = enum_name
 
-        # Buscar valores do mapeamento
+        # Look up the values in the mapping
         enum_values = POSTGRESQL_ENUM_VALUES.get(enum_name)
         if enum_values is None:
             raise ValueError(
@@ -101,23 +101,23 @@ class PostgreSQLEnumType(TypeDecorator[str]):
                 f"Available values: {list(POSTGRESQL_ENUM_VALUES.keys())}"
             )
 
-        # Criar o tipo ENUM PostgreSQL nativo
+        # Create the native PostgreSQL ENUM type
         self._enum_type = PG_ENUM(
             *enum_values,
             name=enum_name,
-            create_type=False,  # Tipo ja criado via migrations Supabase
+            create_type=False,  # Type already created via Supabase migrations
             native_enum=True,
         )
 
     def load_dialect_impl(self, dialect: Any) -> Any:
-        """Return o tipo apropriado for o dialeto."""
+        """Return the appropriate type for the dialect."""
         if dialect.name == "postgresql":
             return self._enum_type
-        # Fallback for outros bancos (ex: SQLite em testes)
+        # Fallback for other databases (e.g. SQLite in tests)
         return dialect.type_descriptor(String())
 
     def process_bind_param(self, value: Any, _dialect: Any) -> str | None:
-        """Processa o valor antes de enviar ao banco."""
+        """Process the value before sending it to the database."""
         if value is None:
             return None
         if isinstance(value, PyEnum):
@@ -125,7 +125,7 @@ class PostgreSQLEnumType(TypeDecorator[str]):
         return str(value)
 
     def process_result_value(self, value: Any, _dialect: Any) -> str | None:
-        """Processa o valor recebido do banco."""
+        """Process the value received from the database."""
         if value is None:
             return None
         return str(value)
@@ -146,12 +146,12 @@ _naming_convention: dict[str, str] = {
 
 class Base(DeclarativeBase):
     """
-    Classe base for modelos SQLAlchemy.
+    Base class for SQLAlchemy models.
 
-    Configuracoes:
+    Configuration:
     - Naming convention for constraints (deterministic names for Alembic)
     - Default schema: public
-    - Type annotations nativas
+    - Native type annotations
     """
 
     metadata = MetaData(naming_convention=_naming_convention)
@@ -165,7 +165,7 @@ class Base(DeclarativeBase):
 
     @declared_attr.directive
     def __tablename__(cls) -> str:
-        """Gera nome da tabela a partir do nome da classe."""
+        """Generate the table name from the class name."""
         # CamelCase -> snake_case
         name = cls.__name__
         return "".join(f"_{c.lower()}" if c.isupper() else c for c in name).lstrip("_")
@@ -173,9 +173,9 @@ class Base(DeclarativeBase):
 
 class TimestampMixin:
     """
-    Mixin for fields de timestamp.
+    Mixin for timestamp fields.
 
-    Adiciona created_at and updated_at automaticamente.
+    Adds created_at and updated_at automatically.
     """
 
     created_at: Mapped[datetime] = mapped_column(
@@ -194,9 +194,9 @@ class TimestampMixin:
 
 class UUIDMixin:
     """
-    Mixin for primary key UUID.
+    Mixin for a UUID primary key.
 
-    Gera UUID automaticamente.
+    Generates the UUID automatically.
     """
 
     id: Mapped[UUID] = mapped_column(
@@ -208,9 +208,9 @@ class UUIDMixin:
 
 class BaseModel(Base, UUIDMixin, TimestampMixin):
     """
-    Modelo base with UUID and timestamps.
+    Base model with UUID and timestamps.
 
-    Use for tabelas que precisam de id, created_at and updated_at.
+    Use for tables that need id, created_at and updated_at.
     """
 
     __abstract__ = True

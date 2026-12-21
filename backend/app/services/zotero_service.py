@@ -1,10 +1,10 @@
 """
 Zotero Service.
 
-Manages integracao with Zotero API:
+Manages the Zotero API integration:
 - Secure credential storage
-- Requisicoes a API Zotero
-- Download de attachments
+- Zotero API requests
+- Attachment downloads
 """
 
 import base64
@@ -37,10 +37,10 @@ def is_article_item(item: dict[str, Any]) -> bool:
 
 class ZoteroService(LoggerMixin):
     """
-    Service for integracao with Zotero.
+    Service for the Zotero integration.
 
     Manages encrypted credentials and API communication.
-    Migrado for usar SQLAlchemy via Repository Pattern.
+    Migrated to use SQLAlchemy via the Repository Pattern.
     """
 
     def __init__(
@@ -49,11 +49,11 @@ class ZoteroService(LoggerMixin):
         user_id: str,
     ):
         """
-        Inicializa o service.
+        Initialize the service.
 
         Args:
-            db: Sessao async do SQLAlchemy.
-            user_id: user autenticado.
+            db: SQLAlchemy async session.
+            user_id: Authenticated user ID.
         """
         self.db = db
         self.user_id = user_id
@@ -62,20 +62,20 @@ class ZoteroService(LoggerMixin):
 
     @property
     def fernet(self) -> Fernet:
-        """Return instance Fernet for criptografia."""
+        """Return the Fernet instance used for encryption."""
         if self._fernet is None:
             key = derive_encryption_key(self.user_id)
-            # Fernet requer key base64 de 32 bytes
+            # Fernet requires a 32-byte base64 key
             fernet_key = base64.urlsafe_b64encode(key)
             self._fernet = Fernet(fernet_key)
         return self._fernet
 
     def _encrypt(self, text: str) -> str:
-        """Criptografa texto sensivel."""
+        """Encrypt sensitive text."""
         return self.fernet.encrypt(text.encode()).decode()
 
     def _decrypt(self, encrypted: str) -> str:
-        """Descriptografa texto."""
+        """Decrypt text."""
         return self.fernet.decrypt(encrypted.encode()).decode()
 
     async def save_credentials(
@@ -88,12 +88,12 @@ class ZoteroService(LoggerMixin):
         Save Zotero credentials.
 
         Args:
-            zotero_user_id: user in the Zotero.
-            api_key: API key do Zotero.
-            library_type: Tipo de biblioteca (user or group).
+            zotero_user_id: Zotero user ID.
+            api_key: Zotero API key.
+            library_type: Library type (user or group).
 
         Returns:
-            Dict with integracao criada.
+            Dict with the created integration.
         """
         if library_type not in ("user", "group"):
             raise ValueError("library_type must be 'user' or 'group'")
@@ -260,12 +260,12 @@ class ZoteroService(LoggerMixin):
         Fetch items from a collection.
 
         Args:
-            collection_key: Key da collection.
-            limit: Limite de items.
-            start: Offset for paginacao.
+            collection_key: Collection key.
+            limit: Maximum number of items.
+            start: Offset for pagination.
 
         Returns:
-            Dict with items and info de paginacao. Notes and attachments are
+            Dict with items and pagination info. Notes and attachments are
             excluded — only bibliographic records come back.
         """
         credentials = await self._get_credentials()
@@ -298,10 +298,10 @@ class ZoteroService(LoggerMixin):
         Fetch attachments for an item.
 
         Args:
-            item_key: Key do item.
+            item_key: Item key.
 
         Returns:
-            Dict with lista de attachments.
+            Dict with the list of attachments.
         """
         credentials = await self._get_credentials()
 
@@ -321,10 +321,10 @@ class ZoteroService(LoggerMixin):
 
     async def download_attachment(self, attachment_key: str) -> dict[str, Any]:
         """
-        Download de um attachment.
+        Download an attachment.
 
         Args:
-            attachment_key: Key do attachment.
+            attachment_key: Attachment key.
 
         Returns:
             Dict with base64, filename, content_type and size.
@@ -362,7 +362,7 @@ class ZoteroService(LoggerMixin):
             declared = response.headers.get("Content-Length")
             if declared and declared.isdigit() and int(declared) > max_bytes:
                 raise ValueError(
-                    f"Arquivo muito grande: {int(declared) / (1024 * 1024):.1f}MB. Maximo: 50MB"
+                    f"File too large: {int(declared) / (1024 * 1024):.1f}MB. Maximum: 50MB"
                 )
 
             # Stream with a running-total cap so a missing/dishonest
@@ -373,11 +373,11 @@ class ZoteroService(LoggerMixin):
             async for chunk in response.aiter_bytes():
                 total += len(chunk)
                 if total > max_bytes:
-                    raise ValueError("Arquivo muito grande: maior que 50MB. Maximo: 50MB")
+                    raise ValueError("File too large: larger than 50MB. Maximum: 50MB")
                 chunks.append(chunk)
             content = b"".join(chunks)
 
-            # Extrair filename do header
+            # Extract the filename from the header
             content_disposition = response.headers.get("Content-Disposition", "")
             filename = f"attachment_{attachment_key}.pdf"
 

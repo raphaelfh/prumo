@@ -1,7 +1,7 @@
 """
 Storage Adapters.
 
-Abstracoes for armazenamento de files.
+Abstractions for file storage.
 """
 
 from app.infrastructure.storage.base import StorageAdapter

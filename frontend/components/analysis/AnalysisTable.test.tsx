@@ -5,7 +5,9 @@
  * value stored as text (`"0.50"`), and the table prints a string untouched. A
  * JSON number can only print as `String(number)`: the stored spelling is gone
  * once it is parsed, so the cases below that differ from the stored spelling are
- * the backend's to fix (a text field beside the number), not the client's.
+ * the backend's to keep exact: an integer a JS number cannot hold (beyond 2^53) is sent
+ * as text. The exponent form and `-0` a user typed are already gone at write time
+ * (the value contract stores a JSON number), so no read can restore them.
  */
 import {render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
@@ -71,12 +73,14 @@ describe('AnalysisTable value cells', () => {
     expect(estimateCell('-0')).toBe('0');
   });
 
-  it('prints an integer beyond 2^53 as the nearest double, not the stored digits', () => {
-    // JSON.parse already rounded it: the backend must send such a value as text to keep it exact.
-    expect(estimateCell('12345678901234567890')).toBe('12345678901234567000');
+  it('shows an integer beyond 2^53 with every digit: the server sends it as text, never as a JSON number', () => {
+    // A JSON number this large is rounded by JSON.parse before the table sees it, so the
+    // backend (analysis adapter `_scalar`) sends it as its digits, the same text the export carries.
+    expect(estimateCell('"12345678901234567890"')).toBe('12345678901234567890');
+    expect(estimateCell('"-9007199254740993"')).toBe('-9007199254740993');
   });
 
-  it('keeps an integer beyond 2^53 exact when the server sends it as text', () => {
-    expect(estimateCell('"12345678901234567890"')).toBe('12345678901234567890');
+  it('prints a safe integer at the limit as a number', () => {
+    expect(estimateCell('9007199254740991')).toBe('9007199254740991');
   });
 });

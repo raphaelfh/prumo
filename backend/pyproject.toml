@@ -1,7 +1,7 @@
 [project]
 name = "review-hub-backend"
 version = "0.1.0"
-description = "Backend FastAPI para Prumo - Plataforma de Revisão Sistemática"
+description = "Prumo FastAPI backend - Systematic Review Platform"
 readme = "README.md"
 license = { text = "AGPL-3.0" }
 requires-python = ">=3.11"

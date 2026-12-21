@@ -223,7 +223,7 @@ export function TemplateConfigEditor({
       label,
     );
     if (!result.ok) {
-      console.error("Erro ao atualizar label:", result.error);
+      console.error("Error updating label:", result.error);
       toast.error(`${t("common", "error")}: ${result.error.message}`);
       return;
     }

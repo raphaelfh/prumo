@@ -51,11 +51,11 @@ export async function processSectionsInChunks(
     };
   }
 
-  // Dividir em chunks
+  // Split into chunks
   const chunks = chunkArray(sections, chunkSize);
   const sectionIdChunks = chunks.map(chunk => chunk.map(s => s.id));
 
-  // Processar cada chunk sequencialmente
+  // Process each chunk sequentially
   let totalSuggestionsCreated = 0;
   let successfulSections = 0;
   let failedSections = 0;
@@ -114,7 +114,7 @@ export async function processSectionsInChunks(
       };
       onProgress?.(progressAfter);
     } catch (chunkError: any) {
-      console.error(`[processSectionsInChunks] Erro no chunk ${chunkIndex + 1}:`, chunkError);
+      console.error(`[processSectionsInChunks] Error in chunk ${chunkIndex + 1}:`, chunkError);
 
         // Skip failed chunk (do not propagate error)
       failedSections += chunk.length;

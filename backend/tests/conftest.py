@@ -1,8 +1,8 @@
 """
 Pytest Configuration.
 
-Fixtures compartilhadas para todos os testes.
-Suporta testes com mocks e testes de integração com banco real.
+Shared fixtures for all tests.
+Supports mock-based tests and integration tests against a real database.
 """
 
 import asyncio
@@ -47,19 +47,19 @@ def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
     loop.close()
 
 
-# =================== FIXTURES COM MOCKS (para testes leves) ===================
+# =================== MOCK-BASED FIXTURES (for lightweight tests) ===================
 
 
 @pytest_asyncio.fixture
 async def client() -> AsyncGenerator[AsyncClient, None]:
     """
-    Fixture que fornece cliente HTTP para testes de API.
+    Fixture that provides an HTTP client for API tests.
 
-    Sobrescreve dependencies de banco e autenticação com mocks.
-    Use para testes que não precisam de banco de dados real.
+    Overrides database and authentication dependencies with mocks.
+    Use for tests that do not need a real database.
     """
 
-    # Mock da sessão de banco
+    # Mock database session
     mock_db = AsyncMock(spec=AsyncSession)
     # A mocked session holds no rows: ``get`` must answer None, not a mock
     # object that every ``is None`` check reads as a real row.
@@ -126,7 +126,7 @@ def _engine() -> Generator[AsyncEngine, None, None]:
     asyncio.run(engine.dispose())
 
 
-# =================== FIXTURES COM BANCO REAL ===================
+# =================== FIXTURES WITH REAL DATABASE ===================
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -190,9 +190,9 @@ async def db_session_real(_engine: AsyncEngine) -> AsyncGenerator[AsyncSession, 
 @pytest_asyncio.fixture
 async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     """
-    Fixture que fornece cliente HTTP com banco de dados REAL.
+    Fixture that provides an HTTP client backed by a REAL database.
 
-    Use para testes de integração que precisam do banco.
+    Use for integration tests that need the database.
     """
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -206,7 +206,7 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
             aal="aal1",
         )
 
-    # Mock do Supabase client (ainda mockado para Storage)
+    # Mock Supabase client (still mocked for Storage)
     mock_supabase = MagicMock()
     mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
         MagicMock(data=[])
@@ -228,55 +228,16 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
     app.dependency_overrides.clear()
 
 
-# =================== FIXTURES DE DADOS DE TESTE ===================
+# =================== TEST DATA FIXTURES ===================
 
 
 @pytest.fixture
 def test_user_id() -> str:
-    """ID de usuário para testes."""
+    """User ID for tests."""
     return str(uuid.uuid4())
 
 
 @pytest.fixture
 def test_org_id() -> str:
-    """ID de organização para testes."""
+    """Organization ID for tests."""
     return str(uuid.uuid4())
-
-
-@pytest.fixture
-def mock_user() -> TokenPayload:
-    """Fixture com usuário mock para testes."""
-    return TokenPayload(
-        sub="test-user-id",
-        email="test@example.com",
-        role="authenticated",
-        aal="aal1",
-    )
-
-
-@pytest.fixture
-def sample_pdf_bytes() -> bytes:
-    """
-    Fixture com PDF de exemplo para testes.
-
-    Cria um PDF mínimo válido.
-    """
-    # PDF mínimo válido
-    return b"""%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >> endobj
-4 0 obj << /Length 44 >> stream
-BT /F1 12 Tf 100 700 Td (Test PDF) Tj ET
-endstream endobj
-xref
-0 5
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000214 00000 n 
-trailer << /Size 5 /Root 1 0 R >>
-startxref
-306
-%%EOF"""

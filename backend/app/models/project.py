@@ -49,7 +49,7 @@ class ReviewType(str, PyEnum):
 
 class ProjectMemberRole(str, PyEnum):
     """
-    Papel do membro in the project.
+    Role of the member in the project.
 
     Values aligned with PostgreSQL 'project_member_role' enum.
     """
@@ -153,7 +153,7 @@ class Project(BaseModel):
         back_populates="project",
         cascade="all, delete-orphan",
     )
-    # Indices definidos via __table_args__
+    # Indexes defined via __table_args__
     __table_args__ = (
         # GIN indexes for JSONB fields (efficient search with @>, ?, etc.)
         Index("idx_projects_settings_gin", "settings", postgresql_using="gin"),
@@ -174,8 +174,8 @@ class ProjectMember(BaseModel):
     """
     Project member with role and permissions.
 
-    Indices:
-    - project_id, user_id: FKs indexadas
+    Indexes:
+    - project_id, user_id: indexed FKs
     - (project_id, user_id): unique constraint
     """
 
@@ -207,7 +207,7 @@ class ProjectMember(BaseModel):
         nullable=False,
     )
 
-    # Campos de convite
+    # Invitation fields
     invitation_email: Mapped[str | None] = mapped_column(Text, nullable=True)
     invitation_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     invitation_sent_at: Mapped[datetime | None] = mapped_column(
@@ -236,7 +236,7 @@ class ProjectMember(BaseModel):
         foreign_keys=[user_id],
     )
 
-    # Indices definidos via __table_args__
+    # Indexes defined via __table_args__
     __table_args__ = (
         # Unique constraint to avoid duplicates
         UniqueConstraint("project_id", "user_id", name="uq_project_user"),

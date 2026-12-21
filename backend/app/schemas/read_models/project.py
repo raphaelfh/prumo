@@ -1,7 +1,7 @@
 """
 Project Read Models.
 
-DTOs otimizados for listagem and detalhes de projects.
+DTOs optimized for project listings and details.
 """
 
 from datetime import datetime
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ProjectMemberReadModel(BaseModel):
-    """Membro de project for leitura."""
+    """Project member for reading."""
 
     user_id: UUID
     role: str
@@ -24,9 +24,9 @@ class ProjectMemberReadModel(BaseModel):
 
 class ProjectListReadModel(BaseModel):
     """
-    Projeto for listagem.
+    Project for listings.
 
-    Inclui estatisticas agregadas.
+    Includes aggregated statistics.
     """
 
     id: UUID
@@ -35,17 +35,17 @@ class ProjectListReadModel(BaseModel):
     description: str | None = None
     status: str = "active"  # active, archived, completed
 
-    # Organizacao
+    # Organization
     org_id: UUID
     org_name: str | None = None
 
-    # Contagens (aggregations)
+    # Counts (aggregations)
     articles_count: int = 0
     members_count: int = 0
     instruments_count: int = 0
     templates_count: int = 0
 
-    # Progresso
+    # Progress
     articles_completed: int = 0
     completion_percentage: float = 0.0
 
@@ -57,7 +57,7 @@ class ProjectListReadModel(BaseModel):
 
     @classmethod
     def compute_completion(cls, completed: int, total: int) -> float:
-        """Calcula percentual de conclusao."""
+        """Compute the completion percentage."""
         if total == 0:
             return 0.0
         return round((completed / total) * 100, 1)
@@ -65,9 +65,9 @@ class ProjectListReadModel(BaseModel):
 
 class ProjectDetailReadModel(BaseModel):
     """
-    Projeto with detalhes completos.
+    Project with full details.
 
-    Inclui membros, configuracoes and estatisticas detalhadas.
+    Includes members, settings and detailed statistics.
     """
 
     id: UUID
@@ -79,33 +79,33 @@ class ProjectDetailReadModel(BaseModel):
     study_design: str | None = None
     status: str = "active"
 
-    # Organizacao
+    # Organization
     org_id: UUID
     org_name: str | None = None
 
-    # Criador
+    # Creator
     created_by_id: UUID | None = None
     created_by_name: str | None = None
 
-    # Membros (eager loaded)
+    # Members (eager loaded)
     members: list[ProjectMemberReadModel] = []
 
-    # Estatisticas de articles
+    # Article statistics
     articles_total: int = 0
     articles_pending: int = 0
     articles_in_progress: int = 0
     articles_completed: int = 0
 
-    # Estatisticas de extractions
+    # Extraction statistics
     extractions_total: int = 0
     extractions_completed: int = 0
     models_extracted: int = 0
 
-    # Progresso geral
+    # Overall progress
     extraction_progress: float = 0.0
     overall_progress: float = 0.0
 
-    # Configuracoes
+    # Settings
     default_instrument_id: UUID | None = None
     default_template_id: UUID | None = None
 
@@ -120,5 +120,5 @@ class ProjectDetailReadModel(BaseModel):
         cls,
         extraction_progress: float,
     ) -> float:
-        """Calcula progresso geral como media ponderada."""
+        """Compute overall progress as a weighted average."""
         return round(extraction_progress, 1)

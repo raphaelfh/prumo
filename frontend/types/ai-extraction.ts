@@ -169,7 +169,7 @@ export interface SectionExtractionResponse {
     tokensCompletion?: number;
     tokensTotal?: number;
     durationMs?: number;
-    // Legado: metadata pode existir em alguns casos
+    // Legacy: metadata may exist in some cases
     status?: 'completed' | 'partial' | 'failed';
     metadata?: {
       pdfPages?: number;

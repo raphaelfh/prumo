@@ -1,7 +1,7 @@
 """
 Core Module.
 
-Exporta componentes centrais da aplicacao.
+Exports the core application components.
 """
 
 from app.core.config import Settings, get_settings, settings

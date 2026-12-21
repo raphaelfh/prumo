@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-05-24
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-05-24 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # Frontend E2E Suite
 
@@ -14,10 +14,11 @@ This directory contains robust end-to-end coverage for the app's active flows.
 
 - `local-api`: API-driven Playwright specs under `frontend/e2e/flows`.
 - `local-ui`: UI-driven Playwright specs for authentication/navigation.
+- `local-hitl`: serial HITL-stateful specs (`qa-*`, extraction edit/reopen, `hitl-*`); the `testMatch` lists live in `playwright.config.ts`.
 
 ## File Structure
 
-- `_fixtures/`: reusable helpers (`auth`, `api`, `seed`, `storage`, `rls-users`, env/loading).
+- `_fixtures/`: reusable helpers (`auth`, `api`, `env`, `fixture-ids`, `supabase-admin`, `ensure-fixtures`, `registry`, HITL and screening seeders).
 - `flows/`: local deterministic scenarios.
 
 ## Environment Variables
@@ -80,7 +81,7 @@ Optional Zotero:
 - `articles-export.e2e.ts`: async export lifecycle and cancel/delete endpoints.
 - `zotero.e2e.ts`: invalid payload handling + optional credentials/connection flow.
 - `extraction.e2e.ts`: extraction fullscreen route + model/section API runs.
-- `unified-evaluation.e2e.ts`: schema/run/review/consensus/evidence plus edge cases.
+- `hitl-run-lifecycle.api.e2e.ts`, `hitl-ai-proposal.api.e2e.ts`, `hitl-config.api.e2e.ts`, `qa-*.e2e.ts`: run, review, consensus and evidence flows (`local-hitl`).
 - `settings-connections.e2e.ts`: Integrations tab + AI connection lifecycle (providers, create, verify, delete).
 - `cross-cutting.e2e.ts`: envelope, auth, status code semantics, and rate-limit.
 
@@ -88,7 +89,7 @@ Optional Zotero:
 
 - If local tests fail at startup, ensure backend/front are healthy and migrations are applied.
 - If async export tests fail with `503`, Redis/Celery queue is unavailable; start worker stack.
-- If unified-evaluation happy path fails at review queue, ensure service-role seed variables are set.
+- If a HITL happy path fails at the review queue, ensure the service-role seed variables are set.
 
 ## Verifying production
 

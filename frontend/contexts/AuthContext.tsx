@@ -134,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        // Se a sessão é inválida (erro 403), limpar localStorage e fazer logout
+        // If the session is invalid (403 error), clear localStorage and sign out
         if (event === 'SIGNED_OUT' || (event === 'TOKEN_REFRESHED' && !session)) {
           clearStoredSession();
         }
@@ -178,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Check for existing session
     supabase.auth.getSession().then(({ data: { session }, error }) => {
       const envCheck = validateSessionForEnv(session);
-      // Se houver erro ao obter sessão (ex: usuário não existe mais), limpar
+      // If getting the session fails (e.g. the user no longer exists), clear it
       if (error || !session || !envCheck.valid) {
         if (!envCheck.valid) {
           console.warn("[Supabase] Session does not match environment", {

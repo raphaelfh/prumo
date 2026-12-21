@@ -1,18 +1,18 @@
 #!/bin/bash
 # =====================================================
-# Script para aplicar e testar migrations
+# Apply and test migrations
 #
-# Uso (remoto, sem link):
+# Usage (remote, no link):
 #   export DATABASE_URL='postgresql://<USER>:<PASSWORD>@<HOST>:5432/<DB>?sslmode=require'
 #   bash scripts/apply_and_test_migration.sh
 #
-# Uso (local):
+# Usage (local):
 #   bash scripts/apply_and_test_migration.sh
 # =====================================================
 
 set -euo pipefail
 
-echo "🔧 Aplicando migrations..."
+echo "🔧 Applying migrations..."
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -20,7 +20,7 @@ MIGRATIONS_DIR="${REPO_ROOT}/supabase/migrations"
 DOCKER_PSQL_IMAGE="${DOCKER_PSQL_IMAGE:-postgres:15}"
 
 if [[ ! -d "${MIGRATIONS_DIR}" ]]; then
-  echo "❌ Diretório de migrations não encontrado: ${MIGRATIONS_DIR}"
+  echo "❌ Migrations directory not found: ${MIGRATIONS_DIR}"
   exit 1
 fi
 
@@ -28,7 +28,7 @@ have_psql() { command -v psql >/dev/null 2>&1; }
 have_docker() { command -v docker >/dev/null 2>&1; }
 
 run_psql() {
-  # Uso: run_psql "<DATABASE_URL>" [args...]
+  # Usage: run_psql "<DATABASE_URL>" [args...]
   local db_url="$1"
   shift
 
@@ -38,8 +38,8 @@ run_psql() {
   fi
 
   if ! have_docker; then
-    echo "❌ 'psql' não encontrado e 'docker' também não."
-    echo "   Instale postgresql-client (psql) OU instale/rode o Docker."
+    echo "❌ 'psql' not found, and neither is 'docker'."
+    echo "   Install postgresql-client (psql) OR install/run Docker."
     exit 1
   fi
 
@@ -47,7 +47,7 @@ run_psql() {
 }
 
 apply_sql_file() {
-  # Aplica um arquivo .sql no DATABASE_URL
+  # Apply a .sql file to DATABASE_URL
   local db_url="$1"
   local sql_file="$2"
   local base
@@ -59,7 +59,7 @@ apply_sql_file() {
   fi
 
   if ! have_docker; then
-    echo "❌ Não é possível aplicar ${base}: 'psql' e 'docker' ausentes."
+    echo "❌ Cannot apply ${base}: 'psql' and 'docker' are both missing."
     exit 1
   fi
 
@@ -71,19 +71,19 @@ apply_sql_file() {
 
 apply_missing_migrations_remote() {
   if [[ -z "${DATABASE_URL:-}" ]]; then
-    echo "❌ DATABASE_URL não está definido (necessário para modo remoto/psql)."
+    echo "❌ DATABASE_URL is not set (required for remote/psql mode)."
     exit 1
   fi
 
-  echo "🌐 Modo remoto (sem link): aplicando somente migrations faltantes"
+  echo "🌐 Remote mode (no link): applying only the missing migrations"
   echo "   MIGRATIONS_DIR=${MIGRATIONS_DIR}"
   if have_psql; then
-    echo "   Runner: psql local"
+    echo "   Runner: local psql"
   else
     echo "   Runner: Docker (${DOCKER_PSQL_IMAGE})"
   fi
 
-  # Compatível com o tracking padrão do Supabase CLI
+  # Compatible with the Supabase CLI's default tracking
   run_psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -c \
     "create schema if not exists supabase_migrations;
      create table if not exists supabase_migrations.schema_migrations (version text primary key);"
@@ -96,17 +96,17 @@ apply_missing_migrations_remote() {
   shopt -u nullglob
 
   if (( ${#migrations[@]} == 0 )); then
-    echo "❌ Nenhum arquivo .sql encontrado em ${MIGRATIONS_DIR}"
+    echo "❌ No .sql file found in ${MIGRATIONS_DIR}"
     exit 1
   fi
 
   for file in "${migrations[@]}"; do
     base="$(basename "${file}")"
-    version="${base%%_*}" # ex: 0027 de 0027_nome.sql
+    version="${base%%_*}" # e.g. 0027 from 0027_name.sql
 
     if [[ "${version}" =~ ^[0-9]{4}$ ]]; then
       if printf '%s\n' "${applied_versions}" | grep -qx "${version}"; then
-        echo "⏭️  Skip: ${base} (já aplicada)"
+        echo "⏭️  Skip: ${base} (already applied)"
         continue
       fi
     fi
@@ -122,25 +122,25 @@ apply_missing_migrations_remote() {
     fi
   done
 
-  echo "✅ Migrations aplicadas com sucesso (somente as faltantes)."
+  echo "✅ Migrations applied successfully (missing ones only)."
 }
 
 apply_local_supabase_cli() {
-  echo "🏠 Modo local/Supabase CLI"
+  echo "🏠 Local / Supabase CLI mode"
 
   if ! supabase status > /dev/null 2>&1; then
-    echo "❌ Supabase não está rodando. Iniciando..."
+    echo "❌ Supabase is not running. Starting..."
     supabase start
   fi
 
-  echo "📝 Aplicando migrations via supabase db push..."
+  echo "📝 Applying migrations via supabase db push..."
   supabase db push
-  echo "✅ Migration aplicada!"
+  echo "✅ Migration applied!"
 }
 
 run_tests() {
   echo ""
-  echo "🧪 Testando unique constraints..."
+  echo "🧪 Testing unique constraints..."
 
   if [[ -n "${DATABASE_URL:-}" ]]; then
     run_psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 << 'EOF'
@@ -156,13 +156,13 @@ WHERE constraint_name = 'chk_extraction_instances_metadata_object';
 
 DO $$
 BEGIN
-  RAISE NOTICE '✅ Unique constraints verificados com sucesso!';
+  RAISE NOTICE '✅ Unique constraints verified successfully!';
 END $$;
 EOF
     return
   fi
 
-  # Local (mantém comportamento original)
+  # Local (keeps the original behaviour)
   PGPASSWORD=postgres psql -h localhost -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 << 'EOF'
 SELECT indexname, indexdef
 FROM pg_indexes
@@ -176,7 +176,7 @@ WHERE constraint_name = 'chk_extraction_instances_metadata_object';
 
 DO $$
 BEGIN
-  RAISE NOTICE '✅ Unique constraints verificados com sucesso!';
+  RAISE NOTICE '✅ Unique constraints verified successfully!';
 END $$;
 EOF
 }
@@ -190,4 +190,4 @@ fi
 run_tests
 
 echo ""
-echo "🎉 Migration aplicada e testada com sucesso!"
+echo "🎉 Migration applied and tested successfully!"
