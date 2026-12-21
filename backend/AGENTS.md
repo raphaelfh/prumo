@@ -34,7 +34,7 @@ before writing code. This file is the always-true core.
 - A migration that adds an object to `public` or changes a GRANT/REVOKE
   also regenerates `app/infrastructure/privileges/manifest.json`
   (`uv run python -m app.infrastructure.privileges regenerate`); deploy
-  runs `... apply` after Alembic, and `test_privilege_manifest.py` gates it.
+  runs `... apply` after Alembic (`... check` previews it read-only), and `test_privilege_manifest.py` gates it.
 - Migration touching `extraction_*`? Update the migration-head line
   and `last_reviewed` in `docs/reference/extraction-hitl-architecture.md`.
 

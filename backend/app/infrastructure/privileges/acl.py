@@ -3,86 +3,84 @@
 Why this exists: ``pg_restore --no-owner --no-privileges`` drops every ACL, and
 Supabase's default privileges then re-grant everything to ``anon`` and
 ``authenticated``, silently undoing every REVOKE a migration ever made. The
-manifest names the intended grants; ``apply`` converges a database to it.
+manifest names the intended grants; ``apply`` converges a database to it and
+``check`` reports what it would do without touching anything.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Literal, NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-KINDS = ("tables", "sequences", "functions")
-GRANTEES = {
-    "tables": ("anon", "authenticated"),
-    "sequences": ("anon", "authenticated"),
-    "functions": ("anon", "authenticated", "public"),
-}
-_SQL_KIND = {"tables": "TABLE", "sequences": "SEQUENCE", "functions": "FUNCTION"}
+from app.infrastructure.privileges.plan import (
+    GRANTEES,
+    KINDS,
+    Change,
+    Live,
+    Plan,
+    Snapshot,
+    plan,
+)
 
-# grantee -> sorted privileges, per object identity, per kind.
-Snapshot = dict[str, dict[str, dict[str, list[str]]]]
-
-REGENERATE = "cd backend && uv run python -m app.infrastructure.privileges regenerate"
+MIN_SERVER_VERSION = 170000  # the manifest names MAINTAIN, new in PostgreSQL 17
+_ROLES = ("anon", "authenticated")
 
 _NOT_EXTENSION = (
     "NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = '{catalog}'::regclass "
     "AND d.objid = {alias}.oid AND d.deptype = 'e')"
 )
+_RELATIONS = "c.relnamespace = 'public'::regnamespace AND c.relkind {kinds}"
 # acldefault() stands in for a NULL ACL (an untouched object keeps the built-in
-# default, which for a function includes EXECUTE for PUBLIC).
+# default, which for a function includes EXECUTE for PUBLIC). Columns:
+# identity, grantee oid, privilege, grantable, owner name, owner is ours.
 _LIVE_SQL = {
     "tables": (
-        "SELECT c.relname AS identity, a.grantee, a.privilege_type "
+        "SELECT c.relname, a.grantee, a.privilege_type, a.is_grantable, "
+        "pg_get_userbyid(c.relowner), pg_has_role(c.relowner, 'USAGE') "
         "FROM pg_class c "
         "LEFT JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a ON true "
-        "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p','v','m','f') "
-        "AND " + _NOT_EXTENSION.format(catalog="pg_class", alias="c")
+        "WHERE "
+        + _RELATIONS.format(kinds="IN ('r','p','v','m','f')")
+        + " AND "
+        + _NOT_EXTENSION.format(catalog="pg_class", alias="c")
     ),
     "sequences": (
-        "SELECT c.relname, a.grantee, a.privilege_type FROM pg_class c "
+        "SELECT c.relname, a.grantee, a.privilege_type, a.is_grantable, "
+        "pg_get_userbyid(c.relowner), pg_has_role(c.relowner, 'USAGE') "
+        "FROM pg_class c "
         "LEFT JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('s', c.relowner))) a ON true "
-        "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S' "
-        "AND " + _NOT_EXTENSION.format(catalog="pg_class", alias="c")
+        "WHERE "
+        + _RELATIONS.format(kinds="= 'S'")
+        + " AND "
+        + _NOT_EXTENSION.format(catalog="pg_class", alias="c")
     ),
     "functions": (
-        "SELECT p.oid::regprocedure::text, a.grantee, a.privilege_type "
+        "SELECT p.oid::regprocedure::text, a.grantee, a.privilege_type, a.is_grantable, "
+        "pg_get_userbyid(p.proowner), pg_has_role(p.proowner, 'USAGE') "
         "FROM pg_proc p "
         "LEFT JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a ON true "
-        "WHERE p.pronamespace = 'public'::regnamespace "
-        "AND " + _NOT_EXTENSION.format(catalog="pg_proc", alias="p")
+        "WHERE p.pronamespace = 'public'::regnamespace AND "
+        + _NOT_EXTENSION.format(catalog="pg_proc", alias="p")
     ),
 }
+# One row per (table, column, grantee, privilege) of a column-level ACL.
+_COLUMN_ACL_SQL = (
+    "SELECT c.relname, a.attname, "
+    "CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END, x.privilege_type "
+    "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+    "CROSS JOIN LATERAL aclexplode(a.attacl) x "
+    "WHERE "
+    + _RELATIONS.format(kinds="IN ('r','p','v','m','f')")
+    + " AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL AND "
+    + _NOT_EXTENSION.format(catalog="pg_class", alias="c")
+    + " ORDER BY 1, 2, 3, 4"
+)
 
 
 class PrivilegeManifestError(Exception):
-    """The live schema and the manifest disagree in a way apply must not paper over."""
-
-
-class Change(NamedTuple):
-    action: Literal["GRANT", "REVOKE"]
-    kind: str
-    identity: str
-    grantee: str
-    privileges: tuple[str, ...]
-
-    def sql(self) -> str:
-        target = f'public."{self.identity}"' if self.kind != "functions" else self.identity
-        grantee = "PUBLIC" if self.grantee == "public" else f'"{self.grantee}"'
-        preposition = "TO" if self.action == "GRANT" else "FROM"
-        return (
-            f"{self.action} {', '.join(self.privileges)} ON {_SQL_KIND[self.kind]} "
-            f"{target} {preposition} {grantee}"
-        )
-
-    def __str__(self) -> str:
-        return (
-            f"{self.action} {', '.join(self.privileges)} ON "
-            f"{_SQL_KIND[self.kind].lower()} {self.identity} "
-            f"{'TO' if self.action == 'GRANT' else 'FROM'} {self.grantee}"
-        )
+    """The environment, the live schema or the manifest block a safe apply."""
 
 
 def manifest_path() -> Path:
@@ -100,8 +98,27 @@ def dump_manifest(snapshot: Snapshot) -> str:
     return json.dumps(snapshot, indent=2, sort_keys=True) + "\n"
 
 
-async def read_live(conn: AsyncConnection) -> Snapshot:
-    """The current ACLs of anon, authenticated and PUBLIC on every non-extension object.
+async def require_environment(conn: AsyncConnection) -> None:
+    """One-line failures for what the manifest presupposes: PostgreSQL 17 and the two roles."""
+    version = int((await conn.exec_driver_sql("SHOW server_version_num")).scalar_one())
+    if version < MIN_SERVER_VERSION:
+        raise PrivilegeManifestError(
+            f"PostgreSQL 17 or newer is required (the manifest uses MAINTAIN); "
+            f"the server is {version // 10000}"
+        )
+    present = {
+        row[0]
+        for row in await conn.exec_driver_sql(
+            "SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')"
+        )
+    }
+    for role in _ROLES:
+        if role not in present:
+            raise PrivilegeManifestError(f"role {role} does not exist")
+
+
+async def read_live(conn: AsyncConnection) -> Live:
+    """The ACLs of anon, authenticated and PUBLIC on every non-extension object.
 
     Call under ``search_path = public, pg_catalog`` so function identities are
     the unqualified ``name(argtypes)`` the manifest uses.
@@ -113,56 +130,55 @@ async def read_live(conn: AsyncConnection) -> Snapshot:
         )
     }
     roles[0] = "public"
-    snapshot: Snapshot = {}
+    privileges: Snapshot = {}
+    foreign_owner: dict[tuple[str, str], str] = {}
+    blockers: list[str] = []
     for kind in KINDS:
         objects: dict[str, dict[str, set[str]]] = {}
-        for identity, grantee, privilege in await conn.exec_driver_sql(_LIVE_SQL[kind]):
-            held = objects.setdefault(identity, {g: set() for g in GRANTEES[kind]})
+        for identity, grantee, privilege, grantable, owner, ours in await conn.exec_driver_sql(
+            _LIVE_SQL[kind]
+        ):
+            held = objects.setdefault(identity, {g: set() for g in GRANTEES})
+            if not ours:
+                foreign_owner[(kind, identity)] = owner
             name = roles.get(grantee)
             if name in held:
                 held[name].add(privilege)
-        snapshot[kind] = {
+                if grantable:
+                    blockers.append(
+                        f"{name} holds {privilege} WITH GRANT OPTION on "
+                        f"{kind[:-1]} {identity}: revoke it with REVOKE GRANT OPTION FOR"
+                    )
+        privileges[kind] = {
             identity: {g: sorted(p) for g, p in held.items()}
             for identity, held in sorted(objects.items())
         }
-    return snapshot
+    columns: dict[tuple[str, str], list[str]] = {}
+    for table, column, grantee, privilege in await conn.exec_driver_sql(_COLUMN_ACL_SQL):
+        columns.setdefault((table, column), []).append(f"{grantee}={privilege}")
+    blockers.extend(
+        f"column ACL on {table}.{column} ({', '.join(held)}): the manifest does not track "
+        f"column privileges; REVOKE them"
+        for (table, column), held in columns.items()
+    )
+    return Live(privileges, foreign_owner, blockers)
 
 
-def plan(manifest: Snapshot, live: Snapshot) -> list[Change]:
-    """Changes that make ``live`` equal ``manifest``; revokes first.
+async def inspect(conn: AsyncConnection) -> Plan:
+    """Read the database and plan the convergence; writes nothing."""
+    await require_environment(conn)
+    await conn.exec_driver_sql("SET LOCAL search_path = public, pg_catalog")
+    return plan(load_manifest(), await read_live(conn))
 
-    Raises when an object exists on only one side: apply never guesses what an
-    undeclared object should hold, and never skips a declared one.
-    """
-    problems = []
-    for kind in KINDS:
-        unknown = sorted(set(live[kind]) - set(manifest[kind]))
-        gone = sorted(set(manifest[kind]) - set(live[kind]))
-        if unknown:
-            problems.append(f"{kind} in the database but not in the manifest: {unknown}")
-        if gone:
-            problems.append(f"{kind} in the manifest but not in the database: {gone}")
-    if problems:
-        raise PrivilegeManifestError(
-            "privilege manifest and database disagree:\n  "
-            + "\n  ".join(problems)
-            + f"\nDeclare the grants in the migration, then regenerate: {REGENERATE}"
-        )
-    revokes: list[Change] = []
-    grants: list[Change] = []
-    for kind in KINDS:
-        for identity, wanted in manifest[kind].items():
-            for grantee in GRANTEES[kind]:
-                want, have = set(wanted.get(grantee, [])), set(live[kind][identity][grantee])
-                if have - want:
-                    revokes.append(
-                        Change("REVOKE", kind, identity, grantee, tuple(sorted(have - want)))
-                    )
-                if want - have:
-                    grants.append(
-                        Change("GRANT", kind, identity, grantee, tuple(sorted(want - have)))
-                    )
-    return revokes + grants
+
+async def check(conn: AsyncConnection) -> Plan:
+    """``inspect`` in a read-only transaction, so it is safe against production."""
+    await conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+    return await inspect(conn)
+
+
+def _refuse(blockers: list[str]) -> PrivilegeManifestError:
+    return PrivilegeManifestError("cannot apply:\n  " + "\n  ".join(blockers))
 
 
 async def apply(conn: AsyncConnection) -> list[Change]:
@@ -172,15 +188,15 @@ async def apply(conn: AsyncConnection) -> list[Change]:
     so the result is re-read: anything left over fails the run instead of
     reporting a convergence that did not happen.
     """
-    await conn.exec_driver_sql("SET LOCAL search_path = public, pg_catalog")
-    manifest = load_manifest()
-    changes = plan(manifest, await read_live(conn))
-    for change in changes:
+    planned = await inspect(conn)
+    if planned.blockers:
+        raise _refuse(planned.blockers)
+    for change in planned.changes:
         await conn.exec_driver_sql(change.sql())
-    leftover = plan(manifest, await read_live(conn))
-    if leftover:
+    leftover = await inspect(conn)
+    if leftover.changes or leftover.blockers:
         raise PrivilegeManifestError(
             "privileges did not converge (run as the role that owns these objects): "
-            + "; ".join(str(c) for c in leftover)
+            + "; ".join([*map(str, leftover.changes), *leftover.blockers])
         )
-    return changes
+    return planned.changes

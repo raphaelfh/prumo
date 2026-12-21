@@ -14,21 +14,34 @@ the ACLs the manifest names.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.core.config import settings
 from app.infrastructure.privileges import acl
+from app.infrastructure.privileges.plan import KINDS, REGENERATE, Live, Snapshot, plan
 
 pytestmark = pytest.mark.asyncio
 
-_REGENERATE = "cd backend && uv run python -m app.infrastructure.privileges regenerate"
+_REGENERATE = REGENERATE
+_BACKEND = Path(__file__).resolve().parents[2]
 
 
-async def _live(db: AsyncSession) -> acl.Snapshot:
+async def _live(db: AsyncSession) -> Live:
     conn = await db.connection()
     await conn.exec_driver_sql("SET LOCAL search_path = public, pg_catalog")
     return await acl.read_live(conn)
+
+
+async def _held(db: AsyncSession) -> Snapshot:
+    return (await _live(db)).privileges
 
 
 async def test_manifest_matches_the_migration_built_database(db_session: AsyncSession) -> None:
@@ -36,8 +49,8 @@ async def test_manifest_matches_the_migration_built_database(db_session: AsyncSe
     live = await _live(db_session)
     manifest = acl.load_manifest()
 
-    unknown = {k: sorted(set(live[k]) - set(manifest[k])) for k in acl.KINDS}
-    gone = {k: sorted(set(manifest[k]) - set(live[k])) for k in acl.KINDS}
+    unknown = {k: sorted(set(live.privileges[k]) - set(manifest[k])) for k in KINDS}
+    gone = {k: sorted(set(manifest[k]) - set(live.privileges[k])) for k in KINDS}
     assert not any(unknown.values()), (
         f"live objects the privilege manifest does not declare: {unknown}. "
         f"Decide their grants in the migration (REVOKE what anon/authenticated must not "
@@ -46,8 +59,9 @@ async def test_manifest_matches_the_migration_built_database(db_session: AsyncSe
     assert not any(gone.values()), (
         f"manifest names objects that do not exist: {gone}. Regenerate: {_REGENERATE}"
     )
-    assert acl.plan(manifest, live) == [], (
-        f"live ACLs differ from the manifest: {acl.plan(manifest, live)}. "
+    planned = plan(manifest, live)
+    assert planned.changes == [] and planned.blockers == [], (
+        f"live ACLs differ from the manifest: {planned}. "
         f"If a migration changed grants on purpose, regenerate: {_REGENERATE}"
     )
 
@@ -70,7 +84,7 @@ async def test_apply_repairs_a_simulated_restore(db_session: AsyncSession) -> No
     for fn in ("handle_new_user()", "enforce_min_one_manager()", "is_project_member(uuid,uuid)"):
         await conn.exec_driver_sql(f"GRANT EXECUTE ON FUNCTION public.{fn} TO PUBLIC, anon")
         await conn.exec_driver_sql(f"GRANT EXECUTE ON FUNCTION public.{fn} TO authenticated")
-    assert acl.plan(manifest, await _live(db_session)) != []
+    assert plan(manifest, await _live(db_session)).changes != []
 
     changes = await acl.apply(conn)
 
@@ -80,7 +94,7 @@ async def test_apply_repairs_a_simulated_restore(db_session: AsyncSession) -> No
         ("REVOKE", "enforce_min_one_manager()"),
         ("REVOKE", "is_project_member(uuid,uuid)"),
     }
-    assert await _live(db_session) == manifest
+    assert await _held(db_session) == manifest
     assert await acl.apply(conn) == []
 
 
@@ -96,7 +110,7 @@ async def test_apply_grants_what_the_manifest_declares_but_is_missing(
     assert [(c.action, c.identity, c.grantee, c.privileges) for c in changes] == [
         ("GRANT", "is_project_member(uuid,uuid)", "authenticated", ("EXECUTE",))
     ]
-    assert await _live(db_session) == manifest
+    assert await _held(db_session) == manifest
 
 
 async def test_apply_fails_loudly_on_an_object_the_manifest_does_not_know(
@@ -127,12 +141,11 @@ async def test_apply_fails_loudly_on_a_manifest_object_that_does_not_exist(
     assert "set_updated_at()" in str(err.value)
 
 
-async def test_apply_fails_when_a_grant_cannot_be_changed(db_session: AsyncSession) -> None:
+async def test_apply_blocks_on_an_object_the_role_does_not_own(db_session: AsyncSession) -> None:
     """A role that does not own the object cannot revoke what the owner granted.
 
     Postgres answers with a warning, not an error, when the role holds some
-    privilege on the object; the apply step re-reads and refuses to report a
-    convergence it did not achieve.
+    privilege on the object; the plan names the foreign owner up front instead.
     """
     conn = await db_session.connection()
     await conn.exec_driver_sql("CREATE ROLE zz_privilege_stranger NOLOGIN")
@@ -143,10 +156,79 @@ async def test_apply_fails_when_a_grant_cannot_be_changed(db_session: AsyncSessi
     )
     await conn.exec_driver_sql("SET LOCAL ROLE zz_privilege_stranger")
     try:
-        with pytest.raises(acl.PrivilegeManifestError, match="did not converge"):
+        with pytest.raises(acl.PrivilegeManifestError, match="is owned by .*run as the owner"):
             await acl.apply(conn)
     finally:
         await conn.exec_driver_sql("RESET ROLE")
+
+
+async def test_apply_refuses_a_column_level_acl(db_session: AsyncSession) -> None:
+    conn = await db_session.connection()
+    await conn.exec_driver_sql("GRANT SELECT (id) ON TABLE public.articles TO authenticated")
+    with pytest.raises(acl.PrivilegeManifestError, match=r"column ACL on articles\.id"):
+        await acl.apply(conn)
+
+
+@pytest.mark.parametrize("grantee", ["anon", "authenticated"])
+async def test_apply_refuses_a_grant_option_held_by_a_client_role(
+    db_session: AsyncSession, grantee: str
+) -> None:
+    conn = await db_session.connection()
+    await conn.exec_driver_sql(
+        f"GRANT SELECT ON TABLE public.articles TO {grantee} WITH GRANT OPTION"
+    )
+    with pytest.raises(acl.PrivilegeManifestError, match="WITH GRANT OPTION on table articles"):
+        await acl.apply(conn)
+
+
+async def test_apply_revokes_a_public_grant_on_a_table(db_session: AsyncSession) -> None:
+    conn = await db_session.connection()
+    await conn.exec_driver_sql("GRANT SELECT ON TABLE public.articles TO PUBLIC")
+    changes = await acl.apply(conn)
+    assert [(c.action, c.identity, c.grantee, c.privileges) for c in changes] == [
+        ("REVOKE", "articles", "public", ("SELECT",))
+    ]
+
+
+async def test_apply_revokes_a_public_grant_on_a_sequence(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn = await db_session.connection()
+    manifest = acl.load_manifest()
+    closed = {"anon": [], "authenticated": [], "public": []}
+    monkeypatch.setattr(acl, "load_manifest", lambda: {**manifest, "sequences": {"zz_seq": closed}})
+    await conn.exec_driver_sql("CREATE SEQUENCE public.zz_seq")
+    await conn.exec_driver_sql("GRANT USAGE ON SEQUENCE public.zz_seq TO PUBLIC, anon")
+    changes = await acl.apply(conn)
+    # authenticated also holds its default sequence grant, which the closed entry revokes.
+    assert {(c.action, c.grantee, c.privileges) for c in changes} >= {
+        ("REVOKE", "public", ("USAGE",)),
+        ("REVOKE", "anon", ("USAGE",)),
+    }
+
+
+async def test_check_reads_in_a_read_only_transaction_and_plans_without_writing() -> None:
+    engine = create_async_engine(settings.migration_database_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            planned = await acl.check(conn)
+            assert planned.changes == [] and planned.blockers == []
+            with pytest.raises(DBAPIError, match="read-only transaction"):
+                await conn.exec_driver_sql("CREATE TABLE public.zz_check_must_not_write (id int)")
+            await conn.rollback()
+    finally:
+        await engine.dispose()
+
+
+async def test_check_command_exits_zero_on_a_converged_database() -> None:
+    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, "-m", "app.infrastructure.privileges", "check"],
+        cwd=_BACKEND,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode, done.stdout.strip()) == (0, "privileges: no changes"), done.stderr
 
 
 # --- invariants that hold whatever the manifest says -------------------------
@@ -224,7 +306,69 @@ async def test_the_manifest_covers_no_extension_object() -> None:
     ]
 
 
+_NOT_EXTENSION = (
+    "NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = '{catalog}'::regclass "
+    "AND d.objid = {alias}.oid AND d.deptype = 'e')"
+)
+_TABLE_ACL = (
+    "SELECT c.relname, a.privilege_type FROM pg_class c "
+    "CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a "
+    "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p','v','m','f') "
+    "AND " + _NOT_EXTENSION.format(catalog="pg_class", alias="c") + " AND {grantee} "
+    "ORDER BY 1, 2"
+)
+_GRANTEE = "a.grantee = (SELECT oid FROM pg_roles WHERE rolname = '{role}')"
+
+
+async def test_anon_holds_nothing_in_public(db_session: AsyncSession) -> None:
+    """Whatever the manifest says: no table, sequence or function is open to anon."""
+    anon = _GRANTEE.format(role="anon")
+    rows = (await db_session.execute(text(_TABLE_ACL.format(grantee=anon)))).all()
+    assert rows == [], "anon holds privileges on tables"
+    sequences = (
+        await db_session.execute(
+            text(
+                "SELECT c.relname, a.privilege_type FROM pg_class c "
+                "CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('s', c.relowner))) a "
+                "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S' "
+                "AND " + _NOT_EXTENSION.format(catalog="pg_class", alias="c") + " AND " + anon
+            )
+        )
+    ).all()
+    assert sequences == [], "anon holds privileges on sequences"
+    functions = (
+        await db_session.execute(
+            text(
+                "SELECT p.oid::regprocedure::text FROM pg_proc p "
+                "CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a "
+                "WHERE p.pronamespace = 'public'::regnamespace AND "
+                + _NOT_EXTENSION.format(catalog="pg_proc", alias="p")
+                + " AND "
+                + anon
+            )
+        )
+    ).all()
+    assert functions == [], "anon holds privileges on functions"
+
+
+async def test_authenticated_holds_no_privilege_that_rls_does_not_govern(
+    db_session: AsyncSession,
+) -> None:
+    """TRUNCATE, TRIGGER, REFERENCES and MAINTAIN bypass row-level security."""
+    rows = (
+        await db_session.execute(
+            text(_TABLE_ACL.format(grantee=_GRANTEE.format(role="authenticated")))
+        )
+    ).all()
+    assert [r for r in rows if r[1] in {"TRUNCATE", "TRIGGER", "REFERENCES", "MAINTAIN"}] == []
+
+
+async def test_public_holds_no_table_privilege(db_session: AsyncSession) -> None:
+    rows = (await db_session.execute(text(_TABLE_ACL.format(grantee="a.grantee = 0")))).all()
+    assert rows == []
+
+
 async def test_alembic_version_is_closed_to_client_roles() -> None:
     """The migration bookkeeping table is not a client surface."""
     grants = acl.load_manifest()["tables"]["alembic_version"]
-    assert grants == {"anon": [], "authenticated": []}
+    assert grants == {"anon": [], "authenticated": [], "public": []}

@@ -336,8 +336,12 @@ Restore into an empty database (never over prod without a ruling):
 `--no-privileges` drops every ACL, and Supabase's default privileges then
 grant every restored table and function to `anon` and `authenticated`:
 each REVOKE a migration made is gone (the advisors show every
-`SECURITY DEFINER` function executable by `anon`). Right after the restore,
-and before the app takes traffic, run
+`SECURITY DEFINER` function executable by `anon`). Before the first deploy
+after a restore, run
+`cd backend && uv run python -m app.infrastructure.privileges check`: it is
+read-only (safe against production), prints the statements `apply` would run
+and anything that blocks it, and exits 1 until nothing would change. Right
+after the restore, and before the app takes traffic, run
 `cd backend && uv run python -m app.infrastructure.privileges apply` against
 the target (the first deploy boot does it too). It revokes the extra grants
 and prints each change; a second run prints `privileges: no changes`.
