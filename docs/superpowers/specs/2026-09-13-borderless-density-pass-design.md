@@ -4,6 +4,16 @@ last_reviewed: 2026-09-13
 owner: '@raphaelfh'
 ---
 
+> **Superseded in part (2026-12-21).** The borderless `quiet` controls this spec
+> prescribes (§4.2, and the `quiet` blessing in `ui-styling`) are retired: every
+> field now has a resting `--input` boundary at 3:1, an 8px radius and a visible
+> placeholder, with a `size="sm"` axis replacing `variant="quiet"`. The flat
+> label grid, the frame removal and the density rules below stand, except that
+> the labels are left-aligned in a 9rem gutter. See
+> [ADR 0025](../../adr/0025-fields-show-their-boundary-at-rest.md) and
+> `.agents/skills/frontend-ux/SKILL.md` § 9 (Forms and fields). The text below is
+> kept as history.
+
 # Borderless density pass — flat label grid for settings and the article panel
 
 Sub-project 3 of 3 in the "less friction, fewer elements" train.

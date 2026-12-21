@@ -52,7 +52,7 @@ Sidebars should feel integrated into the window, not like a separate drawer.
 - **Shadows:** Use very soft, large shadows: `shadow-[0_8px_30px_rgb(0,0,0,0.04)]`.
 - **Borders:** `border-border/50`.
 - **Padding:** `p-1` for the container, `px-2 py-1.5` for items.
-- **Corner Radius:** `rounded-md` (8px).
+- **Corner Radius:** `rounded-md` (6px: `--radius` is 8px, `rounded-lg` = 8px, `rounded-md` = 6px, `rounded-sm` = 4px). Fields are `rounded-lg`; see § 9.
 
 ### Buttons
 
@@ -169,7 +169,7 @@ was there.
 
 Three rules follow, and they are the ones that actually get broken:
 
-1. **One hairline per boundary, drawn by its owner.** Two adjacent regions must
+1. **One hairline per boundary, drawn by its owner.** "Hairline" means a divider (`--border`) between regions; a field's own boundary (`--input`, § 9) is not one and is never removed to save a line. Two adjacent regions must
    never each draw the same separator, and a card dropped inside an
    already-bordered pane must not draw a second frame around itself. Most
    regions need only a background, one hairline, and intentional spacing —
@@ -204,7 +204,7 @@ anything under 24×24.
 
 - [ ] Header height is exactly `h-12`.
 - [ ] Main UI font size is `text-[13px]`.
-- [ ] Borders use `border-border/40`.
+- [ ] Dividers between regions use `border-border/40` (hairlines); fields keep their `border-input` boundary (§ 9).
 - [ ] Icons are `h-4 w-4` and consistent (14px inside `xs` / `icon-xs`, which
       set their own `[&_svg]:size-3.5`).
 - [ ] Buttons use a named size — no `h-<n>` in a Button `className`.
@@ -223,6 +223,7 @@ anything under 24×24.
 - [ ] No `TooltipProvider` outside `App.tsx`; no `cursor-pointer`, `cursor-default` or
       `cursor-not-allowed` except in a `peer-*`/`group-*` relation — other cursor
       utilities (`cursor-help`, `cursor-grab`, `col-resize`, `grabbing`) remain legitimate.
+- [ ] Fields follow § 9 (resting border, placeholder, focus ring, growing text area, left labels, no clipped header action).
 - [ ] Configuration lives in a view; a popup is a confirm, a short form or a sheet (§ 8).
 - [ ] Overlays use a `size` and header/body/footer — no size or padding class on the content.
 
@@ -259,3 +260,55 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 - Surface: hairline `border-border/40`; light mode a soft two-layer shadow
   (`shadow-elev-overlay`), dark mode no shadow and one surface step up
   (`bg-popover`). Backdrop `bg-black/60`.
+
+## 9. Forms and fields
+
+Principles, not a look to copy: an input must say that it is an input before
+anyone touches it, must never clip what it holds, and must never lose focus
+without saying so. Each rule is checkable; the gates are named.
+
+1. **Affordance at rest.** Every editable control (`Input`, `Textarea`,
+   `SelectTrigger`, `TagInput`, search boxes) has a 1px `border-input` boundary
+   on `bg-background` and a visible placeholder. There is no borderless
+   variant: `border-0|none|transparent` and `variant="quiet"` on a field fail
+   `check_ui_primitives.py` (`field-affordance`).
+2. **Boundary is not a hairline.** `--border` is the divider between regions;
+   `--input` is the field boundary and measures >= 3:1 against `--background`,
+   `--card` and `--muted` in both themes. Never reuse one for the other.
+   Gate: `frontend/test/tokens.contrast.test.ts`.
+3. **Radius 8px.** Fields are `rounded-lg`. In this theme `rounded-md` is 6px.
+4. **States.** Hover: border one step stronger (`hover:border-muted-foreground`).
+   Focus: the 2px `focus-visible` ring, never suppressed (`focus:ring-0`,
+   `focus-visible:ring-0` on a field fail the gate; a wrapper that owns the
+   ring, like `CommandInput`, uses `focus-within`). Invalid: destructive border
+   plus ring, with the message wired through `aria-describedby`. Disabled: muted
+   fill and muted text.
+5. **Size.** Default is `h-10` text-base/sm; settings, protocol and toolbar
+   forms use `size="sm"` (`h-8`, 13px, `px-2.5`). Never a height class.
+6. **Text areas grow.** `Textarea` auto-sizes (`field-sizing: content`) from a
+   2-row (`sm`) or 3-row minimum to a 24rem cap, then scrolls; `rows` is ignored
+   by it. Where the property is unsupported it falls back to `resize-y`. No
+   `resize-none` on a `Textarea` (gate). A taller minimum is a `min-h-*` class.
+7. **Never empty.** Every text field has a non-empty placeholder from
+   `lib/copy` (`placeholder=""` fails the gate). Sub-labels inside a field
+   group are real `<Label htmlFor>`s in `text-foreground`, not muted body text.
+8. **Labels.** In a two-column `SettingsRow` the label is left-aligned in a 9rem
+   column, vertically centred on the first line of the field; stacked below the
+   `@[36rem]/settings` container width. Intro, group headers and labels share
+   the left edge.
+9. **Add controls live inside the field.** A field with an add action
+   (`TagInput`) is one bordered box with an `IconButton` at its right edge;
+   Enter also adds. Removable rows keep their tint with `text-foreground`.
+10. **Header actions never clip.** A `PageHeader` action folds its label to
+    `sr-only` on the `@[<w>]/pageheader` container query (icon stays, `title`
+    carries the hover text; never `aria-label`, which replaces the composed
+    name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
+    horizontal strip below a `42rem` container, as `ProjectProtocol` and
+    `ProjectSettings` do.
+11. **Status text contrast.** `text-destructive|warning|info|success` are
+    tuned to >= 4.5:1 on `--background` in both themes, and each is also a fill
+    with its `-foreground` at >= 4.5:1. Chips on tinted fills (`bg-success/10`,
+    `bg-destructive/10`) use `text-foreground`.
+12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
+    `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
+    `icon-xs` (24px).

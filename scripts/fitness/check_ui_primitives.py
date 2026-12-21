@@ -23,6 +23,15 @@ Interaction-primitive rules (docs/superpowers/specs/
   together with a ``rounded*`` token: the raw framed box. Settings are flat
   groups and rows (docs/superpowers/specs/2026-09-13-borderless-density-pass-
   design.md § 6).
+* ``field-affordance`` — a field must be visible at rest and keep its focus
+  ring (frontend-ux § Forms and fields). Flags, on ``<Input>``, ``<Textarea>``,
+  ``<SelectTrigger>`` and ``<CommandInput>``: ``variant="quiet"`` (retired),
+  a ``ring-0`` utility under a ``focus``/``focus-visible`` variant; on
+  ``<Input>``, ``<Textarea>`` and ``<SelectTrigger>``: ``border-0``,
+  ``border-none`` or ``border-transparent``; on ``<Textarea>``: ``resize-none``
+  (it auto-sizes and resizes; a fixed-size box clips). Anywhere in a ``.tsx``
+  file, an empty ``placeholder`` or ``*Placeholder`` prop. No inline waivers:
+  the tree holds zero hits, so an exception is a design decision, not a flag.
 
 Tags are walked, not regexed, reusing check_button_scale's parser (a ``>`` in
 ``() =>`` must not end a tag early). Test files are not scanned.
@@ -95,12 +104,18 @@ FRAME_IMPORT = re.compile(
 )
 STRING_LITERAL = re.compile(r""""([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`""")
 BORDER_ALL_SIDES = {"border", "border-dashed"}
+FIELD_TAGS = ("<Input", "<Textarea", "<SelectTrigger", "<CommandInput")
+BORDERED_FIELD_TAGS = ("<Input", "<Textarea", "<SelectTrigger")
+HIDDEN_BORDERS = {"border-0", "border-none", "border-transparent"}
+FOCUS_VARIANTS = {"focus", "focus-visible", "focus-within"}
+EMPTY_PLACEHOLDER = re.compile(r"""[Pp]laceholder\s*=\s*(?:\{\s*)?(?:""|\'\'|``)""")
 
 GUIDANCE = {
     "icon-button": "use <IconButton label=…> from components/patterns/IconButton.tsx",
     "tooltip-provider": "delete the provider; App.tsx owns the only one",
     "cursor-class": "delete the class; index.css @layer base owns the cursor",
     "overlay-size": "use the size prop (sm|md|lg, or narrow on SheetContent)",
+    "field-affordance": "fields keep a resting border, the focus ring and a placeholder; use the default look or size=\"sm\"",
     "settings-frame": "no card, callout or bordered box on settings surfaces; use SettingsGroup/SettingsRow",
 }
 
@@ -133,6 +148,21 @@ def scan_file(rel: str, text: str) -> dict[str, int]:
                 bases = (split_variants(tok)[1] for tok in class_text(tag).split())
                 if any(b.startswith(OVERLAY_BANNED_PREFIXES) for b in bases):
                     bump("overlay-size")
+
+        for name in FIELD_TAGS:
+            for tag in iter_tags(src, name):
+                if "quiet" in attr_text(tag, "variant").split():
+                    bump("field-affordance")
+                for tok in class_text(tag).split():
+                    variants, base = split_variants(tok)
+                    if base == "ring-0" and FOCUS_VARIANTS & set(variants):
+                        bump("field-affordance")
+                    if name in BORDERED_FIELD_TAGS and base in HIDDEN_BORDERS:
+                        bump("field-affordance")
+                    if name == "<Textarea" and base == "resize-none":
+                        bump("field-affordance")
+        for _ in EMPTY_PLACEHOLDER.finditer(src):
+            bump("field-affordance")
 
     if rel.startswith(SETTINGS_FRAME_SCOPE):
         for _ in FRAME_IMPORT.finditer(src):
