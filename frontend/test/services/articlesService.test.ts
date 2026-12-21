@@ -23,6 +23,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
 import type {ErrorResult} from '@/lib/error-utils';
 import {
+  deleteArticleFile,
   fetchProjectArticles,
   insertArticle,
   selectAllProjectArticles,
@@ -276,5 +277,38 @@ describe('articlesService — project article lists', () => {
 
     expect(rows).toHaveLength(2000);
     expect(new Set(rows.map(row => row.id)).size).toBe(2000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// deleteArticleFile
+// ---------------------------------------------------------------------------
+
+describe('articlesService.deleteArticleFile', () => {
+  function deleteChain(rows: unknown[]) {
+    const chain: Record<string, unknown> = {};
+    chain.delete = vi.fn(() => chain);
+    chain.eq = vi.fn(() => chain);
+    chain.select = vi.fn(async () => ({data: rows, error: null}));
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+    vi.mocked(supabase.storage.from).mockReturnValue({remove: vi.fn(async () => ({error: null}))} as never);
+    return chain;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('zero rows deleted (RLS hides the row from a viewer) is a failure, not a silent success', async () => {
+    const chain = deleteChain([]);
+    const result = await deleteArticleFile('file-1', 'p/a/f.pdf');
+    expect(result.ok).toBe(false);
+    expect(chain.select).toHaveBeenCalledWith('id');
+  });
+
+  it('one row deleted is ok', async () => {
+    deleteChain([{id: 'file-1'}]);
+    const result = await deleteArticleFile('file-1', 'p/a/f.pdf');
+    expect(result.ok).toBe(true);
   });
 });

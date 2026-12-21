@@ -31,6 +31,11 @@ vi.mock('@/contexts/AuthContext', () => ({
     useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
 }));
 
+const memberRole = vi.hoisted(() => ({current: 'reviewer' as 'reviewer' | 'viewer'}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => ({role: memberRole.current, isManager: false, loading: false}),
+}));
+
 vi.mock('@/services/articlesService', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/services/articlesService')>()),
     fetchArticle: vi.fn(),
@@ -183,5 +188,20 @@ describe('ArticleForm — edit mode', () => {
         );
         // The list is reloaded so the row disappears without a full remount.
         await waitFor(() => expect(fetchArticleFiles).toHaveBeenCalledTimes(2));
+    });
+
+    it('offers no remove control to a read-only viewer', async () => {
+        memberRole.current = 'viewer';
+        try {
+            renderForm(
+                <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>,
+            );
+            await screen.findByText('paper.pdf');
+
+            expect(screen.getByRole('button', {name: /formViewPdf/})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'removeFile'})).not.toBeInTheDocument();
+        } finally {
+            memberRole.current = 'reviewer';
+        }
     });
 });

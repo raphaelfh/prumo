@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0102_default_privileges"
+    expected_head = "0103_article_file_delete"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3210,3 +3210,35 @@ async def test_0102_default_privileges_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await state() == closed
+
+
+_DELETE_POLICIES = text(
+    "SELECT pg_get_expr(polqual, polrelid) FROM pg_policy "
+    "WHERE polrelid = 'public.article_files'::regclass AND polname = 'article_files_delete' "
+    "UNION ALL SELECT pg_get_expr(polqual, polrelid) FROM pg_policy "
+    "WHERE polrelid = 'storage.objects'::regclass AND polname = 'Members can delete article files'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0103_article_file_delete_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head both delete policies ask for a reviewer; 0102 has them ask for a member."""
+    session = migration_session
+
+    async def predicates() -> list[str]:
+        rows = [str(r[0]) for r in (await session.execute(_DELETE_POLICIES)).all()]
+        await session.rollback()
+        return rows
+
+    assert len(heads := await predicates()) == 2
+    assert all("is_project_reviewer" in p for p in heads)
+    try:
+        _run_alembic("downgrade", "0102_default_privileges", database_url=migration_db_url)
+        olds = await predicates()
+        assert len(olds) == 2
+        assert all("is_project_member" in p and "is_project_reviewer" not in p for p in olds)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await predicates() == heads

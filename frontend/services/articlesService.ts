@@ -13,6 +13,7 @@
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {deleteOne} from '@/lib/supabase/baseRepository';
 import {detectFileFormat} from '@/lib/file-validation';
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
 import type {components} from '@/types/api/schema';
@@ -203,7 +204,8 @@ export function downloadFileBlob(storageKey: string): Promise<ErrorResult<Blob>>
 
 /**
  * Deletes an article_files record and its corresponding storage object.
- * Storage deletion is best-effort (non-fatal warning on failure).
+ * Storage deletion is best-effort (non-fatal warning on failure). A caller RLS
+ * hides the row from (a viewer) gets `ok: false`, never a silent success.
  */
 export function deleteArticleFile(
   fileId: string,
@@ -219,11 +221,9 @@ export function deleteArticleFile(
       console.warn('articlesService.deleteArticleFile: storage removal warning:', storageError);
     }
 
-    const {error: dbError} = await supabase
-      .from('article_files')
-      .delete()
-      .eq('id', fileId);
-    if (dbError) throw dbError;
+    // deleteOne fails on zero rows: RLS lets only a reviewer-capable role delete,
+    // and a filtered delete would otherwise come back as a silent success.
+    await deleteOne('article_files', fileId, 'articlesService.deleteArticleFile');
   }, 'articlesService.deleteArticleFile');
 }
 

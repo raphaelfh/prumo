@@ -52,6 +52,8 @@ interface ArticleFilesSectionProps {
     onCancelDelete: () => void;
     onConfirmDelete: () => void;
     onAddFiles: () => void;
+    /** False for a read-only viewer: the row policy refuses their delete, so the control is not offered. */
+    canDelete: boolean;
 }
 
 export function ArticleFilesSection({
@@ -66,6 +68,7 @@ export function ArticleFilesSection({
                                         onCancelDelete,
                                         onConfirmDelete,
                                         onAddFiles,
+                                        canDelete,
                                     }: ArticleFilesSectionProps) {
     return (
         <>
@@ -174,12 +177,14 @@ export function ArticleFilesSection({
                                             <Download className="mr-1 h-3 w-3"/>
                                             {t('articles', 'formDownloadPdf')}
                                         </Button>
-                                        <IconButton
-                                            label={t('articles', 'removeFile')}
-                                            className="text-destructive hover:text-destructive"
-                                            onClick={() => onRequestDelete(file)}
-                                            icon={<Trash2 />}
-                                        />
+                                        {canDelete && (
+                                            <IconButton
+                                                label={t('articles', 'removeFile')}
+                                                className="text-destructive hover:text-destructive"
+                                                onClick={() => onRequestDelete(file)}
+                                                icon={<Trash2 />}
+                                            />
+                                        )}
                                     </div>
                                 </div>
                             ))}
