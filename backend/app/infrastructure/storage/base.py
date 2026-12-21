@@ -113,6 +113,17 @@ class StorageAdapter(ABC):
         """
         pass
 
+    async def object_size(self, bucket: str, path: str) -> int | None:
+        """
+        Size in bytes of the exact object as storage reports it, or None if it does not exist.
+
+        Not abstract: only adapters that can answer it implement it.
+
+        Raises:
+            StorageError: If storage could not answer (never read as "missing").
+        """
+        raise NotImplementedError
+
     @abstractmethod
     async def get_public_url(self, bucket: str, path: str) -> str:
         """

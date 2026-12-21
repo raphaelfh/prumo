@@ -21,6 +21,7 @@ vi.mock('@/lib/file-validation', () => ({detectFileFormat: vi.fn(() => 'applicat
 
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
+import {ApiError} from '@/integrations/api/client';
 import type {ErrorResult} from '@/lib/error-utils';
 import {
   deleteArticleFile,
@@ -72,6 +73,45 @@ describe('articlesService.uploadArticleFile', () => {
     // through the backend endpoint, not a PostgREST insert.
     const fromCalls = vi.mocked(supabase.from).mock.calls.map(c => c[0]);
     expect(fromCalls).not.toContain('article_files');
+  });
+});
+
+describe('articlesService.uploadArticleFile — retry after a failed register', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function params(file: File, key: string) {
+    return {projectId: 'proj-1', articleId: 'art-1', storageKey: key, file, role: 'MAIN'} as const;
+  }
+
+  it('re-sends only the register step, under the same key, after a 503', async () => {
+    const upload = vi.fn(async () => ({error: null}));
+    vi.mocked(supabase.storage.from).mockReturnValue({upload} as never);
+    const file = new File(['%PDF'], 'retry-503.pdf');
+    vi.mocked(apiClient).mockRejectedValueOnce(new ApiError('STORAGE_UNAVAILABLE', 'down', 503));
+    vi.mocked(apiClient).mockResolvedValueOnce({id: 'f1', extractionStatus: 'pending'});
+
+    const first = await uploadArticleFile(params(file, 'proj-1/art-1/first.pdf'));
+    const second = await uploadArticleFile(params(file, 'proj-1/art-1/second.pdf'));
+
+    expect(first.ok).toBe(false);
+    expect(second.ok).toBe(true);
+    expect(upload).toHaveBeenCalledTimes(1);
+    const keys = vi.mocked(apiClient).mock.calls.map(c => (c[1] as {body: {storageKey: string}}).body.storageKey);
+    expect(keys).toEqual(['proj-1/art-1/first.pdf', 'proj-1/art-1/first.pdf']);
+  });
+
+  it('uploads afresh after the server refused the object (4xx)', async () => {
+    const upload = vi.fn(async () => ({error: null}));
+    vi.mocked(supabase.storage.from).mockReturnValue({upload} as never);
+    const file = new File(['%PDF'], 'retry-422.pdf');
+    vi.mocked(apiClient).mockRejectedValueOnce(new ApiError('UPLOADED_OBJECT_MISSING', 'gone', 422));
+    vi.mocked(apiClient).mockResolvedValueOnce({id: 'f1', extractionStatus: 'pending'});
+
+    await uploadArticleFile(params(file, 'proj-1/art-1/first.pdf'));
+    await uploadArticleFile(params(file, 'proj-1/art-1/second.pdf'));
+
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenLastCalledWith('proj-1/art-1/second.pdf', file);
   });
 });
 

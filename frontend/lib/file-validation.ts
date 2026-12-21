@@ -79,6 +79,22 @@ export function validateFile(file: File | null): FileValidationResult {
 }
 
 
+const MAX_EXTENSION_LENGTH = 10;
+const FALLBACK_EXTENSION = 'bin';
+
+/**
+ * The file's extension as a storage-safe token: lowercase letters and digits only,
+ * bounded, `bin` when the name has none. A raw `split('.').pop()` can carry `%`, `#`,
+ * `?`, spaces or a whole dotless filename into the key, and the server refuses keys
+ * with escapes, query or fragment characters.
+ */
+function safeExtension(filename: string): string {
+  if (!filename.includes('.')) return FALLBACK_EXTENSION;
+  const raw = filename.split('.').pop() ?? '';
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, MAX_EXTENSION_LENGTH);
+  return cleaned || FALLBACK_EXTENSION;
+}
+
 /**
  * Generates a unique, safe storage key
  */
@@ -89,8 +105,7 @@ export function generateStorageKey(
 ): string {
   const timestamp = Date.now();
   const randomString = Math.random().toString(36).substring(2, 11);
-  const extension = filename.split('.').pop();
-  const safeFilename = `${timestamp}-${randomString}.${extension}`;
+  const safeFilename = `${timestamp}-${randomString}.${safeExtension(filename)}`;
   
   return `${projectId}/${articleId}/${safeFilename}`;
 }

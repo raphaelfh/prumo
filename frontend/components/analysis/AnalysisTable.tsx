@@ -38,8 +38,8 @@ const FLAG_COPY = {
  * values and calculates nothing. The server sends a value stored as text as a
  * JSON string, which prints untouched; a JSON number is already a JS number by
  * the time it gets here, so `String` is all the client can do (`1e-7`, `1e+21`,
- * `-0` -> `0` and digits beyond 2^53 follow JS, pinned in AnalysisTable.test.tsx).
- * Keeping those exact is the payload's job: send them as text.
+ * `-0` -> `0` follow JS, pinned in AnalysisTable.test.tsx). An integer beyond 2^53
+ * never arrives as a number: the server sends its digits as text.
  */
 function verbatim(value: AnalysisRow['estimate']): string {
   return value === null ? '' : String(value);
