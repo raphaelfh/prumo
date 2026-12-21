@@ -59,7 +59,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   with one import menu and RIS import (`entry`), one explicit article scope
   (Included reports, All articles, Externally selected) shared by Extraction,
   Quality Assessment, AI batches and export (`scope_ui`), full-text PDF find,
-  attach and batch match (`fulltext`), reports selected outside prumo
+  attach and batch match (full text), reports selected outside prumo
   (`external`), a role-aware Overview (`overview`), the AI pre-screen
   (`ai_prescreen`), related publications grouped into studies (`studies`),
   reporting outputs (`outputs`) and analysis roles with an analysis-ready
