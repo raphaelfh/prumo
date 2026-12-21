@@ -117,6 +117,16 @@ export function isManagerRole(role: MemberRole | null | undefined): boolean {
     return role === 'manager';
 }
 
+/**
+ * The ONE client-side answer to "may this role add, overwrite or delete an
+ * article file?" (manager / reviewer / consensus). Mirrors the RLS policies and
+ * `ensure_project_reviewer`. A role not yet known (`null`, still loading) and a
+ * viewer both answer false, so the controls never flash for a viewer.
+ */
+export function canEditArticleFiles(role: MemberRole | null | undefined): boolean {
+    return role != null && role !== 'viewer';
+}
+
 /** True when `userId`'s OWN membership row on this project is a manager row. */
 export function isProjectManager(project: ProjectListItem, userId: string): boolean {
     return project.project_members.some(

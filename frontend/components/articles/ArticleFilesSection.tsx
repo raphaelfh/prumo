@@ -53,7 +53,7 @@ interface ArticleFilesSectionProps {
     onConfirmDelete: () => void;
     onAddFiles: () => void;
     /** False for a read-only viewer: the row policy refuses their delete, so the control is not offered. */
-    canDelete: boolean;
+    canEdit: boolean;
 }
 
 export function ArticleFilesSection({
@@ -68,7 +68,7 @@ export function ArticleFilesSection({
                                         onCancelDelete,
                                         onConfirmDelete,
                                         onAddFiles,
-                                        canDelete,
+                                        canEdit,
                                     }: ArticleFilesSectionProps) {
     return (
         <>
@@ -82,16 +82,18 @@ export function ArticleFilesSection({
                             {t('articles', 'articleFilesDesc')}
                         </CardDescription>
                     </div>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0 text-[12px]"
-                        onClick={onAddFiles}
-                    >
-                        <Plus className="mr-1.5 h-3.5 w-3.5"/>
-                        {t('articles', 'addFiles')}
-                    </Button>
+                    {canEdit && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="shrink-0 text-[12px]"
+                            onClick={onAddFiles}
+                        >
+                            <Plus className="mr-1.5 h-3.5 w-3.5"/>
+                            {t('articles', 'addFiles')}
+                        </Button>
+                    )}
                 </CardHeader>
                 <CardContent className="p-4 pt-2">
                     {files.length > 0 || stagedFiles.length > 0 ? (
@@ -177,7 +179,7 @@ export function ArticleFilesSection({
                                             <Download className="mr-1 h-3 w-3"/>
                                             {t('articles', 'formDownloadPdf')}
                                         </Button>
-                                        {canDelete && (
+                                        {canEdit && (
                                             <IconButton
                                                 label={t('articles', 'removeFile')}
                                                 className="text-destructive hover:text-destructive"
