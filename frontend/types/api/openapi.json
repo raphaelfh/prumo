@@ -15383,6 +15383,14 @@
       "RisImportFailure": {
         "description": "A record that was not imported.",
         "properties": {
+          "fields": {
+            "description": "With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
           "index": {
             "description": "Zero-based position of the record in the request.",
             "minimum": 0.0,
@@ -15392,15 +15400,23 @@
           "reason": {
             "enum": [
               "MISSING_TITLE",
+              "FIELD_TOO_LONG",
               "INSERT_FAILED"
             ],
             "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "description": "The record's title, cut to 200 characters; empty when it has none.",
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
           "index",
-          "reason"
+          "title",
+          "reason",
+          "fields"
         ],
         "title": "RisImportFailure",
         "type": "object"
@@ -20829,7 +20845,7 @@
     },
     "/api/v1/article-files/{article_file_id}/reparse": {
       "post": {
-        "description": "Re-enqueue a parse for an existing ArticleFile (recovery).",
+        "description": "Re-enqueue a parse for an existing ArticleFile (recovery); 503 when it was not queued.",
         "operationId": "reparse_article_file_api_v1_article_files__article_file_id__reparse_post",
         "parameters": [
           {
@@ -20854,6 +20870,12 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "No such article file"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -20863,6 +20885,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The parse could not be queued"
           }
         },
         "security": [
@@ -21257,7 +21282,7 @@
         ]
       },
       "post": {
-        "description": "Register an already-uploaded object and enqueue its parse.",
+        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
         "operationId": "confirm_article_file_upload_api_v1_articles__article_id__files_post",
         "parameters": [
           {
@@ -21291,6 +21316,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "No such article"
           },
           "422": {
             "content": {
@@ -23239,7 +23270,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "422": {
-            "description": "Empty batch, more than 5000 records, or an unknown or invalid field"
+            "description": "Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed`"
           }
         },
         "security": [

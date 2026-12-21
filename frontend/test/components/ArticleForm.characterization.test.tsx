@@ -17,7 +17,7 @@
 import {render, screen, waitFor, within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import userEvent from '@testing-library/user-event';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/lib/copy', () => ({
     t: (_ns: string, key: string) => key,
@@ -29,6 +29,18 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
     useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+
+const memberRole = vi.hoisted(() => ({
+    current: 'reviewer' as 'reviewer' | 'viewer' | null,
+    loading: false,
+}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => ({
+        role: memberRole.current,
+        isManager: false,
+        loading: memberRole.loading,
+    }),
 }));
 
 vi.mock('@/services/articlesService', async (importOriginal) => ({
@@ -183,5 +195,45 @@ describe('ArticleForm — edit mode', () => {
         );
         // The list is reloaded so the row disappears without a full remount.
         await waitFor(() => expect(fetchArticleFiles).toHaveBeenCalledTimes(2));
+    });
+
+    describe('file controls follow the role (Add files, Remove)', () => {
+        const controls = async () => {
+            renderForm(
+                <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>,
+            );
+            await screen.findByText('paper.pdf');
+            return {
+                add: screen.queryByRole('button', {name: /addFiles/}),
+                remove: screen.queryByRole('button', {name: 'removeFile'}),
+            };
+        };
+
+        afterEach(() => {
+            memberRole.current = 'reviewer';
+            memberRole.loading = false;
+        });
+
+        it('shows both to a reviewer', async () => {
+            const {add, remove} = await controls();
+            expect(add).toBeInTheDocument();
+            expect(remove).toBeInTheDocument();
+        });
+
+        it('hides both from a read-only viewer, keeping view and download', async () => {
+            memberRole.current = 'viewer';
+            const {add, remove} = await controls();
+            expect(screen.getByRole('button', {name: /formViewPdf/})).toBeInTheDocument();
+            expect(add).not.toBeInTheDocument();
+            expect(remove).not.toBeInTheDocument();
+        });
+
+        it('hides both while the role is still loading', async () => {
+            memberRole.current = null;
+            memberRole.loading = true;
+            const {add, remove} = await controls();
+            expect(add).not.toBeInTheDocument();
+            expect(remove).not.toBeInTheDocument();
+        });
     });
 });

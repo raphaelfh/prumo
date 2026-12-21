@@ -260,16 +260,16 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
     mimeType: "application/pdf",
     buffer: Buffer.from(pdfBytes()),
   });
-  // The CI stack has no Celery worker: the API registers the file, then fails to enqueue
-  // the parse (tens of seconds of broker retries) and answers 503 with the row already
-  // saved as parse_failed. The dialog therefore reports an error and stays open, so the
-  // panel is read back from the server after a reload, not from the dialog's close.
+  // The CI stack has no Celery worker: the API registers the file, cannot schedule the
+  // parse, and answers 201 with the row saved as parse_failed. The dialog says so (a
+  // warning, not a success) and stays open; the panel is read back from the server after
+  // a reload, not from the dialog's close.
   const registered = ftReviewer.waitForResponse(
     (r) => r.request().method() === "POST" && /\/articles\/[^/]+\/files$/.test(r.url()),
     { timeout: 90_000 },
   );
   await ftReviewer.getByRole("button", { name: /Upload 1 file/ }).click();
-  expect([200, 503]).toContain((await registered).status());
+  expect((await registered).status()).toBe(201);
   await ftReviewer.goto(`${FULL_TEXT_URL}&status=all`);
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
   // A MAIN exists now, whatever its parse state: the report still says the outcome is unchanged.

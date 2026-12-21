@@ -112,7 +112,7 @@ describe('BatchPdfAttachDialog', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       active -= 1;
       if (failOnce.delete(file.name)) return {ok: false, error: new Error('Upload failed')};
-      return {ok: true, data: undefined};
+      return {ok: true, data: {parseQueued: true}};
     });
     const user = userEvent.setup();
     renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta', 'Has PDF Epsilon'));
@@ -185,7 +185,7 @@ describe('BatchPdfAttachDialog', () => {
   });
 
   it('unlocks the dialog and shows a batch error when the refresh after the run throws', async () => {
-    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined});
+    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}});
     const user = userEvent.setup();
     const {invalidate} = renderButton(rowsFor('Alpha'));
     invalidate.mockRejectedValue(new Error('refresh failed'));
@@ -203,7 +203,7 @@ describe('BatchPdfAttachDialog', () => {
     vi.mocked(uploadArticleFile).mockImplementation(
       () =>
         new Promise((resolve) => {
-          finish = () => resolve({ok: true, data: undefined});
+          finish = () => resolve({ok: true, data: {parseQueued: true}});
         }),
     );
     const user = userEvent.setup();
@@ -228,7 +228,7 @@ describe('BatchPdfAttachDialog', () => {
   });
 
   it('invalidates files, the screening family and the article lists after the run', async () => {
-    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined});
+    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}});
     const user = userEvent.setup();
     const {invalidate} = renderButton(rowsFor('Alpha', 'Beta'));
     await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
@@ -339,7 +339,7 @@ describe('BatchPdfAttachDialog', () => {
         HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'Matching is down'}}, {status: 500}),
       ),
     );
-    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined});
+    vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}});
     const user = userEvent.setup();
     renderButton(rowsFor('Alpha', 'Beta'));
     await user.click(screen.getByRole('button', {name: 'Attach PDFs'}));
@@ -406,7 +406,7 @@ describe('BatchPdfAttachDialog', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       active -= 1;
       if (failOnce.delete(file.name)) return {ok: false, error: new Error('Upload failed')};
-      return {ok: true, data: undefined};
+      return {ok: true, data: {parseQueued: true}};
     });
 
     const user = userEvent.setup();

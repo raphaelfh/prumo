@@ -13,8 +13,10 @@
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {deleteOne} from '@/lib/supabase/baseRepository';
 import {detectFileFormat} from '@/lib/file-validation';
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
+import type {components} from '@/types/api/schema';
 
 // ---------------------------------------------------------------------------
 // confirmArticleFileUpload: register a storage object via the backend endpoint
@@ -29,8 +31,10 @@ interface ConfirmUploadParams {
   fileRole: FileRole;
 }
 
-function confirmArticleFileUpload(p: ConfirmUploadParams): Promise<unknown> {
-  return apiClient(`/api/v1/articles/${p.articleId}/files`, {
+type ArticleFileResponse = components['schemas']['ArticleFileResponse'];
+
+function confirmArticleFileUpload(p: ConfirmUploadParams): Promise<ArticleFileResponse> {
+  return apiClient<ArticleFileResponse>(`/api/v1/articles/${p.articleId}/files`, {
     method: 'POST',
     body: {
       articleId: p.articleId,
@@ -200,7 +204,8 @@ export function downloadFileBlob(storageKey: string): Promise<ErrorResult<Blob>>
 
 /**
  * Deletes an article_files record and its corresponding storage object.
- * Storage deletion is best-effort (non-fatal warning on failure).
+ * Storage deletion is best-effort (non-fatal warning on failure). A caller RLS
+ * hides the row from (a viewer) gets `ok: false`, never a silent success.
  */
 export function deleteArticleFile(
   fileId: string,
@@ -216,11 +221,9 @@ export function deleteArticleFile(
       console.warn('articlesService.deleteArticleFile: storage removal warning:', storageError);
     }
 
-    const {error: dbError} = await supabase
-      .from('article_files')
-      .delete()
-      .eq('id', fileId);
-    if (dbError) throw dbError;
+    // deleteOne fails on zero rows: RLS lets only a reviewer-capable role delete,
+    // and a filtered delete would otherwise come back as a silent success.
+    await deleteOne('article_files', fileId, 'articlesService.deleteArticleFile');
   }, 'articlesService.deleteArticleFile');
 }
 
@@ -263,11 +266,20 @@ export interface UploadFileParams {
 }
 
 /**
- * Uploads a file to storage and registers it in article_files.
- * On DB insert failure, rolls back the storage upload.
+ * What a successful upload tells the caller: the file is saved either way, and
+ * `parseQueued` is false when the server could not schedule its parse (the row
+ * is `parse_failed`, retriable through the reparse route).
+ */
+export interface UploadedFile {
+  parseQueued: boolean;
+}
+
+/**
+ * Uploads a file to storage and registers it in article_files. A failure means
+ * nothing was registered; success means the file exists, whatever its parse state.
  * NOTE: thrown messages surface in caller error state via error.message.
  */
-export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult<void>> {
+export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult<UploadedFile>> {
   return toResult(async () => {
     const detectedFormat = detectFileFormat(params.file);
 
@@ -277,14 +289,11 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
 
     if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
 
-    // No storage rollback on a failed registration. It was never correct in
-    // either direction: on a 503 the backend has already COMMITTED the
-    // article_files row (it commits before enqueueing the parse, then marks the
-    // row parse_failed), so removing the object destroys the bytes that
-    // /article-files/{id}/reparse exists to recover; on a 4xx no row exists, and
-    // the storage DELETE policy requires a matching article_files row, so the
-    // delete is denied — silently, since its result was never checked.
-    await confirmArticleFileUpload({
+    // No storage rollback on a failed registration: no row exists then, and the
+    // storage DELETE policy requires a matching article_files row, so the delete
+    // would be denied silently. A registered file whose parse could not be queued
+    // answers 201 with `parse_failed`; its bytes are what reparse recovers.
+    const registered = await confirmArticleFileUpload({
       articleId: params.articleId,
       storageKey: params.storageKey,
       originalFilename: params.file.name,
@@ -292,6 +301,7 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
       bytes: params.file.size,
       fileRole: params.role,
     });
+    return {parseQueued: registered.extractionStatus !== 'parse_failed'};
   }, 'articlesService.uploadArticleFile');
 }
 

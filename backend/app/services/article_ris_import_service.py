@@ -5,7 +5,9 @@ serializes with the PubMed import's advisory lock (so neither writer can pass
 the dedupe check for the same identity while the other is inserting), then
 walks the records in chunks of ``CHUNK_SIZE``: one transaction per chunk, one
 savepoint per row so a row the database refuses never takes its neighbours
-down. A record matching an article of the project by PMID, DOI or landing URL
+down. A record with a field over its cap (flagged by the schema, never truncated) or
+without a title is reported per row and skipped; a file with no importable record
+at all is a 422 that names every row. A record matching an article of the project by PMID, DOI or landing URL
 (``ArticleRepository.get_by_canonical_identity``, the PubMed lookup) is
 skipped and the stored row is left as it is.
 """
@@ -19,10 +21,15 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import ValidationError
 from app.core.logging import get_logger
 from app.models.article import Article
 from app.repositories.article_repository import ArticleRepository
-from app.schemas.article_import import RisArticleRecord, RisImportFailure, RisImportResult
+from app.schemas.article_import import (
+    RisArticleRecord,
+    RisImportFailure,
+    RisImportResult,
+)
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import normalize_doi, normalize_url
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
@@ -57,13 +64,27 @@ class ArticleRisImportService:
                 elif outcome == "skipped":
                     skipped += 1
                 else:
-                    failed.append(RisImportFailure(index=start + offset, reason=outcome))
+                    failed.append(
+                        RisImportFailure(
+                            index=start + offset,
+                            title=record.title.strip(),
+                            reason=outcome,
+                            fields=record.over_cap_fields,
+                        )
+                    )
             await self.db.commit()
+        if failed and created == 0 and skipped == 0:
+            raise ValidationError(
+                "No record in the file could be imported",
+                details={"failed": [f.model_dump() for f in failed]},
+            )
         return RisImportResult(created=created, skipped=skipped, failed=failed)
 
     async def _write_one(
         self, project_id: UUID, record: RisArticleRecord
-    ) -> Literal["created", "skipped", "MISSING_TITLE", "INSERT_FAILED"]:
+    ) -> Literal["created", "skipped", "MISSING_TITLE", "FIELD_TOO_LONG", "INSERT_FAILED"]:
+        if record.over_cap_fields:
+            return "FIELD_TOO_LONG"
         title = record.title.strip()
         if not title:
             return "MISSING_TITLE"

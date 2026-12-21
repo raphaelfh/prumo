@@ -6,7 +6,7 @@ frontend/hooks/extraction/helpers/getModelChildSections.ts|extraction_instances:
 frontend/hooks/extraction/helpers/queryEntityTypes.ts|extraction_entity_types:2
 frontend/hooks/extraction/useTemplateEntityTypes.ts|extraction_entity_types:1
 frontend/lib/supabase/baseRepository.ts|<dynamic>:1
-frontend/services/articlesService.ts|article_files:5
+frontend/services/articlesService.ts|article_files:4
 frontend/services/articlesService.ts|articles:4
 frontend/services/extractionFieldService.ts|project_members:1
 frontend/services/profileService.ts|profiles:2

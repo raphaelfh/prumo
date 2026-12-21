@@ -13,7 +13,9 @@ import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
+import {canEditArticleFiles} from '@/types/project';
 
 export type ArticleSidePanelView = 'details' | 'document' | 'related';
 
@@ -43,6 +45,8 @@ export function ArticleSidePanel({
   // and destroy its staged files), so the form hands it to us directly.
   const [createdId, setCreatedId] = useState<string | null>(null);
   const documentHintId = useId();
+  // Attaching needs a reviewer-capable role: hidden for a viewer and while it loads.
+  const {role} = useProjectMemberRole(projectId);
 
   const effectiveArticleId = articleId ?? createdId ?? undefined;
   const documentAvailable = Boolean(effectiveArticleId);
@@ -108,7 +112,7 @@ export function ArticleSidePanel({
             onArticleCreated={setCreatedId}
           />
         ) : (
-          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach>
+          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEditArticleFiles(role)}>
             {() => <RunPdfContent articleId={effectiveArticleId as string} projectId={projectId}/>}
           </ArticleDocumentsBody>
         )}

@@ -194,6 +194,7 @@ export const screening = {
   batchRetryFailed: 'Retry failed ({{n}})',
   batchStatusUploading: 'Uploading…',
   batchStatusDone: 'Attached',
+  batchStatusDoneNotParsed: 'Attached; parsing could not be scheduled. Retry it from the document viewer.',
   batchMatching: 'Matching {{n}} files…',
   batchMatchError: 'Could not match the files',
   batchRetryMatch: 'Retry',
