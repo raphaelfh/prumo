@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0101_analysis_roles"
+    expected_head = "0102_default_privileges"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3177,3 +3177,36 @@ async def test_0101_analysis_roles_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await state() == expected
+
+
+_PRIVILEGE_STATE = text(
+    "SELECT "
+    "(SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'deny_all' "
+    " AND tablename IN ('extraction_attempts', 'extraction_batches', 'extraction_batch_items')), "
+    "has_function_privilege('anon', 'public.set_updated_at()', 'EXECUTE'), "
+    "has_function_privilege('authenticated', 'public.refuse_append_only_change()', 'EXECUTE'), "
+    "has_table_privilege('authenticated', 'public.alembic_version', 'SELECT')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0102_default_privileges_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the three tables carry a deny_all policy, the trigger functions and
+    ``alembic_version`` are closed to client roles; 0101 has them open; re-upgrade re-closes."""
+    session = migration_session
+    closed = (3, False, False, False)
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_PRIVILEGE_STATE)).one())
+        await session.rollback()
+        return row
+
+    assert await state() == closed
+    try:
+        _run_alembic("downgrade", "0101_analysis_roles", database_url=migration_db_url)
+        assert await state() == (0, True, True, True)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == closed
