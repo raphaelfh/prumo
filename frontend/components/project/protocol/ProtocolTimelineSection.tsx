@@ -42,7 +42,7 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                     <Input
                         id="start_date"
                         type="date"
-                        variant="quiet"
+                        size="sm"
                         value={meta.start_date}
                         onChange={(e) => onChangeMeta({start_date: e.target.value})}
                         disabled={disabled}
@@ -53,7 +53,7 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                     <Input
                         id="completion_date"
                         type="date"
-                        variant="quiet"
+                        size="sm"
                         value={meta.completion_date}
                         onChange={(e) => onChangeMeta({completion_date: e.target.value})}
                         disabled={disabled}
@@ -66,7 +66,7 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                         disabled={disabled}
                         onValueChange={(value) => onChangeMeta({review_status: value as ReviewStatusValue})}
                     >
-                        <SelectTrigger id="review_status" variant="quiet" className="max-w-md">
+                        <SelectTrigger id="review_status" size="sm" className="max-w-md">
                             <SelectValue placeholder={t('protocol', 'statusPlaceholder')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -81,13 +81,11 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                 <SettingsRow label={t('protocol', 'publicationPlansLabel')} htmlFor="publication_plans" align="start">
                     <Textarea
                         id="publication_plans"
-                        variant="quiet"
+                        size="sm"
                         value={meta.publication_plans}
                         onChange={(e) => onChangeMeta({publication_plans: e.target.value})}
                         placeholder={t('protocol', 'publicationPlansPlaceholder')}
-                        rows={3}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
             </SettingsGroup>
@@ -107,7 +105,7 @@ export function ProtocolTimelineSection({meta, onChangeMeta, disabled = false}: 
                                 })
                             }
                         >
-                            <SelectTrigger id={`stage_${stage.key}`} variant="quiet" className="max-w-xs">
+                            <SelectTrigger id={`stage_${stage.key}`} size="sm" className="max-w-xs">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

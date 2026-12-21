@@ -10,13 +10,13 @@ interface ProtocolMethodsSectionProps {
 }
 
 const FIELDS = [
-    {key: 'screening_plan', label: 'screeningPlanLabel', placeholder: 'screeningPlanPlaceholder', rows: 4},
-    {key: 'data_extraction_plan', label: 'dataExtractionPlanLabel', placeholder: 'dataExtractionPlanPlaceholder', rows: 4},
-    {key: 'rob_plan', label: 'robPlanLabel', placeholder: 'robPlanPlaceholder', rows: 3},
-    {key: 'data_synthesis_strategy', label: 'dataSynthesisLabel', placeholder: 'dataSynthesisPlaceholder', rows: 5},
-    {key: 'subgroups', label: 'subgroupsLabel', placeholder: 'subgroupsPlaceholder', rows: 3},
-    {key: 'reporting_bias', label: 'reportingBiasLabel', placeholder: 'reportingBiasPlaceholder', rows: 3},
-    {key: 'certainty', label: 'certaintyLabel', placeholder: 'certaintyPlaceholder', rows: 3},
+    {key: 'screening_plan', label: 'screeningPlanLabel', placeholder: 'screeningPlanPlaceholder', minH: 'min-h-[6.5rem]'},
+    {key: 'data_extraction_plan', label: 'dataExtractionPlanLabel', placeholder: 'dataExtractionPlanPlaceholder', minH: 'min-h-[6.5rem]'},
+    {key: 'rob_plan', label: 'robPlanLabel', placeholder: 'robPlanPlaceholder', minH: null},
+    {key: 'data_synthesis_strategy', label: 'dataSynthesisLabel', placeholder: 'dataSynthesisPlaceholder', minH: 'min-h-[8rem]'},
+    {key: 'subgroups', label: 'subgroupsLabel', placeholder: 'subgroupsPlaceholder', minH: null},
+    {key: 'reporting_bias', label: 'reportingBiasLabel', placeholder: 'reportingBiasPlaceholder', minH: null},
+    {key: 'certainty', label: 'certaintyLabel', placeholder: 'certaintyPlaceholder', minH: null},
 ] as const;
 
 export function ProtocolMethodsSection({meta, onChangeMeta, disabled = false}: ProtocolMethodsSectionProps) {
@@ -27,13 +27,12 @@ export function ProtocolMethodsSection({meta, onChangeMeta, disabled = false}: P
                     <SettingsRow key={field.key} label={t('protocol', field.label)} htmlFor={field.key} align="start">
                         <Textarea
                             id={field.key}
-                            variant="quiet"
+                            size="sm"
                             value={meta[field.key]}
                             onChange={(e) => onChangeMeta({[field.key]: e.target.value})}
                             placeholder={t('protocol', field.placeholder)}
-                            rows={field.rows}
+                            className={field.minH ?? undefined}
                             disabled={disabled}
-                            className="resize-none"
                         />
                     </SettingsRow>
                 ))}

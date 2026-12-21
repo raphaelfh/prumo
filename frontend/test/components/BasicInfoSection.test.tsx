@@ -21,11 +21,11 @@ describe('BasicInfoSection', () => {
     expect(screen.queryByRole('combobox', {name: /Review type/})).toBeNull();
   });
 
-  it('name and description hints reach their controls; controls are quiet with no caller height', () => {
+  it('name and description hints reach their controls; controls keep a resting border and no caller height', () => {
     renderBasic();
     const name = screen.getByRole('textbox', {name: /Project name/});
     expect(name).toHaveAccessibleDescription(t('project', 'basicProjectNameHint'));
-    expect(name).toHaveClass('border-transparent');
+    expect(name).toHaveClass('border-input');
     expect(name).not.toHaveClass('h-9');
     expect(screen.getByRole('textbox', {name: /Description/})).toHaveAccessibleDescription(
       t('project', 'basicDescriptionHint'),

@@ -10,28 +10,27 @@ const Select = SelectPrimitive.Root;
 
 const SelectValue = SelectPrimitive.Value;
 
-// Two full strings, not base + override: quiet must drop the default's
-// `focus:` ring and fill, and tailwind-merge cannot remove a `focus:` class
-// with a `focus-visible:` one. Radix returns focus to the trigger after every
-// mouse pick, so a `focus:` ring would look stuck. Deliberate divergence from
-// upstream shadcn (ui-styling skill). Guard: quiet-controls.test.tsx.
-const selectTriggerVariants = cva("", {
-  variants: {
-    variant: {
-      default:
-        "flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:opacity-50 [&>span]:line-clamp-1",
-      quiet:
-        "flex h-8 w-full items-center justify-between rounded-md border border-transparent bg-transparent px-2 py-2 text-[13px] shadow-none ring-offset-background placeholder:text-muted-foreground md:text-[13px] hover:bg-muted/60 disabled:hover:bg-transparent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:bg-background aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:opacity-50 [&>span]:line-clamp-1",
+// Same field look as Input (frontend-ux § Forms and fields). The ring is on
+// `focus-visible:` only: Radix returns focus to the trigger after every mouse
+// pick, so a `focus:` ring would look stuck. Guard: field-affordance.test.tsx.
+const selectTriggerVariants = cva(
+  "flex w-full items-center justify-between rounded-lg border border-input bg-background ring-offset-background placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input [&>span]:line-clamp-1",
+  {
+    variants: {
+      size: {
+        default: "h-10 px-3 py-2 text-sm",
+        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px]",
+      },
     },
+    defaultVariants: {size: "default"},
   },
-  defaultVariants: {variant: "default"},
-});
+);
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & VariantProps<typeof selectTriggerVariants>
->(({ className, children, variant, ...props }, ref) => (
-  <SelectPrimitive.Trigger ref={ref} className={cn(selectTriggerVariants({ variant }), className)} {...props}>
+>(({ className, children, size, ...props }, ref) => (
+  <SelectPrimitive.Trigger ref={ref} className={cn(selectTriggerVariants({ size }), className)} {...props}>
     {children}
     <SelectPrimitive.Icon asChild>
       <ChevronDown className="h-4 w-4 opacity-50" />

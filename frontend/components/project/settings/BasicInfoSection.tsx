@@ -29,7 +29,7 @@ export function BasicInfoSection({project, onChange, disabled = false}: BasicInf
                     {({describedBy}) => (
                         <Input
                             id="name"
-                            variant="quiet"
+                            size="sm"
                             value={project.name}
                             onChange={(e) => onChange({name: e.target.value})}
                             placeholder={t('project', 'basicProjectNamePlaceholder')}
@@ -49,14 +49,13 @@ export function BasicInfoSection({project, onChange, disabled = false}: BasicInf
                     {({describedBy}) => (
                         <Textarea
                             id="description"
-                            variant="quiet"
+                            size="sm"
                             value={project.description ?? ''}
                             onChange={(e) => onChange({description: e.target.value})}
                             placeholder={t('project', 'basicDescriptionPlaceholder')}
-                            rows={4}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
+                            className="min-h-[6.5rem]"
                         />
                     )}
                 </SettingsRow>

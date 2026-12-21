@@ -102,7 +102,7 @@ export function SecuritySection() {
                       <FormControl>
                         <Input
                           id="security-new-password"
-                          variant="quiet"
+                          size="sm"
                           {...field}
                           type={showPasswords.new ? 'text' : 'password'}
                           placeholder={t('user', 'securityNewPasswordPlaceholder')}
@@ -151,7 +151,7 @@ export function SecuritySection() {
                       <FormControl>
                         <Input
                           id="security-confirm-password"
-                          variant="quiet"
+                          size="sm"
                           {...field}
                           type={showPasswords.confirm ? 'text' : 'password'}
                           placeholder={t('user', 'securityConfirmPlaceholder')}

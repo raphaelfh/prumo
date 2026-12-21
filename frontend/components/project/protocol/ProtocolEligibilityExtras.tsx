@@ -22,7 +22,7 @@ export function ProtocolEligibilityExtras({meta, onChangeMeta, disabled = false}
                     {({describedBy}) => (
                         <Input
                             id="study_date_restrictions"
-                            variant="quiet"
+                            size="sm"
                             value={meta.study_date_restrictions}
                             onChange={(e) => onChangeMeta({study_date_restrictions: e.target.value})}
                             placeholder={t('protocol', 'studyDateRestrictionsPlaceholder')}
@@ -40,14 +40,12 @@ export function ProtocolEligibilityExtras({meta, onChangeMeta, disabled = false}
                     {({describedBy}) => (
                         <Textarea
                             id="additional_outcomes"
-                            variant="quiet"
+                            size="sm"
                             value={meta.additional_outcomes}
                             onChange={(e) => onChangeMeta({additional_outcomes: e.target.value})}
                             placeholder={t('protocol', 'additionalOutcomesPlaceholder')}
-                            rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
                         />
                     )}
                 </SettingsRow>

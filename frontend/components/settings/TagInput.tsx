@@ -75,7 +75,7 @@ export function TagInput({
             <Input
                 id={id}
                 aria-describedby={ariaDescribedBy}
-                variant="quiet"
+                size="sm"
                 placeholder={placeholder}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}

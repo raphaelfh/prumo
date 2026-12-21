@@ -390,7 +390,6 @@ export function AddSectionDialog({
                   <FormControl>
                     <Textarea
                         placeholder={t('extraction', 'placeholderSectionDescription')}
-                      rows={3}
                       {...field}
                       value={field.value || ''}
                     />

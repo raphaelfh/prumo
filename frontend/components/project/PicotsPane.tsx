@@ -291,13 +291,11 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
         <SettingsRow label={t('project', 'advancedAdditionalNotesLabel')} htmlFor="eligibility_notes" align="start">
           <Textarea
             id="eligibility_notes"
-            variant="quiet"
+            size="sm"
             value={eligibility.notes ?? ''}
             onChange={(e) => commit(draft, enabled, {...eligibility, notes: e.target.value}, studyDesign)}
             placeholder={t('project', 'advancedEligibilityNotesPlaceholder')}
-            rows={3}
             disabled={readOnly}
-            className="resize-none"
           />
         </SettingsRow>
 
@@ -334,13 +332,11 @@ function PicotsForm({initial, pending, conflict, readOnly = false, onSave, onCan
         <SettingsRow label={t('project', 'advancedDesignNotesLabel')} htmlFor="study_design_notes" align="start">
           <Textarea
             id="study_design_notes"
-            variant="quiet"
+            size="sm"
             value={studyDesign.notes ?? ''}
             onChange={(e) => commit(draft, enabled, eligibility, {...studyDesign, notes: e.target.value})}
             placeholder={t('project', 'advancedDesignNotesPlaceholder')}
-            rows={3}
             disabled={readOnly}
-            className="resize-none"
           />
         </SettingsRow>
 

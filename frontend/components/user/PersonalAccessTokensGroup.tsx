@@ -402,7 +402,7 @@ function CreateDialog({
                   <FormItem className="space-y-0">
                     <SettingsRow label={t('personalAccessTokens', 'nameLabel')} htmlFor="pat-name">
                       <FormControl>
-                        <Input id="pat-name" variant="quiet" {...field} placeholder={t('personalAccessTokens', 'namePlaceholder')} maxLength={80} />
+                        <Input id="pat-name" size="sm" {...field} placeholder={t('personalAccessTokens', 'namePlaceholder')} maxLength={80} />
                       </FormControl>
                       <FormMessage className="text-[12px]" />
                     </SettingsRow>
@@ -415,7 +415,7 @@ function CreateDialog({
                 render={({field}) => (
                   <SettingsRow label={t('personalAccessTokens', 'scopeLabel')} htmlFor="pat-scope">
                     <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger id="pat-scope" variant="quiet">
+                      <SelectTrigger id="pat-scope" size="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -432,7 +432,7 @@ function CreateDialog({
                 render={({field}) => (
                   <SettingsRow label={t('personalAccessTokens', 'expiryLabel')} htmlFor="pat-expiry">
                     <Select value={String(field.value)} onValueChange={(next) => field.onChange(Number(next))}>
-                      <SelectTrigger id="pat-expiry" variant="quiet">
+                      <SelectTrigger id="pat-expiry" size="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

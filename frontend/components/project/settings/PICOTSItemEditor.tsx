@@ -60,14 +60,12 @@ export function PICOTSItemEditor({
         <div className="space-y-2">
           <Textarea
             id={`${fieldKey}_description`}
-            variant="quiet"
+            size="sm"
             value={data.description ?? ''}
             onChange={(e) => onUpdate(fieldKey, 'description', e.target.value)}
             placeholder={descriptionPlaceholder}
-            rows={2}
             disabled={disabled}
             aria-describedby={describedBy}
-            className="resize-none"
           />
 
           {withInclusion && (

@@ -136,7 +136,7 @@ function AddForm({providers, onDone}: {providers: ProviderRead[]; onDone: () => 
         {({describedBy}) => (
           <div className="space-y-1">
             <Select value={provider} onValueChange={(next) => { setProvider(next); setBaseUrl(''); }}>
-              <SelectTrigger id="conn-provider" variant="quiet" aria-describedby={describedBy}>
+              <SelectTrigger id="conn-provider" size="sm" aria-describedby={describedBy}>
                 <SelectValue placeholder={t('llmConnections', 'providerPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
@@ -154,17 +154,17 @@ function AddForm({providers, onDone}: {providers: ProviderRead[]; onDone: () => 
         )}
       </SettingsRow>
       <SettingsRow label={t('llmConnections', 'labelLabel')} htmlFor="conn-label">
-        <Input id="conn-label" variant="quiet" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('llmConnections', 'labelPlaceholder')} maxLength={80} />
+        <Input id="conn-label" size="sm" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('llmConnections', 'labelPlaceholder')} maxLength={80} />
       </SettingsRow>
       {spec?.needs_host && (
         <SettingsRow label={t('llmConnections', 'hostLabel')} htmlFor="conn-host" hint={t('llmConnections', 'hostHint')}>
           {({describedBy}) => (
-            <Input id="conn-host" variant="quiet" aria-describedby={describedBy} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://host/v1" />
+            <Input id="conn-host" size="sm" aria-describedby={describedBy} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://host/v1" />
           )}
         </SettingsRow>
       )}
       <SettingsRow label={t('llmConnections', 'keyLabel')} htmlFor="conn-key">
-        <Input id="conn-key" variant="quiet" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
+        <Input id="conn-key" size="sm" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
           placeholder={spec?.key_optional ? t('llmConnections', 'keyOptionalPlaceholder') : t('llmConnections', 'keyPlaceholder')} />
       </SettingsRow>
       <SettingsActions>

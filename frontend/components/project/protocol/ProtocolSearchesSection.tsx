@@ -43,7 +43,7 @@ export function ProtocolSearchesSection({
                     <Input
                         id="search_date_from"
                         type="date"
-                        variant="quiet"
+                        size="sm"
                         value={meta.search_date_from}
                         onChange={(e) => onChangeMeta({search_date_from: e.target.value})}
                         disabled={disabled}
@@ -54,7 +54,7 @@ export function ProtocolSearchesSection({
                     <Input
                         id="search_date_to"
                         type="date"
-                        variant="quiet"
+                        size="sm"
                         value={meta.search_date_to}
                         onChange={(e) => onChangeMeta({search_date_to: e.target.value})}
                         disabled={disabled}
@@ -64,7 +64,7 @@ export function ProtocolSearchesSection({
                 <SettingsRow label={t('protocol', 'languageRestrictionsLabel')} htmlFor="language_restrictions">
                     <Input
                         id="language_restrictions"
-                        variant="quiet"
+                        size="sm"
                         value={meta.language_restrictions}
                         onChange={(e) => onChangeMeta({language_restrictions: e.target.value})}
                         placeholder={t('protocol', 'languageRestrictionsPlaceholder')}
@@ -80,46 +80,41 @@ export function ProtocolSearchesSection({
                     {({describedBy}) => (
                         <Textarea
                             id="search_strategy"
-                            variant="quiet"
+                            size="sm"
                             value={project.search_strategy ?? ''}
                             onChange={(e) => onChangeProject({search_strategy: e.target.value})}
                             placeholder={t('project', 'reviewStrategyPlaceholder')}
-                            rows={8}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="font-mono resize-none"
+                            className="min-h-[11rem] font-mono"
                         />
                     )}
                 </SettingsRow>
                 <SettingsRow label={t('protocol', 'otherIdMethodsLabel')} htmlFor="other_id_methods" align="start">
                     <Textarea
                         id="other_id_methods"
-                        variant="quiet"
+                        size="sm"
                         value={meta.other_id_methods}
                         onChange={(e) => onChangeMeta({other_id_methods: e.target.value})}
                         placeholder={t('protocol', 'otherIdMethodsPlaceholder')}
-                        rows={3}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
                 <SettingsRow label={t('protocol', 'unpublishedStudiesLabel')} htmlFor="unpublished_studies" align="start">
                     <Textarea
                         id="unpublished_studies"
-                        variant="quiet"
+                        size="sm"
                         value={meta.unpublished_studies}
                         onChange={(e) => onChangeMeta({unpublished_studies: e.target.value})}
                         placeholder={t('protocol', 'unpublishedStudiesPlaceholder')}
-                        rows={2}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
                 <SettingsRow label={t('protocol', 'publishedSearchUrlLabel')} htmlFor="published_search_url">
                     <Input
                         id="published_search_url"
                         type="url"
-                        variant="quiet"
+                        size="sm"
                         value={meta.published_search_url}
                         onChange={(e) => onChangeMeta({published_search_url: e.target.value})}
                         placeholder={t('protocol', 'publishedSearchUrlPlaceholder')}

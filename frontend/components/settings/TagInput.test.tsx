@@ -21,9 +21,9 @@ describe('TagInput', () => {
     expect(input).toHaveAccessibleDescription('Terms that describe the review');
   });
 
-  it('draws the draft input quiet, with no size override', () => {
+  it('draws the draft input with a resting border at the compact size', () => {
     render(<TagInput addLabel="Add" items={[]} onAdd={noop} onRemove={noop} />);
-    expect(screen.getByRole('textbox')).toHaveClass('border-transparent', 'h-8', 'md:text-[13px]');
+    expect(screen.getByRole('textbox')).toHaveClass('border-input', 'h-8', 'md:text-[13px]');
     expect(screen.getByRole('textbox')).not.toHaveClass('h-7');
   });
 

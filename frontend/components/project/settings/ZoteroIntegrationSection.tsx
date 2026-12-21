@@ -135,7 +135,7 @@ export function ZoteroIntegrationSection() {
           <div className="space-y-1">
             <Input
               id="zotero-user-id"
-              variant="quiet"
+              size="sm"
               aria-describedby={describedBy}
               placeholder={t('project', 'zoteroUserIDPlaceholder')}
               value={formData.zoteroUserId}
@@ -158,7 +158,7 @@ export function ZoteroIntegrationSection() {
           <div className="flex items-center gap-1">
             <Input
               id="api-key"
-              variant="quiet"
+              size="sm"
               aria-describedby={describedBy}
               type={showApiKey ? 'text' : 'password'}
               placeholder="••••••••••••••••••••••••"
@@ -176,7 +176,7 @@ export function ZoteroIntegrationSection() {
           value={formData.libraryType}
           onValueChange={(value: 'user' | 'group') => setFormData({...formData, libraryType: value})}
         >
-          <SelectTrigger id="library-type" variant="quiet">
+          <SelectTrigger id="library-type" size="sm">
             <SelectValue/>
           </SelectTrigger>
           <SelectContent>
