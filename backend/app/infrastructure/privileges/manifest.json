@@ -1,0 +1,880 @@
+{
+  "functions": {
+    "assert_project_template_has_active_version()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "assert_workflow_article_coherent()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "calculate_model_progress(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "can_read_entity_type(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "check_attempt_proposal_coordinates()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "check_extraction_attempt_scope()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "check_section_parent_repeats()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "create_project_with_member(text,text,review_type,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "enforce_consensus_override_justification()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "enforce_extraction_instance_cardinality()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "enforce_min_one_manager()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "find_user_id_by_email(text,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "get_project_members(uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "handle_new_user()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "is_project_arbitrator(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "is_project_manager(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "is_project_member(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "is_project_reviewer(uuid,uuid)": {
+      "anon": [],
+      "authenticated": [
+        "EXECUTE"
+      ],
+      "public": []
+    },
+    "mark_template_config_draft()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "refuse_append_only_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "set_updated_at()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "update_updated_at_column()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "validate_extraction_instance_hierarchy()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "validate_instance_project_consistency()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    }
+  },
+  "sequences": {},
+  "tables": {
+    "agent_actions": {
+      "anon": [],
+      "authenticated": []
+    },
+    "ai_usage_ledger": {
+      "anon": [],
+      "authenticated": []
+    },
+    "alembic_version": {
+      "anon": [],
+      "authenticated": []
+    },
+    "article_annotations": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "article_author_links": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "article_authors": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "article_boxes": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "article_duplicate_verdicts": {
+      "anon": [],
+      "authenticated": []
+    },
+    "article_files": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "article_highlights": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "article_sync_events": {
+      "anon": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "article_sync_runs": {
+      "anon": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "article_text_blocks": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "articles": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "external_selections": {
+      "anon": [],
+      "authenticated": [
+        "MAINTAIN",
+        "SELECT"
+      ]
+    },
+    "extraction_attempts": {
+      "anon": [],
+      "authenticated": []
+    },
+    "extraction_batch_items": {
+      "anon": [],
+      "authenticated": []
+    },
+    "extraction_batches": {
+      "anon": [],
+      "authenticated": []
+    },
+    "extraction_consensus_decisions": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_entity_types": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_evidence": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_fields": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_hitl_configs": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "extraction_instances": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "extraction_proposal_records": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_published_states": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_reviewer_decisions": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_reviewer_ready": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "extraction_reviewer_states": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "extraction_runs": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "extraction_template_versions": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "extraction_templates_global": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "feedback_attachments": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "feedback_reports": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "llm_connections": {
+      "anon": [],
+      "authenticated": []
+    },
+    "mcp_oauth_clients": {
+      "anon": [],
+      "authenticated": []
+    },
+    "mcp_oauth_requests": {
+      "anon": [],
+      "authenticated": []
+    },
+    "mcp_oauth_tokens": {
+      "anon": [],
+      "authenticated": []
+    },
+    "personal_access_tokens": {
+      "anon": [],
+      "authenticated": []
+    },
+    "profiles": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "project_extraction_templates": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "project_members": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
+    "projects": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE"
+      ]
+    },
+    "screening_ai_runs": {
+      "anon": [],
+      "authenticated": []
+    },
+    "screening_ai_suggestions": {
+      "anon": [],
+      "authenticated": []
+    },
+    "screening_arbitrations": {
+      "anon": [],
+      "authenticated": []
+    },
+    "screening_assignments": {
+      "anon": [],
+      "authenticated": []
+    },
+    "screening_decisions": {
+      "anon": [],
+      "authenticated": []
+    },
+    "studies": {
+      "anon": [],
+      "authenticated": [
+        "MAINTAIN",
+        "SELECT"
+      ]
+    },
+    "study_overlap_flags": {
+      "anon": [],
+      "authenticated": [
+        "MAINTAIN",
+        "SELECT"
+      ]
+    },
+    "study_reports": {
+      "anon": [],
+      "authenticated": [
+        "MAINTAIN",
+        "SELECT"
+      ]
+    },
+    "user_project_engines": {
+      "anon": [],
+      "authenticated": []
+    },
+    "zotero_integrations": {
+      "anon": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ],
+      "authenticated": [
+        "DELETE",
+        "INSERT",
+        "MAINTAIN",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    }
+  }
+}
