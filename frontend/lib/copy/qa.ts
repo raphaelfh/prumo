@@ -8,16 +8,9 @@
  */
 export const qa = {
   // QualityAssessmentInterface (project landing)
-  interfaceTitle: 'Quality assessment',
-  interfaceDesc:
-    'Select a tool and an article to start (or resume) a structured quality-assessment session.',
   noTemplatesTitle: 'No quality-assessment templates seeded',
-  noTemplatesDesc:
-    "Run `make db-seed` (or `python -m app.seed`) to install PROBAST, PROBAST+AI and QUADAS-2.",
-  loadArticlesError: 'Failed to load articles for the quality-assessment view.',
   untitledArticle: 'Untitled article',
   tableOpenRowAria: 'Open assessment for {{title}}',
-  noAuthors: 'Authors not provided',
 
   // QASectionAccordion — the per-domain judgment card
   domainJudgmentCardTitle: 'Domain judgment',
@@ -98,7 +91,6 @@ export const qa = {
   toneNone: 'Not judged',
 
   // Tab descriptions
-  assessmentDesc: 'Run risk-of-bias assessments article by article',
   dashboardDesc: 'Project-level quality-assessment progress',
   dashboardLoadError: 'Couldn’t load quality-assessment progress.',
   configurationDesc: 'Choose which quality-assessment tools the project runs',
@@ -110,8 +102,6 @@ export const qa = {
     'No quality-assessment templates available. Seed PROBAST, PROBAST+AI and QUADAS-2 first.',
   configToggleEnable: 'Enable',
   configToggleDisable: 'Disable',
-  configToggleEnabling: 'Enabling…',
-  configToggleDisabling: 'Disabling…',
 
   // Manager review-visibility (per-kind blind toggle, shown in Configuration)
   managerVisibilitySectionTitle: 'Reviewer visibility',
@@ -120,7 +110,6 @@ export const qa = {
 
   // QualityAssessmentFullScreen — header, status, toasts
   badge: 'Quality Assessment',
-  badgeShort: 'QA',
   loadingTemplate: 'Loading template…',
   missingRouteParams: 'Missing route parameters.',
   templateNotFound:
@@ -128,7 +117,6 @@ export const qa = {
   templateLoadError: 'Couldn’t load this project’s quality-assessment templates. Reload the page to try again.',
   reopenButton: 'Reopen for revision',
   reopenProgress: 'Reopening…',
-  publishedState: 'Published',
   finalizationSuccess: 'Assessment finalized.',
   reopenSuccess: 'Assessment reopened for revision.',
   reopenError: 'Failed to reopen assessment',

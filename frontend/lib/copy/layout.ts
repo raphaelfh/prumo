@@ -36,9 +36,6 @@ export const layout = {
     comingSoonTitle: 'Coming soon',
 
     // Theme toggle
-    themeToggleLight: 'Switch to dark theme',
-    themeToggleDark: 'Switch to system theme',
-    themeToggleSystem: 'Switch to light theme',
     themeToggleAriaLabel: 'Toggle theme',
 
     // Resize handle

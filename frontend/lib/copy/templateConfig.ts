@@ -59,8 +59,6 @@ export const templateConfig = {
   // Runtime `??` fallback for a server ahead of this bundle — t() answers
   // an unknown key with '', which would render a row with no sentence.
   changeUnknown: 'Changed',
-  deleteGroupCascadeWarning:
-    'Deleting this repeating group also deletes {{children}} per-{{noun}} section(s) inside it and their {{fields}} field(s)',
   deleteRepeatingGroup: 'Delete repeating group…',
   // Badge on a diff row whose change alters the AI prompt or output schema.
   diffAffectsAiBadge: 'AI input',
@@ -264,10 +262,6 @@ export const templateConfig = {
     'Continue editing this draft yourself. Nothing is lost — there is only one draft, and their changes are already in it.',
   draftTakeOverSuccess: 'You are now editing this draft.',
   draftTakeOverFrom: 'You took over the draft from {{who}}.',
-  errors_draftLockHeld:
-    'Someone else is editing this configuration. Take over the draft to continue.',
-  errors_draftLockHeldBy:
-    '{{who}} is editing this configuration. Take over the draft to continue.',
   errors_takeOverDraft: 'Could not take over the draft',
   historyTriggerTooltip: 'See every published version',
   historyRestoreAction: 'Restore',
