@@ -105,7 +105,16 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # Coolify rolls the deploy back. Coolify probes GET /health on the web service
 # (with the curl installed above); the worker gets no probe.
 
-# Run migrations, converge the seed catalogue, then start the application.
+# Run migrations, converge the privileges and the seed catalogue, then start
+# the application.
+#
+# `python -m app.infrastructure.privileges apply` makes the ACLs of schema
+# `public` equal `app/infrastructure/privileges/manifest.json`. Migrations
+# REVOKE, but a `pg_restore --no-privileges` drops every ACL and Supabase's
+# default privileges re-grant everything to anon/authenticated; neither a restore
+# nor a default privilege can reopen what the manifest closes once this runs on
+# every boot. It is idempotent and fails the boot (an object the manifest does
+# not know, or a grant the role cannot change) rather than serve open.
 #
 # `python -m app.seed` is idempotent end to end, so running it on every boot
 # makes a deploy converge the global template catalogue instead of relying on
@@ -119,4 +128,4 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # is missing (docs/reference/deployment.md § Migrations).
 # The worker overrides this CMD (Celery start command), so the seed runs
 # exactly once per deploy, after Alembic and before gunicorn.
-CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]

@@ -261,6 +261,12 @@ jobs:
       - name: Check for model-vs-schema drift (alembic check)
         run: uv run alembic check
 
+      # Same deploy step as backend/Dockerfile: this database is plain Postgres,
+      # so it also proves the apply works on a database the migrations did not
+      # populate the Supabase default grants for.
+      - name: Converge privileges to the manifest
+        run: uv run python -m app.infrastructure.privileges apply
+
       - name: Seed default data (PROBAST + QUADAS-2 templates)
         run: uv run python -m app.seed
 
@@ -440,6 +446,9 @@ jobs:
 
       - name: Apply Alembic migrations
         run: uv run alembic upgrade head
+
+      - name: Converge privileges to the manifest
+        run: uv run python -m app.infrastructure.privileges apply
 
       - name: Run backend E2E marker suite
         run: uv run pytest -m e2e
@@ -683,6 +692,7 @@ jobs:
         working-directory: backend
         run: |
           uv run alembic upgrade head
+          uv run python -m app.infrastructure.privileges apply
           uv run python -m app.seed
 
       - name: Boot backend

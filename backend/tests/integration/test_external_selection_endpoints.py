@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -118,7 +118,7 @@ async def test_a_foreign_article_is_a_404_and_writes_nothing(db_session: AsyncSe
     [
         {"source": "   "},
         {"source": "x" * 201},
-        {"selected_on": (date.today() + timedelta(days=1)).isoformat()},
+        {"selected_on": (datetime.now(UTC).date() + timedelta(days=1)).isoformat()},
         {"note": "n" * 2001},
         {"unexpected": True},
     ],

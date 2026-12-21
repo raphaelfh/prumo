@@ -31,6 +31,10 @@ before writing code. This file is the always-true core.
   Drop or recreate a baseline-named (un-prefixed) constraint with raw
   `op.execute("ALTER TABLE ... DROP/ADD CONSTRAINT <literal>")`; check the
   emitted DDL with `alembic upgrade <range> --sql`.
+- A migration that adds an object to `public` or changes a GRANT/REVOKE
+  also regenerates `app/infrastructure/privileges/manifest.json`
+  (`uv run python -m app.infrastructure.privileges regenerate`); deploy
+  runs `... apply` after Alembic (`... check` previews it read-only), and `test_privilege_manifest.py` gates it.
 - Migration touching `extraction_*`? Update the migration-head line
   and `last_reviewed` in `docs/reference/extraction-hitl-architecture.md`.
 
