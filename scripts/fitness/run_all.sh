@@ -90,7 +90,7 @@ run_check "check_frontend_data_path.py" \
   python3 "${SCRIPT_DIR}/check_frontend_data_path.py"
 
 run_check "check_file_size.py" \
-  python3 "${SCRIPT_DIR}/check_file_size.py" --warn-only
+  python3 "${SCRIPT_DIR}/check_file_size.py"
 
 run_check "check_button_scale.py" \
   python3 "${SCRIPT_DIR}/check_button_scale.py"
