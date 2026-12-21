@@ -1,17 +1,17 @@
 ---
 status: stable
-last_reviewed: 2026-10-18
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-10-18 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # Extraction Observability
 
-> Metrics and structured events for the extraction stack. The `evaluation_*`
-> names below are the **pre-rename vocabulary** (the evaluation stack was unified
-> into extraction); they are retained for historical dashboards, while new
-> emitters use `extraction_*`. Glossary:
+> Structured events and timings for the extraction stack. The pre-rename
+> `evaluation_*` metric and event names (`evaluation_duration_metric`,
+> `evaluation_publish_conflict`, queue-backlog alerts) have no emitter in
+> `backend/app` any more and were removed from this page. Glossary:
 > [extraction-hitl-architecture.md](./extraction-hitl-architecture.md).
 
 ## Article-text assembly events
@@ -31,31 +31,6 @@ The prompt is always assembled from blocks (ADR-0013 Amendment 2026-10); the
 stored `content_markdown` is never sent as the prompt. Suggested query: filter
 `event_name=extraction.assembly`, group by `truncated` to track how often the
 budget drops sections.
-
-## Core metrics
-
-- `evaluation_duration_metric`: emitted by run and stage timers.
-- `evaluation_stage_failure`: emitted whenever a stage transition fails.
-- `evaluation_publish_conflict`: emitted on optimistic-lock publish conflicts.
-- `evaluation_queue_backlog_check`: backlog gauge event with threshold metadata.
-- `evaluation_queue_backlog_scale_alert`: alert event when backlog is greater than 500 for at least 15 minutes.
-
-## Structured event examples
-
-- `evaluation_event` with `event_name=evaluation_run_created`
-- `evaluation_event` with `event_name=evaluation_reviewer_decision_submitted`
-- `evaluation_event` with `event_name=evaluation_consensus_published`
-- `evaluation_event` with `event_name=evaluation_schema_promoted`
-
-## Suggested queries
-
-- Run duration trend:
-  - filter `metric_name=evaluation_run_total_duration_ms`
-- Publish conflict counter:
-  - count `evaluation_publish_conflict` by `schema_version_id`
-- Backlog scaling alert:
-  - filter `evaluation_queue_backlog_scale_alert`
-  - group by `project_id`
 
 ## Extraction E2E and database observability
 
@@ -104,7 +79,6 @@ Optional database validation through Supabase REST:
 
 ### Endpoint timings
 
-- `backend/app/api/v1/endpoints/model_extraction.py`
 - `backend/app/api/v1/endpoints/section_extraction.py`
 
 Captured:

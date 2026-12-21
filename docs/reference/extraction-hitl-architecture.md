@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
@@ -495,8 +495,8 @@ Design: `docs/superpowers/specs/2026-09-15-ai-batch-runs-design.md`.
   (`HITLSessionService.open_or_resume`), creates the attempt with request id
   `uuid5(item.id)`, and enqueues `run_section_extraction_task` with
   `link`/`link_error` back to itself. Extraction templates run the full pass
-  (`run_id` + `extract_all_sections` → `extract_full_pass`); QA runs
-  `extract_for_run`. An attempt failing with `MISSING_API_KEY`,
+  (`run_id` + `extract_all_sections` → `AIExtractionService._full_pass`); QA runs
+  take the top-level pass (`run_id` alone → `_top_level`). An attempt failing with `MISSING_API_KEY`,
   `ENGINE_RETIRED` or `LLM_ENDPOINT_UNAVAILABLE` stops the batch.
 - API: `/api/v1/extraction/batches` (`POST`, `GET`, `GET /{id}`,
   `POST /{id}/cancel`, `POST /{id}/resume`); guard `owned_batch`.
@@ -810,7 +810,7 @@ live-vs-frozen split is the non-obvious invariant to preserve here.
 
 In the export, that parity is applied **once**, on the resolved
 `value_map`, in `resolve_layout` before any sheet builder reads it
-(`_mark_out_of_scope_values`): an out-of-scope coordinate is stamped with
+(`mark_out_of_scope_values`, `app/services/exports/extraction_scope_marking.py`): an out-of-scope coordinate is stamped with
 the same `"Not applicable"` label the run view renders, so the matrix, the
 per-section tidy tables and the appraisal summary inherit it without any
 builder receiving the schema. The classifier's own section is never
@@ -824,10 +824,10 @@ Both flows share the **field-level primitives** but diverge above that:
 | Layer | Shared? | Where |
 | --- | --- | --- |
 | `FieldInput` (typed input per field) | ✅ Yes | `frontend/components/extraction/FieldInput.tsx`. Consumed by `QASectionAccordion` (QA) and by `SectionAccordion` in its default presentation (read-only extraction). Editable data extraction renders `ExtractionReviewTable` with `FieldValueEditor` instead (see [Review workspace](#review-workspace-frontend)). |
-| `AssessmentShell` (PDF panel + form panel + header) | ✅ Yes (QA today; extraction page predates it) | `frontend/components/assessment/AssessmentShell.tsx`. |
-| `ExtractionValueService` (find run, load/save **own** values) | ✅ Yes | `frontend/services/extractionValueService.ts`. Both flows use it for read/write of the caller's own values. It no longer reads peer values — the bespoke `loadValuesForOthers` dual-read was removed (ADR 0012). |
+| `RunScreenShell` (split workspace + run header + consensus table + reopen) | ✅ Yes | `frontend/components/runs/RunScreenShell.tsx`, fed by `useRunLifecycleScreen`; both full-screen pages render it. |
+| `ExtractionValueService` (find the latest finalized run) | ✅ Yes | `frontend/services/extractionValueService.ts`. Reopen detection only; values are read and written through the run endpoints (`extractionRunService`, `useRunValues`). Peer values are never read here — the bespoke `loadValuesForOthers` dual-read was removed (ADR 0012). |
 | `RunReviewerComparison` (server-blinded reviewer compare view) | ✅ Yes | `frontend/components/runs/RunReviewerComparison.tsx`. Both screens render it for the manager/consensus compare surface, fed by `reviewerSummary.decisionsByCoord` (from `/runs/{id}/view`) — no direct Supabase read, blind callers get no peer columns. Gated by `useComparisonPermissions(projectId, userId, kind)`. |
-| `useGlobalQATemplates` / `useExtractionTemplates` | ❌ Distinct | QA needs `kind='quality_assessment'` filter; extraction operates on project clones. |
+| `useProjectQATemplate` / `useHITLProjectTemplates` | ❌ Distinct | QA needs `kind='quality_assessment'` filter; extraction operates on project clones. |
 | Form panel structure | ❌ Distinct | Extraction supports multi-instance (`cardinality='many'`) + AI suggestions panel; QA is 1:1 per domain. Both now carry a per-kind assess/extract↔compare view-mode toggle that swaps in the shared `RunReviewerComparison`. Trying to unify the rest creates over-engineering. |
 | `HITLExportDialog` (.xlsx export: mode, output shape, template picker) | ✅ Yes | `frontend/components/hitl/HITLExportDialog.tsx`, mounted by `ExtractionInterface` and `QualityAssessmentInterface` through each table's `toolbarActions` slot. One template = no picker, so the extraction surface is unchanged; QA passes every enabled tool, active one first. Single-user mode is single-tool — reviewer eligibility is per template. |
 | Header actions | ❌ Distinct | Extraction has AI extraction triggers, full export menu; QA has Publish + finalized badge. Both expose the compare view-mode toggle (shown only when the caller may see peers). |
@@ -950,10 +950,10 @@ publish, AI), keep it in the page-specific component.
   in-flight values, and `PublishedState` for canonical post-consensus
   values. Removed in migration `0002_drop_extracted_values`.
 
-  The frontend's `ExtractionValueService`
-  (`frontend/services/extractionValueService.ts`) is the single
-  read/write entry point: `findActiveRun` →
-  `saveValue` / `acceptProposal` / `rejectValue`.
+  The frontend writes through `extractionRunService`
+  (`frontend/services/extractionRunService.ts`:
+  `appendReviewerDecision`); `ExtractionValueService` keeps only the
+  `findLatestFinalizedRun` read.
 
   **Stage advance (extraction).** For `kind=extraction`, `EXTRACT` is the single
   editable stage (ADR-0014): `HITLSessionService.open_or_resume` parks the run

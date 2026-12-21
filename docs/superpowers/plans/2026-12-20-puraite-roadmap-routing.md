@@ -1,6 +1,6 @@
 ---
-status: draft
-last_reviewed: 2026-12-20
+status: shipped
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
@@ -572,7 +572,7 @@ cd "$WT" && for pat in \
   'PRISMA-trAIce' \
   'fuzzy deduplication' \
   'last_reviewed: 2026-12-20' \
-  'Last reviewed: 2026-12-20'; do
+  'Last reviewed: 2026-12-21'; do
   grep -q -- "$pat" docs/ROADMAP.md && echo "ok      $pat" || echo "MISSING $pat"
 done
 ```

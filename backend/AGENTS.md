@@ -131,7 +131,10 @@ guard that drifted or was never made.
   `_live_report_where` are the only copies) and
   `study_service.owned_overlap_flag` (a suspected-overlap flag in its project;
   missing or foreign raise `StudyNotFoundError`, answered 404; `_flag_where` is
-  the only copy of the predicate). Need a new pair? Add
+  the only copy of the predicate),
+  `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
+  owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
+  import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.

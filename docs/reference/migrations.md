@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-09-21
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-09-21 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # Database migration strategy
 
@@ -204,8 +204,7 @@ Coverage tiers we care about:
 - **Migration-specific tests**: assert the migration produced the
   expected schema (column nullability, constraint names, index
   presence). Examples: `tests/integration/test_evidence_evolution.py`,
-  `tests/integration/test_kind_discriminator.py`,
-  `tests/integration/test_synthetic_runs_migration.py`.
+  `tests/integration/test_kind_discriminator.py`.
 - **Lifecycle tests** that exercise the migration's *intent*. E.g.
   `test_run_lifecycle_lazy_creates_v1_for_template_without_version`
   validates the lazy-create path the migration relied on.

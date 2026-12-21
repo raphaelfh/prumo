@@ -1,6 +1,6 @@
 ---
-status: approved
-last_reviewed: 2026-10-30
+status: shipped
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 

@@ -81,11 +81,14 @@ For manual setup without `make`, see [CONTRIBUTING](.github/CONTRIBUTING.md).
 - **Zotero integration**
   Pull articles and attachments straight from Zotero collections instead of re-entering metadata by hand.
 
+- **Screening and PRISMA**
+  Title/abstract and full-text screening with dual review and arbitration, deduplication, PubMed, RIS and Zotero imports, an AI pre-screen with blind calibration, and a PRISMA 2020 flow diagram, methods draft and audit log.
+
 - **Data extraction**
   Build extraction forms from versioned templates (CHARMS, PROBAST+AI, or your own), and pin every run to the template snapshot it was answered against.
 
 - **Quality assessment (HITL)**
-  Risk-of-bias appraisal with PROBAST and QUADAS-2, independent reviewers, blind reviews, and an explicit consensus step before a result is published.
+  Risk-of-bias appraisal with PROBAST, PROBAST+AI and QUADAS-2, independent reviewers, blind reviews, and an explicit consensus step before a result is published.
 
 - **AI-assisted proposals**
   Field-level suggestions from OpenAI and Anthropic models using your own API keys — always a proposal a human accepts or rejects, never a silent write.
@@ -147,8 +150,7 @@ prumo/
 ├── backend/                 # FastAPI app
 │   ├── app/
 │   │   ├── api/v1/          # REST endpoints
-│   │   ├── core/            # Config, security, DI
-│   │   ├── db/              # Engine, session
+│   │   ├── core/            # Config, security, DI, DB engine/session
 │   │   ├── llm/             # Provider adapters, extraction prompts
 │   │   ├── models/          # SQLAlchemy models
 │   │   ├── repositories/    # CRUD layer
@@ -162,7 +164,7 @@ prumo/
 ├── docs/                    # Documentation (Diátaxis)
 ├── scripts/                 # Automation scripts
 ├── vercel.json              # Frontend project config
-└── docker-compose.yml       # Local-only Postgres helper
+└── docker-compose.yml       # Optional backend + Postgres containers (not used by `make start`)
 ```
 
 ## 🚢 Deployment

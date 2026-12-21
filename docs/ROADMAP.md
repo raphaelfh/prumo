@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-20 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -33,21 +33,15 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 
 ## Future cycles — designed, not started
 
-- [ ] **Screening workflow + imports** — the inclusion/exclusion stage prumo
-  does not have. Articles currently go from import straight to extraction /
-  quality assessment, with no PRISMA flow tracking and no dual-review
-  consensus on screening decisions. Designed in
-  [`docs/superpowers/specs/2026-05-03-screening-and-imports-design.md`](superpowers/specs/2026-05-03-screening-and-imports-design.md):
-  a greenfield, per-project-optional `screening_*` module reusing the
-  extraction HITL/consensus pattern, with AI seams (single-article verdict,
-  active-learning prioritization, stop criteria) present but deferred. It
-  supersedes the closed PR #7 and records why that attempt was rejected.
-  **v1 approved 2026-10-23** in
-  [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md):
-  PubMed import, human title/abstract screening and PRISMA counts (slice A —
-  implemented in repo alongside full-text screening and deterministic
-  deduplication), then an AI pre-screen with on-read calibration (slice B —
-  remaining). It narrows the 05-03 design, which stays background.
+- [x] **Screening workflow + imports** — shipped. The `screening_*` module
+  (per-project-optional, reusing the extraction HITL/consensus pattern) covers
+  PubMed and RIS import, deterministic deduplication, title/abstract and
+  full-text screening with dual review and arbitration, PRISMA counts, and the
+  AI pre-screen with blind on-read calibration (#1114). Designed in
+  [`docs/superpowers/specs/2026-05-03-screening-and-imports-design.md`](superpowers/specs/2026-05-03-screening-and-imports-design.md)
+  (background) and narrowed by
+  [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md).
+  Active-learning prioritization and stop criteria stay deferred.
 - [ ] **General RCT & additional review-type parity** — prumo remains focused on
   prediction, diagnostic, and ML-in-health reviews (`CHARMS`, `CHARMS-MM`,
   `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and
@@ -56,35 +50,33 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
   registration integrations) is deferred to a future cycle. The current Protocol
   implementation adds structured PROSPERO fields and Markdown export. Its
-  sidebar routing fix is tracked in the [Puraite UX review](./reference/puraite-ux-review.md).
+  sidebar routing fix shipped (#1104, #1106; background in the [Puraite UX review](./reference/puraite-ux-review.md)).
 
-- [ ] **Review continuity roadmap** — walk a review from protocol to
-  reporting without losing the thread: one project-section resolver,
-  empty/loading/error states and one import menu, one explicit article scope
+- [x] **Review continuity roadmap** — shipped 2026-12-20 → 2026-12-21: walk a
+  review from protocol to reporting without losing the thread. All eleven
+  slices landed, each its own PR (#1106–#1117): one project-section resolver
+  (`routing`), the article scope endpoint (`scope_api`), the project entry flow
+  with one import menu and RIS import (`entry`), one explicit article scope
   (Included reports, All articles, Externally selected) shared by Extraction,
-  Quality Assessment, AI batches and export, missing-PDF handling, a
-  role-aware Overview, AI pre-screen, related publications grouped into
-  studies, reporting outputs and an analysis-ready export. Eleven slices, each
-  its own PR, ordered in the spec's §6. Approved 2026-12-20 in
-  [`docs/superpowers/specs/2026-12-20-puraite-roadmap-design.md`](superpowers/specs/2026-12-20-puraite-roadmap-design.md);
-  slice `routing` is planned in
-  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-routing.md`](superpowers/plans/2026-12-20-puraite-roadmap-routing.md).
-  Slice `studies` (related publications) is built in
-  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-studies.md`](superpowers/plans/2026-12-20-puraite-roadmap-studies.md):
-  a manager links reports of one study from the Related view of an article, can
-  reverse a link (the history is kept) and flag a suspected shared dataset; the
-  PRISMA tab shows Unique studies as Not verified until a manager verifies the
-  links, then the number with the date. Extraction, Quality Assessment and
-  export are unchanged: each report keeps its own screening and extraction.
-  Slice `outputs` (reporting outputs) is built in
-  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-outputs.md`](superpowers/plans/2026-12-20-puraite-roadmap-outputs.md):
-  the PRISMA section is now Reporting, with an accessible PRISMA 2020 flow
-  diagram (SVG and PNG export, replaced by a warning when the counts do not
-  add up), a Methods draft assembled only from stored facts, and a
-  manager-only audit log of connected-client actions and AI passes with CSV
-  and JSON export; Quality gains a Summary view of the finalized consensus
-  judgments, with a traffic-light plot for PROBAST, PROBAST+AI and QUADAS-2.
-  No migration.
+  Quality Assessment, AI batches and export (`scope_ui`), full-text PDF find,
+  attach and batch match (`fulltext`), reports selected outside prumo
+  (`external`), a role-aware Overview (`overview`), the AI pre-screen
+  (`ai_prescreen`), related publications grouped into studies (`studies`),
+  reporting outputs (`outputs`) and analysis roles with an analysis-ready
+  dataset (`analysis`). Designed in
+  [`docs/superpowers/specs/2026-12-20-puraite-roadmap-design.md`](superpowers/specs/2026-12-20-puraite-roadmap-design.md).
+  Studies: a manager links reports of one study from the Related view of an
+  article, can reverse a link (the history is kept) and flag a suspected shared
+  dataset; the PRISMA tab shows Unique studies as Not verified until a manager
+  verifies the links, then the number with the date. Outputs: the PRISMA
+  section is now Reporting, with an accessible PRISMA 2020 flow diagram (SVG and
+  PNG export, replaced by a warning when the counts do not add up), a Methods
+  draft assembled only from stored facts, and a manager-only audit log of
+  connected-client actions and AI passes with CSV and JSON export; Quality
+  gains a Summary view of the finalized consensus judgments, with a
+  traffic-light plot for PROBAST, PROBAST+AI and QUADAS-2. Analysis:
+  migration `0101_analysis_roles` adds the nullable `analysis_role` and
+  `measure` columns to `extraction_fields`; the dataset is built from the consensus export layout.
 
 ## Deferred non-goals of the review-continuity roadmap
 

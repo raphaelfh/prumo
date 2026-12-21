@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-18 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # `scripts/fitness/` — deterministic architectural fitness functions
 
@@ -40,7 +40,7 @@ Conventions that exist only as "code review will catch it" rot. Each invariant w
 | `check_frontend_data_path.py` | Ratchet for the single read path (constitution §VI): in browser code (outside `frontend/integrations/`, tests and e2e), counts `supabase.from(<table>)` reads and `import.meta.env.VITE_API_URL` per file. Whole-file scan with comments blanked, so a chain split across lines counts and a comment does not. Baselined `file\|table:count`; a new key or a higher count fails, and a read moved to another file is a new key. |
 | `check_file_size.py` | Freeze ratchet: exit 1 when a baselined oversized file grows or a new file crosses 800 lines. Re-baseline per path (`--update-baseline <path>...`) when shrinking. |
 | `check_button_scale.py` | No `h-*` utility in a `<Button>` `className` — the size scale in `ui/button.tsx` owns height. A real tag parser, not a regex, so `className={cn("h-8")}` and `onClick={() => …}` cannot hide an override. `min-h-*`, `max-h-*` and descendant selectors (`[&_svg]:h-3.5`) are not overrides; `sm:h-8` is. Baselined `path:count`. |
-| `check_ui_primitives.py` | Five interaction-primitive rules: `icon-button` (icon-only `<Button>` outside `IconButton`, which requires a label), `tooltip-provider` (one root provider), `cursor-class` (the cursor lives in `index.css`), `overlay-size` (the `size` prop owns dialog and sheet frames), `settings-frame` (no `ui/card` / `ui/alert` import and no bordered, rounded box on settings surfaces). Hard zero: no baseline file, pinned by `test_baseline_file_is_gone`. |
+| `check_ui_primitives.py` | Six interaction-primitive rules: `icon-button` (icon-only `<Button>` outside `IconButton`, which requires a label), `tooltip-provider` (one root provider), `cursor-class` (the cursor lives in `index.css`), `overlay-size` (the `size` prop owns dialog and sheet frames), `field-affordance` (a field keeps its resting border, focus ring and placeholder: no `variant="quiet"`, no `border-0` / `ring-0` on `Input`, `Textarea`, `SelectTrigger`, no fixed-size `Textarea`; a lint over literal tag attributes), `settings-frame` (no `ui/card` / `ui/alert` import and no bordered, rounded box on settings surfaces). Hard zero: no baseline file, pinned by `test_baseline_file_is_gone`. |
 | `check_scope_guards.py` | An ownership predicate is written ONCE. `duplicate-predicate`: the same `(model, {id, scope columns})` filtered in two functions (shrink-only baseline; mutating statements carry the scope inline and are grandfathered with a reason). `membership-sql`: raw `public.project_members` SQL anywhere in `backend/app` — no module is exempt, `api/deps/security.py` included, and the baseline holds none. Detects duplication, not absence: a missing guard produces no finding, and `.filter()`, `.in_()`, `text()` SQL and a guard split across chained `.where()` calls are invisible to it. |
 | `check_retired_symbols.py` | No symbol in its `RETIRED` list (each with the spec that retired it and why) comes back. Word match on code only (comments and docstrings stripped) in `.py` / `.ts` / `.tsx` under `backend/app`, `backend/tests` and `frontend`; generated API types and the two integration tests that assert the drops are excluded. Absolute: no baseline — bringing a symbol back means editing `RETIRED`, with the reason. |
 
