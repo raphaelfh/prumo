@@ -18,6 +18,16 @@ API_VERSION = "0.1.0"
 """The published API version: ``FastAPI(version=…)``, ``/health``, ``/`` and the MCP server."""
 
 
+def _to_asyncpg_url(database_url: str) -> str:
+    """Swap the driver to asyncpg and rename libpq's ``sslmode`` to ``ssl``."""
+    async_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    parsed = urlparse(async_url)
+    query_items = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    if "sslmode" in query_items and "ssl" not in query_items:
+        query_items["ssl"] = query_items.pop("sslmode")
+    return urlunparse(parsed._replace(query=urlencode(query_items)))
+
+
 class Settings(BaseSettings):
     """
     Configuracoes da aplicacao carregadas de variaveis de ambiente.
@@ -180,13 +190,17 @@ class Settings(BaseSettings):
     @property
     def async_database_url(self) -> str:
         """Return a URL do banco for uso with asyncpg."""
-        url = str(self.DATABASE_URL)
-        async_url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-        parsed = urlparse(async_url)
-        query_items = dict(parse_qsl(parsed.query, keep_blank_values=True))
-        if "sslmode" in query_items and "ssl" not in query_items:
-            query_items["ssl"] = query_items.pop("sslmode")
-        return urlunparse(parsed._replace(query=urlencode(query_items)))
+        return _to_asyncpg_url(str(self.DATABASE_URL))
+
+    @property
+    def migration_database_url(self) -> str:
+        """The asyncpg URL for DDL: Alembic and the privilege apply step.
+
+        The direct connection (no PgBouncer: transaction mode breaks DDL and
+        prepared statements), falling back to ``DATABASE_URL`` where there is
+        no pooler.
+        """
+        return _to_asyncpg_url(self.DIRECT_DATABASE_URL or str(self.DATABASE_URL))
 
     # =================== GLOBAL PROVIDER KEYS ===================
     # Optional operator keys. Each hosted provider in app.llm.registry names
