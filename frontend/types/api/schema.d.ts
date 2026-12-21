@@ -9357,6 +9357,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /** Field Type */
@@ -9377,6 +9379,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */

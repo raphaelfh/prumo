@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.llm.claim_value import normalize_options
+from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.template_structure import OptionItem
 
 # ----- Request schemas -----
@@ -238,6 +239,10 @@ class RunViewField(BaseModel):
     # with it). 0067 wrote the live flag into every earlier snapshot, so a
     # missing key here means false, not "unknown".
     is_entity_key: bool = False
+    # 0101: the analysis mapping. The snapshot emits both keys only when set, so a
+    # pre-0101 or unmapped field reads as None.
+    analysis_role: AnalysisRole | None = None
+    measure: str | None = None
 
     @field_validator("allowed_values", mode="before")
     @classmethod

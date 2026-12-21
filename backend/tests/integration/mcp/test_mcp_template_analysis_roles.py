@@ -97,3 +97,42 @@ async def test_unknown_role_is_refused_and_writes_nothing(
     )
     assert error_payload(result) is not None
     assert tuple(await _row(db_session, field_id)) == (None, None)
+
+
+async def test_get_template_shows_the_mapping_an_agent_set(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+) -> None:
+    project_id, template_id, schema = await fresh_charms(db_session)
+    section = next(et for et in schema["entity_types"] if et.get("fields"))
+    field_id = section["fields"][0]["id"]
+    await _edit(
+        mcp_client,
+        pat_primary_rw,
+        project_id,
+        template_id,
+        [
+            {
+                "op": "update_question",
+                "field_id": field_id,
+                "analysis_role": "estimate",
+                "measure": "HR",
+            }
+        ],
+    )
+
+    result = await call_tool(
+        mcp_client,
+        pat_primary_rw,
+        "get_template",
+        {"project_id": str(project_id), "template_id": str(template_id), "view": "draft"},
+    )
+
+    questions = {
+        q["field_id"]: q for sec in structured(result)["sections"] for q in sec["questions"]
+    }
+    assert (questions[field_id]["analysis_role"], questions[field_id]["measure"]) == (
+        "estimate",
+        "HR",
+    )
+    unmapped = next(q for fid, q in questions.items() if fid != field_id)
+    assert (unmapped["analysis_role"], unmapped["measure"]) == (None, None)

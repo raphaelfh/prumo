@@ -15970,6 +15970,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -16013,6 +16037,17 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "title": "Name",
