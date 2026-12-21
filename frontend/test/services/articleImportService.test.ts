@@ -7,7 +7,7 @@ vi.mock('@/integrations/api/client', async (importOriginal) => ({
 }));
 
 import {ApiError} from '@/integrations/api/client';
-import {importRisRecords} from '@/services/articleImportService';
+import {importRisRecords, rejectedRows} from '@/services/articleImportService';
 
 beforeEach(() => apiClientMock.mockReset());
 
@@ -30,5 +30,18 @@ describe('importRisRecords', () => {
     const result = await importRisRecords('p1', [{title: 'T', ris_fields: {}}]);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toBe('Reviewer role required');
+  });
+});
+
+describe('rejectedRows', () => {
+  it('reads the per-row failures a refused import carries', () => {
+    const failed = [{index: 0, title: 'T', reason: 'FIELD_TOO_LONG', fields: ['abstract']}];
+    const error = new ApiError('VALIDATION_ERROR', 'No record in the file could be imported', 422, undefined, {failed});
+    expect(rejectedRows(error)).toEqual(failed);
+  });
+
+  it('names no row for any other error', () => {
+    expect(rejectedRows(new Error('boom'))).toEqual([]);
+    expect(rejectedRows(new ApiError('FORBIDDEN', 'no', 403))).toEqual([]);
   });
 });

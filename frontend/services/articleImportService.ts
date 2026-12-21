@@ -6,12 +6,13 @@
  *
  * NOTE: toast and message presentation belong to the caller.
  */
-import {apiClient} from '@/integrations/api/client';
+import {ApiError, apiClient} from '@/integrations/api/client';
 import type {components} from '@/types/api/schema';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 
 export type RisArticleRecord = components['schemas']['RisArticleRecord'];
 export type RisImportResult = components['schemas']['RisImportResult'];
+export type RisImportFailure = components['schemas']['RisImportFailure'];
 type RisImportRequest = components['schemas']['RisImportRequest'];
 
 export function importRisRecords(
@@ -23,4 +24,14 @@ export function importRisRecords(
     () => apiClient<RisImportResult>(`/api/v1/projects/${projectId}/articles/import/ris`, {method: 'POST', body}),
     'articleImportService.importRisRecords',
   );
+}
+
+/**
+ * The rows a refused import names: a file with no importable record answers 422
+ * with the per-row failures in `error.details.failed`. Any other error names none.
+ */
+export function rejectedRows(error: Error): RisImportFailure[] {
+  if (!(error instanceof ApiError)) return [];
+  const failed = error.details?.failed;
+  return Array.isArray(failed) ? (failed as RisImportFailure[]) : [];
 }

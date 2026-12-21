@@ -9032,6 +9032,11 @@ export interface components {
          */
         RisImportFailure: {
             /**
+             * Fields
+             * @description With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.
+             */
+            fields: string[];
+            /**
              * Index
              * @description Zero-based position of the record in the request.
              */
@@ -9040,7 +9045,12 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "MISSING_TITLE" | "INSERT_FAILED";
+            reason: "MISSING_TITLE" | "FIELD_TOO_LONG" | "INSERT_FAILED";
+            /**
+             * Title
+             * @description The record's title, cut to 200 characters; empty when it has none.
+             */
+            title: string;
         };
         /**
          * RisImportRequest

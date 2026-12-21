@@ -15377,6 +15377,14 @@
       "RisImportFailure": {
         "description": "A record that was not imported.",
         "properties": {
+          "fields": {
+            "description": "With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
           "index": {
             "description": "Zero-based position of the record in the request.",
             "minimum": 0.0,
@@ -15386,15 +15394,23 @@
           "reason": {
             "enum": [
               "MISSING_TITLE",
+              "FIELD_TOO_LONG",
               "INSERT_FAILED"
             ],
             "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "description": "The record's title, cut to 200 characters; empty when it has none.",
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
           "index",
-          "reason"
+          "title",
+          "reason",
+          "fields"
         ],
         "title": "RisImportFailure",
         "type": "object"

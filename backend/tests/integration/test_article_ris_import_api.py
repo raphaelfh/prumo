@@ -116,9 +116,59 @@ async def test_duplicates_and_partial_failure_are_reported(
     assert response.json()["data"] == {
         "created": 1,
         "skipped": 2,
-        "failed": [{"index": 1, "reason": "MISSING_TITLE"}],
+        "failed": [{"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []}],
     }
     assert await _ris_count(db_session) == 1
+
+
+async def test_a_field_over_its_cap_skips_that_row_only(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project),
+        json=_body(
+            _record("fine one", doi="10.1/one"),
+            _record("long abstract", abstract="x" * 100_001, journal_title="y" * 2_001),
+            _record("fine two", doi="10.1/two"),
+        ),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "created": 2,
+        "skipped": 0,
+        "failed": [
+            {
+                "index": 1,
+                "title": "long abstract",
+                "reason": "FIELD_TOO_LONG",
+                "fields": ["abstract", "journal_title"],
+            }
+        ],
+    }
+    assert await _ris_count(db_session) == 2
+    stored = (
+        await db_session.execute(select(Article.title).where(Article.ingestion_source == "RIS"))
+    ).scalars()
+    assert sorted(stored) == ["fine one", "fine two"]
+
+
+async def test_a_file_with_no_importable_row_is_an_error_naming_the_rows(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project),
+        json=_body(_record("a", abstract="x" * 100_001), _record("  ")),
+    )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["details"]["failed"] == [
+        {"index": 0, "title": "a", "reason": "FIELD_TOO_LONG", "fields": ["abstract"]},
+        {"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []},
+    ]
+    assert await _ris_count(db_session) == 0
 
 
 async def test_the_body_cannot_name_another_project(

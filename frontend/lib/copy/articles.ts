@@ -22,6 +22,7 @@ export const articles = {
     risResultFailed: '{{n}} could not be imported',
     risFailedRow: 'Record {{n}}: {{title}} ({{reason}})',
     risReasonMissingTitle: 'no title',
+    risReasonFieldTooLong: 'too long, not imported: {{fields}}',
     risReasonInsertFailed: 'could not be saved',
     risGoToScreening: 'Go to Screening',
     risDone: 'Done',

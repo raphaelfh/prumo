@@ -20,13 +20,14 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
 import {mapRisRecordToArticle, type ParsedRisRecord, parseRisFile} from '@/lib/risParser';
 import {useImportRis} from '@/hooks/articles/useImportRis';
-import type {RisImportResult} from '@/services/articleImportService';
+import {type RisImportFailure, type RisImportResult, rejectedRows} from '@/services/articleImportService';
 import {t} from '@/lib/copy';
 
 const MAX_RIS_RECORDS = 5000;
 
 const FAILURE_REASON_KEY = {
     MISSING_TITLE: 'risReasonMissingTitle',
+    FIELD_TOO_LONG: 'risReasonFieldTooLong',
     INSERT_FAILED: 'risReasonInsertFailed',
 } as const;
 
@@ -49,6 +50,8 @@ export function RISImportDialog({
     const [records, setRecords] = useState<ParsedRisRecord[]>([]);
     const [fileName, setFileName] = useState<string | null>(null);
     const [result, setResult] = useState<RisImportResult | null>(null);
+    // Rows named by a refused import (a file with nothing importable answers 422).
+    const [rejected, setRejected] = useState<RisImportFailure[]>([]);
     const importRis = useImportRis(projectId);
     const importing = importRis.isPending;
     const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,7 @@ export function RISImportDialog({
         setFileName(null);
         setError(null);
         setResult(null);
+        setRejected([]);
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -98,12 +102,16 @@ export function RISImportDialog({
             return;
         }
         setError(null);
+        setRejected([]);
         importRis.mutate(records.map(mapRisRecordToArticle), {
             onSuccess: (r) => {
                 setResult(r);
                 if (r.created > 0) onImportComplete?.();
             },
-            onError: (e) => setError(e.message),
+            onError: (e) => {
+                setError(e.message);
+                setRejected(rejectedRows(e));
+            },
         });
     };
 
@@ -120,14 +128,14 @@ export function RISImportDialog({
         onOpenChange(next);
     };
 
-    const failedRows = result?.failed.map((f) => {
-        const title = records[f.index]?.fields['TI']?.[0] ?? records[f.index]?.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
-        return fill(t('articles', 'risFailedRow'), {
+    const failures = result?.failed ?? rejected;
+    const failedRows = failures.map((f) =>
+        fill(t('articles', 'risFailedRow'), {
             n: f.index + 1,
-            title,
-            reason: t('articles', FAILURE_REASON_KEY[f.reason]),
-        });
-    }) ?? [];
+            title: f.title || t('articles', 'risNoTitle'),
+            reason: fill(t('articles', FAILURE_REASON_KEY[f.reason]), {fields: f.fields.join(', ')}),
+        }),
+    );
 
     const previewTitles = records.slice(0, 10).map((r, i) => {
         const title = r.fields['TI']?.[0] ?? r.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
@@ -179,13 +187,13 @@ export function RISImportDialog({
                         </p>
                     )}
 
-                    {result && (
+                    {(result || failures.length > 0) && (
                         <div className="space-y-2 text-[13px] text-foreground">
-                            {result.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: result.created})}</p>}
-                            {result.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: result.skipped})}</p>}
-                            {result.failed.length > 0 && (
+                            {result && result.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: result.created})}</p>}
+                            {result && result.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: result.skipped})}</p>}
+                            {failures.length > 0 && (
                                 <>
-                                    <p>{fill(t('articles', 'risResultFailed'), {n: result.failed.length})}</p>
+                                    <p>{fill(t('articles', 'risResultFailed'), {n: failures.length})}</p>
                                     <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
                                         <ul className="space-y-1 list-none">
                                             {failedRows.map((line, i) => (
@@ -195,7 +203,7 @@ export function RISImportDialog({
                                     </ScrollArea>
                                 </>
                             )}
-                            {result.created > 0 && (
+                            {result && result.created > 0 && (
                                 <Link
                                     to={{search: '?tab=screening'}}
                                     onClick={() => handleOpenChange(false)}
