@@ -156,7 +156,11 @@ def test_min_and_max_height_are_not_flagged(tmp_path: Path) -> None:
 
 def test_descendant_variant_height_is_not_flagged(tmp_path: Path) -> None:
     """`[&_svg]:h-3.5` targets a child element, not the button box."""
-    _mk(tmp_path, "frontend/x/Desc.tsx", '<Button className="[&_svg]:h-3.5 text-muted-foreground">A</Button>\n')
+    _mk(
+        tmp_path,
+        "frontend/x/Desc.tsx",
+        '<Button className="[&_svg]:h-3.5 text-muted-foreground">A</Button>\n',
+    )
     proc = _run(tmp_path, _empty_baseline(tmp_path))
     assert proc.returncode == 0, proc.stdout
 
