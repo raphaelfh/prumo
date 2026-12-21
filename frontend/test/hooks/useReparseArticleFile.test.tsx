@@ -58,4 +58,19 @@ describe("useReparseArticleFile", () => {
     const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
     expect(keys.some((k) => k?.includes("content-markdown"))).toBe(true);
   });
+
+  it("still refreshes the file list when the reparse is refused (the file's state changed)", async () => {
+    // A 503 leaves the row parse_failed with a new error; without a refetch the
+    // list keeps showing the stale state.
+    (apiClient as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("queue down"));
+    const { wrapper, spy } = wrap();
+    const { result } = renderHook(() => useReparseArticleFile("art-1"), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync("file-9").catch(() => undefined);
+    });
+
+    const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    expect(keys.some((k) => k?.includes("files"))).toBe(true);
+  });
 });

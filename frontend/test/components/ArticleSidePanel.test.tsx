@@ -39,6 +39,11 @@ vi.mock('@/components/articles/RelatedPublicationsPanel', () => ({
 }));
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
+const roleMock = vi.fn();
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => roleMock(),
+}));
+
 const documentsMock = vi.fn();
 vi.mock('@/hooks/extraction/useArticleDocuments', () => ({
     useArticleDocuments: (id: string | null | undefined) => documentsMock(id),
@@ -56,6 +61,7 @@ const baseProps = {
 beforeEach(() => {
     vi.clearAllMocks();
     documentsMock.mockReturnValue({files: [{id: 'f1'}]});
+    roleMock.mockReturnValue({role: 'reviewer', isManager: false, loading: false});
 });
 
 describe('ArticleSidePanel', () => {
@@ -244,5 +250,37 @@ describe('ArticleSidePanel', () => {
         render(<ArticleSidePanel {...baseProps} mode="add" view="details"/>);
 
         expect(screen.getByRole('button', {name: /panelViewRelated/})).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    describe('the empty-state attach button', () => {
+        const attach = () => screen.queryByRole('button', {name: 'panelAddFile'});
+
+        beforeEach(() => {
+            documentsMock.mockReturnValue({files: [], filesLoading: false});
+        });
+
+        it.each(['manager', 'reviewer', 'consensus'])('is offered to a %s', (role) => {
+            roleMock.mockReturnValue({role, isManager: role === 'manager', loading: false});
+            render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="document"/>);
+
+            expect(screen.getByText('panelNoDocumentTitle')).toBeInTheDocument();
+            expect(attach()).toBeInTheDocument();
+        });
+
+        it('is hidden from a viewer', () => {
+            roleMock.mockReturnValue({role: 'viewer', isManager: false, loading: false});
+            render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="document"/>);
+
+            expect(screen.getByText('panelNoDocumentTitle')).toBeInTheDocument();
+            expect(attach()).not.toBeInTheDocument();
+        });
+
+        it('is hidden while the role is still loading', () => {
+            roleMock.mockReturnValue({role: null, isManager: false, loading: true});
+            render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="document"/>);
+
+            expect(screen.getByText('panelNoDocumentTitle')).toBeInTheDocument();
+            expect(attach()).not.toBeInTheDocument();
+        });
     });
 });

@@ -160,5 +160,13 @@ async def test_chunks_commit_independently(
 def test_free_field_caps_are_enforced(field: dict[str, Any]) -> None:
     payload: dict[str, Any] = {"title": "t", "ris_fields": {}, **field}
 
+    record = RisArticleRecord.model_validate(payload)
+
+    assert record.over_cap_fields == [next(iter(field))]
+
+
+def test_a_fault_other_than_a_cap_is_still_a_validation_error() -> None:
     with pytest.raises(ValidationError):
-        RisArticleRecord(**payload)
+        RisArticleRecord.model_validate({"title": "t", "ris_fields": {}, "project_id": "smuggled"})
+    with pytest.raises(ValidationError):
+        RisArticleRecord.model_validate({"title": 3, "ris_fields": {}})

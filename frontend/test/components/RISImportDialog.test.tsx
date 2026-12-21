@@ -65,7 +65,7 @@ describe('RISImportDialog write path', () => {
   });
 
   it('a partial failure lists the failed rows and keeps the created ones', async () => {
-    server.use(http.post(URL, () => ok({created: 2, skipped: 0, failed: [{index: 1, reason: 'MISSING_TITLE'}]})));
+    server.use(http.post(URL, () => ok({created: 2, skipped: 0, failed: [{index: 1, title: 'Study 2', reason: 'MISSING_TITLE', fields: []}]})));
     setup();
     await pick(3);
 
@@ -75,6 +75,59 @@ describe('RISImportDialog write path', () => {
     expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
     expect(screen.getByText(/Record 2: Study 2/)).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Go to Screening'})).toBeInTheDocument();
+  });
+
+  it('names the rows skipped for a field over its cap and the field, and keeps the created ones', async () => {
+    server.use(
+      http.post(URL, () =>
+        ok({
+          created: 2,
+          skipped: 0,
+          failed: [{index: 2, title: 'Study 3', reason: 'FIELD_TOO_LONG', fields: ['abstract', 'journal_title']}],
+        }),
+      ),
+    );
+    setup();
+    await pick(3);
+
+    await userEvent.click(screen.getByRole('button', {name: /^Import 3/}));
+
+    expect(await screen.findByText('2 imported')).toBeInTheDocument();
+    expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
+    expect(screen.getByText('Record 3: Study 3 (too long, not imported: abstract, journal_title)')).toBeInTheDocument();
+  });
+
+  it('a file with nothing importable shows the error and every row with its reason', async () => {
+    server.use(
+      http.post(URL, () =>
+        HttpResponse.json(
+          {
+            ok: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'No record in the file could be imported',
+              details: {
+                failed: [
+                  {index: 0, title: 'Study 1', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
+                  {index: 1, title: '', reason: 'MISSING_TITLE', fields: []},
+                ],
+              },
+            },
+          },
+          {status: 422},
+        ),
+      ),
+    );
+    setup();
+    await pick(2);
+
+    await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No record in the file could be imported');
+    expect(screen.getByText('2 could not be imported')).toBeInTheDocument();
+    expect(screen.getByText('Record 1: Study 1 (too long, not imported: abstract)')).toBeInTheDocument();
+    expect(screen.getByText('Record 2: No title (no title)')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Go to Screening'})).toBeNull();
   });
 
   it('offers no Go to Screening when nothing was created', async () => {

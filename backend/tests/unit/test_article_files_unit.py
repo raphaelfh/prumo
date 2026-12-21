@@ -84,18 +84,19 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed() -> No
     svc, db = _make_service()
     with patch(_INGEST) as ingest:
         ingest.return_value.enqueue_parse_at_ingest.side_effect = RuntimeError("broker down")
-        with pytest.raises(ParseEnqueueError):
-            await svc.register_uploaded_file(
-                project_id=uuid4(),
-                article_id=uuid4(),
-                storage_key="p/a/f.pdf",
-                file_type="PDF",
-                original_filename="f.pdf",
-                bytes_=1,
-                file_role="MAIN",
-                user_id="u",
-                trace_id="t",
-            )
+        article_file = await svc.register_uploaded_file(
+            project_id=uuid4(),
+            article_id=uuid4(),
+            storage_key="p/a/f.pdf",
+            file_type="PDF",
+            original_filename="f.pdf",
+            bytes_=1,
+            file_role="MAIN",
+            user_id="u",
+            trace_id="t",
+        )
+    # the row is kept and says so; the caller is not told to treat it as lost
+    assert article_file.extraction_status == "parse_failed"
     # commit happened twice: once before enqueue, once after marking parse_failed
     assert db.commit.await_count == 2
 
@@ -195,7 +196,7 @@ async def test_confirm_endpoint_rejects_foreign_storage_key() -> None:
     body = _confirm_body(aid, pid, key=f"{uuid4()}/{uuid4()}/evil.pdf")
     with (
         patch(f"{_EP}.get_article_project_id", AsyncMock(return_value=pid)),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
         pytest.raises(HTTPException) as exc,
     ):
         await confirm_article_file_upload(
@@ -211,7 +212,7 @@ async def test_confirm_endpoint_success_returns_envelope() -> None:
     af = _fake_article_file(aid, pid)
     with (
         patch(f"{_EP}.get_article_project_id", AsyncMock(return_value=pid)),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
         patch(f"{_EP}.ArticleFileService") as svc,
     ):
         svc.return_value.register_uploaded_file = AsyncMock(return_value=af)
@@ -223,24 +224,40 @@ async def test_confirm_endpoint_success_returns_envelope() -> None:
 
 
 @pytest.mark.asyncio
-async def test_confirm_endpoint_maps_enqueue_failure_to_503() -> None:
+async def test_confirm_endpoint_refuses_a_non_reviewer_before_anything_is_written() -> None:
     aid, pid = uuid4(), uuid4()
-    body = _confirm_body(aid, pid)
+    refused = HTTPException(status_code=403, detail="Reviewer role required")
     with (
         patch(f"{_EP}.get_article_project_id", AsyncMock(return_value=pid)),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock(side_effect=refused)),
         patch(f"{_EP}.ArticleFileService") as svc,
+        pytest.raises(HTTPException) as exc,
     ):
-        svc.return_value.register_uploaded_file = AsyncMock(side_effect=ParseEnqueueError("x"))
-        with pytest.raises(HTTPException) as exc:
-            await confirm_article_file_upload(
-                article_id=aid,
-                body=body,
-                request=_request(),
-                db=AsyncMock(),
-                current_user_sub=uuid4(),
-            )
-    assert exc.value.status_code == 503
+        await confirm_article_file_upload(
+            article_id=aid,
+            body=_confirm_body(aid, pid),
+            request=_request(),
+            db=AsyncMock(),
+            current_user_sub=uuid4(),
+        )
+    assert exc.value.status_code == 403
+    svc.return_value.register_uploaded_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reparse_endpoint_refuses_a_non_reviewer_before_anything_is_written() -> None:
+    refused = HTTPException(status_code=403, detail="Reviewer role required")
+    with (
+        patch(f"{_EP}.get_article_file_project_id", AsyncMock(return_value=uuid4())),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock(side_effect=refused)),
+        patch(f"{_EP}.ArticleFileService") as svc,
+        pytest.raises(HTTPException) as exc,
+    ):
+        await reparse_article_file(
+            article_file_id=uuid4(), request=_request(), db=AsyncMock(), current_user_sub=uuid4()
+        )
+    assert exc.value.status_code == 403
+    svc.return_value.reparse.assert_not_called()
 
 
 # --------------------------------------------------------------------------
@@ -269,7 +286,7 @@ async def test_reparse_endpoint_success_returns_envelope() -> None:
     af = _fake_article_file(aid, pid)
     with (
         patch(f"{_EP}.get_article_file_project_id", AsyncMock(return_value=pid)),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
         patch(f"{_EP}.ArticleFileService") as svc,
     ):
         svc.return_value.reparse = AsyncMock(return_value=af)
@@ -284,7 +301,7 @@ async def test_reparse_endpoint_success_returns_envelope() -> None:
 async def test_reparse_endpoint_maps_enqueue_failure_to_503() -> None:
     with (
         patch(f"{_EP}.get_article_file_project_id", AsyncMock(return_value=uuid4())),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
         patch(f"{_EP}.ArticleFileService") as svc,
     ):
         svc.return_value.reparse = AsyncMock(side_effect=ParseEnqueueError("x"))
@@ -302,7 +319,7 @@ async def test_reparse_endpoint_maps_enqueue_failure_to_503() -> None:
 async def test_reparse_endpoint_defensive_404_when_service_returns_none() -> None:
     with (
         patch(f"{_EP}.get_article_file_project_id", AsyncMock(return_value=uuid4())),
-        patch(f"{_EP}.ensure_project_member", AsyncMock()),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
         patch(f"{_EP}.ArticleFileService") as svc,
     ):
         svc.return_value.reparse = AsyncMock(return_value=None)

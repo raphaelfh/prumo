@@ -14,7 +14,7 @@ import {invalidateScreening} from '@/lib/query-keys/screening';
 import type {UploadItem} from '@/lib/screening/batchAttach';
 import {uploadBatch} from '@/services/batchAttachService';
 
-export type FileOutcome = {state: 'uploading'} | {state: 'done'} | {state: 'failed'; message: string};
+export type FileOutcome = {state: 'uploading'} | {state: 'done'; parseQueued: boolean} | {state: 'failed'; message: string};
 
 export function useBatchAttach(projectId: string) {
   const queryClient = useQueryClient();

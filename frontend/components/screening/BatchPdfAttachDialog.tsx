@@ -65,7 +65,13 @@ function OutcomeText({outcome}: {outcome: FileOutcome | undefined}) {
       </span>
     );
   }
-  if (outcome.state === 'done') return <span>{t('screening', 'batchStatusDone')}</span>;
+  if (outcome.state === 'done') {
+    return outcome.parseQueued ? (
+      <span>{t('screening', 'batchStatusDone')}</span>
+    ) : (
+      <span className="text-warning">{t('screening', 'batchStatusDoneNotParsed')}</span>
+    );
+  }
   return <span className="text-destructive">{outcome.message}</span>;
 }
 
