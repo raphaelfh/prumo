@@ -338,8 +338,9 @@ without saying so. Each rule is checkable; the gates are named.
 9. **Add controls live inside the field.** A field with an add action
    (`TagInput`) is one bordered box with an `IconButton` at its right edge;
    Enter also adds. Removable rows keep their tint with `text-foreground`.
-10. **Header actions never clip.** A `PageHeader` action folds its label to
-    `sr-only` on the `@[<w>]/pageheader` container query (icon stays, `title`
+10. **Header actions never clip.** Page actions live in the top bar's slot
+    (`useSetHeaderActions`) at every width. A label folds to `sr-only` on the
+    `@[48rem]/headerbar` container query (icon stays, `title`
     carries the hover text; never `aria-label`, which replaces the composed
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectProtocol` and
@@ -385,7 +386,7 @@ A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each 
 1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
 2. **One column.** A sectioned page (Protocol, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
 3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale and pills reach it through the transparent `after:` hit box of `ui/touch.ts` while painting 36/32px (painted size and target are separate); rail rows, `SectionNavRail` and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
-4. **Headers.** A `PageHeader` with no title, description, leading slot or action takes no height below `lg` (no reserved band). Action labels fold with `sr-only @[40rem]/pageheader:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
+4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. Action labels fold with `sr-only @[48rem]/headerbar:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
 5. **Breadcrumb.** The current page name is never truncated before an ancestor: the project crumb is capped (`max-w-[7rem]`) on a narrow bar, the section crumb is `shrink-0`.
 6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
 7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).

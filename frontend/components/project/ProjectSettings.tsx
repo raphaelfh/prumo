@@ -9,7 +9,7 @@ import {useSearchParams} from 'react-router';
 import {Bot, Info, Save, Settings as SettingsIcon, ShieldCheck, Users} from 'lucide-react';
 import {Alert} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
-import {PageHeader} from '@/components/patterns/PageHeader';
+import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 
@@ -92,6 +92,24 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
     useProjectSettings(projectId);
   const {isManager} = useProjectMemberRole(projectId);
 
+  // The top bar's slot: no reserved page bar, and the first edit moves nothing below it.
+  useSetHeaderActions(
+    project && isManager && hasUnsavedChanges ? (
+      <Button
+        onClick={saveProject}
+        disabled={loading}
+        size="sm"
+        className="shrink-0"
+        title={t('project', 'settingsSaveChanges')}
+      >
+        <Save className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+        <span className="sr-only @[48rem]/headerbar:not-sr-only">
+          {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
+        </span>
+      </Button>
+    ) : null,
+  );
+
   if (legacyProtocolTarget) return null;
 
   if (loading && !project) {
@@ -109,21 +127,6 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
 
   return (
     <div className="@container/view h-full flex flex-col bg-background">
-      {/* Always mounted, like UserSettings: the row is reserved from the first paint, so the
-          first edit only fills the actions slot instead of pushing the page down. */}
-      <PageHeader
-        className="px-4 lg:px-6"
-        actions={
-          isManager &&
-          hasUnsavedChanges && (
-            <Button onClick={saveProject} disabled={loading} size="sm">
-              <Save className="mr-2 h-4 w-4" strokeWidth={1.5} />
-              {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
-            </Button>
-          )
-        }
-      />
-
       <SectionLayout
         items={SECTIONS}
         activeId={activeSection}

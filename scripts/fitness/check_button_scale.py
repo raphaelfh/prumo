@@ -38,8 +38,7 @@ import time
 from pathlib import Path
 
 # Comments are blanked before scanning: a `<Button className="h-8">` inside a
-# JSDoc usage example is documentation, not drift
-# (frontend/components/patterns/PageHeader.tsx has one).
+# JSDoc usage example is documentation, not drift.
 from _ts_source import QUOTES, strip_comments
 
 SCRIPT_DIR = Path(__file__).resolve().parent

@@ -38,7 +38,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {PageHeader} from '@/components/patterns/PageHeader';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
@@ -180,8 +179,8 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
             onClick={() => void handleCopyProspero()}
             title={t('protocol', 'copyProspero')}
           >
-            <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-            <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
+            <Copy className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[48rem]/headerbar:not-sr-only">{t('protocol', 'copyProspero')}</span>
           </Button>
           <Button
             variant="ghost"
@@ -189,15 +188,15 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
             onClick={handleExportProspero}
             title={t('protocol', 'exportProspero')}
           >
-            <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-            <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
+            <Download className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[48rem]/headerbar:not-sr-only">{t('protocol', 'exportProspero')}</span>
           </Button>
         </>
       )}
       {isManager && hasUnsavedChanges && (
         <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0">
-          <Save className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-          <span className="sr-only @[40rem]/pageheader:not-sr-only">
+          <Save className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+          <span className="sr-only @[48rem]/headerbar:not-sr-only">
             {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
           </span>
         </Button>
@@ -205,13 +204,11 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
     </div>
   );
 
-  useSetHeaderActions(<div className="flex items-center gap-1 lg:hidden">{actions}</div>);
+  // The top bar's slot at every width: no second bar, and the first edit moves nothing.
+  useSetHeaderActions(actions);
 
   return (
     <div className="@container/view h-full flex flex-col bg-background">
-      {/* Phone: these actions live in the top bar's slot (below), so the page bar is lg+ only. */}
-      <PageHeader className="hidden px-4 lg:flex lg:px-6" actions={actions} />
-
       <SectionLayout
         items={SECTIONS}
         activeId={activeSection}
