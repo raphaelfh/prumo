@@ -20813,6 +20813,12 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "No such article file"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -20822,6 +20828,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The parse could not be queued"
           }
         },
         "security": [
@@ -21250,6 +21259,12 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "No such article"
           },
           "422": {
             "content": {

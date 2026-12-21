@@ -11352,6 +11352,20 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ArticleFileResponse_"];
                 };
             };
+            /** @description Not a member of the project, or a member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such article file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -11360,6 +11374,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description The parse could not be queued */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11638,6 +11659,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ArticleFileResponse_"];
                 };
+            };
+            /** @description Not a member of the project, or a member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such article */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

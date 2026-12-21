@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.deps.security import (
     ensure_project_member,
+    ensure_project_reviewer,
     get_current_user_sub,
 )
 from app.core.deps import DbSession
@@ -39,7 +40,16 @@ def _trace(request: Request) -> str | None:
     return getattr(request.state, "trace_id", None)
 
 
-@router.post("/articles/{article_id}/files", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/articles/{article_id}/files",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "No such article"},
+    },
+)
 async def confirm_article_file_upload(
     article_id: UUID,
     body: ConfirmUploadRequest,
@@ -60,7 +70,7 @@ async def confirm_article_file_upload(
         project_id = await get_article_project_id(db, article_id)
     except ArticleNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
-    await ensure_project_member(db, project_id, current_user_sub)
+    await ensure_project_reviewer(db, project_id, current_user_sub)
 
     # The service role bypasses RLS, so the storage key must be proven to
     # live under the resolved project/article prefix (not a client claim).
@@ -104,7 +114,16 @@ async def list_article_files(
     )
 
 
-@router.post("/article-files/{article_file_id}/reparse")
+@router.post(
+    "/article-files/{article_file_id}/reparse",
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "No such article file"},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "The parse could not be queued"},
+    },
+)
 async def reparse_article_file(
     article_file_id: UUID,
     request: Request,
@@ -117,7 +136,7 @@ async def reparse_article_file(
         project_id = await get_article_file_project_id(db, article_file_id)
     except ArticleFileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
-    await ensure_project_member(db, project_id, current_user_sub)
+    await ensure_project_reviewer(db, project_id, current_user_sub)
 
     try:
         article_file = await ArticleFileService(db).reparse(

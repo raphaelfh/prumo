@@ -13,6 +13,7 @@ import {PrumoPdfViewer} from '@prumo/pdf-viewer';
 import type {ViewerState} from '@prumo/pdf-viewer';
 import {useArticleDocuments} from '@/hooks/extraction/useArticleDocuments';
 import {useArticleDetail} from '@/hooks/extraction/useArticleDetail';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {
   DocumentSwitcher,
   ParseStatusMenuItem,
@@ -36,7 +37,7 @@ export interface RunPdfContentProps {
   onToggleExpand?: () => void;
 }
 
-function RunPdfContentComponent({articleId, store, expanded, onToggleExpand}: RunPdfContentProps) {
+function RunPdfContentComponent({articleId, projectId, store, expanded, onToggleExpand}: RunPdfContentProps) {
   const {
     files,
     selectedFileId,
@@ -66,6 +67,10 @@ function RunPdfContentComponent({articleId, store, expanded, onToggleExpand}: Ru
   };
 
   const parse = useParseStatus(articleId, selectedFile ?? null);
+  // The reparse route needs a reviewer-capable role (a viewer would get a 403),
+  // so the entry is not offered to a viewer or while the role is still loading.
+  const {role} = useProjectMemberRole(projectId);
+  const canReparse = role !== null && role !== 'viewer';
 
   // One bar: the switcher sits in the viewer toolbar's centre and re-parse in
   // its ☰ menu, not in a second strip above it. The confirm dialog and the
@@ -82,7 +87,7 @@ function RunPdfContentComponent({articleId, store, expanded, onToggleExpand}: Ru
       expanded={expanded}
       onToggleExpand={onToggleExpand}
       className="h-full"
-      toolbarMenuItems={parse.isAvailable ? <ParseStatusMenuItem control={parse} /> : undefined}
+      toolbarMenuItems={parse.isAvailable && canReparse ? <ParseStatusMenuItem control={parse} /> : undefined}
       toolbarCenter={
         <DocumentSwitcher files={files} selectedFileId={selectedFileId} onSelect={handleSelect} />
       }
