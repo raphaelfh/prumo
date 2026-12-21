@@ -5,6 +5,7 @@
  */
 
 import {Label} from '@/components/ui/label';
+import {CHILD_LABEL, OPTIONAL_TAG} from '@/components/ui/typography';
 import {Textarea} from '@/components/ui/textarea';
 import {SettingsRow, TagInput} from '@/components/settings';
 import {t} from '@/lib/copy';
@@ -57,7 +58,7 @@ export function PICOTSItemEditor({
   return (
     <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint}>
       {({describedBy}) => (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <Textarea
             id={`${fieldKey}_description`}
             size="sm"
@@ -71,10 +72,10 @@ export function PICOTSItemEditor({
           {withInclusion && (
             <div className="space-y-1">
               <div className="flex items-baseline gap-2">
-                <Label htmlFor={`${fieldKey}_inclusion`} className="text-[13px] font-medium text-foreground">
+                <Label htmlFor={`${fieldKey}_inclusion`} className={CHILD_LABEL}>
                   {inclusionLabel}
                 </Label>
-                <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>
+                <span className={OPTIONAL_TAG}>{t('project', 'picotsCriteriaOptional')}</span>
               </div>
               <TagInput
                 id={`${fieldKey}_inclusion`}
@@ -93,10 +94,10 @@ export function PICOTSItemEditor({
           {withExclusion && (
             <div className="space-y-1">
               <div className="flex items-baseline gap-2">
-                <Label htmlFor={`${fieldKey}_exclusion`} className="text-[13px] font-medium text-foreground">
+                <Label htmlFor={`${fieldKey}_exclusion`} className={CHILD_LABEL}>
                   {exclusionLabel}
                 </Label>
-                <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>
+                <span className={OPTIONAL_TAG}>{t('project', 'picotsCriteriaOptional')}</span>
               </div>
               <TagInput
                 id={`${fieldKey}_exclusion`}

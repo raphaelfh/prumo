@@ -72,7 +72,7 @@ export default function SectionNavRail({
               aria-label={compact ? `${item.label} ${count}` : undefined}
               onClick={() => onSelect(item.id)}
               className={cn(
-                'flex items-center rounded-md text-[13px] text-muted-foreground',
+                'flex items-center rounded-md text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11',
                 'hover:bg-muted/40 duration-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                 compact
                   ? 'h-6 w-6 justify-center'
@@ -96,7 +96,7 @@ export default function SectionNavRail({
                   <TooltipTrigger asChild>{row}</TooltipTrigger>
                   <TooltipContent side="right" className="flex items-center gap-2">
                     <span>{item.label}</span>
-                    <span className="text-background/70">{count}</span>
+                    <span className="text-muted-foreground">{count}</span>
                   </TooltipContent>
                 </Tooltip>
               ) : (
@@ -136,7 +136,7 @@ export default function SectionNavRail({
                     variant="outline"
                     onClick={onJumpToNextPending}
                     aria-keyshortcuts={ariaKeyShortcuts(['mod', 'Enter'])}
-                    className="mt-2 w-full justify-start gap-1.5 px-2 text-[11px] font-normal"
+                    className="mt-2 w-full justify-start gap-1.5 font-normal"
                   >
                     <ArrowDown className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{t('extraction', 'sectionNavJumpNext')}</span>

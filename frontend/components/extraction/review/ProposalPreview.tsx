@@ -36,6 +36,6 @@ export function ProposalPreview({latest, count, expanded, onExpand, accepted = f
     </Tooltip>
     {count > 1 && <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">{count}</span>}
     {!readOnly && onToggle && <AcceptCheck accepted={accepted} saving={saving} pending={pending} acceptedElsewhere={acceptedOlder} onToggle={onToggle}/>}
-    {acceptedOlder && onOpenAccepted && <IconButton icon={<History />} label={t('extraction', 'reviewOpenAccepted')} onClick={onOpenAccepted} className="rounded-full text-success hover:text-success" />}
+    {acceptedOlder && onOpenAccepted && <IconButton icon={<History />} label={t('extraction', 'reviewOpenAccepted')} onClick={onOpenAccepted} className="text-success hover:text-success" />}
   </div>;
 }

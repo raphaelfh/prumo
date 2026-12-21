@@ -13,34 +13,25 @@
  * which is the documented React Compiler hazard for subscriptions like this
  * one.
  */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import {createContext, useContext, useEffect, useState, type ReactNode} from 'react';
 
-interface HeaderActionsContextValue {
-  actions: ReactNode;
-  setActions: (actions: ReactNode) => void;
-}
-
-const HeaderActionsContext = createContext<HeaderActionsContextValue | null>(null);
+// Two contexts on purpose: a page only WRITES. If it also subscribed to the value, every
+// write would re-render it, and a fresh element per render would write again, forever.
+const HeaderActionsValue = createContext<ReactNode>(null);
+const HeaderActionsSetter = createContext<((actions: ReactNode) => void) | null>(null);
 
 export function HeaderActionsProvider({children}: {children: ReactNode}) {
   const [actions, setActions] = useState<ReactNode>(null);
-  const value = useMemo(() => ({actions, setActions}), [actions]);
   return (
-    <HeaderActionsContext.Provider value={value}>{children}</HeaderActionsContext.Provider>
+    <HeaderActionsSetter.Provider value={setActions}>
+      <HeaderActionsValue.Provider value={actions}>{children}</HeaderActionsValue.Provider>
+    </HeaderActionsSetter.Provider>
   );
 }
 
 /** Topbar-side: the action node a page has provided, or null. */
 export function useHeaderActions(): ReactNode {
-  const ctx = useContext(HeaderActionsContext);
-  return ctx?.actions ?? null;
+  return useContext(HeaderActionsValue);
 }
 
 /**
@@ -49,10 +40,10 @@ export function useHeaderActions(): ReactNode {
  * never leaves a stale action in the header.
  */
 export function useSetHeaderActions(actions: ReactNode): void {
-  const ctx = useContext(HeaderActionsContext);
+  const setActions = useContext(HeaderActionsSetter);
   useEffect(() => {
-    if (!ctx) return;
-    ctx.setActions(actions);
-    return () => ctx.setActions(null);
-  }, [ctx, actions]);
+    if (!setActions) return;
+    setActions(actions);
+    return () => setActions(null);
+  }, [setActions, actions]);
 }

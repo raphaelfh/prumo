@@ -52,7 +52,7 @@ export function ArticlesSelectionBar({
                     variant="ghost"
                     onClick={onDelete}
                     disabled={deleting}
-                    className="h-6 text-[11px] text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="text-destructive hover:text-destructive"
                 >
                     <Trash2 className="mr-1 h-3 w-3"/>
                     {t('articles', 'listDelete')}

@@ -53,7 +53,7 @@ export function ArticleDocumentsBody({
         <p className="text-[13px] font-medium">{t('articles', 'panelNoDocumentTitle')}</p>
         <p className="text-[12px] text-muted-foreground">{t('articles', 'panelNoDocumentBody')}</p>
         {canAttach && (
-          <Button size="sm" variant="outline" className="text-[12px]" onClick={() => setUploadOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
             {t('articles', 'panelAddFile')}
           </Button>
         )}

@@ -826,7 +826,7 @@ export function ArticlesList({
                                                       e.stopPropagation();
                                                       openUploadDialog(article.id);
                                                   }}
-                                                  className="h-6 px-1.5 text-[11px] font-medium rounded text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0"
+                                                  className="font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
                                               >
                                                   <Plus className="h-2.5 w-2.5 mr-0.5"/>
                                                   {t('articles', 'listAddPdf')}
@@ -962,7 +962,7 @@ export function ArticlesList({
                                                       </TooltipTrigger>
                                                       <TooltipContent side="top" className="max-w-sm">
                                                           <p className="break-all text-xs">{article.doi}</p>
-                                                          <p className="text-[11px] text-background/70 mt-1">{t('articles', 'listDoiOpenHint')}</p>
+                                                          <p className="text-[11px] text-muted-foreground mt-1">{t('articles', 'listDoiOpenHint')}</p>
                                                       </TooltipContent>
                                                   </Tooltip>
                                           ) : (
@@ -1082,7 +1082,7 @@ export function ArticlesList({
                     primaryAction={
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="ghost" className="h-8 gap-1"
+                                <Button size="sm" variant="ghost" className="gap-1"
                                         onClick={(e) => e.stopPropagation()}>
                                     <MoreHorizontal className="h-3.5 w-3.5"/>
                                 </Button>

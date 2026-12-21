@@ -133,7 +133,7 @@ export function BatchDetailsSheet({batchId, onOpenChange}: BatchDetailsSheetProp
               if (!groupItems || groupItems.length === 0) return null;
               return (
                 <section key={group} className="space-y-2">
-                  <h3 className="text-[13px] font-medium text-foreground">{t('aiBatch', GROUP_TITLE_KEY[group])}</h3>
+                  <h3 className="text-sm font-semibold text-foreground">{t('aiBatch', GROUP_TITLE_KEY[group])}</h3>
                   <ul className="space-y-2">
                     {groupItems.map((item) => (
                       <li key={item.article_id} className="space-y-0.5 rounded-md border border-border/40 p-2">

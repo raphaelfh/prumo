@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RunHeader } from '@/components/runs/header';
 import { Utility } from '../Utility';
+import { useBackgroundJobs } from '@/stores/useBackgroundJobs';
 import { makeRunHeaderValue } from './_headerTestUtils';
 
 // Copy stub: t(namespace, key) -> key (same convention as the other header tests).
@@ -13,7 +14,8 @@ vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 // the env-less CI test run that client throws at module load. Stub the boundary
 // (it has its own test) so Utility's fold logic is what's under test here.
 vi.mock('@/components/navigation/NotificationCenter', () => ({
-  NotificationCenter: () => <button type="button" aria-label="notif-stub" />,
+  NotificationCenter: ({ folded }: { folded?: { open: boolean } }) =>
+    folded ? <span data-testid="bell-anchor" data-open={folded.open} /> : <button type="button" aria-label="notif-stub" />,
 }));
 
 // useHeaderCompact measures the nearest <header>'s width via getBoundingClientRect.
@@ -46,10 +48,40 @@ describe('run header Utility', () => {
     expect(screen.getByLabelText('notif-stub')).toBeInTheDocument();
   });
 
-  it('keeps the notification bell inline on a narrow header', () => {
+  it('folds the bell into the kebab on a narrow header: no inline bell, a Notifications item', async () => {
     setHeaderWidth(400);
     renderUtility();
-    expect(screen.getByLabelText('notif-stub')).toBeInTheDocument();
+    expect(screen.queryByLabelText('notif-stub')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'more' }));
+    expect(screen.getByRole('menuitem', { name: 'notifications' })).toBeInTheDocument();
+  });
+
+  it('opens the notification list from the kebab item', async () => {
+    setHeaderWidth(400);
+    renderUtility();
+    expect(screen.getByTestId('bell-anchor')).toHaveAttribute('data-open', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'more' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'notifications' }));
+    expect(screen.getByTestId('bell-anchor')).toHaveAttribute('data-open', 'true');
+  });
+
+  it('shows the unread count in the item and a dot on the kebab only when something is unread', async () => {
+    setHeaderWidth(400);
+    useBackgroundJobs.setState({
+      lastReadAt: 0,
+      jobs: [{ id: 'j1', status: 'completed', completedAt: 5 }, { id: 'j2', status: 'failed', completedAt: 6 }] as never,
+    });
+    renderUtility();
+    expect(screen.getByTestId('kebab-attention')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'more' }));
+    expect(screen.getByRole('menuitem', { name: 'notifications (2)' })).toBeInTheDocument();
+  });
+
+  it('shows no kebab dot with nothing unread', () => {
+    setHeaderWidth(400);
+    useBackgroundJobs.setState({ lastReadAt: 100, jobs: [] });
+    renderUtility();
+    expect(screen.queryByTestId('kebab-attention')).not.toBeInTheDocument();
   });
 
   describe('wide header (room for inline icons)', () => {
@@ -90,7 +122,7 @@ describe('run header Utility', () => {
       renderUtility(<RunHeader.MenuItem onSelect={() => {}}>compareToggle</RunHeader.MenuItem>);
       await userEvent.click(screen.getByRole('button', { name: 'more' }));
       const items = screen.getAllByRole('menuitem').map((el) => el.textContent);
-      expect(items).toEqual(['compareToggle', 'helpButton']);
+      expect(items).toEqual(['notifications', 'compareToggle', 'helpButton']);
     });
 
     it('opens the help dialog (shortcuts + glossary) from the folded item', async () => {

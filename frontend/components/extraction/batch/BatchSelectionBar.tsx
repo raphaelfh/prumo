@@ -63,7 +63,7 @@ export function BatchSelectionBar({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-[12px]"
+            className="gap-1.5"
             onClick={() => onViewBatch(activeBatch.id)}
           >
             {t('aiBatch', 'view')}
@@ -74,7 +74,7 @@ export function BatchSelectionBar({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-[12px]"
+            className="gap-1.5"
             disabled={tooMany}
             title={tooMany ? t('aiBatch', 'tooManySelected') : undefined}
             onClick={() => setDialogOpen(true)}
@@ -84,7 +84,7 @@ export function BatchSelectionBar({
           </Button>
         )
       )}
-      <Button variant="ghost" size="sm" className="gap-1.5 text-[12px]" onClick={onClear}>
+      <Button variant="ghost" size="sm" className="gap-1.5" onClick={onClear}>
         {t('aiBatch', 'clearSelection')}
       </Button>
       <RunAIBatchDialog

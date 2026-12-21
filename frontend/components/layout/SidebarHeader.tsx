@@ -5,7 +5,8 @@
 import React, {useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
 import {useNavigate} from 'react-router';
-import {Button} from '@/components/ui/button';
+import {ROW_BASE} from './sidebarRow';
+import {cn} from '@/lib/utils';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {
     DropdownMenu,
@@ -36,10 +37,10 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
     <div className="h-12 flex items-center px-3 border-b border-border/40">
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
+          <button
+            type="button"
             aria-keyshortcuts="G S"
-            className="w-full justify-start gap-2 h-8 px-2 rounded-md hover:bg-muted/50 transition-colors group"
+            className={cn(ROW_BASE, 'h-8 w-full justify-start gap-2 px-2 transition-colors group')}
           >
             <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
               <span className="text-[10px] font-semibold text-primary leading-none">
@@ -53,7 +54,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
             </div>
             <ChevronDown className="h-3 w-3 text-muted-foreground/50" />
             <KbdBadge keys={['G', 'S']} variant="sequence" className="ml-1" />
-          </Button>
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-[260px] p-1 shadow-elev-popover border-border/50">
           {loading ? (

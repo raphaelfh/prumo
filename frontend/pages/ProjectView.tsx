@@ -5,6 +5,7 @@ import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/serv
 import {OverviewTab} from "@/components/overview/OverviewTab";
 import {ArticlesList} from "@/components/articles/ArticlesList";
 import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
+import {PageSkeleton} from "@/components/layout/RouteSkeleton";
 import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
 import {ProjectProtocol} from "@/components/project/ProjectProtocol";
@@ -198,12 +199,7 @@ export default function ProjectView() {
 
   if (load.status === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4"></div>
-          <p className="text-muted-foreground">{t('project', 'viewLoading')}</p>
-        </div>
-      </div>
+      <PageSkeleton label={t('project', 'viewLoading')} />
     );
   }
 

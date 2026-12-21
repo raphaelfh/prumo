@@ -111,9 +111,11 @@ export function DispositionRow({
                   disabled={disabled}
                   onClick={() => setDisposition(d.code)}
                   className={cn(
-                    'gap-1 px-2 text-xs',
+                    // The first chip's TEXT sits on the field's left edge: pull the button out
+                    // by its own padding (px-2, px-3 on touch). The hit box is unchanged.
+                    'gap-1 first:-ml-2 [@media(pointer:coarse)]:first:-ml-3',
                     active
-                      ? 'text-success ring-1 ring-inset ring-success bg-success/10 hover:bg-success/15 hover:text-success'
+                      ? 'text-success ring-1 ring-inset ring-success hover:text-success'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >

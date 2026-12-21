@@ -23,32 +23,30 @@ def test_current_tree_matches_baseline() -> None:
     assert proc.returncode == 0, f"a file grew past its baseline\n{proc.stdout}"
 
 
-def test_baseline_is_not_empty() -> None:
-    """The migration is incomplete by design, so the baseline holds the rest.
+def test_baseline_is_zero() -> None:
+    """The scale owns height, text size, padding, radius and fill: nothing is grandfathered.
 
-    An empty baseline here means either the ratchet finished (tighten this
-    test and delete it) or — far more likely — the scanner stopped seeing the
-    tree and the gate has silently become a no-op.
+    A non-zero baseline means a call site is fighting the scale again; fix the
+    call site, do not baseline it.
     """
     entries = [
         line
         for line in BASELINE.read_text().splitlines()
         if line.strip() and not line.startswith("#")
     ]
-    assert len(entries) > 5, (
-        f"baseline collapsed to {len(entries)} entries — is the scanner still seeing frontend/?"
-    )
+    assert entries == [], f"baseline must stay empty, found {entries}"
 
 
-def test_scanner_sees_real_offenders_without_a_baseline() -> None:
-    """Positive proof the parser works on real source, not just fixtures."""
-    proc = subprocess.run(
-        [sys.executable, str(CHECK), "--baseline", "/dev/null"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert proc.returncode == 1, (
-        "scanning the real tree with no baseline found nothing — the parser is broken"
-    )
-    assert "frontend/" in proc.stdout
+def test_scanner_still_sees_the_real_tree() -> None:
+    """A checker whose paths silently resolve to nothing exits 0 forever.
+
+    With a zero baseline `returncode == 0` cannot tell a clean tree from a blind
+    scanner, so prove the walk sees real `<Button` tags.
+    """
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "fitness"))
+    from check_button_scale import TAG, iter_tags, strip_comments  # noqa: PLC0415
+
+    tags = 0
+    for path in (REPO_ROOT / "frontend").rglob("*.tsx"):
+        tags += sum(1 for _ in iter_tags(strip_comments(path.read_text(errors="replace")), TAG))
+    assert tags > 150, f"scanner saw only {tags} <Button tags — is it still walking frontend/?"

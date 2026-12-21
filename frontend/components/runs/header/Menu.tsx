@@ -11,9 +11,11 @@ import { t } from '@/lib/copy';
 
 interface MenuProps {
   children: ReactNode;
+  /** A dot on the kebab: something inside it (unread notifications) wants attention. */
+  attention?: boolean;
 }
 
-export function Menu({ children }: MenuProps) {
+export function Menu({ children, attention }: MenuProps) {
   // Conditional MenuItems collapse to `false`/`null` when their gate is off
   // (e.g. extraction with no comparison + cannot reopen). An always-mounted
   // trigger over an empty content set is a dead affordance — the kebab opened
@@ -25,7 +27,17 @@ export function Menu({ children }: MenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={t('runs', 'more')} icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />} />
+        <IconButton
+          label={t('runs', 'more')}
+          icon={
+            <>
+              <MoreHorizontal strokeWidth={1.5} aria-hidden="true" />
+              {attention && (
+                <span data-testid="kebab-attention" className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-info ring-2 ring-background" aria-hidden="true" />
+              )}
+            </>
+          }
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {children}

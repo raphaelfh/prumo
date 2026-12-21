@@ -29,7 +29,7 @@ describe('SettingsGroup', () => {
   it('titles itself with an h2 and a hint trigger', () => {
     render(<SettingsGroup title="Shared keys" hint="Used by every member">body</SettingsGroup>);
     const heading = screen.getByRole('heading', {level: 2, name: 'Shared keys'});
-    expect(heading).toHaveClass('text-[13px]', 'font-medium');
+    expect(heading).toHaveClass('text-sm', 'font-semibold');
     expect(heading).not.toHaveClass('text-destructive');
     expect(screen.getByRole('button', {name: 'About Shared keys'})).toBeInTheDocument();
   });
@@ -64,5 +64,13 @@ describe('SettingsActions', () => {
     expect(labelCell).toBeEmptyDOMElement();
     expect(valueCell).toHaveClass('flex', 'flex-wrap', 'gap-2');
     expect(valueCell).toContainElement(screen.getByRole('button', {name: 'Save'}));
+  });
+
+  it('flush starts at the form edge: no label cell, no grid', () => {
+    const {container} = render(<SettingsActions flush><Button>Save</Button></SettingsActions>);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass('flex', 'flex-wrap', 'gap-2');
+    expect(root).not.toHaveClass('grid');
+    expect(root).toContainElement(screen.getByRole('button', {name: 'Save'}));
   });
 });

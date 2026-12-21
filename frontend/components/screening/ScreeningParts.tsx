@@ -17,7 +17,7 @@ export function Notice({title, body, children}: {title: string; body?: string; c
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-medium text-foreground">{title}</h2>
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
         {body && <p className="max-w-sm text-[13px] text-muted-foreground">{body}</p>}
       </div>
       {children}

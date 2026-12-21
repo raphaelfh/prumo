@@ -36,6 +36,10 @@ Interaction-primitive rules (docs/superpowers/specs/
   variables or ``cn()`` helpers, spread props, or wrapper components; the real
   guarantee is the token contrast test and the primitives' own tests.
 
+* ``section-rail-fork`` — a 224px (``w-56``) rail switched on a ``@[42rem]``
+  container query anywhere but ``SectionLayout``: the rail/strip layout of a
+  sectioned page is implemented once (frontend-ux § Mobile and touch).
+
 Tags are walked, not regexed, reusing check_button_scale's parser (a ``>`` in
 ``() =>`` must not end a tag early). Test files are not scanned.
 
@@ -119,8 +123,12 @@ GUIDANCE = {
     "cursor-class": "delete the class; index.css @layer base owns the cursor",
     "overlay-size": "use the size prop (sm|md|lg, or narrow on SheetContent)",
     "field-affordance": "fields keep a resting border, the focus ring and a placeholder; use the default look or size=\"sm\"",
+    "section-rail-fork": "a sectioned page passes its items to SectionLayout; never hand-roll the rail",
     "settings-frame": "no card, callout or bordered box on settings surfaces; use SettingsGroup/SettingsRow",
 }
+
+
+SECTION_LAYOUT_HOME = "frontend/components/settings/SectionLayout.tsx"
 
 
 def is_framed_box(literal: str) -> bool:
@@ -177,6 +185,8 @@ def scan_file(rel: str, text: str) -> dict[str, int]:
 
     for tok in TOKEN.findall(src):
         variants, base = split_variants(tok)
+        if rel.endswith(".tsx") and rel != SECTION_LAYOUT_HOME and base == "w-56" and any(v.startswith("@[42rem]") for v in variants):
+            bump("section-rail-fork")
         if base in CURSOR_BANNED and not any(v.startswith(RELATIONAL_PREFIXES) for v in variants):
             bump("cursor-class")
     return counts

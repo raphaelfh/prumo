@@ -1,16 +1,2 @@
-# button-scale ratchet baseline — files still overriding button height.
-# May shrink (re-run --update-baseline to tighten), never grow.
-# The scale owns height: see .agents/skills/frontend-ux/SKILL.md.
-frontend/components/articles/ArticleAuthorsField.tsx:1
-frontend/components/articles/ArticleFormHeader.tsx:2
-frontend/components/articles/ArticlesList.tsx:2
-frontend/components/articles/ArticlesSelectionBar.tsx:1
-frontend/components/assessment/DerivedDefaultChip.tsx:1
-frontend/components/layout/SidebarHeader.tsx:1
-frontend/components/layout/SidebarNavItem.tsx:1
-frontend/components/navigation/NotificationCenter.tsx:2
-frontend/components/runs/RunReviewerComparison.tsx:5
-frontend/components/runs/header/RunStatus.tsx:3
-frontend/components/shared/list/ActiveFilterChips.tsx:1
-frontend/components/shared/list/FilterCategoricalField.tsx:1
-frontend/components/shared/list/FilterFacetMultiSelectField.tsx:1
+# button-scale ratchet baseline. EMPTY: the scale owns height, text size, padding,
+# radius and fill (see .agents/skills/frontend-ux/SKILL.md). Never grow it; fix the call site.

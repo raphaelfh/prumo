@@ -49,7 +49,9 @@ describe('RunHeader through HeaderShell', () => {
     // Both side tracks grow from a 0 basis with weight 1 — that is what puts
     // the centre track on the geometric centre.
     expect(left).toHaveClass('flex-1', 'min-w-0');
-    expect(right).toHaveClass('flex-1', 'justify-end');
+    expect(right).toHaveClass('@[40rem]/headerbar:flex-1', 'justify-end');
+    // Below 40rem the bar stacks: the controls take the whole second row instead of clipping.
+    expect(right).toHaveClass('w-full', 'basis-full');
     // Right must NOT get min-w-0: its automatic min-content floor is what
     // keeps PrimaryAction from ever being clipped.
     expect(right).not.toHaveClass('min-w-0');

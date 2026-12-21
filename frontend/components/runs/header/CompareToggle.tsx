@@ -1,6 +1,5 @@
 import { Columns2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 
 interface CompareToggleProps {
   /** True when the comparison view is currently active. */
@@ -21,11 +20,11 @@ export function CompareToggle({ active, onToggle, label }: CompareToggleProps) {
   return (
     <Button
       size="sm"
-      variant="ghost"
+      variant={active ? 'secondary' : 'ghost'}
       onClick={onToggle}
       aria-pressed={active}
       aria-label={label}
-      className={cn('shrink-0 gap-1.5 whitespace-nowrap', active && 'bg-muted text-foreground')}
+      className="shrink-0 gap-1.5 whitespace-nowrap"
     >
       <Columns2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
       <span className="hidden @[48rem]/headerbar:inline">{label}</span>

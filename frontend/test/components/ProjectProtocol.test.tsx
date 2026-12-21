@@ -60,6 +60,12 @@ vi.mock('@/components/project/settings/ReviewQuestionSection', () => ({
 
 import {ProjectProtocol} from '@/components/project/ProjectProtocol';
 
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+
+function TopbarSlot() {
+  return <div data-testid="topbar-slot">{useHeaderActions()}</div>;
+}
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="search">{location.search}</output>;
@@ -68,7 +74,10 @@ function LocationProbe() {
 function renderAt(search = '?tab=protocol') {
   return render(
     <MemoryRouter initialEntries={[`/projects/p1${search}`]}>
-      <ProjectProtocol projectId="p1" />
+      <HeaderActionsProvider>
+        <TopbarSlot />
+        <ProjectProtocol projectId="p1" />
+      </HeaderActionsProvider>
       <LocationProbe />
     </MemoryRouter>,
   );

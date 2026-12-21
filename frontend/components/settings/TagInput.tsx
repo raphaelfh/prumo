@@ -108,7 +108,6 @@ export function TagInput({
                                     <IconButton
                                         label={t('common', 'remove')}
                                         size="icon-xs"
-                                        className="rounded-full"
                                         onClick={() => onRemove(index)}
                                         icon={<X strokeWidth={1.5}/>}
                                     />

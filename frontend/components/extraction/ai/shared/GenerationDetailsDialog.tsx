@@ -46,7 +46,7 @@ function ArticleTextExpand({articleId}: {articleId: string}) {
       <Button
         size="xs"
         variant="ghost"
-        className="gap-1 px-1 text-[11px] text-ai hover:text-ai"
+        className="gap-1 text-ai hover:text-ai"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
       >
@@ -64,7 +64,6 @@ function ArticleTextExpand({articleId}: {articleId: string}) {
               <Button
                 size="xs"
                 variant="ghost"
-                className="px-1.5 text-[11px]"
                 onClick={() => void refetch()}
               >
                 {t('extraction', 'generationTextRetry')}

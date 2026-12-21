@@ -9,6 +9,7 @@ import {cn} from '@/lib/utils';
 import type {ScreeningPhase} from '@/services/screeningService';
 
 import {RECORD_STATUS_LABEL} from './RecordStatusChip';
+import {PILL} from '@/components/ui/pill';
 
 interface ScreeningStatusViewsProps {
   phase: ScreeningPhase;
@@ -26,7 +27,7 @@ export function ScreeningStatusViews({phase, counts, status, onStatusChange}: Sc
     <div
       role="tablist"
       aria-label={t('screening', 'statusViewsLabel')}
-      className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-muted/40 p-0.5"
+      className="flex max-w-full items-center gap-1 overflow-x-auto py-1"
     >
       {visibleStatusViews(phase, counts, status).map((view) => {
         const active = view === status;
@@ -38,14 +39,7 @@ export function ScreeningStatusViews({phase, counts, status, onStatusChange}: Sc
             role="tab"
             aria-selected={active}
             onClick={() => onStatusChange(view)}
-            className={cn(
-              'h-7 shrink-0 whitespace-nowrap rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11',
-              active
-                ? 'bg-background text-foreground shadow-xs'
-                : empty
-                  ? 'text-muted-foreground/60 hover:text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-            )}
+            className={cn(PILL, !active && empty && 'text-muted-foreground/60')}
           >
             <span>{viewLabel(view)}</span> <span className="tabular-nums opacity-70">{counts[view]}</span>
           </button>

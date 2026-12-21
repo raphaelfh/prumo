@@ -50,7 +50,7 @@ const OUTCOME_KIND_LABEL = {
 function Section({title, children}: {title: string; children: ReactNode}) {
   return (
     <section className="flex flex-col gap-1.5 border-t border-border/40 pt-3">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   );

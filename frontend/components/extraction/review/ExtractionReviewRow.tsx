@@ -47,7 +47,9 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   };
   const value = values[key];
   const pending = field.is_required && isEmptyValue(value);
-  const cellClass = cn('min-w-0 px-2 py-2 align-top', stacked && 'block w-full');
+  // Stacked (phone) cells share one compact rhythm: the label sits close above its input and the
+  // disposition chips and the AI-versions line follow on 4px steps, not three 16px cell gaps.
+  const cellClass = cn('min-w-0 px-2 py-2 align-top', stacked && 'block w-full py-1');
   const disclosureId = `review-disclosure-${key}`;
   return <>
     <tr ref={rowRef} role="row" id={`review-question-${key}`} tabIndex={-1} hidden={hidden} data-field-row data-pending-required={pending || undefined} onFocus={() => review?.navigation.activate(coordinate)} className={cn('border-b border-border/40 outline-none focus-visible:outline-2 focus-visible:outline-ring', stacked && 'block', hidden && 'hidden', focused && 'border-b-0')}>
@@ -59,7 +61,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
         <FieldValueEditor field={field} value={valueAbsentReason(value) ? '' : value} onChange={onValueChange.bind(null, field.id)} density="compact" disabled={review?.decisions.conflicted} inputClassName={pending ? 'border-warning/60' : undefined}/>
         <DispositionRow field={field} value={value} onChange={onValueChange.bind(null, field.id)} disabled={review?.decisions.conflicted}/>
       </td>
-      <td role="cell" className={cellClass}>
+      <td role="cell" className={cn(cellClass, stacked && '-mt-2 pt-0 pb-2')}>
         {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : <span className="text-xs text-muted-foreground">{t('extraction', 'reviewNoVersions')}</span>}
       </td>
     </tr>

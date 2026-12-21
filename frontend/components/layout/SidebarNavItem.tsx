@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import type {LucideIcon} from 'lucide-react';
-import {Button} from '@/components/ui/button';
+import {ROW_BASE} from './sidebarRow';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {cn} from '@/lib/utils';
 
@@ -29,13 +29,14 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   active,
   onClick,
 }) => (
-  <Button
-    variant="ghost"
+  <button
+    type="button"
     aria-current={active ? 'page' : undefined}
     aria-keyshortcuts={shortcut === undefined ? undefined : `G ${shortcut}`}
     onClick={onClick}
     className={cn(
-      'w-full justify-start gap-2.5 h-7 px-2.5 rounded-md transition-colors duration-75 group',
+      ROW_BASE,
+      'h-7 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75 group',
       active
         ? 'bg-muted text-foreground font-medium'
         : 'text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground',
@@ -50,6 +51,6 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
         className="opacity-0 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
       />
     )}
-  </Button>
+  </button>
 );
 

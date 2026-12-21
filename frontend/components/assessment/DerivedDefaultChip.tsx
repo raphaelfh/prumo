@@ -104,7 +104,6 @@ export function DerivedDefaultChip({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-[11px]"
             onClick={() => onApply(derived)}
             data-testid={`qa-derived-apply-${judgment.id}`}
           >

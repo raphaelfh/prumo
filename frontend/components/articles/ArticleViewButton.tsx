@@ -1,3 +1,4 @@
+import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
 export function ArticleViewButton({
@@ -23,11 +24,7 @@ export function ArticleViewButton({
       aria-pressed={active}
       aria-disabled={disabled}
       aria-describedby={describedById}
-      className={cn(
-        'h-6 rounded-sm px-2 text-[12px] transition-colors',
-        active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-        disabled && 'opacity-50',
-      )}
+      className={cn(PILL, disabled && 'opacity-50')}
     >
       {label}
     </button>

@@ -97,6 +97,24 @@ describe('QualitySummaryBody', () => {
     expect(triggerDownload.mock.calls[0][1]).toBe('quality-summary-p1.svg');
   });
 
+  it('carries the truncation note in the downloaded SVG only when the rows are cut', async () => {
+    const download = async (data: typeof READY) => {
+      triggerDownload.mockClear();
+      const {unmount} = view(data);
+      await screen.findByRole('img', {name: /traffic light/i});
+      await userEvent.setup().click(screen.getByRole('button', {name: 'Download SVG'}));
+      await waitFor(() => expect(triggerDownload).toHaveBeenCalledTimes(1));
+      const text = await (triggerDownload.mock.calls[0][0] as Blob).text();
+      unmount();
+      return text;
+    };
+    expect(await download(READY)).not.toContain('data-role="note"');
+    const cut = await download({...READY, truncated: true});
+    const lines = [...cut.matchAll(/<text[^>]*data-role="note"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    expect(lines.join(' ')).toMatch(/^The table and plot show only the first reports in scope;/);
+    expect(lines.join(' ')).toMatch(/Export the assessment to get every report\.$/);
+  });
+
   it('links a manager without a template to Configuration', async () => {
     view({...READY, status: 'no_template', template_id: null, rows: [], domains: [], traffic_light: false});
     const link = await screen.findByRole('link', {name: /open configuration/i});

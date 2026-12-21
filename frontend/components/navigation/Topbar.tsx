@@ -85,7 +85,9 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
 
       {/* Right — notifications, then whatever the current page slots in
           (e.g. the Articles panel toggle) immediately to their right. */}
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+      {/* Below 48rem the right slot is only as wide as its content, so the left slot
+          (the breadcrumb) gets all the room; the equal split is for centring the switcher. */}
+      <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 @[48rem]/headerbar:flex-1">
         <NotificationCenter />
         {headerActions}
       </div>

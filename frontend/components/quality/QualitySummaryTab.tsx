@@ -81,7 +81,10 @@ export function QualitySummaryBody({projectId, scope, templateId, isManager}: Bo
   const downloadPlot = () => {
     const svg = plotRef.current?.querySelector('svg');
     if (!svg) return;
-    triggerDownload(svgBlob(serializeSvg(svg)), `quality-summary-${projectId}.svg`);
+    triggerDownload(
+      svgBlob(serializeSvg(svg, summary.truncated ? t('qa', 'summaryTruncated') : undefined)),
+      `quality-summary-${projectId}.svg`,
+    );
   };
 
   return (

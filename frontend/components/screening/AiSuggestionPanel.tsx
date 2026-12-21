@@ -34,7 +34,7 @@ function Bucket({bucket}: {bucket: AiBucket}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
-      <h4 id={headingId} className="text-xs font-medium text-muted-foreground">
+      <h4 id={headingId} className="text-sm font-semibold text-foreground">
         {t('screeningAi', BUCKET_KEY[`${bucket.kind}:${bucket.verdict}`])}
       </h4>
       {bucket.criteria.length === 0 ? (
@@ -74,7 +74,7 @@ export function AiSuggestionPanel({suggestion}: {suggestion: ScreeningAiSuggesti
       className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/30 p-3"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">
           {t('screeningAi', 'panelTitle')}
         </h3>
         <Badge variant="outline">{t('screeningAi', SUGGESTION_KEY[suggestion.suggestion])}</Badge>

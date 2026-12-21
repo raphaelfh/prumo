@@ -68,7 +68,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
       tooltipLabel={t('layout', 'resizeHandleTooltip')}
       shortcut={['mod', 'B']}
       className={cn(
-        'bg-[#fafafa] dark:bg-[#0c0c0c] border-r border-border/40 hidden lg:block',
+        'bg-sidebar border-r border-border/40 hidden lg:block',
         className,
       )}
     >

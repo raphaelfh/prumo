@@ -12,6 +12,9 @@ import {cn} from "@/lib/utils";
  * as a sticker pasted ON the track rather than a thumb sitting IN it. This
  * surface's elevation vocabulary is soft and minimal (frontend-ux §3).
  *
+ * On a coarse pointer a pseudo-element extends the hit area to 44px tall with no
+ * layout shift (the checkbox idiom).
+ *
  * `p-0.5` replaces `border-2 border-transparent` — same 2px inset, but it
  * cannot be clobbered by a caller passing a `border-*` utility through
  * `className`.
@@ -22,7 +25,7 @@ const Switch = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-input focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50",
+      "peer relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-input focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-2.5 [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-['']",
       className,
     )}
     {...props}

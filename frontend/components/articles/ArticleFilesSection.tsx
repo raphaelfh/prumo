@@ -87,7 +87,7 @@ export function ArticleFilesSection({
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="shrink-0 text-[12px]"
+                            className="shrink-0"
                             onClick={onAddFiles}
                         >
                             <Plus className="mr-1.5 h-3.5 w-3.5"/>
@@ -163,7 +163,6 @@ export function ArticleFilesSection({
                                             type="button"
                                             size="sm"
                                             variant="ghost"
-                                            className="px-2 text-[11px]"
                                             onClick={() => onView(file)}
                                         >
                                             <Eye className="mr-1 h-3 w-3"/>
@@ -173,7 +172,6 @@ export function ArticleFilesSection({
                                             type="button"
                                             size="sm"
                                             variant="ghost"
-                                            className="px-2 text-[11px]"
                                             onClick={() => onDownload(file)}
                                         >
                                             <Download className="mr-1 h-3 w-3"/>

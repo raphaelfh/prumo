@@ -25,7 +25,6 @@ describe('button size scale', () => {
     ['default', 'h-10'],
     ['sm', 'h-7'],
     ['xs', 'h-6'],
-    ['lg', 'h-11'],
     ['icon', 'h-7'],
     ['icon-xs', 'h-6'],
   ] as const)('size=%s renders %s', (size, expected) => {
@@ -43,27 +42,58 @@ describe('button size scale', () => {
     expect(cls).toContain(w);
   });
 
-  it.each(['sm', 'xs', 'icon', 'icon-xs'] as const)(
-    'size=%s meets the 44px touch target on a coarse pointer',
-    (size) => {
+  it.each([
+    ['sm', 'h-9', 'px-3.5', 'text-sm'],
+    ['xs', 'h-8', 'px-3', 'text-[13px]'],
+  ] as const)(
+    'size=%s PAINTS %s on a coarse pointer, not 44px, and reaches 44px through a transparent after: box',
+    (size, h, px, text) => {
       render(<Button size={size}>Go</Button>);
-      expect(classesOf('Go')).toContain('[@media(pointer:coarse)]:h-11');
+      const cls = classesOf('Go');
+      expect(cls).toContain(`[@media(pointer:coarse)]:${h}`);
+      expect(cls).toContain(`[@media(pointer:coarse)]:${px}`);
+      expect(cls).toContain(`[@media(pointer:coarse)]:${text}`);
+      expect(cls).not.toContain('[@media(pointer:coarse)]:h-11');
+      expect(cls).toEqual(expect.arrayContaining([
+        'relative',
+        '[@media(pointer:coarse)]:after:absolute',
+        '[@media(pointer:coarse)]:after:h-11',
+        '[@media(pointer:coarse)]:after:min-w-11',
+      ]));
     },
   );
 
   it.each(['icon', 'icon-xs'] as const)(
-    'size=%s bumps width too, so a coarse target is not a tall thin sliver',
+    'size=%s paints a 36px square on touch (so hover and pressed fills are not 44px blocks) inside a 44px target',
     (size) => {
-      render(<Button size={size}>Go</Button>);
-      expect(classesOf('Go')).toContain('[@media(pointer:coarse)]:w-11');
+      render(<Button variant="ghost" size={size}>Go</Button>);
+      const cls = classesOf('Go');
+      expect(cls).toContain('[@media(pointer:coarse)]:h-9');
+      expect(cls).toContain('[@media(pointer:coarse)]:w-9');
+      expect(cls).not.toContain('[@media(pointer:coarse)]:h-11');
+      expect(cls).toContain('[@media(pointer:coarse)]:after:h-11');
+      expect(cls).toContain('[@media(pointer:coarse)]:after:min-w-11');
     },
   );
+
+  it.each(['default', 'sm', 'xs', 'icon', 'icon-xs'] as const)('size=%s has the one button radius', (size) => {
+    render(<Button size={size}>Go</Button>);
+    const cls = classesOf('Go');
+    expect(cls).toContain('rounded-lg');
+    expect(cls.filter((c) => /^rounded-/.test(c))).toEqual(['rounded-lg']);
+  });
+
+  it('default: hover, active and aria-disabled states live in the primitive', () => {
+    render(<Button>Go</Button>);
+    expect(classesOf('Go')).toEqual(
+      expect.arrayContaining(['hover:bg-primary-hover', 'active:bg-primary-hover', 'aria-disabled:opacity-50', 'disabled:opacity-50']),
+    );
+  });
 
   it.each([
     ['default', 'text-sm'],
     ['sm', 'text-[13px]'],
     ['xs', 'text-xs'],
-    ['lg', 'text-sm'],
     ['icon', 'text-[13px]'],
     ['icon-xs', 'text-xs'],
   ] as const)('size=%s carries an explicit %s', (size, expected) => {
@@ -92,7 +122,7 @@ describe('button size scale', () => {
     // beside 28px content. A CTA now opts in with size="default".
     render(<Button>Go</Button>);
     expect(heightOf('Go')).toBe('h-7');
-    expect(classesOf('Go')).toContain('[@media(pointer:coarse)]:h-11');
+    expect(classesOf('Go')).toContain('[@media(pointer:coarse)]:h-9');
   });
 });
 
@@ -100,7 +130,17 @@ describe('button interaction feel', () => {
   it('ghost shows a fill on hover and a stronger one while pressed, never a border', () => {
     render(<Button variant="ghost">Go</Button>);
     const classes = classesOf('Go');
-    expect(classes).toEqual(expect.arrayContaining(['hover:bg-accent', 'active:bg-accent/80']));
+    // Three levels: nothing at rest, a faint fill on hover, a stronger one pressed / open / on.
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'hover:bg-foreground/[0.06]',
+        'active:bg-foreground/10',
+        'aria-pressed:bg-foreground/10',
+        'aria-expanded:bg-foreground/10',
+        'data-[state=open]:bg-foreground/10',
+        'data-[state=on]:bg-foreground/10',
+      ]),
+    );
     expect(classes).not.toContain('border');
   });
 
