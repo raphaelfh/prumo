@@ -9,7 +9,7 @@
  * />
  *
  * The bar is a container (`@container/pageheader`): actions fold their labels
- * to `sr-only` through `@[<w>]/pageheader:not-sr-only` (icon stays, `title`
+ * to `sr-only` through `the pageheader container-query not-sr-only variant` (icon stays, `title`
  * carries the hover text) before anything can clip, and the primary action
  * takes `shrink-0` so it is the last thing to give way. Never `hidden`.
  */
