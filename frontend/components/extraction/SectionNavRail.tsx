@@ -96,7 +96,7 @@ export default function SectionNavRail({
                   <TooltipTrigger asChild>{row}</TooltipTrigger>
                   <TooltipContent side="right" className="flex items-center gap-2">
                     <span>{item.label}</span>
-                    <span className="text-background/70">{count}</span>
+                    <span className="text-muted-foreground">{count}</span>
                   </TooltipContent>
                 </Tooltip>
               ) : (

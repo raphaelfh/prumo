@@ -33,17 +33,16 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
     const target = rows.find(row => sameReviewCoordinate(row, entry));
     return t('extraction', targetKey).replace('{{question}}', target?.label ?? `${entry.instanceId} / ${entry.fieldId}`);
   };
-  const actionClass = 'rounded-full border-0';
-  return <div className="sticky top-0 z-20 bg-background pb-1">
-    <div role="toolbar" aria-label={t('extraction', 'reviewTitle')} className="flex min-w-0 flex-wrap items-center gap-0.5 [@media(pointer:coarse)]:gap-1 py-1">
-      <IconButton label={t('runs', guideOpen ? 'sectionNavHide' : 'sectionNavShow')} icon={<ListTree strokeWidth={1.5}/>} onClick={onToggleGuide} aria-expanded={guideOpen} className={cn(actionClass, guideOpen && 'text-foreground')}/>
+  return <div className="@container/review sticky top-0 z-20 bg-background pb-1">
+    <div role="toolbar" aria-label={t('extraction', 'reviewTitle')} className="flex min-w-0 flex-wrap items-center gap-0.5 [@media(pointer:coarse)]:gap-2 py-1">
+      <IconButton label={t('runs', guideOpen ? 'sectionNavHide' : 'sectionNavShow')} icon={<ListTree strokeWidth={1.5}/>} onClick={onToggleGuide} aria-expanded={guideOpen} className={cn(guideOpen && 'text-foreground')}/>
       <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">{current?.label ?? t('extraction', 'reviewQuestionCount').replace('{{count}}', String(rows.length))}</span>
-      <IconButton label={t('extraction', nav.focused ? 'reviewLeaveFocus' : 'reviewFocusQuestion')} icon={nav.focused ? <Minimize/> : <Focus/>} shortcut={['F']} onClick={nav.toggleFocus} disabled={!current} aria-pressed={nav.focused} className={cn(actionClass, nav.focused && 'bg-muted text-foreground shadow-sm')}/>
-      <IconButton label={t('extraction', 'reviewPreviousQuestion')} hint={!nav.canPrevious ? t('extraction', 'reviewNoPreviousQuestion') : undefined} icon={<ChevronLeft/>} shortcut={['shift', '←']} onClick={nav.previous} disabled={!nav.canPrevious} className={actionClass}/>
-      <IconButton label={t('extraction', 'reviewNextPendingQuestion')} hint={!nav.canNext ? t('extraction', 'reviewNoPendingQuestion') : undefined} icon={<ChevronRight/>} shortcut={['shift', '→']} onClick={nav.next} disabled={!nav.canNext} className={actionClass}/>
-      <IconButton label={t('extraction', 'reviewResetWidths')} icon={<RotateCcw/>} onClick={review.columns.resetWidths} className={actionClass}/>
-      <IconButton label={t('extraction', 'reviewUndoDecision')} hint={hintFor(decisions.undoTarget, 'reviewUndoTarget', 'reviewNoUndoDecision')} icon={<Undo2/>} shortcut={['mod', 'Z']} onClick={undo} disabled={!decisions.canUndo || blocked} className={actionClass}/>
-      <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked} className={actionClass}/>
+      <IconButton label={t('extraction', nav.focused ? 'reviewLeaveFocus' : 'reviewFocusQuestion')} icon={nav.focused ? <Minimize/> : <Focus/>} shortcut={['F']} onClick={nav.toggleFocus} disabled={!current} aria-pressed={nav.focused} className={cn(nav.focused && 'text-foreground')}/>
+      <IconButton label={t('extraction', 'reviewPreviousQuestion')} hint={!nav.canPrevious ? t('extraction', 'reviewNoPreviousQuestion') : undefined} icon={<ChevronLeft/>} shortcut={['shift', '←']} onClick={nav.previous} disabled={!nav.canPrevious}/>
+      <IconButton label={t('extraction', 'reviewNextPendingQuestion')} hint={!nav.canNext ? t('extraction', 'reviewNoPendingQuestion') : undefined} icon={<ChevronRight/>} shortcut={['shift', '→']} onClick={nav.next} disabled={!nav.canNext}/>
+      <IconButton label={t('extraction', 'reviewResetWidths')} icon={<RotateCcw/>} onClick={review.columns.resetWidths} className="hidden @[600px]/review:inline-flex"/>
+      <IconButton label={t('extraction', 'reviewUndoDecision')} hint={hintFor(decisions.undoTarget, 'reviewUndoTarget', 'reviewNoUndoDecision')} icon={<Undo2/>} shortcut={['mod', 'Z']} onClick={undo} disabled={!decisions.canUndo || blocked}/>
+      <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked}/>
     </div>
     {decisions.error && <p role="alert" className="px-2 text-xs text-destructive">{decisions.error}</p>}
     {decisions.conflicted && <div className="px-2 text-xs text-muted-foreground"><p>{t('extraction', 'reviewConflictContext')}</p><Button size="xs" variant="ghost" disabled={decisions.saving} onClick={() => void decisions.resumeDraftAfterConflict()}>{t('extraction', 'reviewResumeDraft')}</Button></div>}

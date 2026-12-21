@@ -179,6 +179,8 @@ test('two generations compare side by side, each source locates, unavailable anc
   expect(await scanDisclosure(), 'light theme: success and amber attribution badges').toEqual([]);
   await page.emulateMedia({colorScheme: 'dark'});
   await expect(page.locator('html'), 'the system theme follows the emulated dark scheme').toHaveClass(/\bdark\b/);
+  // Controls fade between themes (transition-colors): scan the settled colours, not a frame of the fade.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished)));
   expect(await scanDisclosure(), 'dark theme: success and amber attribution badges').toEqual([]);
   await page.emulateMedia({colorScheme: 'light'});
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
@@ -441,8 +443,17 @@ test.describe('coarse pointer', () => {
     await expect(handle).toBeVisible();
     expect((await handle.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(24);
     for (const action of [rowFor(page, workspace.coordinates[0].label).getByRole('button', {name: 'Accept extraction', exact: true}), toolbar(page).getByRole('button', {name: 'Next pending question', exact: true})]) {
-      const box = await action.boundingBox();
-      expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+      // The painted control is smaller than its target: ask what a finger 21px off centre hits.
+      const missed = await action.evaluate(el => {
+        el.scrollIntoView({block: 'center'});
+        const {left, top, width, height} = el.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + height / 2];
+        return [[-21, 0], [21, 0], [0, -21], [0, 21]].filter(([dx, dy]) => {
+          const hit = document.elementFromPoint(x + dx, y + dy);
+          return !(hit && el.contains(hit));
+        });
+      });
+      expect(missed, `${await action.getAttribute('aria-label')} misses its 44px target at these offsets`).toEqual([]);
     }
   });
 });

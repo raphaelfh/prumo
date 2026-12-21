@@ -54,3 +54,12 @@ describe('Tooltip', () => {
     expect(classes.some((c) => c.includes('zoom-') || c.includes('slide-in'))).toBe(false);
   });
 });
+
+describe('tooltip contents', () => {
+  it('no component keeps the page-background text colour, which vanishes on the raised surface', () => {
+    const sources = import.meta.glob('/frontend/components/**/*.tsx', {query: '?raw', import: 'default', eager: true}) as Record<string, string>;
+    expect(Object.keys(sources).length).toBeGreaterThan(100);
+    const offenders = Object.entries(sources).filter(([path, src]) => !path.includes('.test.') && src.includes('text-background/')).map(([path]) => path);
+    expect(offenders).toEqual([]);
+  });
+});
