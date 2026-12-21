@@ -22,8 +22,16 @@ from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.prisma import PrismaCountsRead, PrismaReasonCount, PrismaSourceCount
-from app.services.screening_outcome import AssignmentState
+from app.schemas.prisma import (
+    PrismaCountsRead,
+    PrismaExternalGroup,
+    PrismaReasonCount,
+    PrismaSourceCount,
+)
+from app.services import study_service
+from app.services.external_selection_service import never_enrolled_groups
+from app.services.prisma_invariants import invariant_violations
+from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_review_service import assignment_states, full_text_candidates
 from app.services.screening_settings import reviewer_count_of
 
@@ -38,6 +46,7 @@ _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 @dataclass(frozen=True)
 class ScreeningBox:
     screened: int
+    decided: int
     excluded: int
     excluded_by_reason: dict[str, int]
     excluded_reasons_differ: int
@@ -52,11 +61,12 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
     identically (to ``screened`` only).
     """
     by_reason: Counter[str] = Counter()
-    excluded = differ = without_reason = sought = 0
+    decided = excluded = differ = without_reason = sought = 0
     for state in states:
         outcome = state.outcome
         if outcome is None:
             continue
+        decided += 1
         if outcome.decision == "exclude":
             excluded += 1
             if outcome.reasons_differ:
@@ -69,6 +79,7 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
             sought += 1
     return ScreeningBox(
         screened=len(states),
+        decided=decided,
         excluded=excluded,
         excluded_by_reason=dict(by_reason),
         excluded_reasons_differ=differ,
@@ -100,7 +111,7 @@ def reports_box(states: Sequence[AssignmentState]) -> ReportsBox:
             without_outcome += 1
         elif outcome.decision == "not_retrieved":
             not_retrieved += 1
-        elif outcome.decision == "include":
+        elif is_include(state):
             included += 1
         elif outcome.exclusion_reason:
             by_reason[outcome.exclusion_reason] += 1
@@ -226,7 +237,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
-    + screened``. Invariant: identified >= total - removed while no PMID is
+    + externally_selected + screened`` and
+    ``screened_decided == excluded + sought_for_retrieval``. Invariant: identified >= total - removed while no PMID is
     linked by PubMed sync events to two project articles (``articles`` has no
     unique (project_id, pmid)), so ``duplicates_removed`` is never negative;
     it is not clamped, so a break of the invariant shows.
@@ -252,14 +264,24 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
     reports = await _reports_fields(db, project_id, project_settings, ta_reviewer_count)
+    groups = await never_enrolled_groups(db, project_id)
+    externally_selected = sum(count for _, _, count in groups)
 
-    return PrismaCountsRead(
+    figure = await study_service.studies_figure(db, project_id, project_settings)
+
+    read = PrismaCountsRead(
         identified=identified,
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - enrolled - removed,
+        other_removed=total - enrolled - removed - externally_selected,
+        externally_selected=externally_selected,
+        externally_selected_groups=[
+            PrismaExternalGroup(source=source, selected_on=on, count=count)
+            for source, on, count in groups
+        ],
         screened=box.screened,
+        screened_decided=box.decided,
         excluded=box.excluded,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),
         excluded_reasons_differ=box.excluded_reasons_differ,
@@ -267,5 +289,11 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         sought_for_retrieval=box.sought_for_retrieval,
         ta_included=ta_decisions["include"],
         ta_maybe=ta_decisions["maybe"],
+        studies_included=figure.studies_included,
+        studies_reconciled_at=figure.reconciled_at,
+        studies_reconciled_reports=figure.reports_at_verification,
+        studies_current_reports=figure.reports_now,
+        invariant_violations=[],
         **reports,
     )
+    return read.model_copy(update={"invariant_violations": invariant_violations(read)})

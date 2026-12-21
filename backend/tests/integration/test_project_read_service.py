@@ -85,6 +85,7 @@ async def test_project_overview_counts_and_details(db_session):
         "search_strategy",
         "eligibility_criteria",
         "study_design",
+        "protocol_metadata",
         "review_keywords",
         "review_context",
     }

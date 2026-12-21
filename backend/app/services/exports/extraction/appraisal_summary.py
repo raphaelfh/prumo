@@ -58,6 +58,26 @@ _DISPOSITION_LABELS_CF: frozenset[str] = frozenset(
 )
 
 
+def judgment_tone(label: str | None) -> str:
+    """Traffic-light tone of a rendered judgment label: ``high|unclear|low|none``.
+
+    Blank and coded dispositions ("No information", "Not applicable", "Not
+    evaluated") are ``none``, as in the worst-case rollup; ``low`` is the only
+    green; every other label that is not clearly high (including a novel one)
+    reads ``unclear``, so an unknown vocabulary never shows as a green light.
+    """
+    if label is None or not str(label).strip():
+        return "none"
+    folded = str(label).strip().casefold()
+    if folded in _DISPOSITION_LABELS_CF:
+        return "none"
+    if folded in _SEVERITY_RANK[:3]:
+        return "high"
+    if folded == "low":
+        return "low"
+    return "unclear"
+
+
 def _verdict_rank(verdict: Any) -> int:
     """Severity rank for one verdict; higher == worse. Blank == -1 (ignored).
 

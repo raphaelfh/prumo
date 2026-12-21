@@ -30,14 +30,14 @@ import {t} from '@/lib/copy';
 
 const LLAMA = {id: 'c1', provider: 'llama_cloud', has_api_key: true} as never;
 let invalidateSpy: ReturnType<typeof vi.spyOn>;
-const PROJECT = {name: 'p', eligibility_criteria: null, study_design: null, review_keywords: [], settings: {}};
+const PROJECT = {name: 'p', settings: {}};
 
 function renderSection(isManager: boolean) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   invalidateSpy = vi.spyOn(client, 'invalidateQueries');
   return render(
     <QueryClientProvider client={client}>
-      <AdvancedSettingsSection project={PROJECT} onChange={vi.fn()} projectId="p1" isManager={isManager} />
+      <AdvancedSettingsSection project={PROJECT} projectId="p1" isManager={isManager} />
     </QueryClientProvider>,
   );
 }
@@ -74,16 +74,22 @@ describe('AdvancedSettingsSection — llama_cloud key from connections', () => {
     expect(screen.getByRole('switch').getAttribute('aria-describedby')).toContain(sentence.id);
   });
 
-  it('renders one flat group of rows, then a destructive Danger zone', () => {
+  it('renders parsing and a destructive Danger zone (eligibility/keywords moved to Protocol)', () => {
     vi.mocked(fetchMyConnections).mockResolvedValue({ok: true, data: []});
     renderSection(true);
     const headings = screen.getAllByRole('heading', {level: 2});
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent(t('project', 'advancedCardDangerTitle'));
     expect(headings[0]).toHaveClass('text-destructive');
-    expect(screen.getByLabelText(t('project', 'advancedAdditionalNotesLabel'))).toHaveAttribute('id', 'eligibility_notes');
-    expect(screen.getByRole('button', {name: t('project', 'advancedDeleteProjectButton')})).toBeInTheDocument();
+    expect(screen.queryByLabelText(t('project', 'advancedAdditionalNotesLabel'))).toBeNull();
+    expect(screen.getByRole('button', {name: t('project', 'advancedDeleteProjectButton')})).not.toBeDisabled();
     expect(t('parsing', 'highQualityHint')).toMatch(/Applies to newly ingested PDFs\.$/);
+  });
+
+  it('disables the Delete project button for non-managers', () => {
+    vi.mocked(fetchMyConnections).mockResolvedValue({ok: true, data: []});
+    renderSection(false);
+    expect(screen.getByRole('button', {name: t('project', 'advancedDeleteProjectButton')})).toBeDisabled();
   });
 });
 
@@ -133,24 +139,5 @@ describe('AdvancedSettingsSection — delete project through the API', () => {
     );
     expect(navigateMock).not.toHaveBeenCalled();
     expect(invalidateSpy).not.toHaveBeenCalled();
-  });
-});
-
-describe('AdvancedSettingsSection — rows sent to the AI say so', () => {
-  beforeEach(() => vi.mocked(fetchMyConnections).mockResolvedValue({ok: true, data: []}));
-
-  it('the hint reaches the inclusion and exclusion inputs', () => {
-    renderSection(true);
-    const hint = t('project', 'advancedSentToAiHint');
-    expect(hint).not.toBe('');
-    expect(screen.getByLabelText(t('project', 'advancedInclusionLabel'))).toHaveAccessibleDescription(hint);
-    expect(screen.getByLabelText(t('project', 'advancedExclusionLabel'))).toHaveAccessibleDescription(hint);
-  });
-
-  it('the study-types row keeps its text and appends the hint', () => {
-    renderSection(true);
-    expect(screen.getByLabelText(t('project', 'advancedCardStudyTypesTitle'))).toHaveAccessibleDescription(
-      `${t('project', 'advancedCardStudyTypesDesc')} ${t('project', 'advancedSentToAiHint')}`,
-    );
   });
 });

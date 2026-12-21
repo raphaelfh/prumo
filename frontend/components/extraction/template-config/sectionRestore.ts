@@ -18,7 +18,7 @@
  * and they are only checkable if they are testable without a network.
  */
 import type {TemplateEntityTypeWithFields} from '@/hooks/extraction/useTemplateEntityTypes';
-import type {ExtractionFieldInsert} from '@/types/extraction';
+import type {AnalysisRole, ExtractionFieldInsert} from '@/types/extraction';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {normalizeOptions, type OptionItem} from '@/lib/extraction/options';
 
@@ -59,6 +59,10 @@ interface CapturedField {
   allowsNotApplicable: boolean;
   allowsNotEvaluated: boolean;
   allowsNoInformation: boolean;
+  /** 0101: the analysis mapping rides Undo, or restoring a section would
+   * silently unmap its fields. */
+  analysisRole: AnalysisRole | null;
+  measure: string | null;
   validationSchema: Record<string, unknown>;
   sortOrder: number;
 }
@@ -130,6 +134,8 @@ function capture(entityType: TemplateEntityTypeWithFields): CapturedSection {
           // Defaults TRUE when absent (migration 0062): dropping it would make
           // Undo silently switch the marker back ON for every restored field.
           allowsNoInformation: field.allows_no_information !== false,
+          analysisRole: field.analysis_role ?? null,
+          measure: field.measure ?? null,
           validationSchema: (field.validation_schema ?? {}) as Record<string, unknown>,
           sortOrder: field.sort_order ?? 0,
         };
@@ -164,6 +170,8 @@ interface ReplayDeps {
     allows_not_applicable: boolean;
     allows_not_evaluated: boolean;
     allows_no_information: boolean;
+    analysis_role: AnalysisRole | null;
+    measure: string | null;
     validation_schema: Record<string, unknown>;
     sort_order: number;
   }) => Promise<{ok: true; data: unknown} | {ok: false; error: Error}>;
@@ -228,6 +236,8 @@ export async function replaySection(
         allows_not_applicable: field.allowsNotApplicable,
         allows_not_evaluated: field.allowsNotEvaluated,
         allows_no_information: field.allowsNoInformation,
+        analysis_role: field.analysisRole,
+        measure: field.measure,
         validation_schema: field.validationSchema,
         sort_order: field.sortOrder,
       });

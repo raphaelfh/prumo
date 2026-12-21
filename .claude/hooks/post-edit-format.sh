@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PostToolUse formatter: ruff for *.py, eslint --fix for *.ts/*.tsx.
-# Closes the documented local-vs-CI divergence (make lint-backend skips
-# `ruff format --check`, CI runs it).
+# PostToolUse formatter (Claude Code; also invoked by Antigravity via
+# scripts/hooks/agy-adapter.sh): ruff for *.py, eslint --fix for *.ts/*.tsx.
+# Keeps edits formatted inline; CI and `make lint-backend` enforce the same rules.
 
 set -u
 

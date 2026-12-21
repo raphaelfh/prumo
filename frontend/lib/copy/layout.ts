@@ -24,16 +24,16 @@ export const layout = {
     sectionReview: 'Review',
     sectionWorkspace: 'Workspace',
     navOverview: 'Overview',
+    navProtocol: 'Protocol',
     navArticles: 'Articles',
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',
     navQualityAssessment: 'Quality assessment',
-    navPrismaReport: 'PRISMA report',
+    navReporting: 'Reporting',
     navSettings: 'Configuration',
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',
-    comingSoonBody: 'This area is being built and will be available shortly.',
 
     // Theme toggle
     themeToggleLight: 'Switch to dark theme',

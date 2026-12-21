@@ -404,34 +404,6 @@ export async function selectAllProjectArticles<T extends {id: string}>(
 }
 
 // ---------------------------------------------------------------------------
-// ArticleExtractionTable: article list load
-// ---------------------------------------------------------------------------
-
-export interface ArticleTableRow {
-  id: string;
-  title: string;
-  authors: string[] | null;
-  publication_year: number | null;
-  created_at: string;
-}
-
-/**
- * Load articles for the ArticleExtractionTable.
- */
-export function loadExtractionTableArticles(
-  projectId: string,
-): Promise<ErrorResult<ArticleTableRow[]>> {
-  return toResult(
-    () =>
-      selectAllProjectArticles<ArticleTableRow>(
-        projectId,
-        'id, title, authors, publication_year, created_at',
-      ),
-    'articlesService.loadExtractionTableArticles',
-  );
-}
-
-// ---------------------------------------------------------------------------
 // HITLArticleTable: project-scoped article list
 // ---------------------------------------------------------------------------
 

@@ -1,0 +1,207 @@
+/**
+ * PRISMA 2020 flow model: a pure layout over the server's counts. It prints the
+ * numbers it is given and does no arithmetic of its own; whether they add up is
+ * the server's `invariant_violations`, checked before this runs.
+ */
+import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
+import {prismaSourceLabel} from '@/lib/screening/prismaSource';
+import type {PrismaCountsRead} from '@/services/screeningService';
+
+export interface FlowBox {
+  id: string;
+  title: string;
+  lines: string[];
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface FlowArrow {
+  from: string;
+  to: string;
+}
+
+export interface FlowModel {
+  boxes: FlowBox[];
+  arrows: FlowArrow[];
+  width: number;
+  height: number;
+  /** One sentence per box, for the text alternative. */
+  alt: string[];
+}
+
+const WIDTH = 760;
+const LEFT = {x: 20, w: 300};
+const RIGHT = {x: 400, w: 340};
+const LINE = 16;
+const PAD = 12;
+const GAP = 28;
+/** Widest label that fits the narrow column at 12px; the count is never clipped. */
+const MAX_LABEL = 36;
+
+function clip(label: string): string {
+  return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
+}
+
+/** A box line: the clipped text for the SVG and the full text for the text alternative. */
+type Line = string | {box: string; full: string};
+
+const boxText = (l: Line): string => (typeof l === 'string' ? l : l.box);
+const fullText = (l: Line): string => (typeof l === 'string' ? l : l.full);
+
+interface Spec {
+  id: string;
+  title: string;
+  lines: Line[];
+  col: 'left' | 'right';
+  row: number;
+}
+
+function reasonLines(items: {reason: string; count: number}[]): Line[] {
+  return items.map((i) => ({
+    box: fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}),
+    full: fill(t('reporting', 'lineReasonCount'), {reason: i.reason, n: i.count}),
+  }));
+}
+
+function sourceLine(source: string, n: number): Line {
+  return {
+    box: fill(t('reporting', 'lineSource'), {source: clip(source), n}),
+    full: fill(t('reporting', 'lineSource'), {source, n}),
+  };
+}
+
+function specs(c: PrismaCountsRead): Spec[] {
+  const ftOn = c.reports_assessed !== null;
+  const inProgress = c.full_text_in_progress === true;
+  // While full text runs the Counts view prints "In progress", never a partial figure.
+  const ftNum = (n: number | null): number | string => (inProgress ? t('screening', 'prismaInProgress') : (n ?? 0));
+  const reasonBreakdown: {reason: string; count: number}[] = [
+    ...c.excluded_by_reason,
+    {reason: t('screening', 'prismaReasonsDiffer'), count: c.excluded_reasons_differ},
+    {reason: t('screening', 'prismaNoReason'), count: c.excluded_without_reason},
+  ];
+  const reportReasons = c.reports_excluded_by_reason ?? [];
+  const reportsExcludedTotal = reportReasons.reduce((sum, r) => sum + r.count, 0);
+
+  const out: Spec[] = [
+    {
+      id: 'identification', title: t('reporting', 'boxIdentification'), col: 'left', row: 0,
+      lines: [
+        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source), s.count)),
+        fill(t('reporting', 'lineTotal'), {n: c.identified_total}),
+      ],
+    },
+    {
+      id: 'removed', title: t('reporting', 'boxRemoved'), col: 'right', row: 0,
+      lines: [
+        fill(t('reporting', 'lineDuplicates'), {n: c.duplicates_removed}),
+        fill(t('reporting', 'lineOther'), {n: c.other_removed}),
+        fill(t('reporting', 'lineNotFound'), {n: c.records_not_found}),
+      ],
+    },
+    {
+      id: 'screened', title: t('reporting', 'boxScreened'), col: 'left', row: 1,
+      lines: [
+        fill(t('reporting', 'lineScreened'), {n: c.screened}),
+        fill(t('reporting', 'lineDecided'), {n: c.screened_decided}),
+        ...(ftOn ? [] : [fill(t('reporting', 'lineMaybe'), {n: c.ta_maybe})]),
+      ],
+    },
+    {
+      id: 'excluded', title: t('reporting', 'boxExcluded'), col: 'right', row: 1,
+      lines: [
+        fill(t('reporting', 'lineRecords'), {n: c.excluded}),
+        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0)),
+      ],
+    },
+  ];
+
+  let includedRow = 2;
+  if (ftOn) {
+    out.push(
+      {id: 'sought', title: t('reporting', 'boxSought'), col: 'left', row: 2,
+        lines: [fill(t('reporting', 'lineReports'), {n: ftNum(c.sought_for_retrieval)})]},
+      {id: 'not_retrieved', title: t('reporting', 'boxNotRetrieved'), col: 'right', row: 2,
+        lines: [fill(t('reporting', 'lineReports'), {n: ftNum(c.reports_not_retrieved)})]},
+      {id: 'assessed', title: t('reporting', 'boxAssessed'), col: 'left', row: 3,
+        lines: [
+          fill(t('reporting', 'lineReports'), {n: ftNum(c.reports_assessed)}),
+          ...(inProgress ? [t('reporting', 'lineInProgress')] : []),
+        ]},
+      {id: 'reports_excluded', title: t('reporting', 'boxReportsExcluded'), col: 'right', row: 3,
+        lines: [
+          fill(t('reporting', 'lineReports'), {n: ftNum(reportsExcludedTotal)}),
+          ...(inProgress ? [] : reasonLines(reportReasons.filter((r) => r.count > 0))),
+        ]},
+    );
+    includedRow = 4;
+  }
+
+  out.push({
+    id: 'included', title: t('reporting', 'boxIncluded'), col: 'left', row: includedRow,
+    lines: [
+      c.studies_included === null
+        ? t('reporting', 'lineStudiesUnverified')
+        : fill(t('reporting', 'lineStudies'), {n: c.studies_included}),
+      fill(t('reporting', 'lineReports'), {n: ftOn ? ftNum(c.reports_included) : c.ta_included}),
+    ],
+  });
+
+  if (c.externally_selected > 0) {
+    out.push({
+      id: 'external', title: t('reporting', 'boxExternal'), col: 'right', row: includedRow,
+      lines: [
+        fill(t('reporting', 'lineReports'), {n: c.externally_selected}),
+        ...c.externally_selected_groups.map((g) => sourceLine(g.source, g.count)),
+        t('reporting', 'lineBeforeSelection'),
+      ],
+    });
+  }
+  return out;
+}
+
+export function buildFlow(c: PrismaCountsRead): FlowModel {
+  const list = specs(c);
+  const rows = Math.max(...list.map((s) => s.row)) + 1;
+  const heights = Array.from({length: rows}, (_, r) =>
+    Math.max(...list.filter((s) => s.row === r).map((s) => PAD * 2 + LINE * (1 + s.lines.length))),
+  );
+  const tops: number[] = [];
+  heights.reduce((y, h, r) => {
+    tops[r] = y;
+    return y + h + GAP;
+  }, 20);
+
+  const boxes: FlowBox[] = list.map((s) => ({
+    id: s.id,
+    title: s.title,
+    lines: s.lines.map(boxText),
+    x: s.col === 'left' ? LEFT.x : RIGHT.x,
+    y: tops[s.row],
+    w: s.col === 'left' ? LEFT.w : RIGHT.w,
+    h: heights[s.row],
+  }));
+
+  const left = boxes.filter((b) => b.x === LEFT.x);
+  const arrows: FlowArrow[] = [
+    ...left.slice(1).map((b, i) => ({from: left[i].id, to: b.id})),
+    ...boxes
+      .filter((b) => b.x === RIGHT.x)
+      .map((b) => {
+        const sameRow = left.find((l) => l.y === b.y);
+        // The external selection joins the included set; every other side box branches off.
+        return b.id === 'external' ? {from: b.id, to: sameRow?.id ?? left[0].id} : {from: sameRow?.id ?? left[0].id, to: b.id};
+      }),
+  ];
+
+  return {
+    boxes,
+    arrows,
+    width: WIDTH,
+    height: tops[rows - 1] + heights[rows - 1] + 20,
+    alt: list.map((s) => `${s.title}. ${s.lines.map(fullText).join('. ')}.`),
+  };
+}

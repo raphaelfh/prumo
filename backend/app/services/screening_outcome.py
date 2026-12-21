@@ -38,6 +38,7 @@ class CurrentDecision:
     exclusion_reason: str | None
     created_at: datetime
     rationale: str | None = None
+    ai_visible_at_decision: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +49,7 @@ class CurrentRuling:
     decision: ScreeningDecisionValue
     exclusion_reason: str | None
     created_at: datetime
+    ai_visible_at_decision: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +68,20 @@ class AssignmentState:
 
 _PENDING = AssignmentState("pending", None)
 _CONFLICT = AssignmentState("conflict", None)
+
+
+def is_include(state: AssignmentState) -> bool:
+    """THE included-outcome test: a decided state whose outcome is ``include``.
+
+    Pending, conflict, maybe, exclude and not_retrieved are never included, so
+    a conflict reads like a pending record. Every included count and set asks this.
+    """
+    return state.outcome is not None and state.outcome.decision == "include"
+
+
+def is_exclude(state: AssignmentState) -> bool:
+    """THE excluded-outcome test: a decided state whose outcome is ``exclude``."""
+    return state.outcome is not None and state.outcome.decision == "exclude"
 
 
 def derive_state(

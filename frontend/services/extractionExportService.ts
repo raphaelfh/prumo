@@ -9,7 +9,10 @@
  */
 
 import {apiBlobClient, apiClient} from "@/integrations/api/client";
+import {toResult, type ErrorResult} from "@/lib/error-utils";
 import type {
+    ExtractionExportPreview,
+    ExtractionExportPreviewRequest,
     ExtractionExportRequest,
     ExtractionExportStatus,
     StartExtractionExportResult,
@@ -62,3 +65,14 @@ export async function getExportStatus(
     return apiClient<ExtractionExportStatus>(statusEndpoint(projectId, jobId));
 }
 
+
+/** What an export would include for `request`: counts, and the omitted articles when asked. */
+export function previewExport(
+    projectId: string,
+    request: ExtractionExportPreviewRequest,
+): Promise<ErrorResult<ExtractionExportPreview>> {
+    return toResult(
+        () => apiClient<ExtractionExportPreview>(`${endpointBase(projectId)}/preview`, {method: "POST", body: request}),
+        "extractionExportService.previewExport",
+    );
+}

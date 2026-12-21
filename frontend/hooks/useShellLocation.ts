@@ -1,20 +1,16 @@
 /**
  * The shell's single source of truth, derived from the URL.
  *
- * AppShell must NOT consume ProjectContext: ProjectProvider writes `?tab=` to
- * the URL in a mount effect, and its own source comment warns that mounting it
- * around a component that redirects on mount clobbers the redirect. The
- * provider therefore stays wrapping ProjectView alone, and everything above it
- * — shell, sidebar, breadcrumb, section-view switcher — reads the URL instead.
+ * AppShell must NOT consume ProjectContext: the provider wraps ProjectView
+ * alone and everything above it — shell, sidebar, breadcrumb, section-view
+ * switcher — reads the URL through `resolveProjectSection`, the same rule the
+ * provider uses. `frontend/test/projectSectionNav.test.tsx` pins that AppShell
+ * never imports it.
  * See docs/superpowers/specs/2026-09-07-projects-hub-shell-design.md §3.1.
  */
 import {matchPath, useLocation, useSearchParams} from 'react-router';
-import {sidebarItems, type SidebarTabId} from '@/components/layout/sidebarConfig';
-
-/** Mirrors ProjectContext's own fallback, so the two never disagree. */
-export const DEFAULT_PROJECT_TAB: SidebarTabId = 'articles';
-
-const VALID_SECTIONS = new Set<string>(sidebarItems.map((item) => item.id));
+import type {SidebarTabId} from '@/components/layout/sidebarConfig';
+import {resolveProjectSection} from '@/lib/projectSection';
 
 export interface ShellLocation {
   /** Non-null on `/projects/:projectId` and anything nested under it. */
@@ -36,10 +32,7 @@ export function useShellLocation(): ShellLocation {
     return {projectId: null, activeSection: null};
   }
 
-  const tab = searchParams.get('tab');
-  const activeSection = tab !== null && VALID_SECTIONS.has(tab)
-    ? (tab as SidebarTabId)
-    : DEFAULT_PROJECT_TAB;
+  const activeSection = resolveProjectSection(searchParams);
 
   return {projectId, activeSection};
 }

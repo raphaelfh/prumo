@@ -8,7 +8,9 @@
 import {renderHook} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 import {MemoryRouter} from 'react-router';
-import {DEFAULT_PROJECT_TAB, useShellLocation} from '@/hooks/useShellLocation';
+import {useShellLocation} from '@/hooks/useShellLocation';
+import {resolveProjectSection} from '@/lib/projectSection';
+import {sidebarItems} from '@/components/layout/sidebarConfig';
 
 function at(path: string) {
   return renderHook(() => useShellLocation(), {
@@ -26,7 +28,7 @@ describe('useShellLocation', () => {
   });
 
   it('matches a bare project route', () => {
-    expect(at('/projects/p1')).toEqual({projectId: 'p1', activeSection: DEFAULT_PROJECT_TAB});
+    expect(at('/projects/p1')).toEqual({projectId: 'p1', activeSection: 'articles'});
   });
 
   it('reads the section from ?tab=', () => {
@@ -34,15 +36,20 @@ describe('useShellLocation', () => {
   });
 
   it('falls back to the default section for an unknown ?tab=', () => {
-    expect(at('/projects/p1?tab=bogus')).toEqual({projectId: 'p1', activeSection: DEFAULT_PROJECT_TAB});
+    expect(at('/projects/p1?tab=bogus')).toEqual({projectId: 'p1', activeSection: 'articles'});
   });
 
   it('matches nested run routes at any depth', () => {
-    expect(at('/projects/p1/extraction/a9')).toEqual({projectId: 'p1', activeSection: DEFAULT_PROJECT_TAB});
+    expect(at('/projects/p1/extraction/a9')).toEqual({projectId: 'p1', activeSection: 'articles'});
     expect(at('/projects/p1/articles/a9/quality-assessment/t3')).toMatchObject({projectId: 'p1'});
   });
 
   it('does not treat a settings ?tab= as a project section', () => {
     expect(at('/settings?tab=integrations').activeSection).toBeNull();
+  });
+
+  it.each(sidebarItems.map((item) => item.id))('agrees with resolveProjectSection for every sidebar id: %s', (id) => {
+    const query = `tab=${id}`;
+    expect(at(`/projects/p1?${query}`).activeSection).toBe(resolveProjectSection(new URLSearchParams(query)));
   });
 });

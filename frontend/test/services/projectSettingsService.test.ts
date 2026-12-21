@@ -76,6 +76,7 @@ describe('toDetailsFields', () => {
       review_context: undefined,
       eligibility_criteria: {inclusion: ['a'], exclusion: ['b'], notes: 'n'},
       study_design: {types: ['RCT'], notes: 'm'},
+      protocol_metadata: undefined,
       review_keywords: undefined,
     });
   });

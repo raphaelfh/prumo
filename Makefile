@@ -189,7 +189,7 @@ install: install-backend install-frontend ## Instala todas as dependências
 
 install-backend: ## Instala dependências do backend
 	@echo "$(GREEN)📦 Instalando dependências do Backend...$(NC)"
-	@cd $(BACKEND_DIR) && uv sync
+	@cd $(BACKEND_DIR) && uv sync --extra dev
 
 install-frontend: ## Instala dependências do frontend
 	@echo "$(GREEN)📦 Instalando dependências do Frontend...$(NC)"
@@ -236,6 +236,7 @@ reset-db: ## Reseta o banco de dados do Supabase (CUIDADO: apaga todos os dados)
 db-migrate: ## Aplica todas as migrações pendentes (alembic upgrade head)
 	@echo "$(GREEN)🧬 Aplicando migrações Alembic...$(NC)"
 	@cd $(BACKEND_DIR) && env -u DATABASE_URL -u SUPABASE_DATABASE_URL uv run alembic upgrade head
+	@cd $(BACKEND_DIR) && env -u DATABASE_URL -u SUPABASE_DATABASE_URL uv run python -m app.infrastructure.privileges apply
 
 db-rollback: ## Reverte a última migração (alembic downgrade -1)
 	@echo "$(YELLOW)⏪ Revertendo última migração...$(NC)"

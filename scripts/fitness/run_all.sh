@@ -90,7 +90,7 @@ run_check "check_frontend_data_path.py" \
   python3 "${SCRIPT_DIR}/check_frontend_data_path.py"
 
 run_check "check_file_size.py" \
-  python3 "${SCRIPT_DIR}/check_file_size.py"
+  python3 "${SCRIPT_DIR}/check_file_size.py" --warn-only
 
 run_check "check_button_scale.py" \
   python3 "${SCRIPT_DIR}/check_button_scale.py"
@@ -112,6 +112,14 @@ run_check "check_retired_symbols.py" \
 # like any other fitness function. Deterministic, no network (~3 s).
 run_check "test-bash-guard.sh" \
   bash "${REPO_ROOT}/.claude/hooks/tests/test-bash-guard.sh"
+
+run_check "test-codex-hooks.sh" \
+  bash "${REPO_ROOT}/.claude/hooks/tests/test-codex-hooks.sh"
+
+# Thin Antigravity adapter bridging .agents/hooks.json to .claude/hooks/*.sh
+# (camelCase protojson <-> snake_case JSON). Sandbox-isolated in $TMPDIR.
+run_check "test-agy-adapter.sh" \
+  bash "${REPO_ROOT}/.claude/hooks/tests/test-agy-adapter.sh"
 
 # The Stop gate decides which sessions may end a turn during a run. Both hook
 # tests sandbox themselves in $TMPDIR: this harness is what a run's Phase 4

@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
-import {screeningErrorMessage} from '@/lib/screening/errors';
+import {aiRunErrorMessage, screeningErrorMessage} from '@/lib/screening/errors';
 
 // Every code the screening map translates; Tasks 11–12 append theirs.
 const MAPPED_CODES = [
@@ -20,6 +20,13 @@ const MAPPED_CODES = [
   'SCREENING_PHASE_ADVANCED',
   'SCREENING_DECISION_NOT_IN_PHASE',
   'SCREENING_REASON_REQUIRED',
+  'SCREENING_AI_SUGGESTION_STALE',
+  'SCREENING_AI_RUN_ACTIVE',
+  'SCREENING_AI_NO_PROTOCOL',
+  'SCREENING_AI_NOTHING_TO_RUN',
+  'SCREENING_AI_NO_ACTIVE_RUN',
+  'SCREENING_AI_VISIBLE_LOCKED',
+  'MISSING_API_KEY',
 ];
 
 describe('screeningErrorMessage', () => {
@@ -66,5 +73,30 @@ describe('screeningErrorMessage', () => {
     ['SCREENING_REASON_REQUIRED', 'Pick an exclusion reason.'],
   ])('words %s', (code, text) => {
     expect(screeningErrorMessage(new ApiError(code, 'x', 409))).toBe(text);
+  });
+});
+
+describe('aiRunErrorMessage', () => {
+  it('fills the cap from the refusal details', () => {
+    const error = new ApiError('SCREENING_AI_RUN_TOO_LARGE', 'x', 409, undefined, {count: 5200, limit: 5000});
+    const message = aiRunErrorMessage(error);
+    expect(message).toContain('5,200');
+    expect(message).toContain('5,000');
+    expect(message).not.toContain('{{');
+  });
+
+  it('falls back to the generic cap wording without details', () => {
+    const message = aiRunErrorMessage(new ApiError('SCREENING_AI_RUN_TOO_LARGE', 'x', 409));
+    expect(message).not.toContain('{{');
+  });
+
+  it('words an unavailable queue for the pre-screen, not the import', () => {
+    expect(aiRunErrorMessage(new ApiError('SERVICE_UNAVAILABLE', 'x', 503))).toMatch(/pre-screen/i);
+  });
+
+  it('delegates every other error to the screening wording', () => {
+    expect(aiRunErrorMessage(new ApiError('SCREENING_AI_RUN_ACTIVE', 'x', 409))).toBe(
+      screeningErrorMessage(new ApiError('SCREENING_AI_RUN_ACTIVE', 'x', 409)),
+    );
   });
 });

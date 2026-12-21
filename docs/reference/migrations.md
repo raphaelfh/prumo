@@ -91,7 +91,7 @@ every line, rewrite the docstring, split into one-change-per-file.
   ≤ 32 chars** (`alembic_version.version_num` is `character varying(32)`; an
   over-long id fails at *apply* time — breaking CI Backend Tests and the
   `alembic upgrade head` on deploy, and `--sql` offline does not
-  catch it). `.claude/rules/backend.md` enforces this.
+  catch it). `backend/AGENTS.md` enforces this.
 - `down_revision` points at the previous head — never branch.
 
 ## When to squash
@@ -231,7 +231,48 @@ Use `make db-fresh` after pulling main / after a structural refactor /
 before running an integration test suite that touches schema. It's
 idempotent w.r.t. seed and gives you a clean reproducible baseline in
 one command. The local stack is shared by every session and worktree, so
-a reset wipes theirs too: `.claude/rules/backend.md` § Local database.
+a reset wipes theirs too: `backend/AGENTS.md` § Local database.
+
+## Privilege manifest
+
+`backend/app/infrastructure/privileges/manifest.json` is the single source
+of truth for what `anon`, `authenticated` and PUBLIC hold on every non-extension table, sequence and function in `public`. A REVOKE
+in a migration is not durable on its own: `pg_restore --no-privileges` drops
+every ACL and Supabase's default privileges re-grant everything.
+
+- **Changing grants** (a new table, function or sequence, or a GRANT/REVOKE):
+  write the statements in the migration, apply it locally, then
+  `cd backend && uv run python -m app.infrastructure.privileges regenerate`
+  and commit the manifest diff. Regenerate only against a database built by
+  the migrations, never a restored one. The integration test
+  `test_privilege_manifest.py` fails on any difference, naming this command.
+- **Deploy**: the Dockerfile runs
+  `python -m app.infrastructure.privileges apply` after `alembic upgrade head`.
+  It revokes and grants until the live ACLs equal the manifest, in one
+  transaction, and exits non-zero on an object the manifest does not know
+  (or the reverse). A second run prints `privileges: no changes`. It also
+  refuses, with a clear message and exit 1, a column-level ACL, a grant option
+  held by `anon` or `authenticated`, a missing `anon`/`authenticated` role and
+  PostgreSQL older than 17 (the manifest names `MAINTAIN`). PUBLIC grants on
+  tables and sequences are revoked.
+- **`check`**: `python -m app.infrastructure.privileges check` prints the exact
+  statements `apply` would run and every blocking condition (unknown or missing
+  object, column ACL, grant option, an object owned by a role the connection is
+  not a member of). It runs in a read-only transaction, so it is safe against
+  production; exit 0 means nothing would change, 1 otherwise.
+- **Never granted to a client role**: trigger functions (they fire without a
+  grant) and `SECURITY DEFINER` functions to `anon` or PUBLIC; the
+  invariant tests hold whatever the manifest says. Extension-owned objects
+  (`pg_trgm` in `public`) are outside the manifest.
+- `alembic_version` is in the manifest with no client grants.
+- Migration 0102 also sets the migration role's default privileges so new
+  objects start closed to `anon` and (functions) PUBLIC, closes `anon` on every
+  table, and revokes TRUNCATE, TRIGGER, REFERENCES and MAINTAIN (not governed
+  by RLS) from `authenticated`.
+- The global `ALTER DEFAULT PRIVILEGES ... REVOKE EXECUTE ON FUNCTIONS FROM
+  PUBLIC` also applies to the functions of an extension created later by the
+  migration role, so a migration that adds an extension must grant what it
+  needs explicitly.
 
 ## RLS in migrations
 

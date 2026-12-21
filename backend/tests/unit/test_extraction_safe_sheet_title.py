@@ -14,6 +14,9 @@ def test_reserved_titles_are_the_spec_list() -> None:
         "Codebook",
         "Options",
         "History",
+        "Analysis",
+        "Dictionary",
+        "Omitted rows",
     )
 
 

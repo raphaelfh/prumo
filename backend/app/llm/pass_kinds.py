@@ -8,9 +8,14 @@ its prompt name through this map and nowhere else. An unknown name is a
 from typing import Literal
 
 from app.llm import entailment, verify
-from app.llm.prompts import entry_identification, quality_assessment, section_extraction
+from app.llm.prompts import (
+    entry_identification,
+    quality_assessment,
+    screening_title_abstract,
+    section_extraction,
+)
 
-PassKind = Literal["extract", "identify", "verify", "entailment"]
+PassKind = Literal["extract", "identify", "verify", "entailment", "screen"]
 
 PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     section_extraction.NAME: "extract",
@@ -18,4 +23,5 @@ PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     entry_identification.NAME: "identify",
     verify.NAME: "verify",
     entailment.NAME: "entailment",
+    screening_title_abstract.NAME: "screen",
 }

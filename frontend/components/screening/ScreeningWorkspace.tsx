@@ -4,8 +4,9 @@
  * and full text share it; the phase picks the records read, the status views,
  * the toolbar and the record panel.
  *
- * URL: `?article=` is the selection and `?status=` the status view (absent →
- * the role default, fixed once the first read lands; a view the phase lacks →
+ * URL: `?article=` is the selection, `?pdf=missing|attached` the full-text PDF
+ * filter, and `?status=` the status view (absent → the role default, or `all`
+ * under `?pdf=missing`, fixed once the first read lands; a view the phase lacks →
  * rewritten to that default); both are written with replace. A legacy
  * `?assignment=` is stripped on mount and opens nothing.
  * Local: whether the panel is open, maximized (controlled for the shell), the
@@ -36,6 +37,7 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {
   defaultStatusView,
   isReadOnly,
@@ -48,13 +50,17 @@ import {
 } from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
+import {BatchPdfAttachButton} from './BatchPdfAttachDialog';
 import {Notice} from './ScreeningParts';
 import {ScreeningRecordList} from './ScreeningRecordList';
 import {ScreeningRecordPanel} from './ScreeningRecordPanel';
 import {
   EnrollAllButton,
   ExportExcludedReportsButton,
+  MissingPdfsShortcut,
+  OpenIncludedReportsLink,
   PubMedImportButton,
+  SendBlockerNote,
   SendToFullTextButton,
   StartScreeningButton,
 } from './ScreeningToolbarActions';
@@ -105,16 +111,19 @@ export function ScreeningWorkspace({
   projectId,
   config,
   phase,
+  onOpenPubmedImport,
 }: {
   projectId: string;
   config: ScreeningConfigRead;
   phase: ScreeningPhase;
+  onOpenPubmedImport: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
   const statusParam = searchParams.get('status');
   const hasLegacyAssignment = searchParams.has('assignment');
   const fullText = phase === 'full_text';
+  const pdfFilter = fullText ? readPdfFilter(searchParams) : null;
   const phaseEnrolled = fullText ? config.full_text_enrolled : config.enrolled;
 
   const records = useScreeningRecords(
@@ -147,7 +156,12 @@ export function ScreeningWorkspace({
   if (defaultView === null && rows) {
     setDefaultView(phaseEnrolled === 0 ? 'all' : defaultStatusView(config, statusCounts(rows)));
   }
-  const status: StatusView = isStatusView(phase, statusParam) ? statusParam : (defaultView ?? 'all');
+  // The Missing PDFs count covers every row, so with no explicit view the list does too.
+  const status: StatusView = isStatusView(phase, statusParam)
+    ? statusParam
+    : pdfFilter === 'missing'
+      ? 'all'
+      : (defaultView ?? 'all');
 
   const updateParams = (mutate: (params: URLSearchParams) => void) =>
     setSearchParams(
@@ -233,6 +247,10 @@ export function ScreeningWorkspace({
     updateParams((params) => params.set('status', next));
     setKeepArticleIds(new Set());
   };
+  const changePdfFilter = (next: PdfFilter | null) => {
+    updateParams((params) => writePdfFilter(params, next));
+    setKeepArticleIds(new Set());
+  };
   /** A plain toggle flips one row; ⇧ checks every visible row from the last toggled one to this one. */
   const toggleRow = (row: ScreeningRecordRow, {shiftKey}: {shiftKey: boolean}) => {
     const visible = visibleRowsRef.current;
@@ -299,14 +317,25 @@ export function ScreeningWorkspace({
   const myLeft = rows ? progress(rows).myLeft : 0;
   const toolbarActions = fullText ? (
     <>
+      <OpenIncludedReportsLink projectId={projectId} />
       {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
+      {!config.can_manage && <SendBlockerNote config={config} />}
+      {rows && (
+        <MissingPdfsShortcut
+          count={missingPdfCount(rows)}
+          active={pdfFilter === 'missing'}
+          onToggle={() => changePdfFilter(pdfFilter === 'missing' ? null : 'missing')}
+        />
+      )}
+      {!readOnly && rows && <BatchPdfAttachButton projectId={projectId} rows={rows} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
     </>
   ) : (
     <>
+      <OpenIncludedReportsLink projectId={projectId} />
       {!readOnly && (
-        <PubMedImportButton projectId={projectId} canManage={config.can_manage} className="shrink-0" />
+        <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
       )}
       {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
         <EnrollAllButton
@@ -388,6 +417,8 @@ export function ScreeningWorkspace({
             onFiltersChange={() => setKeepArticleIds(new Set())}
             maximized={maximized}
             onOpenFullText={openFullText}
+            pdfFilter={pdfFilter}
+            onPdfFilterChange={changePdfFilter}
           />
         </div>
       </div>

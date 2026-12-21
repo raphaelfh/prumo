@@ -27,6 +27,10 @@ vi.mock("@/services/articleListService", () => ({
     deleteArticles: vi.fn(),
 }));
 
+vi.mock("@/services/externalSelectionService", () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
+}));
+
 vi.mock("@/hooks/useZoteroIntegration", () => ({
     useZoteroIntegration: () => ({isConfigured: true}),
 }));
@@ -62,8 +66,7 @@ function listElement(list: Article[], onArticlesChange: () => void) {
                 articles={list}
                 onArticleClick={vi.fn()}
                 projectId="p1"
-                onOpenZoteroDialog={vi.fn()}
-                onOpenRisDialog={vi.fn()}
+                onOpenImport={vi.fn()}
                 onOpenAddArticle={vi.fn()}
                 onArticlesChange={onArticlesChange}
             />

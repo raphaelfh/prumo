@@ -8,9 +8,12 @@ Feature: 009-extraction-excel-export. Contract:
 """
 
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.article_scope import ArticleScopeName
 
 
 class ExtractionExportMode(StrEnum):
@@ -19,13 +22,6 @@ class ExtractionExportMode(StrEnum):
     CONSENSUS = "consensus"
     SINGLE_USER = "single_user"
     ALL_USERS = "all_users"
-
-
-class ExtractionArticleScope(StrEnum):
-    """Universe of candidate articles to consider before mode eligibility."""
-
-    CURRENT_LIST = "current_list"
-    SELECTED_ONLY = "selected_only"
 
 
 class ExtractionExportShape(StrEnum):
@@ -39,6 +35,7 @@ class ExtractionExportShape(StrEnum):
     COMPLETE = "complete"
     DICTIONARY = "dictionary"
     PUBLICATION = "publication"
+    ANALYSIS = "analysis"
 
 
 class ExtractionExportRequest(BaseModel):
@@ -61,15 +58,18 @@ class ExtractionExportRequest(BaseModel):
             "reviewers if they hold the project manager role."
         ),
     )
-    article_scope: ExtractionArticleScope = Field(
-        default=ExtractionArticleScope.CURRENT_LIST,
-        description="Article universe before mode eligibility.",
+    scope: ArticleScopeName | None = Field(
+        default=None,
+        description=(
+            "Review scope the server resolves itself (included, all, external). When set it is "
+            "intersected with article_ids; an empty article_ids then means every article in scope."
+        ),
     )
     article_ids: list[UUID] = Field(
-        ...,
+        default_factory=list,
         description=(
-            "Candidate article ids (resolved by the caller per article_scope). "
-            "May be empty only when shape=dictionary."
+            "Candidate article ids. Optional when scope is set or shape=dictionary; "
+            "ids outside the scope are omitted."
         ),
     )
     include_ai_metadata: bool = Field(
@@ -89,9 +89,58 @@ class ExtractionExportRequest(BaseModel):
 
     @model_validator(mode="after")
     def _require_articles_unless_dictionary(self) -> "ExtractionExportRequest":
-        if not self.article_ids and self.shape is not ExtractionExportShape.DICTIONARY:
-            raise ValueError("article_ids must not be empty unless shape=dictionary.")
+        if (
+            not self.article_ids
+            and self.scope is None
+            and self.shape is not ExtractionExportShape.DICTIONARY
+        ):
+            raise ValueError(
+                "article_ids must not be empty unless shape=dictionary or scope is set."
+            )
         return self
+
+
+ExportOmitReason = Literal[
+    "outside_scope",
+    "no_run",
+    "pending",
+    "extract",
+    "consensus",
+    "cancelled",
+    "no_decisions_from_reviewer",
+]
+
+
+class ExportOmittedRead(BaseModel):
+    """One article an export would leave out, with the reason."""
+
+    article_id: UUID
+    reason: ExportOmitReason
+
+
+class ExtractionExportPreviewRequest(BaseModel):
+    """What an export would include; the same ids and eligibility the export itself uses."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    template_id: UUID
+    mode: ExtractionExportMode = ExtractionExportMode.CONSENSUS
+    reviewer_id: UUID | None = None
+    scope: ArticleScopeName
+    article_ids: list[UUID] = Field(default_factory=list)
+    include_omitted: bool = Field(
+        default=False,
+        description="When false only the counts are returned and omitted stays empty.",
+    )
+
+
+class ExtractionExportPreviewRead(BaseModel):
+    """Counts, and optionally the omitted articles, of a would-be export."""
+
+    scope: ArticleScopeName
+    resolved_count: int = Field(description="Reports in the scope after intersecting article_ids.")
+    exportable_count: int = Field(description="Of those, the reports the mode would write.")
+    omitted: list[ExportOmittedRead]
 
 
 class ExtractionExportStartedResponse(BaseModel):

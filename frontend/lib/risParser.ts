@@ -1,50 +1,19 @@
 /**
- * Parser for RIS files, mapping to articles table columns.
+ * Parser for RIS files, mapping to the RIS import request records.
  * RIS format: lines "TAG  - value"; records separated by "ER  - ".
  * Ref: https://en.wikipedia.org/wiki/RIS_(file_format)
  */
 
 import {t} from '@/lib/copy';
-import type {Json} from '@/integrations/supabase/types';
+import type {components} from '@/types/api/schema';
 
 export interface ParsedRisRecord {
     /** Tag → list of values (repeating tags like AU, KW accumulate) */
     fields: Record<string, string[]>;
 }
 
-/** Payload in snake_case for insert into articles (Supabase) */
-export interface ArticleInsertPayload {
-    project_id: string;
-    title: string;
-    abstract: string | null;
-    language: string | null;
-    publication_year: number | null;
-    publication_month: number | null;
-    publication_day: number | null;
-    journal_title: string | null;
-    journal_issn: string | null;
-    journal_eissn: string | null;
-    journal_publisher: string | null;
-    volume: string | null;
-    issue: string | null;
-    pages: string | null;
-    article_type: string | null;
-    publication_status: string | null;
-    open_access: boolean | null;
-    license: string | null;
-    doi: string | null;
-    pmid: string | null;
-    pmcid: string | null;
-    arxiv_id: string | null;
-    pii: string | null;
-    keywords: string[] | null;
-    authors: string[] | null;
-    mesh_terms: string[] | null;
-    url_landing: string | null;
-    url_pdf: string | null;
-    ingestion_source: string;
-    source_payload: Json;
-}
+/** One parsed reference in the shape the RIS import endpoint takes. */
+export type RisArticleRecord = components['schemas']['RisArticleRecord'];
 
 const RIS_TAG_REGEX = /^([A-Z0-9]{2})\s{2}-\s(.*)$/;
 
@@ -172,9 +141,10 @@ export function parseRisFile(content: string): ParsedRisRecord[] {
 }
 
 /**
- * Maps an RIS record to the insert payload for the articles table (snake_case).
+ * Maps an RIS record to the import endpoint's record (snake_case). The server
+ * adds the project, the provenance and the identity key.
  */
-export function mapRisRecordToArticle(record: ParsedRisRecord, projectId: string): ArticleInsertPayload {
+export function mapRisRecordToArticle(record: ParsedRisRecord): RisArticleRecord {
     const title = first(record, 'TI') ?? first(record, 'T1') ?? t('articles', 'risNoTitle');
     const authors = all(record, 'AU');
     const py = parseYear(first(record, 'PY'));
@@ -184,40 +154,27 @@ export function mapRisRecordToArticle(record: ParsedRisRecord, projectId: string
     const month = da.month ?? y1.month;
     const day = da.day ?? y1.day;
     const {url_landing, url_pdf} = buildUrls(record);
-    const keywords = buildKeywords(record);
 
     return {
-        project_id: projectId,
         title,
-        abstract: first(record, 'AB') ?? null,
-        language: first(record, 'LA') ?? null,
+        abstract: first(record, 'AB'),
+        language: first(record, 'LA'),
         publication_year: year,
         publication_month: month,
         publication_day: day,
-        journal_title: first(record, 'JO') ?? first(record, 'JF') ?? first(record, 'T2') ?? null,
-        journal_issn: first(record, 'SN') ?? null,
-        journal_eissn: null,
-        journal_publisher: first(record, 'PB') ?? null,
-        volume: first(record, 'VL') ?? null,
-        issue: first(record, 'IS') ?? null,
+        journal_title: first(record, 'JO') ?? first(record, 'JF') ?? first(record, 'T2'),
+        journal_issn: first(record, 'SN'),
+        journal_publisher: first(record, 'PB'),
+        volume: first(record, 'VL'),
+        issue: first(record, 'IS'),
         pages: buildPages(record),
-        article_type: first(record, 'TY') ?? null,
-        publication_status: null,
-        open_access: null,
-        license: null,
-        doi: first(record, 'DO') ?? null,
-        pmid: first(record, 'PMID') ?? first(record, 'PM') ?? null,
-        pmcid: null,
-        arxiv_id: null,
-        pii: null,
-        keywords,
+        article_type: first(record, 'TY'),
+        doi: first(record, 'DO'),
+        pmid: first(record, 'PMID') ?? first(record, 'PM'),
+        keywords: buildKeywords(record),
         authors: authors.length > 0 ? authors : null,
-        mesh_terms: null,
         url_landing,
         url_pdf,
-        ingestion_source: 'RIS',
-        source_payload: {
-            ris_fields: record.fields,
-        },
+        ris_fields: record.fields,
     };
 }

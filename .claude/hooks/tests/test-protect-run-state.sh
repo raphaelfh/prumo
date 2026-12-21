@@ -12,11 +12,6 @@ decide() {
   [ -z "$out" ] && { echo allow; return; }
   printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "allow"'
 }
-decide_raw() {
-  local out; out=$(printf '%s' "$1" | bash "$HOOK")
-  [ -z "$out" ] && { echo allow; return; }
-  printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "allow"'
-}
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else fail=$((fail+1)); echo "FAIL $1: want '$3' got '$2'"; fi; }
 
 echo "# the state file is machine-owned"
@@ -31,9 +26,11 @@ ok "ordinary file allowed" "$(decide /r/backend/app/main.py)"                   
 ok "a file merely NAMED state allowed" "$(decide /r/backend/app/state.py)"       allow
 ok "state dir sibling allowed"         "$(decide /r/.superpowers/ship-spec/demo/notes.md)" allow
 
-echo "# malformed input never blocks a tool call"
-ok "no file_path allowed" "$(decide_raw '{"tool_input":{}}')" allow
-ok "empty input allowed"  "$(decide_raw '{}')"                 allow
-ok "non-JSON allowed"     "$(decide_raw 'not json at all')"    allow
-
+for payload in '{}' 'invalid' '{"tool_input":{}}'; do
+  if printf '%s' "$payload" | bash "$HOOK" 2>/dev/null; then
+    ok "invalid input" allow error
+  else
+    ok "invalid input" error error
+  fi
+done
 echo; echo "passed=$pass failed=$fail"; [ "$fail" -eq 0 ]

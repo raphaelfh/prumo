@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, useLocation, useNavigate} from 'react-router';
+import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
@@ -9,8 +9,8 @@ const hookState = vi.hoisted(() => ({
   staleFields: [] as string[],
   loadLatest: vi.fn(),
   keepMine: vi.fn(),
+  isManager: true,
 }));
-// Stateful: an edit through a section's onChange really flips hasUnsavedChanges.
 vi.mock('@/hooks/useProjectSettings', () => ({
   useProjectSettings: () => {
     const [dirty, setDirty] = useState(false);
@@ -28,18 +28,14 @@ vi.mock('@/hooks/useProjectSettings', () => ({
   },
 }));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => ({isManager: true}),
+  useProjectMemberRole: () => ({isManager: hookState.isManager}),
 }));
-// The sections are stubs: this file pins navigation wiring only.
 vi.mock('@/components/project/settings/BasicInfoSection', () => ({
-  BasicInfoSection: ({onChange}: {onChange: (patch: object) => void}) => (
-    <button type="button" data-testid="section-basic" onClick={() => onChange({name: 'edited'})}>
+  BasicInfoSection: ({onChange, disabled}: {onChange: (patch: object) => void; disabled?: boolean}) => (
+    <button type="button" data-testid="section-basic" data-disabled={String(Boolean(disabled))} onClick={() => onChange({name: 'edited'})}>
       edit
     </button>
   ),
-}));
-vi.mock('@/components/project/settings/ReviewDetailsSection', () => ({
-  ReviewDetailsSection: () => <div data-testid="section-review" />,
 }));
 vi.mock('@/components/project/settings/AiEngineSection', () => ({
   AiEngineSection: () => <div data-testid="section-ai-engine" />,
@@ -53,29 +49,12 @@ vi.mock('@/components/project/settings/ReviewConsensusSection', () => ({
 vi.mock('@/components/project/settings/AdvancedSettingsSection', () => ({
   AdvancedSettingsSection: () => <div data-testid="section-advanced" />,
 }));
-vi.mock('@/components/project/settings/ReviewQuestionSection', () => ({
-  ReviewQuestionSection: ({onDirtyChange}: {onDirtyChange: (d: boolean) => void}) => (
-    <button type="button" data-testid="section-review-question" onClick={() => onDirtyChange(true)}>
-      dirty
-    </button>
-  ),
-}));
 
 import {ProjectSettings} from '@/components/project/ProjectSettings';
 
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="search">{location.search}</output>;
-}
-
-/** Mimics the sidebar's `/projects/${id}?tab=${item.id}` link: navigates WITHOUT `section`. */
-function NavigateToConfigTab() {
-  const navigate = useNavigate();
-  return (
-    <button type="button" data-testid="sidebar-configuration-link" onClick={() => navigate('/projects/p1?tab=settings')}>
-      sidebar
-    </button>
-  );
 }
 
 function renderAt(search: string) {
@@ -90,13 +69,15 @@ function renderAt(search: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   hookState.staleFields = [];
+  hookState.isManager = true;
 });
 
 describe('ProjectSettings sections', () => {
-  it('renders the section named in the URL', () => {
+  it('renders the section named in the URL and omits protocol tabs', () => {
     renderAt('?tab=settings&section=ai-engine');
     expect(screen.getByTestId('section-ai-engine')).toBeInTheDocument();
-    expect(screen.queryByTestId('section-review')).toBeNull();
+    expect(screen.queryByRole('button', {name: 'tabReview'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'tabReviewQuestion'})).toBeNull();
   });
 
   it('falls back to basic for a missing or unknown section', () => {
@@ -113,10 +94,25 @@ describe('ProjectSettings sections', () => {
     expect(params.get('tab')).toBe('settings');
   });
 
-  it('no longer stacks the AI engine under review details', () => {
-    renderAt('?tab=settings&section=review');
-    expect(screen.getByTestId('section-review')).toBeInTheDocument();
-    expect(screen.queryByTestId('section-ai-engine')).toBeNull();
+  it('redirects legacy ?section=review and ?section=review-question bookmarks to ?tab=protocol', () => {
+    const {unmount} = renderAt('?tab=settings&section=review');
+    let params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
+    expect(params.get('tab')).toBe('protocol');
+    expect(params.get('section')).toBe('overview');
+    unmount();
+
+    renderAt('?tab=settings&section=review-question');
+    params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
+    expect(params.get('tab')).toBe('protocol');
+    expect(params.get('section')).toBe('eligibility');
+  });
+
+  it('passes disabled=true to BasicInfoSection and hides Save for non-managers', async () => {
+    hookState.isManager = false;
+    renderAt('?tab=settings&section=basic');
+    expect(screen.getByTestId('section-basic')).toHaveAttribute('data-disabled', 'true');
+    await userEvent.click(screen.getByTestId('section-basic'));
+    expect(screen.queryByRole('button', {name: /settingsSaveChanges/})).toBeNull();
   });
 
   it('owns a p-2 gutter and no centred 1920px wrapper (the section owns the width)', () => {
@@ -140,7 +136,6 @@ describe('ProjectSettings header (no layout shift on the first edit)', () => {
 
     await userEvent.click(screen.getByTestId('section-basic'));
 
-    // Same node, not a remount: the header reserved its row from the first paint.
     expect(header(container)).toBe(before);
     expect(within(before as HTMLElement).getByRole('button', {name: /settingsSaveChanges/})).toBeInTheDocument();
   });
@@ -148,60 +143,6 @@ describe('ProjectSettings header (no layout shift on the first edit)', () => {
   it('renders no title in the header (the breadcrumb names the page, #901)', () => {
     const {container} = renderAt('?tab=settings&section=basic');
     expect(header(container)?.textContent).toBe('');
-  });
-});
-
-describe('ProjectSettings unsaved review question', () => {
-  it('asks before leaving a dirty review question, and Cancel stays', async () => {
-    renderAt('?tab=settings&section=review-question');
-    await userEvent.click(screen.getByTestId('section-review-question'));
-    await userEvent.click(screen.getByRole('button', {name: 'tabTeam'}));
-
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'settingsDiscardCancel'}));
-    expect(screen.getByTestId('section-review-question')).toBeInTheDocument();
-  });
-
-  it('Discard switches to the section that was clicked', async () => {
-    renderAt('?tab=settings&section=review-question');
-    await userEvent.click(screen.getByTestId('section-review-question'));
-    await userEvent.click(screen.getByRole('button', {name: 'tabTeam'}));
-    await userEvent.click(screen.getByRole('button', {name: 'settingsDiscardConfirm'}));
-
-    expect(screen.getByTestId('section-team')).toBeInTheDocument();
-  });
-
-  it('switches without asking while the review question is clean', async () => {
-    renderAt('?tab=settings&section=review-question');
-    await userEvent.click(screen.getByRole('button', {name: 'tabTeam'}));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.getByTestId('section-team')).toBeInTheDocument();
-  });
-
-  it('resets the dirty flag when the section changes outside the rail (sidebar link)', async () => {
-    render(
-      <MemoryRouter initialEntries={['/projects/p1?tab=settings&section=review-question']}>
-        <ProjectSettings projectId="p1" />
-        <NavigateToConfigTab />
-        <LocationProbe />
-      </MemoryRouter>,
-    );
-
-    // Make review-question dirty.
-    await userEvent.click(screen.getByTestId('section-review-question'));
-
-    // Sidebar-style navigation: rewrites the query WITHOUT `section`.
-    await userEvent.click(screen.getByTestId('sidebar-configuration-link'));
-    expect(screen.getByTestId('section-basic')).toBeInTheDocument();
-
-    // Reopen review question (clean — do not click the dirty stub again).
-    await userEvent.click(screen.getByRole('button', {name: 'tabReviewQuestion'}));
-    expect(screen.getByTestId('section-review-question')).toBeInTheDocument();
-
-    // Now navigate away via the rail: must NOT prompt to discard.
-    await userEvent.click(screen.getByRole('button', {name: 'tabTeam'}));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.getByTestId('section-team')).toBeInTheDocument();
   });
 });
 

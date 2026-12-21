@@ -29,6 +29,10 @@ vi.mock("@/services/articlesService", () => ({
     fetchArticlePdfSignedUrl: vi.fn(),
 }));
 
+vi.mock("@/services/externalSelectionService", () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
+}));
+
 vi.mock("@/hooks/useZoteroIntegration", () => ({
     useZoteroIntegration: () => ({isConfigured: true}),
 }));
@@ -48,8 +52,7 @@ const article = (id: string, title: string): Article =>
 
 function renderList(articles: Article[]) {
     const handlers = {
-        onOpenZoteroDialog: vi.fn(),
-        onOpenRisDialog: vi.fn(),
+        onOpenImport: vi.fn(),
         onOpenAddArticle: vi.fn(),
         onArticlesChange: vi.fn(),
         onArticleClick: vi.fn(),
@@ -76,16 +79,20 @@ describe("ArticlesList toolbar", () => {
         expect(handlers.onOpenAddArticle).toHaveBeenCalledTimes(1);
     });
 
-    it("offers both import sources behind the toolbar import action", async () => {
+    it("offers every import method behind the toolbar import action", async () => {
         const handlers = renderList([article("a1", "First")]);
 
         await userEvent.click(screen.getByRole("button", {name: "Import"}));
-        await userEvent.click(await screen.findByText("From RIS file"));
-        expect(handlers.onOpenRisDialog).toHaveBeenCalledTimes(1);
+        await userEvent.click(await screen.findByRole("menuitem", {name: "RIS file"}));
+        expect(handlers.onOpenImport).toHaveBeenLastCalledWith("ris");
 
         await userEvent.click(screen.getByRole("button", {name: "Import"}));
-        await userEvent.click(await screen.findByText("From Zotero"));
-        expect(handlers.onOpenZoteroDialog).toHaveBeenCalledTimes(1);
+        await userEvent.click(await screen.findByRole("menuitem", {name: "Zotero"}));
+        expect(handlers.onOpenImport).toHaveBeenLastCalledWith("zotero");
+
+        await userEvent.click(screen.getByRole("button", {name: "Import"}));
+        await userEvent.click(await screen.findByRole("menuitem", {name: "PubMed IDs"}));
+        expect(handlers.onOpenImport).toHaveBeenLastCalledWith("pubmed");
     });
 
     it("keeps export disabled while there is nothing to export", () => {

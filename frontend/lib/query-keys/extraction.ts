@@ -9,6 +9,11 @@ export const extractionKeys = {
   // Export dialog (feature 009)
   exportReviewers: (projectId: string, templateId: string) =>
     [...extractionKeys.all, 'export-reviewers', projectId, templateId] as const,
+  // Analysis dataset preview (roadmap 5.11): one entry per (template, scope)
+  analysisAll: (projectId: string) =>
+    [...extractionKeys.all, 'analysis', projectId] as const,
+  analysis: (projectId: string, templateId: string, scope: string) =>
+    [...extractionKeys.analysisAll(projectId), templateId, scope] as const,
   // Async section extraction job polling (B4/B5)
   job: (jobId: string) =>
     [...extractionKeys.all, 'section-job', jobId] as const,

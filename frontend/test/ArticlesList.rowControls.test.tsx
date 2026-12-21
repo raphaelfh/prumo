@@ -25,6 +25,10 @@ vi.mock("@/services/articlesService", () => ({
     fetchArticlePdfSignedUrl: vi.fn(),
 }));
 
+vi.mock("@/services/externalSelectionService", () => ({
+    fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
+}));
+
 vi.mock("@/hooks/useZoteroIntegration", () => ({
     useZoteroIntegration: () => ({isConfigured: true}),
 }));
@@ -46,8 +50,7 @@ function renderList(articles: Article[], onArticleClick = vi.fn()) {
                 articles={articles}
                 onArticleClick={onArticleClick}
                 projectId="p1"
-                onOpenZoteroDialog={vi.fn()}
-                onOpenRisDialog={vi.fn()}
+                onOpenImport={vi.fn()}
                 onOpenAddArticle={vi.fn()}
                 onArticlesChange={vi.fn()}
             />

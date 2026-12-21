@@ -1,26 +1,34 @@
 import {useEffect, useRef, useState} from "react";
-import {useParams, useSearchParams} from "react-router";
+import {Link, useParams, useSearchParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
-import {loadProjectById, loadProjectArticles} from "@/services/projectsService";
-import {LayoutDashboard} from "lucide-react";
-import {ComingSoonPanel} from "@/components/layout/ComingSoonPanel";
-import {toast} from "sonner";
+import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/services/projectsService";
+import {OverviewTab} from "@/components/overview/OverviewTab";
 import {ArticlesList} from "@/components/articles/ArticlesList";
+import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
+import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
+import {ProjectProtocol} from "@/components/project/ProjectProtocol";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
 import {ExtractionInterface} from "@/components/extraction/ExtractionInterface";
 import {QualityAssessmentInterface} from "@/components/quality/QualityAssessmentInterface";
 import {ScreeningTab} from "@/components/screening/ScreeningTab";
+import {ErrorState} from "@/components/patterns/ErrorState";
+import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
 import {useImportRunTracker} from "@/hooks/screening/usePubmedImport";
-import {PrismaCountsPanel} from "@/components/prisma/PrismaCountsPanel";
+import {ReportingTab} from "@/components/reporting/ReportingTab";
+import type {ImportMethod} from "@/components/articles/ImportMenu";
+import {PubMedImportDialog} from "@/components/screening/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {t} from "@/lib/copy";
+import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
-import type {Article} from "@/types/article";
 
-type ProjectArticle = Article;
+type ProjectLoad =
+  | {status: 'loading'}
+  | {status: 'ready'}
+  | {status: 'failed'; kind: ProjectReadFailure};
 
 export default function ProjectView() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -30,14 +38,20 @@ export default function ProjectView() {
     // Use context for project state and navigation
   const { project, setProject: setContextProject, activeTab } = useProject();
 
-    const [articles, setArticles] = useState<ProjectArticle[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [load, setLoad] = useState<ProjectLoad>({status: 'loading'});
+  // The article list is its own query; the page renders it only after a
+  // successful read, so a slow or failed read never looks like an empty project.
+  const articlesQuery = useLibraryArticlesQuery(projectId || '');
+  const refreshArticles = () => void invalidateProjectArticles(queryClient, projectId || '');
   // Generation counter: a project navigation bumps it so an in-flight load for
   // the previous projectId resolves into a no-op instead of overwriting the
   // current project's data (#110).
   const projectLoadRef = useRef(0);
-    const [zoteroDialogOpen, setZoteroDialogOpen] = useState(false);
-    const [risDialogOpen, setRisDialogOpen] = useState(false);
+    // Which import dialog is open; the three dialogs are mounted below. Declared
+    // above the early returns (rules of hooks).
+    const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
+    const closeImportDialog = (open: boolean, method: ImportMethod) =>
+        setImportDialog(open ? method : importDialog === method ? null : importDialog);
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -52,7 +66,7 @@ export default function ProjectView() {
         );
     };
 
-    const setArticleView = (view: 'details' | 'document') => {
+    const setArticleView = (view: ArticleSidePanelView) => {
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
@@ -135,7 +149,7 @@ export default function ProjectView() {
   const [prevProjectId, setPrevProjectId] = useState(projectId);
   if (projectId !== prevProjectId) {
     setPrevProjectId(projectId);
-    if (projectId) setLoading(true);
+    if (projectId) setLoad({status: 'loading'});
   }
 
   const loadProject = async () => {
@@ -146,30 +160,26 @@ export default function ProjectView() {
     const result = await loadProjectById(projectId);
     if (generation !== projectLoadRef.current) return;
     if (!result.ok) {
-      toast.error("Error loading project");
-      console.error(result.error);
-    } else {
-      setContextProject(result.data);
-    }
-    setLoading(false);
-  };
-
-  const loadArticles = async () => {
-    if (!projectId) return;
-    const generation = projectLoadRef.current;
-    const result = await loadProjectArticles(projectId);
-    if (generation !== projectLoadRef.current) return;
-    if (!result.ok) {
-      console.error(result.error);
+      setLoad({
+        status: 'failed',
+        kind: result.error instanceof ProjectReadError ? result.error.kind : 'failed',
+      });
       return;
     }
-    setArticles(result.data);
+    setContextProject(result.data);
+    setLoad({status: 'ready'});
+  };
+
+  const retryProject = () => {
+    projectLoadRef.current += 1;
+    setLoad({status: 'loading'});
+    queueMicrotask(() => void loadProject());
   };
 
   // A PubMed import outlives the Screening tab: its run is polled here, for
   // the whole project view, and its end (completed or failed; partial imports
   // are kept) reloads the article list.
-  useImportRunTracker(projectId || '', () => void loadArticles());
+  useImportRunTracker(projectId || '', refreshArticles);
 
   useEffect(() => {
     if (!projectId) return;
@@ -179,7 +189,6 @@ export default function ProjectView() {
     projectLoadRef.current += 1;
     queueMicrotask(() => {
       void loadProject();
-      void loadArticles();
     });
     return () => {
       // Invalidate in-flight loads on projectId change / unmount.
@@ -187,27 +196,54 @@ export default function ProjectView() {
     };
   }, [projectId]);
 
-  if (loading) {
+  if (load.status === 'loading') {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4"></div>
-            <p className="text-muted-foreground">Loading project...</p>
+          <p className="text-muted-foreground">{t('project', 'viewLoading')}</p>
         </div>
       </div>
     );
   }
 
-  if (!project) {
+  if (load.status === 'failed' && load.kind === 'forbidden') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-2 px-4 text-center">
+        <h2 className="text-lg font-semibold text-foreground">{t('project', 'viewForbiddenTitle')}</h2>
+        <p className="text-sm text-muted-foreground">{t('project', 'viewForbiddenBody')}</p>
+        <Link to="/" className="mt-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+          {t('project', 'viewBackToProjects')}
+        </Link>
+      </div>
+    );
+  }
+
+  if (load.status === 'failed' && load.kind === 'failed') {
     return (
       <div className="flex min-h-screen items-center justify-center">
-          <p>Project not found</p>
+        <ErrorState
+          title={t('project', 'viewErrorTitle')}
+          message={t('project', 'viewErrorMessage')}
+          onRetry={retryProject}
+        />
+      </div>
+    );
+  }
+
+  if (load.status === 'failed' || !project) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p>{t('project', 'viewNotFound')}</p>
       </div>
     );
   }
 
     const articleEditorMode = searchParams.get('articleEditor');
     const editorArticleIdFromUrl = searchParams.get('articleId');
+    const articleViewParam = searchParams.get('articleView');
+    const articleView: ArticleSidePanelView =
+        articleViewParam === 'document' || articleViewParam === 'related' ? articleViewParam : 'details';
 
     // Render content based on active tab
   const renderContent = () => {
@@ -224,25 +260,37 @@ export default function ProjectView() {
                           : null
                 }
                 articleId={articleEditorMode === 'edit' ? editorArticleIdFromUrl : null}
-                view={searchParams.get('articleView') === 'document' ? 'document' : 'details'}
+                view={articleView}
                 onViewChange={setArticleView}
                 onSelectArticle={openArticleEditorEdit}
                 onDismiss={closeArticleEditor}
                 onComplete={() => {
-                    void loadArticles();
+                    refreshArticles();
                     closeArticleEditor();
                 }}
-                list={({onArticleClick}) => (
-                    <ArticlesList
-                        articles={articles}
-                        onArticleClick={onArticleClick}
-                        projectId={projectId || ''}
-                        onArticlesChange={loadArticles}
-                        onOpenZoteroDialog={() => setZoteroDialogOpen(true)}
-                        onOpenRisDialog={() => setRisDialogOpen(true)}
-                        onOpenAddArticle={openArticleEditorAdd}
-                    />
-                )}
+                list={({onArticleClick}) => {
+                    if (articlesQuery.data === undefined) {
+                        return articlesQuery.isError ? (
+                            <ErrorState
+                                title={t('articles', 'loadErrorTitle')}
+                                message={t('articles', 'loadErrorMessage')}
+                                onRetry={() => void articlesQuery.refetch()}
+                            />
+                        ) : (
+                            <ArticlesListSkeleton/>
+                        );
+                    }
+                    return (
+                        <ArticlesList
+                            articles={articlesQuery.data}
+                            onArticleClick={onArticleClick}
+                            projectId={projectId || ''}
+                            onArticlesChange={refreshArticles}
+                            onOpenImport={setImportDialog}
+                            onOpenAddArticle={openArticleEditorAdd}
+                        />
+                    );
+                }}
             />
         );
 
@@ -252,17 +300,26 @@ export default function ProjectView() {
       case 'quality':
         return <QualityAssessmentInterface projectId={projectId || ''} />;
 
+      case 'protocol':
+        return <ProjectProtocol projectId={projectId || ''} />;
+
       case 'settings':
         return <ProjectSettings projectId={projectId || ''} />;
 
       case 'overview':
-        return <ComingSoonPanel title={t('layout', 'navOverview')} icon={LayoutDashboard} />;
+        return (
+            <OverviewTab
+                projectId={projectId || ''}
+                onOpenImport={setImportDialog}
+                onOpenAddArticle={openArticleEditorAdd}
+            />
+        );
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} />;
+        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;
 
       case 'prisma':
-        return <PrismaCountsPanel projectId={projectId || ''} />;
+        return <ReportingTab projectId={projectId || ''} />;
 
       default:
         return null;
@@ -271,7 +328,7 @@ export default function ProjectView() {
 
   // An import adds articles to the project: the list and every screening read refetch.
   const onImportComplete = () => {
-    void loadArticles();
+    refreshArticles();
     void invalidateScreening(queryClient, projectId || '');
   };
 
@@ -279,15 +336,23 @@ export default function ProjectView() {
       <div className="h-full bg-background flex flex-col">
       <div className="flex-1 overflow-y-auto">{renderContent()}</div>
 
+          {/* Mounted only while open: it reads the member role, which no other tab needs. */}
+          {importDialog === 'pubmed' && (
+              <PubMedImportDialog
+                  open
+                  onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
+                  projectId={projectId || ''}
+              />
+          )}
           <ZoteroImportDialog
-              open={zoteroDialogOpen}
-              onOpenChange={setZoteroDialogOpen}
+              open={importDialog === 'zotero'}
+              onOpenChange={(open) => closeImportDialog(open, 'zotero')}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />
           <RISImportDialog
-              open={risDialogOpen}
-              onOpenChange={setRisDialogOpen}
+              open={importDialog === 'ris'}
+              onOpenChange={(open) => closeImportDialog(open, 'ris')}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />

@@ -14,7 +14,26 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.project_protocol import PicotsSlotsWrite
+from app.schemas.project_protocol import (
+    EligibilityCriteria,
+    PicotsSlotsWrite,
+    StudyDesign,
+)
+
+
+class EligibilityCriteriaRead(BaseModel):
+    """Loose read shape for project eligibility criteria (legacy rows may be unbounded)."""
+
+    inclusion: list[str] = Field(default_factory=list)
+    exclusion: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class StudyDesignRead(BaseModel):
+    """Loose read shape for eligible study designs (legacy rows may be unbounded)."""
+
+    types: list[str] = Field(default_factory=list)
+    notes: str = ""
 
 
 class PicotsSlot(BaseModel):
@@ -40,6 +59,10 @@ class ProjectAiContextRead(BaseModel):
     """What the editor renders: the slots, their labels, the switch, the preview."""
 
     picots: PicotsSlots
+    #: Project-level cross-cutting eligibility criteria (``inclusion``/``exclusion`` feed prompts).
+    eligibility_criteria: EligibilityCriteriaRead = Field(default_factory=EligibilityCriteriaRead)
+    #: Eligible study designs (``types`` feed prompts).
+    study_design: StudyDesignRead = Field(default_factory=StudyDesignRead)
     #: slot key -> the exact label the prompt emits for this project's review type.
     labels: dict[str, str]
     review_type: str | None = None
@@ -67,4 +90,6 @@ class ProjectAiContextUpdate(BaseModel):
 
     picots: PicotsSlotsWrite | None = None
     picots_enabled: bool | None = None
+    eligibility_criteria: EligibilityCriteria | None = None
+    study_design: StudyDesign | None = None
     expected_revision: int | None = Field(default=None, ge=1)

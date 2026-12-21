@@ -806,6 +806,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/import/ris": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Ris Articles
+         * @description Create the new records; skip those already in the project; list the rows that failed.
+         */
+        post: operations["import_ris_articles_api_v1_projects__project_id__articles_import_ris_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/articles/match-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match Article Files
+         * @description One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.
+         */
+        post: operations["match_article_files_api_v1_projects__project_id__articles_match_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/articles/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Article Scope
+         * @description Article ids in a scope: the included reports, every non-removed article, or externally selected.
+         */
+        get: operations["get_article_scope_api_v1_projects__project_id__articles_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audit */
+        get: operations["get_audit_api_v1_projects__project_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Audit */
+        get: operations["export_audit_api_v1_projects__project_id__audit_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/connections": {
         parameters: {
             query?: never;
@@ -919,6 +1013,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/external-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get External Selection
+         * @description The project's active external selection; the overlap flag is for managers only.
+         */
+        get: operations["get_external_selection_api_v1_projects__project_id__external_selection_get"];
+        /**
+         * Put External Selection
+         * @description Select these reports as chosen outside prumo. An active selection is left alone.
+         */
+        put: operations["put_external_selection_api_v1_projects__project_id__external_selection_put"];
+        post?: never;
+        /**
+         * Delete External Selection
+         * @description Remove these selections (soft), all or none. This is how an overlap is resolved.
+         */
+        delete: operations["delete_external_selection_api_v1_projects__project_id__external_selection_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/external-selection/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview External Selection
+         * @description Which of these reports a selection would add, flag or refuse. Writes nothing.
+         */
+        post: operations["preview_external_selection_api_v1_projects__project_id__external_selection_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/extraction-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the analysis-ready dataset (published values, no calculation)
+         * @description One row per analysis unit of the finalized reports in ``scope``.
+         *
+         *     The template id is bound to the project by ``owned_template`` (one 404 shape for a
+         *     foreign and a missing id). The cap of 5000 rows applies before evidence anchors load.
+         */
+        get: operations["read_extraction_analysis_api_v1_projects__project_id__extraction_analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/extraction-export": {
         parameters: {
             query?: never;
@@ -939,6 +1104,26 @@ export interface paths {
          *     satisfies the fitness check at ``scripts/fitness/check_api_response_envelope.py``.
          */
         post: operations["start_extraction_export_api_v1_projects__project_id__extraction_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/extraction-export/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview what an extraction export would include
+         * @description Same authorization, scope resolution and eligibility as the export; writes nothing.
+         */
+        post: operations["preview_extraction_export_api_v1_projects__project_id__extraction_export_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1142,6 +1327,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Project Overview
+         * @description Stage cards and the caller's next action, from caller-visible data only.
+         */
+        get: operations["read_project_overview_api_v1_projects__project_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/parser-settings": {
         parameters: {
             query?: never;
@@ -1168,6 +1373,160 @@ export interface paths {
         };
         /** Get Prisma Counts */
         get: operations["get_prisma_counts_api_v1_projects__project_id__prisma_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/quality/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quality Summary */
+        get: operations["get_quality_summary_api_v1_projects__project_id__quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/reporting/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Methods Facts */
+        get: operations["get_methods_facts_api_v1_projects__project_id__reporting_methods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/reporting/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Reconciliation
+         * @description Verify that every grouping of reports is recorded (or withdraw the verification).
+         */
+        put: operations["put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Screening Ai Prescreen
+         * @description Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.
+         */
+        post: operations["start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Run
+         * @description The active run, else the latest, else none, with its progress.
+         */
+        get: operations["get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Screening Ai Run
+         * @description Stop the active run: the step in flight finishes its one call, the next step stops.
+         */
+        post: operations["cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Screening Ai Visibility
+         * @description Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.
+         */
+        put: operations["set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Calibration
+         * @description How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.
+         */
+        get: operations["get_screening_calibration_api_v1_projects__project_id__screening_calibration_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1233,6 +1592,110 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studies
+         * @description Every study with all its links (reversed ones too), for any project member.
+         */
+        get: operations["get_studies_api_v1_projects__project_id__studies_get"];
+        put?: never;
+        /**
+         * Post Study
+         * @description Create a study with its first reports; one report missing or foreign writes nothing.
+         */
+        post: operations["post_study_api_v1_projects__project_id__studies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Study Report
+         * @description Link one more report to the study.
+         */
+        post: operations["post_study_report_api_v1_projects__project_id__studies__study_id__reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/studies/{study_id}/reports/{article_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Study Report
+         * @description Reverse a link; the history keeps it with who reversed it and when.
+         */
+        delete: operations["delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/study-overlap-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Overlap Flag
+         * @description Flag two reports that may share a dataset; the flag merges and counts nothing.
+         */
+        post: operations["post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/study-overlap-flags/{flag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Overlap Flag
+         * @description Dismiss, confirm or re-open a flag.
+         */
+        patch: operations["patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/templates": {
@@ -2387,6 +2850,165 @@ export interface components {
              */
             max_articles_per_run: number;
         };
+        /** AnalysisEvidenceRead */
+        AnalysisEvidenceRead: {
+            /** Article File Id */
+            article_file_id: string | null;
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Locator */
+            locator: string | null;
+            /** Page */
+            page: number | null;
+            /** Quote */
+            quote: string | null;
+            /** Stale */
+            stale: boolean;
+        };
+        /**
+         * AnalysisFacetsRead
+         * @description Distinct identity values of the ROWS RETURNED (the same set as ``missing``).
+         */
+        AnalysisFacetsRead: {
+            /** Cohorts */
+            cohorts: string[];
+            /** Models */
+            models: string[];
+            /** Outcomes */
+            outcomes: string[];
+            /** Timepoints */
+            timepoints: string[];
+        };
+        /** AnalysisGapRead */
+        AnalysisGapRead: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "not_extracted" | "ambiguous_siblings" | "absent" | "rejected" | "cleared" | "nonconforming";
+            /** Role */
+            role: string;
+        };
+        /**
+         * AnalysisMissingRead
+         * @description What is missing in the ROWS RETURNED (the same set as ``facets``, after the row cap):
+         *     how many rows, how many have a gap, and how many lack each role.
+         */
+        AnalysisMissingRead: {
+            /** By Role */
+            by_role: components["schemas"]["AnalysisMissingRoleRead"][];
+            /** Rows */
+            rows: number;
+            /** Rows With Gaps */
+            rows_with_gaps: number;
+        };
+        /** AnalysisMissingRoleRead */
+        AnalysisMissingRoleRead: {
+            /** Role */
+            role: string;
+            /** Rows */
+            rows: number;
+        };
+        /** AnalysisOmittedRead */
+        AnalysisOmittedRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Article Label */
+            article_label: string;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_estimate" | "estimate_not_answered" | "identity_not_joinable" | "not_finalized";
+            /** Unit Key */
+            unit_key: string | null;
+        };
+        /** AnalysisPreviewRead */
+        AnalysisPreviewRead: {
+            /** Evaluated Articles */
+            evaluated_articles: number;
+            facets: components["schemas"]["AnalysisFacetsRead"];
+            /** Mapped */
+            mapped: boolean;
+            missing: components["schemas"]["AnalysisMissingRead"];
+            /** Omitted */
+            omitted: components["schemas"]["AnalysisOmittedRead"][];
+            /** Roles Present */
+            roles_present: string[];
+            /** Rows */
+            rows: components["schemas"]["AnalysisRowRead"][];
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** AnalysisRowRead */
+        AnalysisRowRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Article Label */
+            article_label: string;
+            /** Cohort */
+            cohort: string | null;
+            /** Estimate */
+            estimate: number | string | boolean | null;
+            /** Events */
+            events: number | string | boolean | null;
+            /** Flags */
+            flags: ("missing_uncertainty" | "unit_mismatch" | "repeated_cohort" | "shared_study" | "open_overlap" | "version_differs")[];
+            /** Gaps */
+            gaps: components["schemas"]["AnalysisGapRead"][];
+            /** Lower */
+            lower: number | string | boolean | null;
+            /** Measure */
+            measure: string | null;
+            /** Model */
+            model: string | null;
+            /** N */
+            n: number | string | boolean | null;
+            /** Outcome */
+            outcome: string | null;
+            /** Se */
+            se: number | string | boolean | null;
+            /** Timepoint */
+            timepoint: string | null;
+            /** Unit */
+            unit: string | null;
+            /** Unit Key */
+            unit_key: string;
+            /** Upper */
+            upper: number | string | boolean | null;
+            /** Values */
+            values: components["schemas"]["AnalysisValueRead"][];
+        };
+        /** AnalysisValueRead */
+        AnalysisValueRead: {
+            evidence: components["schemas"]["AnalysisEvidenceRead"];
+            /** Field Name */
+            field_name: string;
+            /** Role */
+            role: string;
+            /** Status */
+            status: string;
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: number | string | boolean | null;
+        };
         /**
          * ApiResponse
          * @description Response padronizado da API.
@@ -2436,6 +3058,23 @@ export interface components {
         ApiResponse_AiPolicyRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["AiPolicyRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[AnalysisPreviewRead] */
+        ApiResponse_AnalysisPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["AnalysisPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -2541,6 +3180,40 @@ export interface components {
         ApiResponse_ArticleProgressRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ArticleProgressRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ArticleScopeRead] */
+        ApiResponse_ArticleScopeRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ArticleScopeRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[AuditPageRead] */
+        ApiResponse_AuditPageRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["AuditPageRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -2707,6 +3380,74 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ExternalPreviewRead] */
+        ApiResponse_ExternalPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalPreviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionRead] */
+        ApiResponse_ExternalSelectionRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionRemoved] */
+        ApiResponse_ExternalSelectionRemoved_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionRemoved"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExternalSelectionResult] */
+        ApiResponse_ExternalSelectionResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExternalSelectionResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ExtractionBatchDetail] */
         ApiResponse_ExtractionBatchDetail_: {
             /** @description Dados da resposta */
@@ -2728,6 +3469,23 @@ export interface components {
         ApiResponse_ExtractionExportCancelResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ExtractionExportCancelResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ExtractionExportPreviewRead] */
+        ApiResponse_ExtractionExportPreviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ExtractionExportPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -2894,6 +3652,40 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[MatchFilesResult] */
+        ApiResponse_MatchFilesResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["MatchFilesResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MethodsFactsRead] */
+        ApiResponse_MethodsFactsRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["MethodsFactsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[NoneType] */
         ApiResponse_NoneType_: {
             /**
@@ -2969,6 +3761,23 @@ export interface components {
         ApiResponse_OpenHITLSessionResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["OpenHITLSessionResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[OverlapFlagRead] */
+        ApiResponse_OverlapFlagRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["OverlapFlagRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3135,6 +3944,57 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ProjectOverviewRead] */
+        ApiResponse_ProjectOverviewRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[QualitySummaryRead] */
+        ApiResponse_QualitySummaryRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["QualitySummaryRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ReconciliationRead] */
+        ApiResponse_ReconciliationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ReconciliationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[RepublishTemplateVersionResponse] */
         ApiResponse_RepublishTemplateVersionResponse_: {
             /** @description Dados da resposta */
@@ -3173,6 +4033,23 @@ export interface components {
         ApiResponse_ReviewerDecisionResponse_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ReviewerDecisionResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RisImportResult] */
+        ApiResponse_RisImportResult_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["RisImportResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3288,10 +4165,44 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningAiStateRead] */
+        ApiResponse_ScreeningAiStateRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningAiStateRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningAssignmentRead] */
         ApiResponse_ScreeningAssignmentRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["ScreeningAssignmentRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningCalibrationRead] */
+        ApiResponse_ScreeningCalibrationRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["ScreeningCalibrationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3377,6 +4288,40 @@ export interface components {
         ApiResponse_SectionRead_: {
             /** @description Dados da resposta */
             data?: components["schemas"]["SectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudiesRead] */
+        ApiResponse_StudiesRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudiesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Indica se a operacao foi bem-sucedida
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description rastreamento
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StudyRead] */
+        ApiResponse_StudyRead_: {
+            /** @description Dados da resposta */
+            data?: components["schemas"]["StudyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4092,6 +5037,162 @@ export interface components {
             run_id: string | null;
         };
         /**
+         * ArticleScopeRead
+         * @description Article ids in a scope. Outcomes only: no decision, reviewer or conflict.
+         */
+        ArticleScopeRead: {
+            /**
+             * Awaiting Full Text
+             * @description Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.
+             */
+            awaiting_full_text: number;
+            /**
+             * Count
+             * @description Length of ``ids``.
+             */
+            count: number;
+            /**
+             * External Selected
+             * @description Active, live external selections, overlaps included; the selector offers the external scope when above zero.
+             */
+            external_selected: number;
+            /**
+             * Ids
+             * @description Article ids in the scope, sorted.
+             */
+            ids: string[];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Screening
+             * @description ``unconfigured`` while title/abstract screening has no reviewer count.
+             * @enum {string}
+             */
+            screening: "configured" | "unconfigured";
+        };
+        /** AuditEntryRead */
+        AuditEntryRead: {
+            /**
+             * Action
+             * @description The tool for an agent row, the pass kind for an AI row.
+             */
+            action: string;
+            /** Actor Name */
+            actor_name: string | null;
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Outcome */
+            outcome: string;
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Provider */
+            provider: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "agent" | "ai";
+            /**
+             * Target Label
+             * @description Name of the template the action touched.
+             */
+            target_label: string | null;
+            /**
+             * Via
+             * @description Name of the connected client's token, when there was one.
+             */
+            via: string | null;
+        };
+        /** AuditPageRead */
+        AuditPageRead: {
+            /** Items */
+            items: components["schemas"]["AuditEntryRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * CalibrationFigure
+         * @description A proportion with its 95% Wilson interval; ``n`` is the denominator.
+         */
+        CalibrationFigure: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** N */
+            n: number;
+            /** Value */
+            value: number;
+        };
+        /**
+         * CalibrationKeyRead
+         * @description One run key (engine, prompt version, protocol revision).
+         *
+         *     Provenance is visible to every member. Every other field is ``None`` unless the caller
+         *     is a project manager: the prefix boundary would reveal which queue position is pending,
+         *     in conflict or AI-exposed.
+         */
+        CalibrationKeyRead: {
+            /** Disagreements */
+            disagreements: components["schemas"]["DisagreementRead"][] | null;
+            /**
+             * Disagreements Withheld
+             * @description Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).
+             */
+            disagreements_withheld: number | null;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /** Failed */
+            failed: number | null;
+            /**
+             * First Run At
+             * Format: date-time
+             */
+            first_run_at: string;
+            /** Fn */
+            fn: number | null;
+            /** Fp */
+            fp: number | null;
+            /** Human Positive */
+            human_positive: number | null;
+            /**
+             * Last Run At
+             * Format: date-time
+             */
+            last_run_at: string;
+            /** No Abstract */
+            no_abstract: number | null;
+            /** Not Run */
+            not_run: number | null;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+            recall: components["schemas"]["CalibrationFigure"] | null;
+            specificity: components["schemas"]["CalibrationFigure"] | null;
+            /** Tn */
+            tn: number | null;
+            /** Tp */
+            tp: number | null;
+        };
+        /**
          * ChangeTier
          * @description Severity tier (D2) — what a reviewer stands to lose.
          * @enum {string}
@@ -4269,6 +5370,8 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /** Scope */
+            scope?: ("included" | "all" | "external") | null;
             /**
              * Skip Articles With Ai Suggestions
              * @default true
@@ -4335,6 +5438,34 @@ export interface components {
          * @enum {string}
          */
         DiffStatus: "available" | "initial_version" | "baseline_too_old";
+        /**
+         * DisagreementRead
+         * @description A prefix record where the human outcome and the AI suggestion differ (managers only).
+         *
+         *     Listed only once nobody can still change the outcome.
+         */
+        DisagreementRead: {
+            /** Ai Reason */
+            ai_reason: string;
+            /** Ai Suggestion */
+            ai_suggestion: string;
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Human Decision */
+            human_decision: string;
+            /** Human Reasons */
+            human_reasons: string[];
+            /** Title */
+            title: string;
+        };
         /** DiscardDraftRequest */
         DiscardDraftRequest: {
             /**
@@ -4554,6 +5685,21 @@ export interface components {
             notes: string;
         };
         /**
+         * EligibilityCriteriaRead
+         * @description Loose read shape for project eligibility criteria (legacy rows may be unbounded).
+         */
+        EligibilityCriteriaRead: {
+            /** Exclusion */
+            exclusion?: string[];
+            /** Inclusion */
+            inclusion?: string[];
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /**
          * EntryBulkDeleteRequest
          * @description Delete several entries of a repeating section, all or none.
          *
@@ -4720,6 +5866,22 @@ export interface components {
             cancelled: boolean;
         };
         /**
+         * ExportOmittedRead
+         * @description One article an export would leave out, with the reason.
+         */
+        ExportOmittedRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "outside_scope" | "no_run" | "pending" | "extract" | "consensus" | "cancelled" | "no_decisions_from_reviewer";
+        };
+        /**
          * ExportProgress
          * @description Progresso do export (optional).
          */
@@ -4789,12 +5951,159 @@ export interface components {
              */
             status: string;
         };
+        /** ExternalPreviewItem */
+        ExternalPreviewItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Status
+             * @description `overlap` enters but is left out of the scope until resolved; `removed_duplicate` is refused.
+             * @enum {string}
+             */
+            status: "will_enter" | "overlap" | "already_selected" | "removed_duplicate";
+            /** Title */
+            title: string | null;
+        };
         /**
-         * ExtractionArticleScope
-         * @description Universe of candidate articles to consider before mode eligibility.
-         * @enum {string}
+         * ExternalPreviewRead
+         * @description Exactly which reports a selection would add. Advisory: the write recomputes it.
          */
-        ExtractionArticleScope: "current_list" | "selected_only";
+        ExternalPreviewRead: {
+            /** Already Selected */
+            already_selected: number;
+            /**
+             * Entering
+             * @description `will_enter` plus `overlap`.
+             */
+            entering: number;
+            /** Items */
+            items: components["schemas"]["ExternalPreviewItem"][];
+            /**
+             * Overlapping
+             * @description The part of `entering` that is internally excluded.
+             */
+            overlapping: number;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * ExternalPreviewRequest
+         * @description The reports a manager is about to select.
+         */
+        ExternalPreviewRequest: {
+            /** Article Ids */
+            article_ids: string[];
+        };
+        /** ExternalSelectionItem */
+        ExternalSelectionItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Overlap
+             * @description Internally excluded, so out of the external scope. Managers only; null otherwise.
+             */
+            overlap: boolean | null;
+            /**
+             * Selected At
+             * Format: date-time
+             */
+            selected_at: string;
+            /** Selected On */
+            selected_on: string | null;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ExternalSelectionRead
+         * @description The project's active external selection, newest first.
+         */
+        ExternalSelectionRead: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ExternalSelectionItem"][];
+            /**
+             * Overlap Count
+             * @description Managers only; null otherwise.
+             */
+            overlap_count: number | null;
+        };
+        /**
+         * ExternalSelectionRemove
+         * @description The reports whose active selection a manager removes; every id must be actively selected.
+         */
+        ExternalSelectionRemove: {
+            /** Article Ids */
+            article_ids: string[];
+        };
+        /** ExternalSelectionRemoved */
+        ExternalSelectionRemoved: {
+            /**
+             * Removed
+             * @description Selections removed, one per distinct article.
+             */
+            removed: number;
+        };
+        /** ExternalSelectionResult */
+        ExternalSelectionResult: {
+            /** Already Selected */
+            already_selected: number;
+            /**
+             * Overlapping
+             * @description The part of `selected` that is internally excluded.
+             */
+            overlapping: number;
+            /**
+             * Selected
+             * @description Rows written, re-selections included.
+             */
+            selected: number;
+            /** Skipped */
+            skipped: components["schemas"]["ExternalSkipped"][];
+        };
+        /**
+         * ExternalSelectionWrite
+         * @description Select reports as chosen outside prumo: one source, one optional date, one optional note.
+         */
+        ExternalSelectionWrite: {
+            /** Article Ids */
+            article_ids: string[];
+            /** Note */
+            note?: string | null;
+            /**
+             * Selected On
+             * @description When they were chosen.
+             */
+            selected_on?: string | null;
+            /**
+             * Source
+             * @description Where the reports were chosen.
+             */
+            source: string;
+        };
+        /** ExternalSkipped */
+        ExternalSkipped: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Reason
+             * @constant
+             */
+            reason: "removed_duplicate";
+        };
         /** ExtractionBatchCounts */
         ExtractionBatchCounts: {
             /** Done */
@@ -4987,6 +6296,57 @@ export interface components {
          */
         ExtractionExportMode: "consensus" | "single_user" | "all_users";
         /**
+         * ExtractionExportPreviewRead
+         * @description Counts, and optionally the omitted articles, of a would-be export.
+         */
+        ExtractionExportPreviewRead: {
+            /**
+             * Exportable Count
+             * @description Of those, the reports the mode would write.
+             */
+            exportable_count: number;
+            /** Omitted */
+            omitted: components["schemas"]["ExportOmittedRead"][];
+            /**
+             * Resolved Count
+             * @description Reports in the scope after intersecting article_ids.
+             */
+            resolved_count: number;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+        };
+        /**
+         * ExtractionExportPreviewRequest
+         * @description What an export would include; the same ids and eligibility the export itself uses.
+         */
+        ExtractionExportPreviewRequest: {
+            /** Article Ids */
+            article_ids?: string[];
+            /**
+             * Include Omitted
+             * @description When false only the counts are returned and omitted stays empty.
+             * @default false
+             */
+            include_omitted: boolean;
+            /** @default consensus */
+            mode: components["schemas"]["ExtractionExportMode"];
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+        };
+        /**
          * ExtractionExportRequest
          * @description Start an extraction export.
          */
@@ -4999,14 +6359,9 @@ export interface components {
             anonymize_reviewer_names: boolean;
             /**
              * Article Ids
-             * @description Candidate article ids (resolved by the caller per article_scope). May be empty only when shape=dictionary.
+             * @description Candidate article ids. Optional when scope is set or shape=dictionary; ids outside the scope are omitted.
              */
-            article_ids: string[];
-            /**
-             * @description Article universe before mode eligibility.
-             * @default current_list
-             */
-            article_scope: components["schemas"]["ExtractionArticleScope"];
+            article_ids?: string[];
             /**
              * Include Ai Metadata
              * @description Adds the AI proposals sheet and, in All users mode, an AI column in Verification.
@@ -5023,6 +6378,11 @@ export interface components {
              * @description Required when mode=single_user. Caller may only target other reviewers if they hold the project manager role.
              */
             reviewer_id?: string | null;
+            /**
+             * Scope
+             * @description Review scope the server resolves itself (included, all, external). When set it is intersected with article_ids; an empty article_ids then means every article in scope.
+             */
+            scope?: ("included" | "all" | "external") | null;
             /**
              * @description Which sheets the workbook carries. Defaults to every sheet.
              * @default complete
@@ -5044,7 +6404,7 @@ export interface components {
          *     layer never imports the service layer.
          * @enum {string}
          */
-        ExtractionExportShape: "complete" | "dictionary" | "publication";
+        ExtractionExportShape: "complete" | "dictionary" | "publication" | "analysis";
         /**
          * ExtractionExportStatusResponse
          * @description GET /status/{job_id} payload.
@@ -5211,6 +6571,56 @@ export interface components {
             }[];
             /** Total Results */
             total_results?: number | null;
+        };
+        /**
+         * FileMatchCandidate
+         * @description A full-text report a file may belong to. Nothing about its screening state.
+         */
+        FileMatchCandidate: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Has Main
+             * @description The report already has a MAIN file.
+             */
+            has_main: boolean;
+            /** Title */
+            title: string;
+        };
+        /**
+         * FileMatchItem
+         * @description One picked file: its name (echoed back) and the identifiers read from its metadata.
+         */
+        FileMatchItem: {
+            /** Doi */
+            doi?: string | null;
+            /** Filename */
+            filename: string;
+            /** Pmid */
+            pmid?: string | null;
+        };
+        /**
+         * FileMatchResult
+         * @description ``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.
+         */
+        FileMatchResult: {
+            /** Candidates */
+            candidates: components["schemas"]["FileMatchCandidate"][];
+            /** Filename */
+            filename: string;
+            /**
+             * Index
+             * @description Zero-based position of the file in the request.
+             */
+            index: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "ambiguous" | "unmatched";
         };
         /**
          * FormRunsRequest
@@ -5673,6 +7083,81 @@ export interface components {
              */
             ready: boolean;
         };
+        /** MatchFilesRequest */
+        MatchFilesRequest: {
+            /** Files */
+            files: components["schemas"]["FileMatchItem"][];
+        };
+        /** MatchFilesResult */
+        MatchFilesResult: {
+            /**
+             * Results
+             * @description One entry per requested file, in request order.
+             */
+            results: components["schemas"]["FileMatchResult"][];
+        };
+        /** MethodsDedupBasis */
+        MethodsDedupBasis: {
+            /**
+             * Basis
+             * @description How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
+             */
+            basis: string;
+            /** Count */
+            count: number;
+        };
+        /** MethodsFactsRead */
+        MethodsFactsRead: {
+            /**
+             * Arbitrators
+             * @description Members who resolve disagreements: manager or consensus.
+             */
+            arbitrators: number;
+            counts: components["schemas"]["PrismaCountsRead"];
+            /**
+             * Dedup Bases
+             * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
+             */
+            dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /** External Groups */
+            external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** Full Text In Progress */
+            full_text_in_progress: boolean | null;
+            /**
+             * Full Text Reviewers
+             * @description Reviewers per record at full text; null when not configured (full text off).
+             */
+            full_text_reviewers: number | null;
+            /** Reports Not Retrieved */
+            reports_not_retrieved: number | null;
+            /** Sources */
+            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Title Abstract Reviewers
+             * @description Reviewers per record at title/abstract; null when not configured.
+             */
+            title_abstract_reviewers: number | null;
+        };
+        /** MethodsSource */
+        MethodsSource: {
+            /**
+             * Count
+             * @description Records identified from this source (`counts.identified`).
+             */
+            count: number;
+            /**
+             * First Imported
+             * @description Earliest created_at of the project's articles from this source; null if none.
+             */
+            first_imported: string | null;
+            /**
+             * Last Imported
+             * @description Latest created_at of the project's articles from this source; null if none.
+             */
+            last_imported: string | null;
+            /** Source */
+            source: string;
+        };
         /**
          * OAuthConnectionRead
          * @description An app the user connected through OAuth; never carries a token.
@@ -5889,6 +7374,202 @@ export interface components {
             label: string;
             /** Value */
             value: string;
+        };
+        /** OverlapFlagCreate */
+        OverlapFlagCreate: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * OverlapFlagRead
+         * @description A suspected shared dataset; it merges and counts nothing.
+         */
+        OverlapFlagRead: {
+            /**
+             * Article A
+             * Format: uuid
+             */
+            article_a: string;
+            /**
+             * Article B
+             * Format: uuid
+             */
+            article_b: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+            /** Title A */
+            title_a: string;
+            /** Title B */
+            title_b: string;
+        };
+        /** OverlapFlagStatusWrite */
+        OverlapFlagStatusWrite: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "dismissed" | "confirmed";
+        };
+        /** OverviewFullText */
+        OverviewFullText: {
+            /**
+             * Awaiting Send
+             * @description Title/abstract includes and maybes not yet in full text.
+             */
+            awaiting_send: number;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Missing Pdfs
+             * @description Full-text reports without a MAIN file; null when off.
+             */
+            missing_pdfs: number | null;
+            /** @description Null when full text is off. */
+            progress: components["schemas"]["OverviewPhase"] | null;
+        };
+        /** OverviewNextAction */
+        OverviewNextAction: {
+            /**
+             * Href
+             * @description App-relative query string, e.g. ``?tab=articles``.
+             */
+            href: string;
+            /**
+             * Label Key
+             * @description Copy key the client maps to a label.
+             * @enum {string}
+             */
+            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "enroll_references" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "send_to_full_text" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+        };
+        /** OverviewPersonalWork */
+        OverviewPersonalWork: {
+            /**
+             * Conflicts For You
+             * @description Conflicts the caller may resolve; null unless the caller can arbitrate.
+             */
+            conflicts_for_you: number | null;
+            /**
+             * To Screen
+             * @description Records waiting for the caller's decision.
+             */
+            to_screen: number;
+        };
+        /** OverviewPhase */
+        OverviewPhase: {
+            /** @description Null for a caller with no review or arbitration role. */
+            personal: components["schemas"]["OverviewPersonalWork"] | null;
+            team: components["schemas"]["OverviewTeamProgress"];
+        };
+        /** OverviewProtocol */
+        OverviewProtocol: {
+            /**
+             * Exclusion Reasons
+             * @description Distinct exclusion reasons in the protocol.
+             */
+            exclusion_reasons: number;
+            /**
+             * Inclusion Criteria
+             * @description Distinct inclusion criteria in the protocol.
+             */
+            inclusion_criteria: number;
+            /**
+             * Registration Missing
+             * @description Registration fields still empty.
+             */
+            registration_missing: number;
+            /**
+             * Registration Total
+             * @description Registration fields counted.
+             */
+            registration_total: number;
+        };
+        /** OverviewReferences */
+        OverviewReferences: {
+            /** Removed Duplicates */
+            removed_duplicates: number;
+            /**
+             * Total
+             * @description Every article of the project, removed duplicates included.
+             */
+            total: number;
+        };
+        /** OverviewScreening */
+        OverviewScreening: {
+            /** Configured */
+            configured: boolean;
+            /**
+             * Not Enrolled
+             * @description Live references not yet enrolled in title/abstract.
+             */
+            not_enrolled: number;
+            /** @description Null while screening is not set up. */
+            title_abstract: components["schemas"]["OverviewPhase"] | null;
+        };
+        /** OverviewStage */
+        OverviewStage: {
+            /** Active Templates */
+            active_templates: number;
+            /**
+             * In Scope
+             * @description Included reports (the Included reports scope).
+             */
+            in_scope: number;
+            /**
+             * Published
+             * @description Included reports with a finalized run on an active template.
+             */
+            published: number;
+        };
+        /** OverviewTeamProgress */
+        OverviewTeamProgress: {
+            /**
+             * Decided
+             * @description Records with an outcome; pending and conflict count as not decided.
+             */
+            decided: number;
+            /**
+             * Enrolled
+             * @description Live records in the phase.
+             */
+            enrolled: number;
         };
         /** ParserSettingsPayload */
         ParserSettingsPayload: {
@@ -6157,6 +7838,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /**
@@ -6168,6 +7851,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -6268,6 +7953,21 @@ export interface components {
              */
             version: string;
         };
+        /**
+         * PrefixRead
+         * @description One enrollment batch: how many records it enrolled and how many are in the blind prefix.
+         */
+        PrefixRead: {
+            /** Enrolled */
+            enrolled: number;
+            /**
+             * Enrolled At
+             * Format: date-time
+             */
+            enrolled_at: string;
+            /** In Prefix */
+            in_prefix: number;
+        };
         /** PrismaCountsRead */
         PrismaCountsRead: {
             /** Duplicates Removed */
@@ -6280,12 +7980,24 @@ export interface components {
             excluded_reasons_differ: number;
             /** Excluded Without Reason */
             excluded_without_reason: number;
+            /**
+             * Externally Selected
+             * @description Active selections of live reports never enrolled in screening; taken out of other_removed.
+             */
+            externally_selected: number;
+            /** Externally Selected Groups */
+            externally_selected_groups: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
             identified: components["schemas"]["PrismaSourceCount"][];
             /** Identified Total */
             identified_total: number;
+            /**
+             * Invariant Violations
+             * @description Names of the arithmetic identities the counts break; empty when consistent.
+             */
+            invariant_violations: string[];
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -6300,12 +8012,52 @@ export interface components {
             reports_not_retrieved: number | null;
             /** Screened */
             screened: number;
+            /**
+             * Screened Decided
+             * @description Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.
+             */
+            screened_decided: number;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
+            /**
+             * Studies Current Reports
+             * @description Included reports now; compare with studies_reconciled_reports. Null while unverified.
+             */
+            studies_current_reports: number | null;
+            /**
+             * Studies Included
+             * @description Distinct studies among the included reports; null until a manager verifies the study links (settings.reporting.studies_reconciled_at).
+             */
+            studies_included: number | null;
+            /**
+             * Studies Reconciled At
+             * @description When a manager verified the study links, or null.
+             */
+            studies_reconciled_at: string | null;
+            /**
+             * Studies Reconciled Reports
+             * @description Included reports when the links were verified; null while unverified.
+             */
+            studies_reconciled_reports: number | null;
             /** Ta Included */
             ta_included: number;
             /** Ta Maybe */
             ta_maybe: number;
+        };
+        /**
+         * PrismaExternalGroup
+         * @description Reports selected outside prumo with the same source and date.
+         */
+        PrismaExternalGroup: {
+            /** Count */
+            count: number;
+            /**
+             * Selected On
+             * @description Null when the manager recorded no date.
+             */
+            selected_on: string | null;
+            /** Source */
+            source: string;
         };
         /** PrismaReasonCount */
         PrismaReasonCount: {
@@ -6326,6 +8078,7 @@ export interface components {
          * @description What the editor renders: the slots, their labels, the switch, the preview.
          */
         ProjectAiContextRead: {
+            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
             /** Labels */
             labels: {
                 [key: string]: string;
@@ -6342,6 +8095,7 @@ export interface components {
             review_type?: string | null;
             /** Revision */
             revision: number;
+            study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
          * ProjectAiContextUpdate
@@ -6356,11 +8110,13 @@ export interface components {
          *     Omitting it saves unconditionally.
          */
         ProjectAiContextUpdate: {
+            eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Expected Revision */
             expected_revision?: number | null;
             picots?: components["schemas"]["PicotsSlotsWrite"] | null;
             /** Picots Enabled */
             picots_enabled?: boolean | null;
+            study_design?: components["schemas"]["StudyDesign"] | null;
         };
         /**
          * ProjectArchiveRead
@@ -6428,6 +8184,10 @@ export interface components {
             } | null;
             /** Name */
             name?: string | null;
+            /** Protocol Metadata */
+            protocol_metadata?: {
+                [key: string]: unknown;
+            } | null;
             /** Review Context */
             review_context?: string | null;
             /** Review Keywords */
@@ -6457,6 +8217,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
+            protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;
             /** Review Keywords */
@@ -6486,6 +8247,10 @@ export interface components {
             };
             /** Name */
             name: string;
+            /** Protocol Metadata */
+            protocol_metadata?: {
+                [key: string]: unknown;
+            };
             /** Review Context */
             review_context: string | null;
             /** Review Keywords */
@@ -6558,6 +8323,22 @@ export interface components {
         ProjectDetailsUpdate: {
             expected: components["schemas"]["ProjectDetailsExpected"];
             fields: components["schemas"]["ProjectDetailsFields"];
+        };
+        /** ProjectOverviewRead */
+        ProjectOverviewRead: {
+            /** Can Arbitrate */
+            can_arbitrate: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Review */
+            can_review: boolean;
+            extraction: components["schemas"]["OverviewStage"];
+            full_text: components["schemas"]["OverviewFullText"];
+            next_action: components["schemas"]["OverviewNextAction"] | null;
+            protocol: components["schemas"]["OverviewProtocol"];
+            quality: components["schemas"]["OverviewStage"];
+            references: components["schemas"]["OverviewReferences"];
+            screening: components["schemas"]["OverviewScreening"];
         };
         /**
          * ProjectTemplateRead
@@ -6663,6 +8444,185 @@ export interface components {
             source: string;
             /** Source User Id */
             source_user_id: string | null;
+        };
+        /**
+         * ProtocolMetadata
+         * @description PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).
+         */
+        ProtocolMetadata: {
+            /**
+             * Additional Info
+             * @default
+             */
+            additional_info: string;
+            /**
+             * Additional Outcomes
+             * @default
+             */
+            additional_outcomes: string;
+            /**
+             * Certainty
+             * @default
+             */
+            certainty: string;
+            /**
+             * Check Similar
+             * @default
+             */
+            check_similar: string;
+            /**
+             * Completion Date
+             * @default
+             */
+            completion_date: string;
+            /**
+             * Conflicts Of Interest
+             * @default
+             */
+            conflicts_of_interest: string;
+            /**
+             * Country
+             * @default
+             */
+            country: string;
+            /**
+             * Data Extraction Plan
+             * @default
+             */
+            data_extraction_plan: string;
+            /**
+             * Data Synthesis Strategy
+             * @default
+             */
+            data_synthesis_strategy: string;
+            /** Databases */
+            databases?: string[];
+            /**
+             * Funding
+             * @default
+             */
+            funding: string;
+            /**
+             * Is Living Review
+             * @default false
+             */
+            is_living_review: boolean;
+            /**
+             * Language Restrictions
+             * @default
+             */
+            language_restrictions: string;
+            /**
+             * Named Contact
+             * @default
+             */
+            named_contact: string;
+            /**
+             * Named Contact Email
+             * @default
+             */
+            named_contact_email: string;
+            /**
+             * Organisational Affiliation
+             * @default
+             */
+            organisational_affiliation: string;
+            /**
+             * Original Language Title
+             * @default
+             */
+            original_language_title: string;
+            /**
+             * Other Id Methods
+             * @default
+             */
+            other_id_methods: string;
+            /**
+             * Other Registration Details
+             * @default
+             */
+            other_registration_details: string;
+            /**
+             * Publication Plans
+             * @default
+             */
+            publication_plans: string;
+            /**
+             * Published Protocol Url
+             * @default
+             */
+            published_protocol_url: string;
+            /**
+             * Published Search Url
+             * @default
+             */
+            published_search_url: string;
+            /**
+             * Registration Id
+             * @default
+             */
+            registration_id: string;
+            /**
+             * Reporting Bias
+             * @default
+             */
+            reporting_bias: string;
+            /**
+             * Review Question
+             * @default
+             */
+            review_question: string;
+            review_stage?: components["schemas"]["ReviewStage"];
+            /**
+             * Review Status
+             * @default
+             */
+            review_status: ("ongoing" | "completed_not_published" | "completed_published" | "completed_published_being_updated" | "discontinued") | "";
+            /**
+             * Rob Plan
+             * @default
+             */
+            rob_plan: string;
+            /**
+             * Same Author Existing Review
+             * @default
+             */
+            same_author_existing_review: string;
+            /**
+             * Screening Plan
+             * @default
+             */
+            screening_plan: string;
+            /**
+             * Search Date From
+             * @default
+             */
+            search_date_from: string;
+            /**
+             * Search Date To
+             * @default
+             */
+            search_date_to: string;
+            /**
+             * Start Date
+             * @default
+             */
+            start_date: string;
+            /**
+             * Study Date Restrictions
+             * @default
+             */
+            study_date_restrictions: string;
+            /**
+             * Subgroups
+             * @default
+             */
+            subgroups: string;
+            /**
+             * Unpublished Studies
+             * @default
+             */
+            unpublished_studies: string;
         };
         /**
          * ProviderRead
@@ -6780,6 +8740,91 @@ export interface components {
              */
             sync_run_id: string;
         };
+        /** QualityCell */
+        QualityCell: {
+            /** Label */
+            label: string | null;
+            /**
+             * Tone
+             * @description Traffic-light tone of the label, decided by the server.
+             * @enum {string}
+             */
+            tone: "high" | "unclear" | "low" | "none";
+        };
+        /**
+         * QualitySummaryRead
+         * @description Finalized consensus appraisal of the reports in scope, as the export lays it out.
+         */
+        QualitySummaryRead: {
+            /** Domains */
+            domains: string[];
+            /** In Scope */
+            in_scope: number;
+            /** Instrument */
+            instrument: string | null;
+            /**
+             * Overall Labels
+             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             */
+            overall_labels: string[];
+            /** Rows */
+            rows: components["schemas"]["QualitySummaryRow"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "included" | "all" | "external";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "no_template" | "no_reports";
+            /** Template Id */
+            template_id: string | null;
+            /** Template Name */
+            template_name: string | null;
+            /**
+             * Traffic Light
+             * @description True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.
+             */
+            traffic_light: boolean;
+        };
+        /** QualitySummaryRow */
+        QualitySummaryRow: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Cells
+             * @description One per entry of `domains`.
+             */
+            cells: components["schemas"]["QualityCell"][];
+            /** Label */
+            label: string;
+            /**
+             * Overalls
+             * @description One per entry of `overall_labels`.
+             */
+            overalls: components["schemas"]["QualityCell"][];
+        };
+        /** ReconciliationRead */
+        ReconciliationRead: {
+            /** Studies Current Reports */
+            studies_current_reports: number | null;
+            /** Studies Included */
+            studies_included: number | null;
+            /** Studies Reconciled At */
+            studies_reconciled_at: string | null;
+            /** Studies Reconciled Reports */
+            studies_reconciled_reports: number | null;
+        };
+        /** ReconciliationWrite */
+        ReconciliationWrite: {
+            /** Reconciled */
+            reconciled: boolean;
+        };
         /**
          * RepublishTemplateVersionRequest
          * @description What the Publish button submits (B-9b2b).
@@ -6841,6 +8886,48 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * ReviewStage
+         * @description PROSPERO 2025/2026 review stage progress matrix (6 stages).
+         */
+        ReviewStage: {
+            /**
+             * Extraction
+             * @default not_started
+             * @enum {string}
+             */
+            extraction: "not_started" | "started" | "completed";
+            /**
+             * Pilot
+             * @default not_started
+             * @enum {string}
+             */
+            pilot: "not_started" | "started" | "completed";
+            /**
+             * Rob
+             * @default not_started
+             * @enum {string}
+             */
+            rob: "not_started" | "started" | "completed";
+            /**
+             * Screening
+             * @default not_started
+             * @enum {string}
+             */
+            screening: "not_started" | "started" | "completed";
+            /**
+             * Searching
+             * @default not_started
+             * @enum {string}
+             */
+            searching: "not_started" | "started" | "completed";
+            /**
+             * Synthesis
+             * @default not_started
+             * @enum {string}
+             */
+            synthesis: "not_started" | "started" | "completed";
+        };
         /** ReviewerDecisionResponse */
         ReviewerDecisionResponse: {
             /**
@@ -6883,6 +8970,93 @@ export interface components {
             value: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * RisArticleRecord
+         * @description One parsed RIS reference. The server adds the project, the provenance and the identity key.
+         */
+        RisArticleRecord: {
+            /** Abstract */
+            abstract?: string | null;
+            /** Article Type */
+            article_type?: string | null;
+            /** Authors */
+            authors?: string[] | null;
+            /** Doi */
+            doi?: string | null;
+            /** Issue */
+            issue?: string | null;
+            /** Journal Issn */
+            journal_issn?: string | null;
+            /** Journal Publisher */
+            journal_publisher?: string | null;
+            /** Journal Title */
+            journal_title?: string | null;
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Language */
+            language?: string | null;
+            /** Pages */
+            pages?: string | null;
+            /** Pmid */
+            pmid?: string | null;
+            /** Publication Day */
+            publication_day?: number | null;
+            /** Publication Month */
+            publication_month?: number | null;
+            /** Publication Year */
+            publication_year?: number | null;
+            /**
+             * Ris Fields
+             * @description The record's RIS tags as parsed, kept as the article's source payload.
+             */
+            ris_fields: {
+                [key: string]: string[];
+            };
+            /** Title */
+            title: string;
+            /** Url Landing */
+            url_landing?: string | null;
+            /** Url Pdf */
+            url_pdf?: string | null;
+            /** Volume */
+            volume?: string | null;
+        };
+        /**
+         * RisImportFailure
+         * @description A record that was not imported.
+         */
+        RisImportFailure: {
+            /**
+             * Index
+             * @description Zero-based position of the record in the request.
+             */
+            index: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "MISSING_TITLE" | "INSERT_FAILED";
+        };
+        /**
+         * RisImportRequest
+         * @description The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.
+         */
+        RisImportRequest: {
+            /** Records */
+            records: components["schemas"]["RisArticleRecord"][];
+        };
+        /**
+         * RisImportResult
+         * @description What an RIS import did: ``skipped`` records already match an article of the project.
+         */
+        RisImportResult: {
+            /** Created */
+            created: number;
+            /** Failed */
+            failed: components["schemas"]["RisImportFailure"][];
+            /** Skipped */
+            skipped: number;
         };
         /** RunDetailResponse */
         RunDetailResponse: {
@@ -7347,12 +9521,150 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiCountsRead
+         * @description Progress over the run's live assignments: ``unprocessed`` is what is still to do.
+         */
+        ScreeningAiCountsRead: {
+            /** Failed */
+            failed: number;
+            /** No Abstract */
+            no_abstract: number;
+            /** Ok */
+            ok: number;
+            /** Total */
+            total: number;
+            /** Unprocessed */
+            unprocessed: number;
+        };
+        /**
+         * ScreeningAiCriterionRead
+         * @description One criterion's verdict, with its text from the run's frozen snapshot.
+         */
+        ScreeningAiCriterionRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inclusion" | "exclusion";
+            /** N */
+            n: number;
+            /** Quote */
+            quote: string | null;
+            /** Quote Verified */
+            quote_verified: boolean;
+            /** Text */
+            text: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "met" | "not_met" | "unclear";
+        };
+        /**
+         * ScreeningAiEngineRead
+         * @description The engine a run was pinned to (never the connection or the key).
+         */
+        ScreeningAiEngineRead: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
+        /** ScreeningAiPromptRead */
+        ScreeningAiPromptRead: {
+            /** Name */
+            name: string;
+            /** Protocol Revision */
+            protocol_revision: number;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ScreeningAiRunRead
+         * @description One run for the manager's panel. ``created_by`` is deliberately absent.
+         */
+        ScreeningAiRunRead: {
+            /** Active */
+            active: boolean;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            counts: components["schemas"]["ScreeningAiCountsRead"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            prompt: components["schemas"]["ScreeningAiPromptRead"];
+        };
+        /**
+         * ScreeningAiStateRead
+         * @description The active run, else the latest, else ``None``, and the visibility switch.
+         *
+         *     ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
+         */
+        ScreeningAiStateRead: {
+            /** Ai Visible */
+            ai_visible: boolean;
+            /** Ai Visible Since */
+            ai_visible_since: string | null;
+            run: components["schemas"]["ScreeningAiRunRead"] | null;
+        };
+        /**
+         * ScreeningAiSuggestionRead
+         * @description The AI's suggestion for one record, as a reviewer who may see it reads it.
+         */
+        ScreeningAiSuggestionRead: {
+            /** Confidence */
+            confidence: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Criteria */
+            criteria: components["schemas"]["ScreeningAiCriterionRead"][];
+            engine: components["schemas"]["ScreeningAiEngineRead"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Suggestion
+             * @enum {string}
+             */
+            suggestion: "include" | "exclude" | "maybe";
+        };
+        /**
+         * ScreeningAiVisibilityUpdate
+         * @description Turn the switch on. Turning it off again is refused once it was on.
+         */
+        ScreeningAiVisibilityUpdate: {
+            /** Ai Visible */
+            ai_visible: boolean;
+        };
+        /**
          * ScreeningArbitrationCreate
          * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
          *
          *     A new ruling is always a new row; the latest one stands.
          */
         ScreeningArbitrationCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /** Decision */
             decision?: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Exclusion Reason */
@@ -7402,6 +9714,7 @@ export interface components {
          * @description One record as the caller may see it: peers stay hidden until there is an outcome.
          */
         ScreeningAssignmentRead: {
+            ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
             /** Exclusion Reasons */
             exclusion_reasons: string[];
@@ -7424,6 +9737,21 @@ export interface components {
              * @enum {string}
              */
             status: "awaiting_me" | "awaiting_others" | "conflict" | "decided";
+        };
+        /**
+         * ScreeningCalibrationRead
+         * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
+         *
+         *     A report only: nothing here writes a decision. ``prefix_size`` and
+         *     ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+         */
+        ScreeningCalibrationRead: {
+            /** Keys */
+            keys: components["schemas"]["CalibrationKeyRead"][];
+            /** Prefix By Enrollment */
+            prefix_by_enrollment: components["schemas"]["PrefixRead"][] | null;
+            /** Prefix Size */
+            prefix_size: number | null;
         };
         /**
          * ScreeningConfigRead
@@ -7472,6 +9800,11 @@ export interface components {
          * @description One reviewer decision; an exclusion reason only on ``exclude``.
          */
         ScreeningDecisionCreate: {
+            /**
+             * Ai Suggestion Id
+             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             */
+            ai_suggestion_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -7850,6 +10183,23 @@ export interface components {
             /** Storage Key */
             storage_key: string;
         };
+        /** StudiesRead */
+        StudiesRead: {
+            /** Overlap Flags */
+            overlap_flags: components["schemas"]["OverlapFlagRead"][];
+            /** Studies */
+            studies: components["schemas"]["StudyRead"][];
+        };
+        /**
+         * StudyCreate
+         * @description A new study with its first reports, written all-or-none.
+         */
+        StudyCreate: {
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportWrite"][];
+        };
         /** StudyDesign */
         StudyDesign: {
             /**
@@ -7859,6 +10209,110 @@ export interface components {
             notes: string;
             /** Types */
             types?: string[];
+        };
+        /**
+         * StudyDesignRead
+         * @description Loose read shape for eligible study designs (legacy rows may be unbounded).
+         */
+        StudyDesignRead: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Types */
+            types?: string[];
+        };
+        /** StudyRead */
+        StudyRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Hidden Reports */
+            hidden_reports: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Reports */
+            reports: components["schemas"]["StudyReportRead"][];
+        };
+        /**
+         * StudyReportRead
+         * @description A link and the report's identifying fields; never a decision or a reviewer.
+         */
+        StudyReportRead: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Doi */
+            doi: string | null;
+            /** Journal Title */
+            journal_title: string | null;
+            /** Justification */
+            justification: string;
+            /** Pmid */
+            pmid: string | null;
+            /** Publication Year */
+            publication_year: number | null;
+            /** Removed At */
+            removed_at: string | null;
+            /** Removed By */
+            removed_by: string | null;
+            /** Removed By Name */
+            removed_by_name: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
+            /** Title */
+            title: string;
+        };
+        /**
+         * StudyReportWrite
+         * @description One report to link, with the role and the manager's justification.
+         */
+        StudyReportWrite: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Justification */
+            justification: string;
+            /**
+             * Role
+             * @default secondary
+             * @enum {string}
+             */
+            role: "primary" | "secondary";
         };
         /** SyncCollectionResponse */
         SyncCollectionResponse: {
@@ -8299,6 +10753,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /**
@@ -8325,6 +10781,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -8405,6 +10863,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /**
              * Created At
              * Format: date-time
@@ -8438,6 +10898,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -8507,6 +10969,8 @@ export interface components {
             allows_not_applicable?: boolean | null;
             /** Allows Not Evaluated */
             allows_not_evaluated?: boolean | null;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /** Field Type */
@@ -8519,6 +10983,8 @@ export interface components {
             label?: string | null;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name?: string | null;
             /** Other Label */
@@ -9366,6 +11832,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ExtractionBatchDetail_"];
                 };
+            };
+            /** @description An AI batch is already running for this tool, or reports left the review scope */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -10488,6 +12961,213 @@ export interface operations {
             };
         };
     };
+    import_ris_articles_api_v1_projects__project_id__articles_import_ris_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RisImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RisImportResult_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty batch, more than 5000 records, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    match_article_files_api_v1_projects__project_id__articles_match_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MatchFilesResult_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No files, more than 200, a blank file name, or an unknown or oversized field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_article_scope_api_v1_projects__project_id__articles_scope_get: {
+        parameters: {
+            query?: {
+                /** @description included, all or external */
+                scope?: "included" | "all" | "external";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ArticleScopeRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audit_api_v1_projects__project_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AuditPageRead_"];
+                };
+            };
+            /** @description Only project managers read the audit log */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_api_v1_projects__project_id__audit_export_get: {
+        parameters: {
+            query?: {
+                format?: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The audit log as an attachment (CSV or JSON) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Only project managers export the audit log */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AUDIT_EXPORT_TOO_LARGE: the log is over the export row cap */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_project_connections_api_v1_projects__project_id__connections_get: {
         parameters: {
             query?: never;
@@ -10797,6 +13477,237 @@ export interface operations {
             };
         };
     };
+    get_external_selection_api_v1_projects__project_id__external_selection_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRead_"];
+                };
+            };
+            /** @description Not a member of this project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_external_selection_api_v1_projects__project_id__external_selection_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalSelectionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionResult_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article is not in this project, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_external_selection_api_v1_projects__project_id__external_selection_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalSelectionRemove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalSelectionRemoved_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article has no active selection here, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_external_selection_api_v1_projects__project_id__external_selection_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExternalPreviewRead_"];
+                };
+            };
+            /** @description Only project managers change the external selection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An article is not in this project, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_extraction_analysis_api_v1_projects__project_id__extraction_analysis_get: {
+        parameters: {
+            query: {
+                template_id: string;
+                scope?: "included" | "all" | "external";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AnalysisPreviewRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is not part of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown scope or template id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     start_extraction_export_api_v1_projects__project_id__extraction_export_post: {
         parameters: {
             query?: never;
@@ -10820,6 +13731,48 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_extraction_export_api_v1_projects__project_id__extraction_export_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractionExportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExtractionExportPreviewRead_"];
+                };
+            };
+            /** @description The scope is not available yet (scope=external) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -11313,6 +14266,44 @@ export interface operations {
             };
         };
     };
+    read_project_overview_api_v1_projects__project_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProjectOverviewRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_parser_settings_api_v1_projects__project_id__parser_settings_put: {
         parameters: {
             query?: never;
@@ -11367,6 +14358,377 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quality_summary_api_v1_projects__project_id__quality_summary_get: {
+        parameters: {
+            query?: {
+                scope?: "included" | "all" | "external";
+                template_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_QualitySummaryRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template is not a quality template of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_methods_facts_api_v1_projects__project_id__reporting_methods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MethodsFactsRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_reconciliation_api_v1_projects__project_id__reporting_reconciliation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconciliationWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ReconciliationRead_"];
+                };
+            };
+            /** @description Only project managers verify the study links */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers start an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The background queue is unavailable; nothing was started */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers cancel an AI pre-screen */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no AI pre-screen running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiVisibilityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                };
+            };
+            /** @description Only project managers change AI visibility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI suggestion was already shown, so it cannot be hidden again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_calibration_api_v1_projects__project_id__screening_calibration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningCalibrationRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -11530,6 +14892,310 @@ export interface operations {
             };
             /** @description Screening is not set up for this project */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_studies_api_v1_projects__project_id__studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudiesRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_study_api_v1_projects__project_id__studies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers group reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is already linked to a study */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_study_report_api_v1_projects__project_id__studies__study_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyReportWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers group reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The study or the report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The report is already linked, or the study has a primary report */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_study_report_api_v1_projects__project_id__studies__study_id__reports__article_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                study_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StudyRead_"];
+                };
+            };
+            /** @description Only project managers reverse a link */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That report is not linked to this study */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_overlap_flag_api_v1_projects__project_id__study_overlap_flags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers flag overlaps */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A report is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description These two reports are already flagged */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_overlap_flag_api_v1_projects__project_id__study_overlap_flags__flag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlapFlagStatusWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_OverlapFlagRead_"];
+                };
+            };
+            /** @description Only project managers decide a flag */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That flag is not in this project */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

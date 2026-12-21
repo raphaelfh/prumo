@@ -41,9 +41,9 @@ const LENSES = [
   {
     key: 'security',
     prompt: `Review the plan through the SECURITY / RLS / BOLA lens: project-membership scoping on every
-read and write, one ownership predicate imported from .claude/rules/backend.md §Ownership guards (never
+read and write, one ownership predicate imported from backend/AGENTS.md §Ownership guards (never
 re-typed), run-state TOCTOU on stage transitions, RLS policy implications for Supabase-side reads. Read
-.claude/rules/backend.md and the plan.`,
+backend/AGENTS.md and the plan.`,
   },
   {
     key: 'migration',

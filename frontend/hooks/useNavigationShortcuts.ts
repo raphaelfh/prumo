@@ -2,7 +2,7 @@
  * Shell shortcuts.
  *
  * Workspace bindings (`⌘B`, `G H`) are active on every shell route; project
- * bindings (`G <letter>` per section, `G P` for the switcher) only when a
+ * bindings (`G <letter>` per section, `G S` for the switcher) only when a
  * project id matched (spec §4.1). Navigation writes the URL — the sidebar and
  * these bindings now share one code path.
  *
@@ -41,7 +41,7 @@ export function useNavigationShortcuts({
           key: item.shortcut.toLowerCase(),
           handler: () => navigate(`/projects/${projectId}?tab=${item.id}`),
         })),
-        {type: 'sequence', prefix: 'g', key: 'p', handler: onOpenProjectSwitcher},
+        {type: 'sequence', prefix: 'g', key: 's', handler: onOpenProjectSwitcher},
       ];
 
   useKeyboardShortcuts({bindings: [...workspaceBindings, ...projectBindings], enabled: true});

@@ -12,11 +12,12 @@
 #
 # Design: docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md §4
 # Tests:  .claude/hooks/tests/test-protect-run-state.sh
-set -u
+set -eu
 
 INPUT=$(cat)
-FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
-[ -n "$FILE" ] || exit 0
+FILE=$(printf '%s' "$INPUT" | jq -ers '
+  if length == 1 then .[0].tool_input.file_path else null end
+  | select(type == "string" and length > 0)')
 
 case "$FILE" in
   */.superpowers/ship-spec/*/state|*/.superpowers/ship-spec/*/manifest)

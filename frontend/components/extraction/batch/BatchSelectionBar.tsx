@@ -11,6 +11,7 @@ import {Sparkles} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
+import type {ListScope} from '@/lib/scope';
 import type {ExtractionBatchSummary} from '@/types/extraction-batch';
 
 import {RunAIBatchDialog} from './RunAIBatchDialog';
@@ -21,6 +22,8 @@ interface BatchSelectionBarProps {
   projectId: string;
   templateId: string;
   selectedIds: Set<string>;
+  scope?: ListScope;
+  titleById?: ReadonlyMap<string, string>;
   onClear: () => void;
   activeBatch: ExtractionBatchSummary | null;
   onViewBatch: (batchId: string) => void;
@@ -30,6 +33,8 @@ export function BatchSelectionBar({
   projectId,
   templateId,
   selectedIds,
+  scope,
+  titleById,
   onClear,
   activeBatch,
   onViewBatch,
@@ -88,6 +93,12 @@ export function BatchSelectionBar({
         projectId={projectId}
         templateId={templateId}
         articleIds={Array.from(selectedIds)}
+        scope={scope}
+        titleById={titleById}
+        onRefused={() => {
+          setDialogOpen(false);
+          onClear();
+        }}
         onStarted={() => setDialogOpen(false)}
         onViewBatch={onViewBatch}
       />

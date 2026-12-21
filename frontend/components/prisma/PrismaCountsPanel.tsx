@@ -6,29 +6,18 @@
  */
 import {useId} from 'react';
 
+import {AiUseStatement} from '@/components/prisma/AiUseStatement';
+import {StudiesReconciliation} from '@/components/prisma/StudiesReconciliation';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {PrismaCountsRead} from '@/services/screeningService';
-
-type SourceKey = 'prismaSourcePubmed' | 'prismaSourceZotero' | 'prismaSourceRis' | 'prismaSourceManual';
-
-const SOURCE_LABEL = new Map<string, SourceKey>([
-  ['pubmed', 'prismaSourcePubmed'],
-  ['zotero', 'prismaSourceZotero'],
-  ['ris', 'prismaSourceRis'],
-  ['manual', 'prismaSourceManual'],
-]);
-
-/** A known source by name; any other source as the server sent it. */
-function sourceLabel(source: string): string {
-  const key = SOURCE_LABEL.get(source);
-  return key ? t('screening', key) : source;
-}
 
 interface Line {
   /** Unique within its section: a reason or a raw source may repeat a label. */
@@ -68,9 +57,30 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
   );
 }
 
+/**
+ * Reports chosen outside prumo, by source and date. What was screened before
+ * they were selected is never counted here: it is "Not recorded", a literal,
+ * never a number from the server and never zero.
+ */
+function externalLines(counts: PrismaCountsRead): Line[] {
+  return [
+    ...counts.externally_selected_groups.map(({source, selected_on, count}) => ({
+      id: `external:${source}:${selected_on ?? ''}`,
+      label: t('screening', 'prismaExternalLine')
+        .replace('{{source}}', source)
+        .replace(
+          '{{date}}',
+          selected_on ? formatCalendarDate(selected_on) : t('screening', 'prismaExternalDateUnknown'),
+        ),
+      count,
+    })),
+    {id: 'external-screened-before', label: t('screening', 'prismaScreenedBefore'), count: t('screening', 'prismaNotRecorded')},
+  ];
+}
+
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: sourceLabel(source), count, nested: true})),
+    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: prismaSourceLabel(source), count, nested: true})),
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},
@@ -155,6 +165,10 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
             <span className="font-medium tabular-nums text-foreground">{counts.other_removed}</span>
           </p>
         )}
+        {counts.externally_selected > 0 && (
+          <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
+        )}
+        <StudiesReconciliation projectId={projectId} counts={counts} />
       </Notice>
     );
   }
@@ -163,11 +177,16 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
       <h2 className="text-sm font-medium text-foreground">{t('screening', 'prismaTitle')}</h2>
       <CountsSection title={t('screening', 'prismaIdentification')} lines={identificationLines(counts)} />
+      {counts.externally_selected > 0 && (
+        <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
+      )}
       <CountsSection title={t('screening', 'prismaScreening')} lines={screeningLines(counts)} />
       {counts.reports_assessed !== null && (
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
+      <StudiesReconciliation projectId={projectId} counts={counts} />
       {method && <p className="text-xs text-muted-foreground">{method}</p>}
+      <AiUseStatement projectId={projectId} reviewerCount={config?.reviewer_count ?? null} />
     </div>
   );
 }

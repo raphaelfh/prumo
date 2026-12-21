@@ -470,7 +470,7 @@ cmd_dev() {
     return 1
   fi
   conflicts=$(_dev_conflicts "$branch" "$mine" "$prs" | while read -r c; do
-    case "$ack" in *" ${c%% *} "*) ;; *) echo "$c" ;; esac
+    case "$ack" in (*" ${c%% *} "*) ;; (*) echo "$c" ;; esac
   done)
   if [ -n "$conflicts" ]; then
     echo "ship dev: an open PR already owns this change:" >&2

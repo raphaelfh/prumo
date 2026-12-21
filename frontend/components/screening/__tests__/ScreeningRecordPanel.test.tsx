@@ -14,6 +14,9 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
 vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {toast} from 'sonner';
@@ -127,6 +130,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     my_decision: null,
     outcome: null,
     peer_decisions: [],
+    ai_suggestion: null,
     ...overrides,
   };
 }

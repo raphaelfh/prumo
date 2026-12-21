@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
@@ -19,25 +20,51 @@ function renderWith(activeTab: string) {
   );
 }
 
+function Search() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
 describe('SectionViewSwitcher', () => {
+  it('keeps ?scope= when the Extraction view changes', async () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'extractor', loading: false });
+    render(
+      <MemoryRouter initialEntries={['/projects/p1?tab=extraction&scope=all']}>
+        <SectionViewSwitcher />
+        <Search />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'tabDashboard' }));
+    expect(screen.getByTestId('search').textContent).toContain('scope=all');
+    expect(screen.getByTestId('search').textContent).toContain('extractionTab=dashboard');
+  });
+
+
   it('renders nothing for a section without views', () => {
     roleMock.mockReturnValue({ isManager: false, role: null, loading: false });
     const { container } = renderWith('articles');
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders Worklist/Dashboard for non-managers (no Configuration)', () => {
+  it('renders Worklist/Dashboard/Analysis for non-managers (no Configuration)', () => {
     roleMock.mockReturnValue({ isManager: false, role: 'extractor', loading: false });
     renderWith('extraction');
-    expect(screen.getByRole('tab', { name: 'tabWorklist' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'tabDashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'tabWorklist',
+      'tabDashboard',
+      'tabAnalysis',
+    ]);
     expect(screen.queryByRole('tab', { name: 'tabConfiguration' })).toBeNull();
   });
 
   it('shows Configuration for managers', () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('extraction');
-    expect(screen.getByRole('tab', { name: 'tabConfiguration' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'tabWorklist',
+      'tabDashboard',
+      'tabAnalysis',
+      'tabConfiguration',
+    ]);
   });
 
   it('preserves the QA data-testid', () => {
@@ -56,13 +83,14 @@ describe('SectionViewSwitcher', () => {
     // per container width (the hidden one is `display:none`).
     expect(screen.getByRole('button', { name: /assessment/i })).toBeInTheDocument();
   });
-  it('lists Duplicates, Title/abstract, Full text, Settings for a manager; Title/abstract is the default', () => {
+  it('lists Duplicates, Title/abstract, Full text, Calibration, Settings for a manager; Title/abstract is the default', () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('screening');
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'tabDuplicates',
       'tabTitleAbstract',
       'tabFullText',
+      'tabCalibration',
       'tabSettings',
     ]);
     expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toHaveAttribute('aria-selected', 'true');

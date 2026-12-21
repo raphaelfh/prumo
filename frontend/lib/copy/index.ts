@@ -23,11 +23,19 @@ import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
 import {aiContext} from './aiContext';
 import {aiBatch} from './aiBatch';
+import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
+import {screeningAi} from './screeningAi';
 import {duplicates} from './duplicates';
+import {protocol} from './protocol';
+import {external} from './external';
+import {reporting} from './reporting';
+import {studies} from './studies';
+import {overview} from './overview';
+import {analysis} from './analysis';
 
 export {
     common,
@@ -62,11 +70,19 @@ const copy = {
     llmConnections,
     aiContext,
     aiBatch,
+    scope,
     personalAccessTokens,
     oauthConsent,
     connectedApps,
     screening,
+    screeningAi,
     duplicates,
+    protocol,
+    external,
+    reporting,
+    studies,
+    overview,
+    analysis,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

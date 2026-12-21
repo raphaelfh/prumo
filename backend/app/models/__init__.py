@@ -23,6 +23,7 @@ from app.models.article_author import (
 )
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.base import Base, BaseModel, TimestampMixin, UUIDMixin
+from app.models.external_selection import ExternalSelection
 from app.models.extraction import (
     ExtractionCardinality,
     ExtractionEntityType,
@@ -64,6 +65,8 @@ from app.models.mcp_oauth import McpOAuthClient, McpOAuthRequest, McpOAuthToken
 from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.study import Study, StudyOverlapFlag, StudyReport
 
 # Modelos sem dependencias (ou with dependencias minimas)
 from app.models.user import Profile
@@ -117,9 +120,15 @@ __all__ = [
     "AgentAction",
     "AiUsageLedger",
     "ArticleDuplicateVerdict",
+    "ExternalSelection",
+    "ScreeningAiRun",
+    "ScreeningAiSuggestion",
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "Study",
+    "StudyOverlapFlag",
+    "StudyReport",
     # User
     "Profile",
     # Project

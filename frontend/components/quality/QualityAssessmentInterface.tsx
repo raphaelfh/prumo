@@ -1,14 +1,16 @@
 /**
  * Quality Assessment landing — per-project view inside ProjectView.
  *
- * Three tabs synced to ``?qaTab=``:
+ * Four tabs synced to ``?qaTab=``:
  *
  * 1. ``assessment``: ``HITLArticleTable`` showing every article with progress
  *    and status against the active tool; ``HITLActiveTemplateBar`` (switch
  *    between the tools enabled in Configuration) sits in its toolbar, left
  *    of search.
  * 2. ``dashboard``: project-level counters for the active tool.
- * 3. ``configuration``: ``QualityAssessmentConfiguration`` lets the user
+ * 3. ``summary``: the finalized consensus judgments of the reports in scope
+ *    (table, plus a traffic-light plot for PROBAST, PROBAST+AI, QUADAS-2).
+ * 4. ``configuration``: ``QualityAssessmentConfiguration`` lets the user
  *    enable / disable each global QA template independently for the project.
  *
  * Each row's "Open" action navigates to
@@ -39,12 +41,15 @@ import { HITLArticleTable } from "@/components/hitl/HITLArticleTable";
 import {EngineGear} from '@/components/extraction/EngineGear';
 import { HITLExportDialog } from "@/components/hitl/HITLExportDialog";
 import { QualityAssessmentConfiguration } from "@/components/quality/QualityAssessmentConfiguration";
+import { QualitySummaryTab } from "@/components/quality/QualitySummaryTab";
 import { useCallerArticleProgress } from "@/hooks/extraction/useCallerArticleProgress";
 import { useProjectTemplates } from "@/hooks/hitl/useProjectTemplates";
 import { useProjectMemberRole } from "@/hooks/useProjectMemberRole";
-import { useProjectArticlesQuery, useProjectWorklist } from "@/hooks/shared/useProjectArticlesQuery";
+import { useProjectArticlesQuery } from "@/hooks/shared/useProjectArticlesQuery";
+import { useScopeSelection } from "@/hooks/shared/useScopeSelection";
+import { ScopedView } from "@/components/scope/ScopedView";
 
-type QaTab = "assessment" | "dashboard" | "configuration";
+type QaTab = "assessment" | "dashboard" | "summary" | "configuration";
 
 interface Props {
   projectId: string;
@@ -55,7 +60,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
 
   const tabFromUrl = searchParams.get("qaTab") as QaTab | null;
   const activeTab: QaTab =
-    tabFromUrl && ["assessment", "dashboard", "configuration"].includes(tabFromUrl)
+    tabFromUrl && ["assessment", "dashboard", "summary", "configuration"].includes(tabFromUrl)
       ? tabFromUrl
       : "assessment";
 
@@ -67,10 +72,12 @@ export function QualityAssessmentInterface({ projectId }: Props) {
 
   const { activeTemplate, selectTemplate } = useActiveTemplateSelection(templates);
 
-  // Export needs the project's article ids and the caller's role. The worklist
-  // is the run screens' read of the same list the table shows
-  // (``fetchProjectArticles``, created_at desc), so this adds no new fetcher.
-  const { worklist } = useProjectWorklist(projectId);
+  // One scope for the table, the dashboard and the export candidates: the
+  // scope read decides which reports are listed (``?scope=``).
+  const selection = useScopeSelection(projectId);
+  const listScope = selection.status === "ready" ? selection.scope : null;
+  const scoped = useProjectArticlesQuery(projectId, listScope);
+  const exportIds = (scoped.data ?? []).map((a) => a.id);
   const { isManager } = useProjectMemberRole(projectId);
   const [showExportDialog, setShowExportDialog] = useState(false);
 
@@ -79,7 +86,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
   // a failed read renders an error state: zeros would read as "nothing started".
   // Both reads stay disabled off the dashboard tab.
   const onDashboard = activeTab === "dashboard";
-  const dashboardArticles = useProjectArticlesQuery(projectId, { enabled: onDashboard });
+  const dashboardArticles = useProjectArticlesQuery(projectId, listScope, { enabled: onDashboard });
   const dashboardTemplateId = onDashboard ? activeTemplate?.id : undefined;
   const progress = useCallerArticleProgress(
     projectId,
@@ -88,8 +95,11 @@ export function QualityAssessmentInterface({ projectId }: Props) {
   );
 
   const totalArticles = dashboardArticles.data?.length ?? 0;
-  // The map is keyed by every article with at least one instance of the tool.
-  const assessmentsStarted = progress.valuesByArticle.size;
+  // The progress map spans every article of the project with an instance of
+  // the tool: count only the in-scope ones, or "3 of 2 started" is possible.
+  const assessmentsStarted = (dashboardArticles.data ?? []).filter((a) =>
+    progress.valuesByArticle.has(a.id),
+  ).length;
   const progressPercentage =
     totalArticles > 0 ? Math.round((assessmentsStarted / totalArticles) * 100) : 0;
 
@@ -110,11 +120,30 @@ export function QualityAssessmentInterface({ projectId }: Props) {
     );
   }
 
+  if (activeTab === "summary") {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="hitl-quality_assessment-interface">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+          <QualitySummaryTab
+            projectId={projectId}
+            selection={selection}
+            templates={templates}
+            activeTemplate={activeTemplate}
+            onSelectTemplate={selectTemplate}
+            isManager={isManager}
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (activeTab === "dashboard") {
     return (
       <div className="flex h-full min-h-0 flex-col" data-testid="hitl-quality_assessment-interface">
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          {progress.isAuthResolving ? (
+          <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate?.id}>
+            {() => (
+          progress.isAuthResolving ? (
             <Skeleton data-testid="qa-dashboard-skeleton" className="h-28 w-full" />
           ) : progress.isSignedOut ? (
             <ErrorState message={t("extraction", "progressUnavailable")} />
@@ -168,7 +197,9 @@ export function QualityAssessmentInterface({ projectId }: Props) {
               </CardContent>
             </Card>
           </div>
-          )}
+          )
+            )}
+          </ScopedView>
         </div>
       </div>
     );
@@ -212,42 +243,56 @@ export function QualityAssessmentInterface({ projectId }: Props) {
     );
   }
 
+  const toolbarActions = (
+    <>
+      <IconButton
+        label={t("extraction", "exportButton")}
+        onClick={() => setShowExportDialog(true)}
+        disabled={listScope === null || exportIds.length === 0}
+        data-testid="qa-export-button"
+        icon={<FileUp strokeWidth={1.5} />}
+      />
+      <EngineGear projectId={projectId} />
+    </>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="hitl-quality_assessment-interface">
       <div className="flex min-h-0 flex-1 flex-col p-2">
-        <HITLArticleTable
-          kind="quality_assessment"
+        <ScopedView
           projectId={projectId}
+          selection={selection}
           templateId={activeTemplate.id}
-          templateSchema={activeTemplate.schema}
-          rowActionHref={(articleId, templateId) =>
-            `/projects/${projectId}/articles/${articleId}/quality-assessment/${templateId}`
-          }
-          emptyTitle={t("qa", "noArticlesForListTitle")}
-          emptyDescription={t("qa", "noArticlesForListDesc")}
-          toolbarLeading={
-            <HITLActiveTemplateBar
-              templates={templates}
-              activeTemplate={activeTemplate}
-              onSelect={selectTemplate}
+          emptyActions={toolbarActions}
+        >
+          {(scope) => (
+            <HITLArticleTable
+              scope={scope}
+              kind="quality_assessment"
+              projectId={projectId}
+              templateId={activeTemplate.id}
+              templateSchema={activeTemplate.schema}
+              rowActionHref={(articleId, templateId) =>
+                `/projects/${projectId}/articles/${articleId}/quality-assessment/${templateId}`
+              }
+              emptyTitle={t("qa", "noArticlesForListTitle")}
+              emptyDescription={t("qa", "noArticlesForListDesc")}
+              toolbarLeading={
+                <HITLActiveTemplateBar
+                  templates={templates}
+                  activeTemplate={activeTemplate}
+                  onSelect={selectTemplate}
+                />
+              }
+              toolbarActions={toolbarActions}
             />
-          }
-          toolbarActions={
-            <>
-              <IconButton
-                label={t("extraction", "exportButton")}
-                onClick={() => setShowExportDialog(true)}
-                disabled={worklist.length === 0}
-                data-testid="qa-export-button"
-                icon={<FileUp strokeWidth={1.5} />}
-              />
-              <EngineGear projectId={projectId} />
-            </>
-          }
-        />
+          )}
+        </ScopedView>
       </div>
 
-      {/* The active tool leads the list: it is the dialog's default tick. */}
+      {/* The active tool leads the list: it is the dialog's default tick.
+          Mounted only once the scope is known: never a silent `all`. */}
+      {listScope && (
       <HITLExportDialog
         open={showExportDialog}
         onOpenChange={setShowExportDialog}
@@ -258,9 +303,11 @@ export function QualityAssessmentInterface({ projectId }: Props) {
             .filter((tpl) => tpl.id !== activeTemplate.id)
             .map((tpl) => ({ id: tpl.id, name: tpl.name })),
         ]}
-        currentListIds={worklist.map((a) => a.id)}
+        currentListIds={exportIds}
+        scope={listScope}
         isManager={isManager}
       />
+      )}
     </div>
   );
 }

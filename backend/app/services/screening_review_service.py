@@ -10,7 +10,8 @@ an in-flight decision, the assignment lock serializes decisions on one record
 so the reviewer cap holds and a ruling sees the decisions it rules on.
 
 ``owned_decisions`` is THE decision-in-assignment guard: a ruling's decision
-ids reach the database only through it.
+ids reach the database only through it. ``included_article_ids`` is THE
+included-set rule; no consumer re-derives it.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +48,7 @@ from app.schemas.screening import (
 )
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
+from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
 from app.services.screening_errors import ScreeningSelfArbitrationError, ScreeningStateError
 from app.services.screening_outcome import (
     AssignmentState,
@@ -54,6 +57,8 @@ from app.services.screening_outcome import (
     Outcome,
     caller_status,
     derive_state,
+    is_exclude,
+    is_include,
     record_status,
     reveals_peers,
 )
@@ -107,6 +112,37 @@ class AssignmentSnapshot:
 _UNCONFIGURED = AssignmentState("pending", None)
 
 
+def may_redecide(snapshot: AssignmentSnapshot, reviewer_count: int) -> bool:
+    """A seated reviewer may replace their decision: solo, and no ruling yet (§6.3)."""
+    return reviewer_count == 1 and snapshot.ruling is None
+
+
+def may_rule(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
+    """An unseated arbitrator may rule: in conflict, a re-ruling, or a full-text PDF found later."""
+    outcome = snapshot.state.outcome
+    return (
+        snapshot.state.phase == "conflict"
+        or (outcome is not None and outcome.kind == "arbitrated")
+        or (phase == FULL_TEXT and outcome is not None and outcome.decision == "not_retrieved")
+    )
+
+
+def outcome_is_final(
+    snapshot: AssignmentSnapshot, reviewer_count: int, phase: ScreeningPhase
+) -> bool:
+    """THE "nobody can still change this outcome" predicate.
+
+    Decided, and neither write path is open: ``decide`` (``may_redecide``) and ``arbitrate``
+    (``may_rule``) use the same two rules, so this cannot drift from them. A solo record
+    counts as open even once sent to full text (that needs a query; the conservative read).
+    """
+    return (
+        snapshot.state.phase == "decided"
+        and not may_redecide(snapshot, reviewer_count)
+        and not may_rule(snapshot, phase)
+    )
+
+
 def _current_decision(row: ScreeningDecision) -> CurrentDecision:
     return CurrentDecision(
         id=row.id,
@@ -115,6 +151,7 @@ def _current_decision(row: ScreeningDecision) -> CurrentDecision:
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
         rationale=row.rationale,
+        ai_visible_at_decision=row.ai_visible_at_decision,
     )
 
 
@@ -124,6 +161,7 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
         decision=row.decision,  # type: ignore[arg-type]  # CHECK-constrained text
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
+        ai_visible_at_decision=row.ai_visible_at_decision,
     )
 
 
@@ -189,6 +227,81 @@ async def full_text_candidates(
         project_id=project_id, phase=TITLE_ABSTRACT, assignment_ids=sendable
     )
     return [article.id for _, article in queue if article.id not in sent]
+
+
+@dataclass(frozen=True, slots=True)
+class ScopeResolution:
+    """The included set and what the caller needs to explain it; outcomes only."""
+
+    screening: Literal["configured", "unconfigured"]
+    ids: tuple[UUID, ...]
+    awaiting_full_text: int
+
+
+async def included_article_ids(db: AsyncSession, project_id: UUID) -> ScopeResolution:
+    """THE included-set rule, built on ``assignment_states``.
+
+    Full text on (``full_text_reviewer_count`` set): the full-text outcome is
+    ``include``. Off: the title/abstract outcome is. Never included: a removed
+    duplicate or moved article (``assignment_states`` drops them), ``maybe``,
+    pending, conflict, ``not_retrieved``, a never-enrolled article, and a
+    title/abstract include still awaiting full text. An unconfigured project
+    (no title/abstract reviewer count) resolves to no ids. Ids are sorted; no
+    decision, reviewer or conflict leaves this function. The phases are read
+    without a shared snapshot, so a transition committed between them can show
+    for one fetch only.
+    """
+    project = await ProjectRepository(db).get_by_id(project_id)
+    project_settings = project.settings if project else None
+    ta_count = reviewer_count_of(project_settings, TITLE_ABSTRACT)
+    if ta_count is None:
+        return ScopeResolution("unconfigured", (), 0)
+    ft_count = reviewer_count_of(project_settings, FULL_TEXT)
+    phase: ScreeningPhase = TITLE_ABSTRACT if ft_count is None else FULL_TEXT
+    count = ta_count if ft_count is None else ft_count
+    snapshots = await assignment_states(
+        db, project_id=project_id, phase=phase, reviewer_count=count
+    )
+    included = {aid for aid, snap in snapshots.items() if is_include(snap.state)}
+    by_article = await ScreeningRepository(db).live_assignment_ids_by_article(
+        project_id=project_id, phase=phase
+    )
+    ids = tuple(sorted(a for a, assignment in by_article.items() if assignment in included))
+    awaiting = (
+        0
+        if ft_count is None
+        else len(await full_text_candidates(db, project_id=project_id, ta_reviewer_count=ta_count))
+    )
+    return ScopeResolution("configured", ids, awaiting)
+
+
+async def excluded_article_ids(db: AsyncSession, project_id: UUID) -> frozenset[UUID]:
+    """Articles whose CURRENT outcome in a live phase is ``exclude``: THE "internally excluded" rule.
+
+    The sibling of ``included_article_ids``: title/abstract always (when configured),
+    full text only while it is on. Pending, conflict and ``not_retrieved`` have no
+    ``exclude`` outcome, so they never appear here. Outcomes only: no decision,
+    reviewer or conflict leaves this function.
+    """
+    project = await ProjectRepository(db).get_by_id(project_id)
+    project_settings = project.settings if project else None
+    repo = ScreeningRepository(db)
+    excluded: set[UUID] = set()
+    for phase in (TITLE_ABSTRACT, FULL_TEXT):
+        count = reviewer_count_of(project_settings, phase)
+        if count is None:
+            continue
+        snapshots = await assignment_states(
+            db, project_id=project_id, phase=phase, reviewer_count=count
+        )
+        gone = {
+            assignment_id for assignment_id, snap in snapshots.items() if is_exclude(snap.state)
+        }
+        if not gone:
+            continue
+        by_article = await repo.live_assignment_ids_by_article(project_id=project_id, phase=phase)
+        excluded |= {article for article, assignment in by_article.items() if assignment in gone}
+    return frozenset(excluded)
 
 
 def _check_decision_for_phase(
@@ -445,7 +558,7 @@ class ScreeningReviewService:
             and await self._sent_to_full_text(ref)
         ):
             raise _phase_advanced()
-        if re_deciding and (reviewer_count != 1 or snapshot.ruling is not None):
+        if re_deciding and not may_redecide(snapshot, reviewer_count):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_DECISION_FINAL, "You already decided on this record."
             )
@@ -453,8 +566,24 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_REVIEWER_CAP, "This record already has all its reviewers."
             )
+        ai_id = await suggestion_to_record(
+            self.db,
+            assignment=ref,
+            caller=Caller.of(
+                reviewer_id,
+                await screening_roles(self.db, ref.project_id, reviewer_id),
+                seated=re_deciding,
+            ),
+            claimed_id=body.ai_suggestion_id,
+        )
         await self.screening.add_decision(
-            assignment_id, reviewer_id, body.decision, body.exclusion_reason, body.rationale
+            assignment_id,
+            reviewer_id,
+            body.decision,
+            body.exclusion_reason,
+            body.rationale,
+            ai_suggestion_id=ai_id,
+            ai_visible_at_decision=ai_id is not None,
         )
         return await self._read(ref, reviewer_id, reviewer_count)
 
@@ -491,15 +620,7 @@ class ScreeningReviewService:
         )
         if snapshot.seats(arbitrator_id):
             raise ScreeningSelfArbitrationError
-        outcome = snapshot.state.outcome
-        pdf_found_later = (
-            ref.phase == FULL_TEXT and outcome is not None and outcome.decision == "not_retrieved"
-        )
-        if (
-            snapshot.state.phase != "conflict"
-            and not pdf_found_later
-            and (outcome is None or outcome.kind != "arbitrated")
-        ):
+        if not may_rule(snapshot, ref.phase):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
             )
@@ -522,6 +643,18 @@ class ScreeningReviewService:
                     ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
                     "The protocol's exclusion reasons changed. Reload and pick again.",
                 )
+        # Never seated here (a seated arbitrator was refused above): a manager-arbitrator is
+        # blinded by the predicate, so their ruling is stored hidden.
+        ai_id = await suggestion_to_record(
+            self.db,
+            assignment=ref,
+            caller=Caller.of(
+                arbitrator_id,
+                await screening_roles(self.db, ref.project_id, arbitrator_id),
+                seated=False,
+            ),
+            claimed_id=body.ai_suggestion_id,
+        )
         await self.screening.add_arbitration(
             assignment_id,
             decision,
@@ -529,6 +662,8 @@ class ScreeningReviewService:
             body.selected_decision_id,
             body.rationale,
             decided_by=arbitrator_id,
+            ai_suggestion_id=ai_id,
+            ai_visible_at_decision=ai_id is not None,
         )
         return await self.get_assignment(assignment_id, arbitrator_id)
 
@@ -567,6 +702,9 @@ class ScreeningReviewService:
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
+        ai_suggestion = await visible_suggestion(
+            self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=seated)
+        )
         return ScreeningAssignmentRead(
             id=assignment_id,
             project_id=project_id,
@@ -590,4 +728,5 @@ class ScreeningReviewService:
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            ai_suggestion=ai_suggestion,
         )

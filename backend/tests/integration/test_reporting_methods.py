@@ -1,0 +1,167 @@
+"""Methods facts: stored rows only, the diagram's own counts, blind to peer state."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.project import ProjectMemberRole
+from app.services.reporting_methods_service import _arbitrators
+from tests.integration.conftest import SEED
+from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
+from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    add_member,
+    enroll_articles,
+    make_screening_article,
+    set_reviewer_count,
+)
+from tests.integration.helpers.shared_fixtures import make_project
+
+pytestmark = pytest.mark.asyncio
+
+MANAGER = SEED.primary_profile
+
+
+async def _facts(db: AsyncSession, project_id: UUID, profile: UUID = MANAGER) -> tuple[int, dict]:
+    async with client_as(str(profile), db) as client:
+        resp = await client.get(f"/api/v1/projects/{project_id}/reporting/methods")
+    return resp.status_code, resp.json()
+
+
+async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+    status, body = await _facts(db_session, scope.project_id)
+    assert status == 200
+    facts = body["data"]
+    assert facts["title_abstract_reviewers"] == 1
+    assert facts["full_text_reviewers"] == 2
+    assert facts["arbitrators"] >= 1
+    assert sum(s["count"] for s in facts["sources"]) == facts["counts"]["identified_total"]
+    assert all(s["first_imported"] and s["last_imported"] for s in facts["sources"])
+    assert facts["reports_not_retrieved"] == facts["counts"]["reports_not_retrieved"]
+    assert facts["full_text_in_progress"] == facts["counts"]["full_text_in_progress"]
+    async with client_as(str(MANAGER), db_session) as client:
+        prisma = (await client.get(f"/api/v1/projects/{scope.project_id}/prisma")).json()["data"]
+    assert facts["counts"] == prisma
+
+
+async def test_dedup_bases_explain_the_removed_duplicates(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    _, body = await _facts(db_session, scope.project_id)
+    facts = body["data"]
+    assert facts["counts"]["duplicates_removed"] == 1
+    assert facts["dedup_bases"] == [{"basis": "manual", "count": 1}]
+
+
+async def test_dedup_basis_is_the_current_verdict_not_a_superseded_later_one(
+    db_session: AsyncSession,
+) -> None:
+    """A later duplicate verdict that a still later ``distinct`` supersedes must not win."""
+    scope = await build_review_scope(db_session)
+    for verdict, basis in (("duplicate", "doi"), ("distinct", "doi")):
+        db_session.add(
+            ArticleDuplicateVerdict(
+                project_id=scope.project_id,
+                article_id=scope.removed_duplicate,
+                kept_article_id=scope.inclusion_b,
+                verdict=verdict,
+                basis=basis,
+                decided_by=MANAGER,
+            )
+        )
+        await db_session.flush()
+    _, body = await _facts(db_session, scope.project_id)
+    facts = body["data"]
+    assert facts["counts"]["duplicates_removed"] == 1
+    assert facts["dedup_bases"] == [{"basis": "manual", "count": 1}]
+
+
+async def test_arbitrators_match_the_sql_function(db_session: AsyncSession) -> None:
+    """The Python role set equals ``public.is_project_arbitrator`` for every role."""
+    project_id = await make_project(db_session)  # one manager
+    members = [
+        await add_member(db_session, project_id, role.value)
+        for role in ProjectMemberRole
+        for _ in range(2)
+    ]
+    members.append(SEED.primary_profile)
+    per_member = 0
+    for user_id in members:
+        ok = await db_session.execute(
+            text("SELECT public.is_project_arbitrator(:p, :u)"),
+            {"p": str(project_id), "u": str(user_id)},
+        )
+        per_member += 1 if ok.scalar_one() else 0
+    assert per_member >= 2
+    assert await _arbitrators(db_session, project_id) == per_member
+
+
+async def test_full_text_off_is_not_recorded(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    await turn_full_text_off(db_session, scope.project_id)
+    _, body = await _facts(db_session, scope.project_id)
+    facts = body["data"]
+    assert facts["full_text_reviewers"] is None
+    assert facts["reports_not_retrieved"] is None
+    assert facts["full_text_in_progress"] is None
+
+
+async def test_empty_project_has_empty_facts(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    _, body = await _facts(db_session, project_id)
+    facts = body["data"]
+    assert facts["sources"] == [] and facts["dedup_bases"] == []
+    assert facts["external_groups"] == []
+    assert facts["title_abstract_reviewers"] is None
+
+
+async def test_viewer_reads_the_same_facts_as_the_manager(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    viewer_status, viewer = await _facts(db_session, scope.project_id, scope.viewer)
+    _, manager = await _facts(db_session, scope.project_id)
+    assert viewer_status == 200 and viewer["data"] == manager["data"]
+
+
+async def test_non_member_is_refused(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    status, _ = await _facts(db_session, project_id, SEED.outsider_profile)
+    assert status in (403, 404)
+
+
+async def test_facts_of_another_project_never_leak(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    mine = await make_project(db_session)
+    _, body = await _facts(db_session, mine)
+    facts = body["data"]
+    assert facts["sources"] == [] and facts["counts"]["identified_total"] == 0
+    assert scope.project_id != mine
+
+
+async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSession) -> None:
+    """Pending -> conflict (a peer disagrees) moves nothing a reviewer reads."""
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    b = await add_member(db_session, project_id, "reviewer")
+    await set_reviewer_count(db_session, project_id, 2)
+    articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
+    assignments = await enroll_articles(db_session, project_id, articles, by=MANAGER)
+
+    await add_decision(db_session, assignments[0], a, "include")  # peer b still pending
+    pending_status, pending = await _facts(db_session, project_id, a)
+
+    await add_decision(db_session, assignments[0], b, "exclude", reason="Not ML")  # conflict
+    conflict_status, conflict = await _facts(db_session, project_id, a)
+
+    assert pending_status == conflict_status == 200
+    assert pending["data"] == conflict["data"]
+    counts = pending["data"]["counts"]
+    assert counts["screened"] == 2 and counts["screened_decided"] == 0
+    assert not {"pending", "conflict", "in_conflict"} & set(pending["data"])

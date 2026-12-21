@@ -5,7 +5,6 @@
 import React, {useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
 import {useNavigate} from 'react-router';
-import {useQueryClient} from '@tanstack/react-query';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {
@@ -17,10 +16,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {useProjectsList} from '@/hooks/useProjectsList';
-import {projectsListKey} from '@/hooks/useProjectsQuery';
-import {useAuth} from '@/contexts/AuthContext';
-import {toast} from 'sonner';
-import {createProject} from '@/services/projectsService';
+import {useCreateProject} from '@/hooks/useCreateProject';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
 import {t} from '@/lib/copy';
 
@@ -31,30 +27,10 @@ interface SidebarHeaderProps {
 }
 
 export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange}) => {
-  const {user} = useAuth();
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-
-  const handleCreateProject = async (data: {name: string; description?: string}) => {
-    if (!user?.id) {
-      toast.error(t('pages', 'dashboardAuthRequired'));
-      return;
-    }
-    setIsCreating(true);
-    const result = await createProject(data.name, data.description);
-    setIsCreating(false);
-    if (!result.ok) {
-      toast.error(`${t('pages', 'dashboardErrorCreating')}: ${result.error.message}`);
-      return;
-    }
-    toast.success(t('pages', 'dashboardProjectCreated'));
-    setShowAddDialog(false);
-    await queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
-    switchProject(result.data.projectId);
-  };
+  const {create: handleCreateProject, isCreating} = useCreateProject(() => setShowAddDialog(false));
 
   return (
     <div className="h-12 flex items-center px-3 border-b border-border/40">
@@ -62,7 +38,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            aria-keyshortcuts="G P"
+            aria-keyshortcuts="G S"
             className="w-full justify-start gap-2 h-8 px-2 rounded-md hover:bg-muted/50 transition-colors group"
           >
             <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
@@ -76,7 +52,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
               </h2>
             </div>
             <ChevronDown className="h-3 w-3 text-muted-foreground/50" />
-            <KbdBadge keys={['G', 'P']} variant="sequence" className="ml-1" />
+            <KbdBadge keys={['G', 'S']} variant="sequence" className="ml-1" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-[260px] p-1 shadow-elev-popover border-border/50">

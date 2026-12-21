@@ -27,4 +27,4 @@ spacing" — and pair them with the prumo design system docs under
 [`docs/superpowers/design-system/`](../superpowers/design-system/).
 
 For component-level rules, see the `frontend-ux` and `ui-styling` skills
-under `.claude/skills/`.
+under `.agents/skills/`.

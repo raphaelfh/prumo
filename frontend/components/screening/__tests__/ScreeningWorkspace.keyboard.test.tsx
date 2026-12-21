@@ -37,6 +37,9 @@ import {
   titleButton,
 } from './screeningWorkspace.fixtures';
 
+// The screening toolbar's "Open included reports" link reads the review scope.
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+
 beforeEach(() => {
   vi.mocked(toast).mockClear();
   vi.mocked(toast.success).mockClear();
@@ -117,7 +120,6 @@ describe('ScreeningWorkspace — keyboard', () => {
   });
 
   it('keys are inert under a dialog', async () => {
-    const user = userEvent.setup();
     renderAll('/projects/p1?tab=screening&article=art1');
     await screen.findByRole('heading', {name: 'Alpha trial'});
     let decides = 0;
@@ -127,7 +129,8 @@ describe('ScreeningWorkspace — keyboard', () => {
         return ok(assignmentFor(ALPHA));
       }),
     );
-    await user.click(screen.getByRole('button', {name: 'Import from PubMed'}));
+    // The PubMed dialog now lives in ProjectView; the filter popover is the dialog this workspace owns.
+    press('f');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     press('j');

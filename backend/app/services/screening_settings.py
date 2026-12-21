@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -30,6 +31,17 @@ def reviewer_count_of(settings: Mapping[str, Any] | None, phase: ScreeningPhase)
     value = ((settings or {}).get(SCREENING_SETTINGS_KEY) or {}).get(_COUNT_KEY[phase])
     in_range = isinstance(value, int) and _MIN_REVIEWERS <= value <= _MAX_REVIEWERS
     return value if in_range and not isinstance(value, bool) else None
+
+
+def ai_visible_of(settings: Mapping[str, Any] | None) -> bool:
+    """THE reading of the AI-visibility switch (``settings.screening.ai_visible``)."""
+    return ((settings or {}).get(SCREENING_SETTINGS_KEY) or {}).get("ai_visible") is True
+
+
+def ai_visible_since_of(settings: Mapping[str, Any] | None) -> datetime | None:
+    """When the switch was first turned on (it never turns off again), else ``None``."""
+    raw = ((settings or {}).get(SCREENING_SETTINGS_KEY) or {}).get("ai_visible_since")
+    return datetime.fromisoformat(raw) if isinstance(raw, str) else None
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,125 @@
+import {describe, expect, it} from 'vitest';
+
+import {buildFlow} from '@/lib/reporting/flow';
+import type {PrismaCountsRead} from '@/services/screeningService';
+
+const BASE: PrismaCountsRead = {
+  identified: [{source: 'pubmed', count: 12}],
+  identified_total: 12,
+  duplicates_removed: 1,
+  records_not_found: 0,
+  other_removed: 1,
+  externally_selected: 2,
+  externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  screened: 8,
+  screened_decided: 7,
+  excluded: 3,
+  excluded_by_reason: [{reason: 'wrong population', count: 3}],
+  excluded_reasons_differ: 0,
+  excluded_without_reason: 0,
+  sought_for_retrieval: 4,
+  ta_included: 3,
+  ta_maybe: 1,
+  reports_not_retrieved: 1,
+  reports_assessed: 3,
+  reports_excluded_by_reason: [{reason: 'wrong outcome', count: 1}],
+  reports_included: 2,
+  full_text_in_progress: false,
+  studies_included: null,
+  studies_reconciled_at: null,
+  studies_reconciled_reports: null,
+  studies_current_reports: null,
+  invariant_violations: [],
+};
+
+const FT_OFF: PrismaCountsRead = {
+  ...BASE,
+  reports_not_retrieved: null,
+  reports_assessed: null,
+  reports_excluded_by_reason: null,
+  reports_included: null,
+  full_text_in_progress: null,
+};
+
+const byId = (c: PrismaCountsRead) => Object.fromEntries(buildFlow(c).boxes.map((b) => [b.id, b]));
+const text = (c: PrismaCountsRead, id: string) => byId(c)[id].lines.join(' | ');
+
+describe('buildFlow', () => {
+  it('prints the same numbers as the counts it was given', () => {
+    expect(text(BASE, 'identification')).toContain('PubMed: 12');
+    expect(text(BASE, 'identification')).toContain('Total: 12');
+    expect(text(BASE, 'removed')).toContain('Duplicates: 1');
+    expect(text(BASE, 'screened')).toContain('Screened: 8');
+    expect(text(BASE, 'screened')).toContain('With an outcome: 7');
+    expect(text(BASE, 'excluded')).toContain('wrong population: 3');
+    expect(text(BASE, 'sought')).toContain('Reports: 4');
+    expect(text(BASE, 'assessed')).toContain('Reports: 3');
+    expect(text(BASE, 'reports_excluded')).toContain('wrong outcome: 1');
+    expect(text(BASE, 'included')).toContain('Reports: 2');
+  });
+
+  it('renders studies as Not verified until the studies slice has verified them', () => {
+    expect(text(BASE, 'included')).toContain('Studies: Not verified');
+    const verified = {...BASE, studies_included: 2, studies_reconciled_at: '2026-12-10T00:00:00Z'};
+    expect(text(verified, 'included')).toContain('Studies: 2');
+  });
+
+  it('draws the external selection as a side box that flows into included', () => {
+    const flow = buildFlow(BASE);
+    const boxes = byId(BASE);
+    expect(boxes.external.lines.join(' ')).toContain('Screened before selection: Not recorded');
+    expect(boxes.external.lines.join(' ')).toContain('Registry: 2');
+    expect(boxes.included.lines.join(' ')).not.toContain('Registry');
+    expect(flow.arrows).toContainEqual({from: 'external', to: 'included'});
+    expect(boxes.external.y).toBe(boxes.included.y);
+  });
+
+  it('omits the external box when nothing was selected outside prumo', () => {
+    const none = {...BASE, externally_selected: 0, externally_selected_groups: []};
+    expect(buildFlow(none).boxes.map((b) => b.id)).not.toContain('external');
+  });
+
+  it('omits every full-text box when full text is off', () => {
+    const ids = buildFlow(FT_OFF).boxes.map((b) => b.id);
+    for (const id of ['sought', 'not_retrieved', 'assessed', 'reports_excluded']) expect(ids).not.toContain(id);
+    expect(text(FT_OFF, 'included')).toContain('Reports: 3');
+    expect(text(FT_OFF, 'screened')).toContain('Maybe (not assessed): 1');
+  });
+
+  it('prints In progress instead of full-text figures while full text is in progress', () => {
+    const running = {...BASE, full_text_in_progress: true};
+    expect(text(running, 'assessed')).toContain('Reports: In progress');
+    expect(text(running, 'assessed')).toContain('Full-text screening is in progress');
+    expect(text(running, 'included')).toContain('Reports: In progress');
+    expect(text(running, 'reports_excluded')).not.toContain('wrong outcome');
+  });
+
+  it('keeps the reasons-differ and no-reason breakdown lines so the reasons add up', () => {
+    const odd = {...BASE, excluded_reasons_differ: 1, excluded_without_reason: 2};
+    expect(text(odd, 'excluded')).toContain('Reasons differ: 1');
+    expect(text(odd, 'excluded')).toContain('No reason given: 2');
+    expect(text(BASE, 'excluded')).not.toContain('Reasons differ');
+  });
+
+  it('clips a long reason but never its count', () => {
+    const long = {...BASE, excluded_by_reason: [{reason: 'x'.repeat(120), count: 3}]};
+    const line = byId(long).excluded.lines.find((l) => l.startsWith('xxx')) ?? '';
+    expect(line.length).toBeLessThanOrEqual(48);
+    expect(line).toContain('…');
+    expect(line.endsWith(': 3')).toBe(true);
+  });
+
+  it('gives every box a sentence in the text alternative', () => {
+    const flow = buildFlow(BASE);
+    expect(flow.alt).toHaveLength(flow.boxes.length);
+    expect(flow.alt[0]).toContain('Identification');
+  });
+
+  it('stacks boxes without overlap inside the viewBox', () => {
+    const flow = buildFlow(BASE);
+    for (const b of flow.boxes) {
+      expect(b.x + b.w).toBeLessThanOrEqual(flow.width);
+      expect(b.y + b.h).toBeLessThanOrEqual(flow.height);
+    }
+  });
+});

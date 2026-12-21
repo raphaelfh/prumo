@@ -10,11 +10,17 @@ from app.api.v1.endpoints import (
     ai_context,
     ai_policy,
     article_delete,
+    article_file_match,
     article_files,
+    article_ris_import,
+    article_scope,
     article_text_blocks,
     articles,
     articles_export,
+    audit,
     duplicates,
+    external_selection,
+    extraction_analysis,
     extraction_batches,
     extraction_export,
     extraction_instances,
@@ -32,10 +38,15 @@ from app.api.v1.endpoints import (
     project_connections,
     project_delete,
     project_details,
+    project_overview,
     project_templates,
     pubmed_import,
+    quality_summary,
+    reporting_methods,
     screening,
+    screening_ai,
     section_extraction,
+    studies,
     template_catalogue,
     template_structure,
     user_connections,
@@ -49,8 +60,16 @@ api_router = APIRouter()
 api_router.include_router(template_catalogue.router, tags=["template-catalogue"])
 api_router.include_router(pubmed_import.router, tags=["imports"])
 api_router.include_router(screening.router, tags=["screening"])
+api_router.include_router(screening_ai.router, tags=["screening"])
 api_router.include_router(duplicates.router, tags=["duplicates"])
+api_router.include_router(external_selection.router, tags=["external-selection"])
+api_router.include_router(studies.router, tags=["studies"])
 api_router.include_router(prisma.router, tags=["prisma"])
+api_router.include_router(quality_summary.router, tags=["quality"])
+api_router.include_router(reporting_methods.router, tags=["reporting"])
+api_router.include_router(audit.router, tags=["audit"])
+api_router.include_router(project_overview.router, tags=["projects"])
+api_router.include_router(article_scope.router, tags=["articles"])
 
 api_router.include_router(
     zotero_import.router,
@@ -179,6 +198,18 @@ api_router.include_router(
 )
 
 api_router.include_router(
+    article_file_match.router,
+    prefix="/projects",
+    tags=["articles"],
+)
+
+api_router.include_router(
+    article_ris_import.router,
+    prefix="/projects",
+    tags=["articles"],
+)
+
+api_router.include_router(
     project_delete.router,
     prefix="/projects",
     tags=["projects"],
@@ -208,6 +239,12 @@ api_router.include_router(
     extraction_export.router,
     prefix="/projects",
     tags=["extraction-export"],
+)
+
+api_router.include_router(
+    extraction_analysis.router,
+    prefix="/projects",
+    tags=["extraction-analysis"],
 )
 
 api_router.include_router(

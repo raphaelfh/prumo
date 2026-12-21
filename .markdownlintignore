@@ -21,6 +21,7 @@ backend/.venv/**
 # Tooling surfaces — not the project documentation surface.
 # Skills, harness configs, and templates have their own authoring conventions.
 .claude/**
+.agents/**
 .github/CODE_OF_CONDUCT.md
 .github/SECURITY.md
 .github/PULL_REQUEST_TEMPLATE.md

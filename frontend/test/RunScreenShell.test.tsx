@@ -104,6 +104,7 @@ function Harness({ kind, view, permissions, worklist }: HarnessProps) {
 function makeWorklist(currentId = "art-2", articles = ARTICLES): RunWorklist {
   return {
     articles,
+    currentArticle: articles.find((a) => a.id === currentId) ?? null,
     isLoading: false,
     error: null,
     currentId,

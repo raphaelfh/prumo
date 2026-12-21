@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0096_screening_full_text"
+    expected_head = "0102_default_privileges"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3003,3 +3003,210 @@ async def test_0096_screening_full_text_roundtrip(
     await session.commit()
     assert (await session.execute(_R96_COUNTS, params)).one()[1] == 1
     await session.rollback()
+
+
+# --- 0098: external selections -------------------------------------------------
+_EXTERNAL_POSTURE = text(
+    "SELECT to_regclass('public.external_selections') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.external_selections')), "
+    "COALESCE((SELECT array_agg(policyname::text ORDER BY policyname) FROM pg_policies "
+    "WHERE schemaname = 'public' AND tablename = 'external_selections'), ARRAY[]::text[]), "
+    "CASE WHEN to_regclass('public.external_selections') IS NOT NULL "
+    "THEN has_table_privilege('authenticated', 'public.external_selections', 'INSERT') END"
+)
+
+
+@pytest.mark.asyncio
+async def test_0098_external_selections_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the table exists with RLS on, ONE member-read policy and no client INSERT;
+    the downgrade to 0097 drops it (rows included); the re-upgrade restores the posture."""
+    session = migration_session
+    expected = (True, True, ["external_selections_select"], False)
+
+    async def posture() -> tuple[object, ...]:
+        row = tuple((await session.execute(_EXTERNAL_POSTURE)).one())
+        await session.rollback()
+        return row
+
+    assert await posture() == expected
+    try:
+        _run_alembic("downgrade", "0097_project_protocol_metadata", database_url=migration_db_url)
+        assert (await posture())[0] is False
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await posture() == expected
+
+
+# --- 0099: AI pre-screening ---------------------------------------------------
+_R99_PROFILE = "00990000-0000-4000-8000-00000000000a"
+_R99_PROJECT = "00990000-0000-4000-8000-000000000001"
+_R99_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R99_PROFILE}', 'ai-0099@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R99_PROFILE}', 'ai-0099@integration-test.prumo.local', 'AI 0099')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R99_PROJECT}', 'AI 0099', '{_R99_PROFILE}', true)",
+    "INSERT INTO public.ai_usage_ledger (project_id, provider, model, pass_kind, "
+    "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
+    f"('{_R99_PROJECT}', 'openai', 'm', 'screen', 'v1', 1, 1, 'ok'), "
+    f"('{_R99_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
+)
+_R99_LEDGER = text(
+    "SELECT count(*) FILTER (WHERE pass_kind = 'screen'), count(*) "
+    "FROM public.ai_usage_ledger WHERE project_id = :pid"
+)
+_R99_STATE = text(
+    "SELECT to_regclass('public.screening_ai_suggestions') IS NOT NULL, "
+    "to_regclass('public.screening_ai_runs') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND column_name IN ('ai_suggestion_id', 'ai_visible_at_decision') "
+    " AND table_name IN ('screening_decisions', 'screening_arbitrations')), "
+    "(SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+    " WHERE conname = 'ck_ai_usage_ledger_pass_kind') LIKE '%''screen''%'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0099_screening_ai_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the AI tables, the four decision/ruling columns and the ``screen`` pass kind
+    exist; the downgrade to 0098 drops them, deletes the ``screen`` ledger rows (keeping the
+    others) and narrows the CHECK; the re-upgrade restores all of it."""
+    session = migration_session
+    params = {"pid": _R99_PROJECT}
+    for stmt in _R99_SEED:
+        await session.execute(text(stmt))
+    await session.commit()
+    assert tuple((await session.execute(_R99_STATE)).one()) == (True, True, 4, True)
+    assert tuple((await session.execute(_R99_LEDGER, params)).one()) == (1, 2)
+    await session.rollback()
+
+    try:
+        _run_alembic("downgrade", "0098_external_selections", database_url=migration_db_url)
+        assert tuple((await session.execute(_R99_STATE)).one()) == (False, False, 0, False)
+        assert tuple((await session.execute(_R99_LEDGER, params)).one()) == (0, 1)
+        await session.rollback()
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+
+    assert tuple((await session.execute(_R99_STATE)).one()) == (True, True, 4, True)
+    await session.rollback()
+
+
+# --- 0100: related publications -------------------------------------------------
+_STUDIES_POSTURE = text(
+    "SELECT t.name, to_regclass('public.' || t.name) IS NOT NULL, "
+    "COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.' || t.name)), "
+    "false), "
+    "COALESCE((SELECT array_agg(policyname::text ORDER BY policyname) FROM pg_policies "
+    "WHERE schemaname = 'public' AND tablename = t.name), ARRAY[]::text[]), "
+    "CASE WHEN to_regclass('public.' || t.name) IS NOT NULL "
+    "THEN has_table_privilege('authenticated', 'public.' || t.name, 'INSERT') END "
+    "FROM unnest(ARRAY['studies', 'study_reports', 'study_overlap_flags']) AS t(name) "
+    "ORDER BY t.name"
+)
+
+
+@pytest.mark.asyncio
+async def test_0100_related_publications_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the three tables exist with RLS on, ONE member-read policy each and no client
+    INSERT; the downgrade to 0099 drops them (rows included); the re-upgrade restores it."""
+    session = migration_session
+    expected = [
+        ("studies", True, True, ["studies_select"], False),
+        ("study_overlap_flags", True, True, ["study_overlap_flags_select"], False),
+        ("study_reports", True, True, ["study_reports_select"], False),
+    ]
+
+    async def posture() -> list[tuple[object, ...]]:
+        rows = [tuple(row) for row in (await session.execute(_STUDIES_POSTURE)).all()]
+        await session.rollback()
+        return rows
+
+    assert await posture() == expected
+    try:
+        _run_alembic("downgrade", "0099_screening_ai", database_url=migration_db_url)
+        assert [row[1] for row in await posture()] == [False, False, False]
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await posture() == expected
+
+
+# --- 0101: analysis roles --------------------------------------------------------
+_ROLE_STATE = text(
+    "SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'extraction_fields' AND column_name IN ('analysis_role', 'measure')), "
+    "(SELECT array_agg(conname::text || ':' || convalidated::text ORDER BY conname) "
+    " FROM pg_constraint WHERE conrelid = 'public.extraction_fields'::regclass "
+    " AND conname IN ('ck_extraction_fields_analysis_role_enum', "
+    "                 'ck_extraction_fields_measure_len'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0101_analysis_roles_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head both columns and both CHECKs exist and are VALIDATED (added NOT VALID, then
+    validated); the downgrade to 0100 drops them; the re-upgrade restores all of it."""
+    session = migration_session
+    expected = (
+        2,
+        [
+            "ck_extraction_fields_analysis_role_enum:true",
+            "ck_extraction_fields_measure_len:true",
+        ],
+    )
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_ROLE_STATE)).one())
+        await session.rollback()
+        return row
+
+    assert await state() == expected
+    try:
+        _run_alembic("downgrade", "0100_related_publications", database_url=migration_db_url)
+        assert await state() == (0, None)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == expected
+
+
+_PRIVILEGE_STATE = text(
+    "SELECT "
+    "(SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'deny_all' "
+    " AND tablename IN ('extraction_attempts', 'extraction_batches', 'extraction_batch_items')), "
+    "has_function_privilege('anon', 'public.set_updated_at()', 'EXECUTE'), "
+    "has_function_privilege('authenticated', 'public.refuse_append_only_change()', 'EXECUTE'), "
+    "has_table_privilege('authenticated', 'public.alembic_version', 'SELECT')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0102_default_privileges_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the three tables carry a deny_all policy, the trigger functions and
+    ``alembic_version`` are closed to client roles; 0101 has them open; re-upgrade re-closes."""
+    session = migration_session
+    closed = (3, False, False, False)
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_PRIVILEGE_STATE)).one())
+        await session.rollback()
+        return row
+
+    assert await state() == closed
+    try:
+        _run_alembic("downgrade", "0101_analysis_roles", database_url=migration_db_url)
+        assert await state() == (0, True, True, True)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == closed

@@ -483,3 +483,53 @@ async def test_concurrent_batches_serialize_on_the_project_lock(
                 ).scalars()
             )
         assert removed == ({"A", "B"} if expected is None else {"B"})
+
+
+async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory: Factory) -> None:
+    """``decide`` holds the project FOR SHARE and ``set_ai_visible`` takes it FOR UPDATE, so the
+    switch lands after the decision commits: a decision made hidden is never stored as exposed
+    nor the reverse, and the flag is false because the reviewer saw nothing."""
+    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (
+        project_id,
+        (r,),
+        assignment,
+    ):
+        decided = asyncio.Event()
+        saw_waiter: list[bool] = []
+        flip_done: list[bool] = []
+
+        async def decide() -> None:
+            async with session_factory() as s1:
+                await ScreeningReviewService(s1).decide(assignment, r, INCLUDE)
+                decided.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                flip_done.append(flip_task.done())
+                await s1.commit()
+
+        async def flip() -> None:
+            await decided.wait()
+            async with session_factory() as s2:
+                await ScreeningConfigService(s2).set_ai_visible(project_id, True)
+                await s2.commit()
+
+        flip_task = asyncio.ensure_future(flip())
+        await asyncio.gather(decide(), flip_task)
+
+        assert saw_waiter == [True] and flip_done == [False]  # the PUT was parked on the lock
+        async with session_factory() as s:
+            flags = (
+                (
+                    await s.execute(
+                        select(ScreeningDecision.ai_visible_at_decision).where(
+                            ScreeningDecision.assignment_id == assignment
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            settings = (
+                await s.execute(select(Project.settings).where(Project.id == project_id))
+            ).scalar_one()
+        assert list(flags) == [False]
+        assert settings["screening"]["ai_visible"] is True

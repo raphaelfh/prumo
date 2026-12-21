@@ -3,8 +3,8 @@
  * shell route (`/`, `/projects/:projectId`, `/settings`).
  *
  * It derives everything from the URL and deliberately does NOT consume
- * ProjectContext — ProjectProvider writes `?tab=` in a mount effect and stays
- * wrapping ProjectView alone (spec §3.1). It owns `switcherOpen` so `G P` no
+ * ProjectContext — ProjectProvider stays wrapping ProjectView alone
+ * (spec §3.1). It owns `switcherOpen` so `G S` no
  * longer closes over state that only exists inside a project route (ledger
  * discrepancy D).
  *

@@ -3,15 +3,15 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 // `vi.hoisted` so the mock fn is defined alongside the hoisted `vi.mock`
 // factory (vitest v4 enforces the temporal-dead-zone on a plain top-level
 // `const` referenced from the hoisted factory).
-const { apiBlobClient } = vi.hoisted(() => ({ apiBlobClient: vi.fn() }));
-vi.mock('@/integrations/api/client', () => ({ apiBlobClient }));
+const { apiBlobClient, apiClient } = vi.hoisted(() => ({ apiBlobClient: vi.fn(), apiClient: vi.fn() }));
+vi.mock('@/integrations/api/client', () => ({ apiBlobClient, apiClient }));
 
-import { startExport } from '@/services/extractionExportService';
-import type { ExtractionExportRequest } from '@/types/extraction-export';
+import { previewExport, startExport } from '@/services/extractionExportService';
+import type { ExtractionExportPreviewRequest, ExtractionExportRequest } from '@/types/extraction-export';
 
 const req: ExtractionExportRequest = {
   mode: 'consensus',
-  article_scope: 'current_list',
+  scope: 'included',
   include_ai_metadata: false,
   anonymize_reviewer_names: false,
 } as ExtractionExportRequest;
@@ -45,5 +45,21 @@ describe('extractionExportService.startExport', () => {
       expect.objectContaining({ signal: ctrl.signal }),
       expect.any(String),
     );
+  });
+});
+
+describe('extractionExportService.previewExport', () => {
+  const body: ExtractionExportPreviewRequest = {template_id: 't1', mode: 'consensus', scope: 'included', article_ids: [], include_omitted: true};
+  beforeEach(() => apiClient.mockReset());
+
+  it('POSTs the request to the preview endpoint', async () => {
+    const preview = {scope: 'included', resolved_count: 2, exportable_count: 1, omitted: []};
+    apiClient.mockResolvedValue(preview);
+    const out = await previewExport('proj-1', body);
+    expect(apiClient).toHaveBeenCalledWith(
+      '/api/v1/projects/proj-1/extraction-export/preview',
+      {method: 'POST', body},
+    );
+    expect(out).toEqual({ok: true, data: preview});
   });
 });

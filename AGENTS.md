@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-09-21
+last_reviewed: 2026-12-18
 owner: '@raphaelfh'
 ---
 
@@ -28,11 +28,28 @@ sake of concision.
   its generation snapshot; human selections are append-only; "no information" is
   a recorded proposal, not a silent drop.
 
-## Skills
+## Skills & layer rules
 
-Project skills live in `.claude/skills/` and trigger on their descriptions.
-Requires the **superpowers** plugin (7.x, declared in `.claude/settings.json`);
-prumo skills defer generic process to it.
+Canonical project skills live in `.agents/skills/` (read natively by Codex,
+Antigravity, and Zed). `.claude/skills/<name>` holds
+individual symlinks to `../../.agents/skills/<name>` so Claude Code reads them
+without picking up external plugin links (e.g. `webstack` from
+`my-skills/install.sh --project`, hidden in `git info/exclude`). Local skills
+shadow globals in `~/.agents/skills/` and `~/.gemini/config/skills/`
+(`ship-spec`, `handoff`, `writing-for-agents`).
+
+Layer conventions live in `backend/AGENTS.md` (also governs `supabase/**`) and
+`frontend/AGENTS.md` (also governs `vite.config.ts`, `vitest.config.ts`), with
+thin `paths:` wrappers in `.claude/rules/{backend,frontend}.md`.
+
+Claude Code declares **superpowers** (7.x) and
+`frontend-design@claude-plugins-official` in `.claude/settings.json`;
+`ship-spec` and several skills defer generic process to `superpowers:*`.
+Antigravity does not currently have `superpowers` installed — follow the
+underlying procedure directly, or run `/ship-spec` in Claude Code/Codex.
+`frontend-design@claude-plugins-official` serves Claude Code while `webstack`
+(via `orca.yaml`) serves Codex/Antigravity; if `webstack@my-skills` is later
+enabled in Claude settings, disable the official plugin to avoid duplication.
 
 ## Stack
 
@@ -46,10 +63,23 @@ Vite + TanStack Query + Zustand + shadcn on **Vercel**. In-house i18n at
 - Frontend tooling runs from the **repo root** (`package.json`,
   `vite.config.ts`, `vitest.config.ts`). There is no `frontend/package.json` —
   never `cd frontend && npm ...`.
-- `.claude/hooks/post-edit-format.sh` runs `ruff check --fix` / `eslint --fix`
-  after every Edit/Write: add an import in the same edit as its first use (else
-  it is stripped as unused); enable an eslint rule before adding
-  `eslint-disable` directives for it.
+- `.claude/hooks/` holds the canonical hook scripts. In Claude Code,
+  `post-edit-format.sh` runs `ruff check --fix` / `eslint --fix` after every
+  Edit/Write (add an import in the same edit as its first use, else it is
+  stripped; enable an eslint rule before adding `eslint-disable`).
+  Antigravity mirrors `bash-guard.sh`, `post-edit-format.sh`, and the
+  Supabase MCP denies for `apply_migration` and `execute_sql` (eager and
+  lazy `call_mcp_tool`) in `.agents/hooks.json` via the thin adapter
+  `scripts/hooks/agy-adapter.sh` (no duplicated hook logic; `ask` maps to
+  `force_ask`). Antigravity workspace hooks fail open on error, so
+  `.githooks/pre-push`, `scripts/fitness/run_all.sh`, and CI remain the
+  authoritative gates for git/code changes; remote SQL and migrations use the
+  Supabase API directly and rely on MCP server/config restriction as the
+  fail-closed boundary. `/ship-spec`-only hooks (`protect-run-state.sh`,
+  `stop-ship-gate.sh`, `reinject-run-state.sh`) stay Claude-only.
+- Trusted Codex projects use `.codex/hooks.json`. Review hooks in `/hooks`.
+  Guard prompts become denials. After shell edits or with hooks disabled,
+  run `make lint-backend` / `npm run lint` manually.
 - `supabase/` = **auth/storage migrations only**; app schema is Alembic
   (`backend/alembic/versions/`).
 
@@ -61,7 +91,7 @@ Vite + TanStack Query + Zustand + shadcn on **Vercel**. In-house i18n at
 - `make quality-scan` — full gate (lint + typecheck + tests + fitness)
 - `make db-fresh` — migrate + seed; prefer over `make reset-db`. Both wipe the
   ONE local Supabase stack every session and worktree shares — coordinate first
-  (`.claude/rules/backend.md` § Local database)
+  (`backend/AGENTS.md` § Local database)
 
 ## Read before touching
 
@@ -87,12 +117,12 @@ Doc index: [`docs/README.md`](docs/README.md).
 - **No dead code ships (CI-gated).** Frontend: `npx knip` and
   `npx knip --production` both at zero; exceptions in `knip.jsonc` with a
   reason; triage `--production` per
-  `.claude/skills/frontend-development/references/dead-code.md`. Copy keys:
+  `.agents/skills/frontend-development/references/dead-code.md`. Copy keys:
   `scripts/fitness/check_copy_keys.py`. Backend: vulture shrink-only baseline
   (`backend/.vulture_baseline`); tighten it in the same PR as the deletion.
 - **One ownership predicate, in the WHERE clause** (BOLA). Gate:
   `scripts/fitness/check_scope_guards.py`; rules:
-  `.claude/rules/backend.md` § Ownership guards.
+  `backend/AGENTS.md` § Ownership guards.
 - PRs target `dev`, squash-merged, conventional commits.
 - No changelogs in AGENTS.md — history is `git log` + `docs/adr/`.
 
@@ -106,8 +136,10 @@ Doc index: [`docs/README.md`](docs/README.md).
   hand-rebase, never `@dependabot rebase` a grouped PR. Nothing updates PRs for
   you: an update made by `github-actions[bot]` leaves its `pull_request` CI
   awaiting approval, so the required checks never report.
-- Promotion `dev → main` is hook-enforced (`.claude/hooks/bash-guard.sh`) via
-  `/ship-spec` with `ceiling=prod`.
+- Promotion `dev → main` is hook-enforced in Claude Code
+  (`.claude/hooks/bash-guard.sh`) via `/ship-spec` with `ceiling=prod`, and
+  guarded for all agents by GitHub branch protection and `.githooks/pre-push`
+  (blocks direct pushes to `main`).
 
 ## Worktrees
 
@@ -118,9 +150,15 @@ Doc index: [`docs/README.md`](docs/README.md).
 - Subagents start in the main checkout. Name the absolute worktree path in
   every brief, require `git -C "$WT"`, translate agent-reported paths before
   editing, and confirm with `git -C "$WT" status` that edits landed there.
-- Give a worktree its own `node_modules` with `npm ci`; a symlink to the main
-  checkout's is emptied by the first `npm run`. Copy the gitignored root `.env`
-  and `backend/.env` only for a dev server or E2E, then restart Vite.
+- `orca.yaml` bootstraps new Orca worktrees idempotently: `make hooks`,
+  `my-skills/install.sh --project "$PWD" --plugins webstack` (when executable),
+  `[ -d node_modules ] || npm ci --prefer-offline`, and
+  `uv --directory backend sync --frozen --extra dev`. Trade-off: `npm ci --prefer-offline`
+  adds a one-time setup cost even on docs/backend-only worktrees, skipped on
+  re-runs, so root linters/tests work immediately. Give manual worktrees their
+  own `node_modules` with `npm ci` (a symlink to the main checkout's is emptied
+  by the first `npm run`). Copy the gitignored root `.env` and `backend/.env`
+  only for a dev server or E2E, then restart Vite.
 - Remove a worktree once its PR merges, from the main checkout — else its
   skills register twice. Squash-merge makes `git branch -d` refuse and
   `git branch --merged` lie: confirm MERGED with `gh pr view <n> --json state`,
@@ -133,14 +171,3 @@ Preserve: active `/ship-spec` ceiling and run-state path
 modified files; every test/gate command with last result and SHA; open questions
 and rulings. Drop raw tool output. After compaction, trust the ledger and
 `git log` over recollection.
-
-## graphify
-
-If `graphify-out/graph.json` exists, answer symbol questions with
-`graphify explain "<Symbol>"`, `graphify affected "<Symbol>"` or
-`graphify path "<A>" "<B>"`, using exact node labels (functions carry `()`).
-`graphify query` matches labels, not meaning — grep prose questions. No edge
-crosses frontend↔backend: answer hook↔endpoint questions with grep plus
-`frontend/types/api/schema.d.ts`. After code changes: `graphify update .`.
-Opt-in setup:
-`uv tool install graphifyy && graphify install && graphify update .`.

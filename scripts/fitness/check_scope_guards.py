@@ -220,7 +220,7 @@ def write_baseline(path: Path, findings: list[str]) -> None:
         "# Each line is rule::predicate::file::function, optionally followed by\n"
         "#   # why it is grandfathered\n"
         "# Consolidating a group onto one guard removes its lines; see\n"
-        "# .claude/rules/backend.md.\n"
+        "# backend/AGENTS.md.\n"
     )
     body = "\n".join(f"{f}  # {reasons[f]}" if f in reasons else f for f in findings)
     path.write_text(header + body + ("\n" if body else ""))

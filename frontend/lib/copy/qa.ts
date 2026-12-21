@@ -76,7 +76,24 @@ export const qa = {
   // Tabs
   tabAssessment: 'Assessment',
   tabDashboard: 'Dashboard',
+  tabSummary: 'Summary',
   tabConfiguration: 'Configuration',
+
+  // Summary tab (consensus judgments of the reports in scope)
+  summaryLoading: 'Loading the quality summary',
+  summaryError: 'Could not load the quality summary',
+  summaryNoTemplate: 'No assessment template is active for this project.',
+  summaryNoTemplateManager: 'No assessment template is active. Enable one in Configuration.',
+  summaryOpenConfiguration: 'Open Configuration',
+  summaryNoReports: 'No reports with finalized assessments are in this scope.',
+  summaryReport: 'Report',
+  summaryTableLabel: 'Consensus judgments by report and domain',
+  summaryDownloadSvg: 'Download SVG',
+  plotTitle: 'Risk of bias traffic light plot',
+  toneHigh: 'High',
+  toneUnclear: 'Unclear',
+  toneLow: 'Low',
+  toneNone: 'Not judged',
 
   // Tab descriptions
   assessmentDesc: 'Run risk-of-bias assessments article by article',

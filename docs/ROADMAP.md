@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-10-23
+last_reviewed: 2026-12-20
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-10-23 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-20 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -44,9 +44,63 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   supersedes the closed PR #7 and records why that attempt was rejected.
   **v1 approved 2026-10-23** in
   [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md):
-  PubMed import, human title/abstract screening and PRISMA counts (slice A),
-  then an AI pre-screen with on-read calibration (slice B). It narrows the
-  05-03 design, which stays background.
+  PubMed import, human title/abstract screening and PRISMA counts (slice A —
+  implemented in repo alongside full-text screening and deterministic
+  deduplication), then an AI pre-screen with on-read calibration (slice B —
+  remaining). It narrows the 05-03 design, which stays background.
+- [ ] **General RCT & additional review-type parity** — prumo remains focused on
+  prediction, diagnostic, and ML-in-health reviews (`CHARMS`, `CHARMS-MM`,
+  `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and
+  other review types (`RoB 2`, `ROBINS-I`, `NOS`, `JBI` with per-study tool
+  assignment, `NCT`/`DRKS` trial linking, `Clinical Toolbox`, `GRADE`, embedded
+  R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
+  registration integrations) is deferred to a future cycle. The current Protocol
+  implementation adds structured PROSPERO fields and Markdown export. Its
+  sidebar routing fix is tracked in the [Puraite UX review](./reference/puraite-ux-review.md).
+
+- [ ] **Review continuity roadmap** — walk a review from protocol to
+  reporting without losing the thread: one project-section resolver,
+  empty/loading/error states and one import menu, one explicit article scope
+  (Included reports, All articles, Externally selected) shared by Extraction,
+  Quality Assessment, AI batches and export, missing-PDF handling, a
+  role-aware Overview, AI pre-screen, related publications grouped into
+  studies, reporting outputs and an analysis-ready export. Eleven slices, each
+  its own PR, ordered in the spec's §6. Approved 2026-12-20 in
+  [`docs/superpowers/specs/2026-12-20-puraite-roadmap-design.md`](superpowers/specs/2026-12-20-puraite-roadmap-design.md);
+  slice `routing` is planned in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-routing.md`](superpowers/plans/2026-12-20-puraite-roadmap-routing.md).
+  Slice `studies` (related publications) is built in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-studies.md`](superpowers/plans/2026-12-20-puraite-roadmap-studies.md):
+  a manager links reports of one study from the Related view of an article, can
+  reverse a link (the history is kept) and flag a suspected shared dataset; the
+  PRISMA tab shows Unique studies as Not verified until a manager verifies the
+  links, then the number with the date. Extraction, Quality Assessment and
+  export are unchanged: each report keeps its own screening and extraction.
+  Slice `outputs` (reporting outputs) is built in
+  [`docs/superpowers/plans/2026-12-20-puraite-roadmap-outputs.md`](superpowers/plans/2026-12-20-puraite-roadmap-outputs.md):
+  the PRISMA section is now Reporting, with an accessible PRISMA 2020 flow
+  diagram (SVG and PNG export, replaced by a warning when the counts do not
+  add up), a Methods draft assembled only from stored facts, and a
+  manager-only audit log of connected-client actions and AI passes with CSV
+  and JSON export; Quality gains a Summary view of the finalized consensus
+  judgments, with a traffic-light plot for PROBAST, PROBAST+AI and QUADAS-2.
+  No migration.
+
+## Deferred non-goals of the review-continuity roadmap
+
+Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
+
+- [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
+- [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
+- [ ] **Protocol document import and revision diff.**
+- [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
+- [ ] **GRADE certainty assessment.**
+- [ ] **Embedded R or any in-app estimate** — the analysis slice maps roles, previews and exports only.
+- [ ] **Trial-registry (NCT/DRKS) auto-linking.**
+- [ ] **Quick-evidence and standalone statistics entry modes.**
+- [ ] **PRISMA-trAIce toggle and DOCX/PPTX export.**
+- [ ] **MCP tools for screening and deduplication.**
+- [ ] **Fuzzy deduplication.**
 
 ## Recently shipped (2026-Q2)
 

@@ -14,7 +14,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CHECK = REPO_ROOT / "scripts" / "fitness" / "check_glossary_sync.py"
 
-MIRROR_REL = ".claude/skills/architectural-quality-loop/references/concept-glossary.md"
+MIRROR_REL = ".agents/skills/architectural-quality-loop/references/concept-glossary.md"
 CANONICAL_REL = "docs/reference/extraction-hitl-architecture.md"
 
 

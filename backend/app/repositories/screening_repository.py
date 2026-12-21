@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, select
+from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,7 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
+from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.schemas.screening import ScreeningPhase
 
@@ -64,9 +65,10 @@ def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElemen
     return exists().where(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
 
 
-# Queue order: oldest enrollment first, then md5(assignment id) — a stable
-# shuffle within an enrollment that is the same for every reviewer.
-_QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
+# THE queue order (the queue, the AI run selection and the calibration prefix use it):
+# oldest enrollment first, then md5(assignment id), a stable shuffle within an enrollment
+# that is the same for every reviewer.
+QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
 
 
 _S = TypeVar("_S", bound=Select[Any])
@@ -75,6 +77,17 @@ _S = TypeVar("_S", bound=Select[Any])
 def _narrowed(stmt: _S, column: QueryableAttribute[UUID], ids: Sequence[UUID] | None) -> _S:
     """Narrow a project-scoped read to ``ids``; ``None`` keeps the whole project."""
     return stmt if ids is None else stmt.where(column.in_(ids))
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityRow:
+    """A live full-text report and the identifiers it can be matched on; nothing of its screening state."""
+
+    article_id: UUID
+    title: str
+    doi_key: str | None
+    pmid: str | None
+    has_main: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +176,15 @@ class ScreeningRepository:
         stmt = (
             select(Article.id)
             .where(Article.project_id == project_id, removed_duplicate(Article))
+            .order_by(Article.id)
+        )
+        return list((await self.db.execute(stmt)).scalars().all())
+
+    async def live_article_ids(self, *, project_id: UUID) -> list[UUID]:
+        """The project's article ids that are not removed duplicates, by id."""
+        stmt = (
+            select(Article.id)
+            .where(Article.project_id == project_id, ~removed_duplicate(Article))
             .order_by(Article.id)
         )
         return list((await self.db.execute(stmt)).scalars().all())
@@ -277,7 +299,7 @@ class ScreeningRepository:
             live_assignments(project_id, phase)
             .with_only_columns(ScreeningAssignment.id, Article)
             .where(ScreeningAssignment.id.in_(assignment_ids))
-            .order_by(*_QUEUE_ORDER)
+            .order_by(*QUEUE_ORDER)
         )
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
 
@@ -306,9 +328,31 @@ class ScreeningRepository:
             else base.outerjoin(ScreeningAssignment, phase_assignment)
         )
         stmt = joined.where(Article.project_id == project_id, ~removed_duplicate(Article)).order_by(
-            ScreeningAssignment.id.is_(None), *_QUEUE_ORDER, Article.created_at, Article.id
+            ScreeningAssignment.id.is_(None), *QUEUE_ORDER, Article.created_at, Article.id
         )
         return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
+
+    async def full_text_identity_rows(
+        self, *, project_id: UUID, doi_keys: Sequence[str], pmids: Sequence[str]
+    ) -> list[IdentityRow]:
+        """The project's live full-text reports whose DOI (``doi_match_key``) or PMID is listed.
+
+        Same row set as ``record_rows(project_id, FULL_TEXT)``: built from ``live_assignments``
+        (a live full-text assignment, the article still in the project, not a removed
+        duplicate). Oldest first, then id.
+        """
+        if not doi_keys and not pmids:
+            return []
+        doi_key = doi_match_key(Article.doi)
+        stmt = (
+            live_assignments(project_id, FULL_TEXT)
+            .with_only_columns(
+                Article.id, Article.title, doi_key, Article.pmid, has_main_pdf(Article)
+            )
+            .where(or_(doi_key.in_(list(doi_keys)), Article.pmid.in_(list(pmids))))
+            .order_by(Article.created_at, Article.id)
+        )
+        return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def add_decision(
         self,
@@ -317,6 +361,9 @@ class ScreeningRepository:
         decision: str,
         exclusion_reason: str | None,
         rationale: str | None,
+        *,
+        ai_suggestion_id: UUID | None = None,
+        ai_visible_at_decision: bool = False,
     ) -> ScreeningDecision:
         """One INSERT: a decision row is never updated, a change is a new row."""
         row = ScreeningDecision(
@@ -325,6 +372,8 @@ class ScreeningRepository:
             decision=decision,
             exclusion_reason=exclusion_reason,
             rationale=rationale,
+            ai_suggestion_id=ai_suggestion_id,
+            ai_visible_at_decision=ai_visible_at_decision,
         )
         self.db.add(row)
         await self.db.flush()
@@ -348,6 +397,9 @@ class ScreeningRepository:
         selected_decision_id: UUID | None,
         rationale: str | None,
         decided_by: UUID,
+        *,
+        ai_suggestion_id: UUID | None = None,
+        ai_visible_at_decision: bool = False,
     ) -> ScreeningArbitration:
         """One INSERT: a ruling is never updated, a re-ruling is a new row."""
         row = ScreeningArbitration(
@@ -357,7 +409,18 @@ class ScreeningRepository:
             selected_decision_id=selected_decision_id,
             rationale=rationale,
             decided_by=decided_by,
+            ai_suggestion_id=ai_suggestion_id,
+            ai_visible_at_decision=ai_visible_at_decision,
         )
         self.db.add(row)
         await self.db.flush()
         return row
+
+    async def count_full_text_without_main(self, *, project_id: UUID) -> int:
+        """Live full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
+
+        The same rows ``record_rows(project_id, FULL_TEXT)`` lists, with the same
+        ``has_main_pdf`` test, so the count and the list's ``has_pdf`` cannot disagree.
+        """
+        missing = live_assignments(project_id, FULL_TEXT).where(~has_main_pdf(Article)).subquery()
+        return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())

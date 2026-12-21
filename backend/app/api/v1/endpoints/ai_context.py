@@ -84,6 +84,12 @@ async def update_ai_context(
             project_id,
             picots=body.picots.model_dump() if body.picots is not None else None,
             picots_enabled=body.picots_enabled,
+            eligibility_criteria=(
+                body.eligibility_criteria.model_dump()
+                if body.eligibility_criteria is not None
+                else None
+            ),
+            study_design=body.study_design.model_dump() if body.study_design is not None else None,
             expected_revision=body.expected_revision,
         )
     except ProjectNotFoundError as e:

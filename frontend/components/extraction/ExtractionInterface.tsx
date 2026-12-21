@@ -26,8 +26,19 @@ import {HITLExportDialog} from '@/components/hitl/HITLExportDialog';
 import {TemplateConfigEditor} from './TemplateConfigEditor';
 import {CreateCustomTemplateDialog, ImportTemplateDialog} from './dialogs';
 import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
+import {useScopeSelection} from '@/hooks/shared/useScopeSelection';
+import {ScopedView} from '@/components/scope/ScopedView';
+import {AnalysisView} from '@/components/analysis/AnalysisView';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
+
+/** The Extraction sub-views; `sectionViews.ts` registers the same values for the switcher. */
+const EXTRACTION_TABS = ['extraction', 'dashboard', 'analysis', 'configuration'] as const;
+type ExtractionTab = (typeof EXTRACTION_TABS)[number];
+
+function parseExtractionTab(raw: string | null): ExtractionTab | null {
+  return EXTRACTION_TABS.find((tab) => tab === raw) ?? null;
+}
 
 interface ExtractionInterfaceProps {
   projectId: string;
@@ -38,18 +49,17 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const [searchParams, setSearchParams] = useSearchParams();
 
     // Read tab from URL or use default
-  const tabFromUrl = searchParams.get('extractionTab') as 'extraction' | 'dashboard' | 'configuration' | null;
-  const initialTab = (tabFromUrl && ['extraction', 'dashboard', 'configuration'].includes(tabFromUrl))
-    ? tabFromUrl
-    : 'extraction';
+  const initialTab = parseExtractionTab(searchParams.get('extractionTab')) ?? 'extraction';
 
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'extraction' | 'dashboard' | 'configuration'>(initialTab);
+  const [activeTab, setActiveTab] = useState<ExtractionTab>(initialTab);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showCreateCustomDialog, setShowCreateCustomDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   // One query definition with the QA dashboard: one shared cache entry (R18).
-  const articlesQuery = useProjectArticlesQuery(projectId);
+  const selection = useScopeSelection(projectId);
+  const listScope = selection.status === 'ready' ? selection.scope : null;
+  const articlesQuery = useProjectArticlesQuery(projectId, listScope);
   const articles = articlesQuery.data ?? [];
 
     // The project's templates: one cached query, shared with the "switch
@@ -96,7 +106,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     }
     return {
       totalArticles,
-      extractionsStarted: progress.valuesByArticle.size,
+      extractionsStarted: articles.filter((a) => progress.valuesByArticle.has(a.id)).length,
       extractionsCompleted: completed,
       progressPercentage: totalArticles > 0 ? Math.round(sum / totalArticles) : 0,
       distribution: { empty, partial, complete: completed },
@@ -152,9 +162,8 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
     if (searchParams !== prevSearchParams) {
         setPrevSearchParams(searchParams);
-        const urlTab = searchParams.get('extractionTab') as 'extraction' | 'dashboard' | 'configuration' | null;
-        const valid = urlTab && ['extraction', 'dashboard', 'configuration'].includes(urlTab);
-        if (valid && urlTab !== activeTab) {
+        const urlTab = parseExtractionTab(searchParams.get('extractionTab'));
+        if (urlTab && urlTab !== activeTab) {
             setActiveTab(urlTab);
         }
     }
@@ -167,7 +176,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   }, [activeTab, searchParams, setSearchParams]);
 
     // Change tab and update URL
-  const handleTabChange = (tab: 'extraction' | 'dashboard' | 'configuration') => {
+  const handleTabChange = (tab: ExtractionTab) => {
     setActiveTab(tab);
   };
 
@@ -283,6 +292,33 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     );
   };
 
+  const toolbarActions = (
+    <>
+      <IconButton
+        label={t('extraction', 'exportButton')}
+        onClick={() => setShowExportDialog(true)}
+        disabled={listScope === null || articles.length === 0}
+        data-testid="extraction-export-button"
+        icon={<FileUp strokeWidth={1.5}/>}
+      />
+      <EngineGear projectId={projectId}/>
+    </>
+  );
+
+    // Shown by the Worklist and Analysis tabs while the project has no active template.
+  const noTemplateNotice = isManager ? (
+      <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
+  ) : (
+      <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
+          <CardContent className="pt-6 pb-6">
+              <div className="flex items-start gap-3 text-[13px] text-muted-foreground">
+                  <AlertCircle className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5}/>
+                  <p>{t('extraction', 'configContactManagerToConfigure')}</p>
+              </div>
+      </CardContent>
+    </Card>
+  );
+
     // Render tab content (only when not loading templates)
   const renderTabContent = () => {
       if (templatesLoading) {
@@ -291,37 +327,45 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     switch (activeTab) {
       case 'extraction':
         return activeTemplate ? (
-          <ArticleExtractionTable
+          <ScopedView
             projectId={projectId}
+            selection={selection}
             templateId={activeTemplate.id}
-            toolbarActions={
-              <>
-                <IconButton
-                  label={t('extraction', 'exportButton')}
-                  onClick={() => setShowExportDialog(true)}
-                  disabled={articles.length === 0}
-                  data-testid="extraction-export-button"
-                  icon={<FileUp strokeWidth={1.5}/>}
-                />
-                <EngineGear projectId={projectId}/>
-              </>
-            }
-          />
-        ) : isManager ? (
-            <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
-        ) : (
-            <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
-                <CardContent className="pt-6 pb-6">
-                    <div className="flex items-start gap-3 text-[13px] text-muted-foreground">
-                        <AlertCircle className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5}/>
-                        <p>{t('extraction', 'configContactManagerToConfigure')}</p>
-                    </div>
-            </CardContent>
-          </Card>
-        );
+            emptyActions={toolbarActions}
+          >
+            {(scope) => (
+              <ArticleExtractionTable
+                projectId={projectId}
+                templateId={activeTemplate.id}
+                scope={scope}
+                toolbarActions={toolbarActions}
+              />
+            )}
+          </ScopedView>
+        ) : noTemplateNotice;
+
+      case 'analysis':
+        return activeTemplate ? (
+          <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate.id}>
+            {(scope) => (
+              <AnalysisView
+                projectId={projectId}
+                templateId={activeTemplate.id}
+                scope={scope}
+                isManager={isManager}
+              />
+            )}
+          </ScopedView>
+        ) : noTemplateNotice;
 
       case 'dashboard':
-        return renderDashboard();
+        return activeTemplate ? (
+          <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate.id}>
+            {() => renderDashboard()}
+          </ScopedView>
+        ) : (
+          renderDashboard()
+        );
 
       case 'configuration':
         return (
@@ -340,25 +384,6 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
               <div className="min-h-0 flex-1 overflow-y-auto pb-4">{renderConfigurationBody()}</div>
             )}
           </div>
-        );
-
-      default:
-        return activeTemplate ? (
-          <ArticleExtractionTable
-            projectId={projectId}
-            templateId={activeTemplate.id}
-          />
-        ) : isManager ? (
-            <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
-        ) : (
-            <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
-                <CardContent className="pt-6 pb-6">
-                    <div className="flex items-start gap-3 text-[13px] text-muted-foreground">
-                        <AlertCircle className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.5}/>
-                        <p>{t('extraction', 'configContactManagerToConfigure')}</p>
-                    </div>
-                </CardContent>
-            </Card>
         );
     }
   };
@@ -473,13 +498,14 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
       />
 
       {/* Dialog to export extraction data as .xlsx (009-extraction-excel-export) */}
-      {activeTemplate && (
+      {activeTemplate && listScope && (
         <HITLExportDialog
           open={showExportDialog}
           onOpenChange={setShowExportDialog}
           projectId={projectId}
           templates={[{id: activeTemplate.id, name: activeTemplate.name}]}
           currentListIds={articles.map((a) => a.id)}
+          scope={listScope}
           isManager={isManager}
         />
       )}

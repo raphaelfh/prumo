@@ -13,18 +13,27 @@ const sectionViews: Record<string, SectionView[]> = {
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },
+    { value: 'analysis', label: t('extraction', 'tabAnalysis'), urlParam: 'extractionTab' },
     { value: 'configuration', label: t('extraction', 'tabConfiguration'), urlParam: 'extractionTab', managerOnly: true },
   ],
   quality: [
     { value: 'assessment', label: t('qa', 'tabAssessment'), urlParam: 'qaTab' },
     { value: 'dashboard', label: t('qa', 'tabDashboard'), urlParam: 'qaTab' },
+    { value: 'summary', label: t('qa', 'tabSummary'), urlParam: 'qaTab' },
     { value: 'configuration', label: t('qa', 'tabConfiguration'), urlParam: 'qaTab', managerOnly: true },
   ],
   screening: [
     { value: 'duplicates', label: t('duplicates', 'tabDuplicates'), urlParam: 'screeningTab', managerOnly: true },
     { value: 'title_abstract', label: t('screening', 'tabTitleAbstract'), urlParam: 'screeningTab', isDefault: true },
     { value: 'full_text', label: t('screening', 'tabFullText'), urlParam: 'screeningTab' },
+    { value: 'calibration', label: t('screeningAi', 'tabCalibration'), urlParam: 'screeningTab', managerOnly: true },
     { value: 'settings', label: t('screening', 'tabSettings'), urlParam: 'screeningTab', managerOnly: true },
+  ],
+  prisma: [
+    { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
+    { value: 'diagram', label: t('reporting', 'tabDiagram'), urlParam: 'reportingTab' },
+    { value: 'methods', label: t('reporting', 'tabMethods'), urlParam: 'reportingTab' },
+    { value: 'audit', label: t('reporting', 'tabAudit'), urlParam: 'reportingTab', managerOnly: true },
   ],
 };
 
@@ -36,7 +45,11 @@ export function getSectionViews(sectionId: string): SectionView[] {
   return sectionViews[sectionId] ?? [];
 }
 
-export const sectionDescriptionKey: Record<string, 'sectionDescriptionExtraction' | 'sectionDescriptionQuality'> = {
+export const sectionDescriptionKey: Record<
+  string,
+  'sectionDescriptionExtraction' | 'sectionDescriptionQuality' | 'sectionDescriptionReporting'
+> = {
   extraction: 'sectionDescriptionExtraction',
   quality: 'sectionDescriptionQuality',
+  prisma: 'sectionDescriptionReporting',
 };

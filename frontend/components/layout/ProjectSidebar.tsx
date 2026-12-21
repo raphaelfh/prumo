@@ -11,8 +11,8 @@
  * MobileSidebar — this file owns chrome, not branching.
  *
  * Navigation writes the URL rather than calling a prop-drilled `onTabChange`;
- * ProjectContext already syncs `activeTab` FROM the URL during render, so it
- * follows without change (spec §3.2, asserted in
+ * ProjectContext derives `activeTab` from the same URL through
+ * `resolveProjectSection`, so it follows without change (spec §3.2, asserted in
  * `frontend/test/projectSectionNav.test.tsx`). `activeTab` stays a prop
  * because the full-screen run routes have no `?tab=` to derive it from.
  *

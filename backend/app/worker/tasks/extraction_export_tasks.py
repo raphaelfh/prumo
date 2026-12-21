@@ -10,7 +10,7 @@ module's docstring for the event-loop rationale.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from celery import Task
@@ -18,6 +18,9 @@ from celery import Task
 from app.core.logging import get_logger
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+
+if TYPE_CHECKING:
+    from app.schemas.article_scope import ArticleScopeName
 
 logger = get_logger(__name__)
 
@@ -42,12 +45,13 @@ def export_extraction_task(
     template_id: str,
     mode: str,
     article_ids: list[str],
-    article_scope: str,  # noqa: ARG001 — informational; carried for audit/log
     user_id: str,
+    scope: str | None = None,
     reviewer_id: str | None = None,
     include_ai_metadata: bool = False,
     anonymize_reviewer_names: bool = False,
     shape: str = "complete",
+    article_scope: str | None = None,  # noqa: ARG001 — accepted for one release: messages queued before the rename
 ) -> dict[str, Any]:
     """Async extraction export job.
 
@@ -73,6 +77,7 @@ def export_extraction_task(
             include_ai_metadata=include_ai_metadata,
             anonymize_reviewer_names=anonymize_reviewer_names,
             shape=ExportShape(shape),
+            scope=cast("ArticleScopeName | None", scope),
         )
         async with worker_session() as session:
             file = await build_export(session, req, user_id=user_id, trace_id=self.request.id)

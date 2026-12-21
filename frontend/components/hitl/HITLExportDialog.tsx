@@ -32,6 +32,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Label} from "@/components/ui/label";
 import {RadioGroup, RadioGroupItem} from "@/components/ui/radio-group";
+import {ExportShapeSelector} from "./ExportShapeSelector";
 import {
     Select,
     SelectContent,
@@ -48,10 +49,13 @@ import {extractionExportErrorText} from "@/lib/extraction-export-errors";
 import {useEligibleReviewers} from "@/hooks/exports/useEligibleReviewers";
 import {useAuth} from "@/contexts/AuthContext";
 import {startExport} from "@/services/extractionExportService";
+import {useExportPreview} from "@/hooks/extraction/useExportPreview";
+import type {ListScope} from "@/lib/scope";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 import {createExtractionExportJob} from "@/types/background-jobs";
 import type {
     ExtractionExportMode,
+    ExtractionExportPreview,
     ExtractionExportRequest,
     ExtractionExportShape,
     StartExtractionExportResult,
@@ -75,36 +79,28 @@ interface HITLExportDialogProps {
     templates: ExportTemplateOption[];
     /** Article ids visible on the page given current filters/search. */
     currentListIds: string[];
+    /** The scope the list shows; the server re-resolves it and intersects it with `currentListIds`. */
+    scope: ListScope;
     /** Whether the current user has the project manager role. */
     isManager: boolean;
     /** Total field count in the active template — drives the live preview. */
     fieldCount?: number;
 }
 
+type ExportOmitReason = ExtractionExportPreview["omitted"][number]["reason"];
+
+const OMIT_REASON_COPY = {
+    outside_scope: "reasonOutsideScope",
+    no_run: "reasonNoRun",
+    pending: "reasonPending",
+    extract: "reasonExtract",
+    consensus: "reasonConsensus",
+    cancelled: "reasonCancelled",
+    no_decisions_from_reviewer: "reasonNoDecisions",
+} as const satisfies Record<ExportOmitReason, string>;
+
 /** Mirror of the backend SYNC_EXPORT_MAX_ARTICLES (research.md §3). */
 const SYNC_EXPORT_MAX_ARTICLES = 50;
-
-const SHAPES: {
-    value: ExtractionExportShape;
-    label: string;
-    description: string;
-}[] = [
-    {
-        value: "complete",
-        label: t("extraction", "exportShapeComplete"),
-        description: t("extraction", "exportShapeCompleteDesc"),
-    },
-    {
-        value: "dictionary",
-        label: t("extraction", "exportShapeDictionary"),
-        description: t("extraction", "exportShapeDictionaryDesc"),
-    },
-    {
-        value: "publication",
-        label: t("extraction", "exportShapePublication"),
-        description: t("extraction", "exportShapePublicationDesc"),
-    },
-];
 
 /**
  * The message to show for one failed tool.
@@ -131,6 +127,7 @@ export function HITLExportDialog({
     projectName,
     templates,
     currentListIds,
+    scope,
     isManager,
     fieldCount,
 }: HITLExportDialogProps) {
@@ -190,6 +187,15 @@ export function HITLExportDialog({
         setSelectedTemplateIds(selectedTemplateIds.slice(0, 1));
     }
 
+    // The analysis dataset reads consensus values of finalized runs whatever is asked:
+    // park the options it ignores so the request says what the workbook holds.
+    const analysisShape = shape === "analysis";
+    if (analysisShape && (mode !== "consensus" || includeAiMetadata || anonymizeReviewerNames)) {
+        setMode("consensus");
+        setIncludeAiMetadata(false);
+        setAnonymizeReviewerNames(false);
+    }
+
     const reviewerTemplateId = selectedTemplateIds[0] ?? null;
 
     // US2 reviewer picker source. Only fetched when the dialog is open.
@@ -238,6 +244,30 @@ export function HITLExportDialog({
         (articleCount > 0 || shape === "dictionary") &&
         modeReady && selectedTemplateIds.length > 0 && !submitting;
 
+    // "N of M reports": what the server would export for the first selected
+    // tool in this scope. A Codebook carries no article data, so it has none.
+    const previewTemplateId = selectedTemplateIds[0] ?? null;
+    const scopePreview = useExportPreview(
+        projectId,
+        open && shape !== "dictionary" && previewTemplateId && modeReady
+            ? {
+                template_id: previewTemplateId,
+                mode,
+                reviewer_id: mode === "single_user" ? reviewerId : null,
+                scope,
+                article_ids: articleIds,
+                include_omitted: true,
+            }
+            : null,
+    );
+    const omittedByReason = (() => {
+        const counts = new Map<ExportOmitReason, number>();
+        for (const row of scopePreview.data?.omitted ?? []) {
+            counts.set(row.reason, (counts.get(row.reason) ?? 0) + 1);
+        }
+        return [...counts];
+    })();
+
     const expectedSync =
         mode !== "all_users" && !includeAiMetadata && articleCount <= SYNC_EXPORT_MAX_ARTICLES;
 
@@ -267,15 +297,12 @@ export function HITLExportDialog({
 
     // Build the request payload for one template.
     //
-    // `article_scope` is held at "current_list": the field is a real part of
-    // the API contract and the backend still validates it, but the dialog no
-    // longer offers a choice (its only mount site always passed an empty
-    // selection, so "Selected only" had always rendered disabled).
+    // The server resolves `scope` itself and intersects it with `article_ids`.
     const buildRequest = (templateId: string): ExtractionExportRequest => ({
         template_id: templateId,
         mode,
         reviewer_id: mode === "single_user" ? reviewerId : null,
-        article_scope: "current_list",
+        scope,
         article_ids: articleIds,
         include_ai_metadata: includeAiMetadata,
         anonymize_reviewer_names: anonymizeReviewerNames,
@@ -412,7 +439,7 @@ export function HITLExportDialog({
                                 </Label>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="single_user" id="mode-single"/>
+                                <RadioGroupItem value="single_user" id="mode-single" disabled={analysisShape}/>
                                 <Label
                                     htmlFor="mode-single"
                                     className="text-sm font-normal"
@@ -424,7 +451,7 @@ export function HITLExportDialog({
                                 <RadioGroupItem
                                     value="all_users"
                                     id="mode-all"
-                                    disabled={!isManager}
+                                    disabled={!isManager || analysisShape}
                                     title={
                                         !isManager
                                             ? t(
@@ -553,38 +580,7 @@ export function HITLExportDialog({
                     )}
 
                     {/* 3. Sheets to include */}
-                    <div className="space-y-3">
-                        <Label>{t("extraction", "exportShapeLabel")}</Label>
-                        <RadioGroup
-                            value={shape}
-                            onValueChange={(v) => setShape(v as ExtractionExportShape)}
-                            className="flex flex-col gap-2"
-                        >
-                            {SHAPES.map((option) => (
-                                <div
-                                    key={option.value}
-                                    className="flex items-start space-x-2"
-                                >
-                                    <RadioGroupItem
-                                        value={option.value}
-                                        id={`shape-${option.value}`}
-                                        className="mt-0.5"
-                                    />
-                                    <div className="space-y-0.5">
-                                        <Label
-                                            htmlFor={`shape-${option.value}`}
-                                            className="text-sm font-normal"
-                                        >
-                                            {option.label}
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            {option.description}
-                                        </p>
-                                    </div>
-                                </div>
-                            ))}
-                        </RadioGroup>
-                    </div>
+                    <ExportShapeSelector shape={shape} onChange={setShape}/>
 
                     {/* 4. Additional content */}
                     <div className="space-y-3">
@@ -593,6 +589,7 @@ export function HITLExportDialog({
                             <Checkbox
                                 id="include-ai-metadata"
                                 checked={includeAiMetadata}
+                                disabled={analysisShape}
                                 onCheckedChange={(c) => setIncludeAiMetadata(c === true)}
                                 className="mt-0.5"
                             />
@@ -612,6 +609,7 @@ export function HITLExportDialog({
                             <Checkbox
                                 id="anonymize-reviewers"
                                 checked={anonymizeReviewerNames}
+                                disabled={analysisShape}
                                 onCheckedChange={(c) =>
                                     setAnonymizeReviewerNames(c === true)
                                 }
@@ -632,7 +630,7 @@ export function HITLExportDialog({
                     </div>
 
                     {/* Live preview line (FR-027) */}
-                    {articleCount > 0 && !noEligibleReviewers && (
+                    {articleCount > 0 && !noEligibleReviewers && !analysisShape && (
                         <p
                             className="text-xs text-muted-foreground"
                             aria-live="polite"
@@ -640,6 +638,40 @@ export function HITLExportDialog({
                         >
                             {previewLine}
                         </p>
+                    )}
+                    {shape !== "dictionary" && !noEligibleReviewers && (
+                        <div
+                            className="text-xs text-muted-foreground"
+                            aria-live="polite"
+                            data-testid="extraction-export-scope-preview"
+                        >
+                            {scopePreview.isPending ? (
+                                <p>{t("scope", "previewLoading")}</p>
+                            ) : scopePreview.isError || !scopePreview.data ? (
+                                <p role="status">{t("scope", "previewError")}</p>
+                            ) : (
+                                <>
+                                    <p>
+                                        {t("scope", "previewLine")
+                                            .replace("{{m}}", String(scopePreview.data.exportable_count))
+                                            .replace("{{n}}", String(scopePreview.data.resolved_count))}
+                                    </p>
+                                    {omittedByReason.length > 0 && (
+                                        <details>
+                                            <summary>{t("scope", "previewOmittedTitle")}</summary>
+                                            <ul className="list-disc pl-4">
+                                                {omittedByReason.map(([reason, count]) => (
+                                                    <li key={reason}>
+                                                        <span>{t("scope", OMIT_REASON_COPY[reason])}</span>{" "}
+                                                        <span className="tabular-nums">{count}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </details>
+                                    )}
+                                </>
+                            )}
+                        </div>
                     )}
                     {articleCount === 0 && shape !== "dictionary" && (
                         <p className="text-sm text-muted-foreground">

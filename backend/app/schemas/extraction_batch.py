@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.schemas.article_scope import ArticleScopeName
+
 MAX_ARTICLES_PER_BATCH = 100
 
 #: An attempt failing with one of these stops the whole batch (G12).
@@ -49,6 +51,8 @@ class CreateExtractionBatchRequest(BaseModel):
     template_id: UUID
     article_ids: list[UUID]
     skip_articles_with_ai_suggestions: bool = True
+    #: Re-resolved at start; ids that left it refuse the whole batch.
+    scope: ArticleScopeName | None = None
 
     @field_validator("article_ids")
     @classmethod

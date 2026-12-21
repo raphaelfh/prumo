@@ -7,6 +7,7 @@
  */
 import type {QueryClient} from '@tanstack/react-query';
 
+import type {ListScope} from '@/lib/scope';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
@@ -22,9 +23,43 @@ export const screeningKeys = {
       ? ([...screeningKeys.project(projectId), 'records', phase] as const)
       : ([...screeningKeys.project(projectId), 'records'] as const),
   prisma: (projectId: string) => [...screeningKeys.project(projectId), 'prisma'] as const,
+  /** The Overview projection: under `project`, so every screening write refreshes it. */
+  overview: (projectId: string) => [...screeningKeys.project(projectId), 'overview'] as const,
+  /** The AI pre-screen state (active or latest run, visibility): under `project`, so every screening write refreshes it. */
+  aiState: (projectId: string) => [...screeningKeys.project(projectId), 'ai-state'] as const,
+  /** The calibration read: under `project`, so every screening write (a decision, a run) refreshes it. */
+  calibration: (projectId: string) => [...screeningKeys.project(projectId), 'calibration'] as const,
+  /** The consensus quality summary of a scope and template: under `project`, so every screening write refreshes it. */
+  qualitySummary: (projectId: string, scope: ListScope, templateId: string | null) =>
+    [...screeningKeys.project(projectId), 'quality-summary', scope, templateId] as const,
+  /** The facts the Methods text is built from: under `project`, so every screening write refreshes it. */
+  methods: (projectId: string) => [...screeningKeys.project(projectId), 'methods'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
+  /** The review-scope read: under `project`, so every screening write refreshes it. */
+  scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
+  /** What an export of `request` would include; refreshed with every screening write. */
+  exportPreview: (projectId: string, request: unknown) =>
+    [...screeningKeys.project(projectId), 'export-preview', request] as const,
+  /** Reports chosen outside prumo: the selection read and, under it, the preview of a pending write. */
+  externalSelection: (projectId: string) => [...screeningKeys.project(projectId), 'external-selection'] as const,
+  externalPreview: (projectId: string, articleIds: string[]) =>
+    [...screeningKeys.externalSelection(projectId), 'preview', articleIds] as const,
+  /** Every study of the project with its links and overlap flags. */
+  studies: (projectId: string) => [...screeningKeys.project(projectId), 'studies'] as const,
   assignment: (assignmentId: string) => [...screeningKeys.all, 'assignment', assignmentId] as const,
 } as const;
+
+/**
+ * A study link was written: only the studies read and the PRISMA counts refetch. Grouping
+ * reports changes no scope id, export preview, record list, article list or Overview figure,
+ * so none of those is invalidated.
+ */
+export function invalidateStudies(queryClient: QueryClient, projectId: string): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({queryKey: screeningKeys.studies(projectId)}),
+    queryClient.invalidateQueries({queryKey: screeningKeys.prisma(projectId)}),
+  ]);
+}
 
 /** Refetch every screening read of the project: an article was created, edited, deleted or imported. */
 export function invalidateScreening(queryClient: QueryClient, projectId: string): Promise<void> {

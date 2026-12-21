@@ -27,6 +27,7 @@ import { APIRequestContext, Locator, Page, expect, test } from "@playwright/test
 import { authHeaders, parseEnvelope } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
 import { createTraceId, loadE2EEnv, missingEnvKeys } from "../_fixtures/env";
+import { resolveActiveExtractionTemplateId } from "../_fixtures/supabase-admin";
 
 /**
  * Log in, open the Data Extraction tab, and return the (visible) export toolbar
@@ -99,6 +100,13 @@ test.describe("Extraction export — API surface", () => {
     expect(paths).toContain(
       "/api/v1/projects/{project_id}/extraction-export/reviewers",
     );
+    expect(paths).toContain(
+      "/api/v1/projects/{project_id}/extraction-export/preview",
+    );
+    // `article_scope` was replaced by `scope` and is gone from the contract.
+    expect(
+      JSON.stringify(schema.components?.schemas?.ExtractionExportRequest),
+    ).not.toContain("article_scope");
   });
 
   test("non-member call returns 403 with the envelope error.message", async ({ request }) => {
@@ -115,7 +123,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: ["00000000-0000-0000-0000-000000000001"],
         },
       },
@@ -147,7 +155,7 @@ test.describe("Extraction export — API surface", () => {
           template_id: env.templateId,
           mode: "single_user",
           // reviewer_id intentionally omitted
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
         },
       },
@@ -175,7 +183,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
           include_ai_metadata: false,
           anonymize_reviewer_names: false,
@@ -201,6 +209,58 @@ test.describe("Extraction export — API surface", () => {
     expect(buf.length).toBeGreaterThan(100);
     // Bytes start with the ZIP magic number.
     expect(buf.slice(0, 4).toString("hex")).toBe("504b0304");
+  });
+
+  test("scope=external with an empty selection exports an empty dictionary (200)", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_PROJECT_ID",
+      "E2E_TEMPLATE_ID",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const res = await request.post(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
+      {
+        headers: authHeaders(env.authToken!, createTraceId("e2e-export-external")),
+        data: {
+          template_id: env.templateId,
+          mode: "consensus",
+          scope: "external",
+          shape: "dictionary",
+        },
+      },
+    );
+    // Empty selection + dictionary shape: shape_needs_articles is false, so the
+    // 422 EMPTY_ELIGIBLE_ARTICLES branch (backend/app/services/exports/extraction/run.py:170) does not fire.
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain(XLSX_MIME);
+  });
+
+  test("scope=all with no article_ids and shape=dictionary is accepted", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_PROJECT_ID",
+      "E2E_TEMPLATE_ID",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const res = await request.post(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
+      {
+        headers: authHeaders(env.authToken!, createTraceId("e2e-export-dictionary")),
+        data: {
+          template_id: env.templateId,
+          mode: "consensus",
+          scope: "all",
+          shape: "dictionary",
+        },
+      },
+    );
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain(XLSX_MIME);
   });
 
   test("reviewers picker endpoint returns an array", async ({ request }) => {
@@ -240,7 +300,7 @@ test.describe("Extraction export — API surface", () => {
         data: {
           template_id: env.templateId,
           mode: "consensus",
-          article_scope: "current_list",
+          scope: "all",
           article_ids: [env.articleId],
           include_ai_metadata: true,
         },
@@ -383,5 +443,80 @@ test.describe("Extraction export — UI flow", () => {
     await exportBtn.click();
     // One template = no picker, so the extraction dialog is unchanged (§2).
     await expect(page.getByTestId("export-template-picker")).toHaveCount(0);
+  });
+
+  test("the Analysis view shows the not-mapped state and links to Configuration", async ({ page }) => {
+    const env = loadE2EEnv();
+    await loginViaUi(page);
+    // `scope=all` makes the view independent of how the seeded project screens its reports.
+    await page.goto(
+      `${env.frontendUrl}/projects/${env.projectId}?tab=extraction&extractionTab=analysis&scope=all`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "No fields are mapped yet", exact: true }),
+    ).toBeVisible({ timeout: 20000 });
+    await expect(
+      page.getByRole("link", { name: "Open Configuration", exact: true }),
+    ).toHaveAttribute(
+      "href",
+      `/projects/${env.projectId}?tab=extraction&extractionTab=configuration`,
+    );
+  });
+
+  test("the export dialog lists the analysis dataset shape", async ({ page }) => {
+    const env = loadE2EEnv();
+    const exportBtn = await openExportTab(page, env);
+    await exportBtn.click();
+    const shape = page.getByRole("radio", { name: "Analysis dataset", exact: true });
+    await expect(shape).toBeVisible();
+    await shape.check();
+    await expect(shape).toBeChecked();
+  });
+});
+
+// ---------------------------------------------------------------------
+// 3. Analysis dataset - preview endpoint. Plain API test, no UI login.
+//    Creates nothing: the seeded template has no analysis roles, so the
+//    preview reports `mapped: false`. The Analysis view and export-shape
+//    cases live in the serial UI flow above.
+// ---------------------------------------------------------------------
+
+test.describe("Extraction export - analysis dataset API", () => {
+  test("the preview endpoint reports an unmapped template, and a non-member is refused", async ({ request }) => {
+    const env = loadE2EEnv();
+    const required = missingEnvKeys([
+      "E2E_AUTH_TOKEN",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
+    ]);
+    test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+
+    const openapi = await request.get(`${env.apiUrl}/api/v1/openapi.json`);
+    expect(openapi.ok()).toBeTruthy();
+    expect(Object.keys((await openapi.json()).paths ?? {})).toContain(
+      "/api/v1/projects/{project_id}/extraction-analysis",
+    );
+
+    // Resolved at run time like the other flows: E2E_TEMPLATE_ID is never set in CI.
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
+    const query = `template_id=${templateId}&scope=all`;
+    const res = await request.get(
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-analysis?${query}`,
+      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-unmapped")) },
+    );
+    expect(res.status()).toBe(200);
+    const body = await parseEnvelope<{ mapped: boolean; template_id: string; rows: unknown[] }>(res);
+    expect(body.ok).toBe(true);
+    expect(body.data.template_id).toBe(templateId);
+    expect(body.data.mapped).toBe(false);
+    expect(body.data.rows).toEqual([]);
+
+    const stranger = "00000000-0000-0000-0000-deadbeef0000"; // not a project we belong to
+    const refused = await request.get(
+      `${env.apiUrl}/api/v1/projects/${stranger}/extraction-analysis?${query}`,
+      { headers: authHeaders(env.authToken!, createTraceId("e2e-analysis-403")) },
+    );
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).ok).toBe(false);
   });
 });

@@ -7,6 +7,10 @@ from redis import Redis
 from app.core.config import settings
 
 
+class QueueUnavailableError(Exception):
+    """The queue did not answer the probe; nothing was written."""
+
+
 def is_queue_available() -> bool:
     """True when the broker answers a ping within a quarter second."""
     try:

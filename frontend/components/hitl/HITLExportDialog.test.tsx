@@ -17,6 +17,7 @@ import {describe, it, expect, vi, beforeEach, afterEach} from "vitest";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {t} from "@/lib/copy";
 
 // ---- Mocks (hoisted so vi.mock factories can reference them) ----------
 
@@ -27,6 +28,7 @@ const {
     toastInfo,
     useAuthMock,
     useEligibleReviewersMock,
+    useExportPreviewMock,
     ApiError,
 } = vi.hoisted(() => {
     // Mirrors integrations/api/client's ApiError. Standing it up here keeps the
@@ -49,6 +51,7 @@ const {
         toastInfo: vi.fn(),
         useAuthMock: vi.fn(),
         useEligibleReviewersMock: vi.fn(),
+        useExportPreviewMock: vi.fn(),
         ApiError,
     };
 });
@@ -71,6 +74,10 @@ vi.mock("@/hooks/exports/useEligibleReviewers", () => ({
     useEligibleReviewers: () => useEligibleReviewersMock(),
 }));
 
+vi.mock("@/hooks/extraction/useExportPreview", () => ({
+    useExportPreview: (...args: unknown[]) => useExportPreviewMock(...args),
+}));
+
 vi.mock("@/integrations/api/client", () => ({
     ApiError,
     apiClient: vi.fn(),
@@ -90,6 +97,8 @@ beforeEach(() => {
     useAuthMock.mockReturnValue({
         user: {id: "00000000-0000-0000-0000-000000000099"},
     });
+    useExportPreviewMock.mockReset();
+    useExportPreviewMock.mockReturnValue({data: undefined, isPending: false, isError: false});
     useEligibleReviewersMock.mockReturnValue({
         data: [
             {id: "00000000-0000-0000-0000-000000000099", name: "Alice"},
@@ -122,6 +131,7 @@ function renderDialog(
         projectName: "Demo Project",
         templates: [PROBAST],
         currentListIds: ["a1", "a2", "a3"],
+        scope: "included",
         isManager: true,
         fieldCount: 42,
         ...overrides,
@@ -158,12 +168,26 @@ describe("HITLExportDialog", () => {
         expect(requestArg).toMatchObject({
             template_id: "22222222-2222-2222-2222-222222222222",
             mode: "consensus",
-            article_scope: "current_list",
+            scope: "included",
             article_ids: ["a1", "a2", "a3"],
             include_ai_metadata: false,
         });
+        expect(requestArg).not.toHaveProperty("article_scope");
         await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
+    it("sends the external scope to the server, which resolves it and intersects it with the list", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["fake xlsx"]),
+            filename: "demo.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog({scope: "external", currentListIds: ["a1"]});
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalledTimes(1));
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({scope: "external", article_ids: ["a1"]});
     });
 
     it("dispatches a background job on async (202) response", async () => {
@@ -520,5 +544,130 @@ describe("HITLExportDialog", () => {
         const failures = await screen.findByTestId("extraction-export-failures");
         expect(failures).toHaveTextContent(/too large for one file/i);
         expect(failures).not.toHaveTextContent(/EXPORT_TOO_LARGE/);
+    });
+
+    it("previews 'N of M reports' for the first selected tool and the current scope", () => {
+        useExportPreviewMock.mockReturnValue({
+            data: {
+                scope: "included",
+                resolved_count: 2,
+                exportable_count: 1,
+                omitted: [{article_id: "a2", reason: "extract"}],
+            },
+            isPending: false,
+            isError: false,
+        });
+        renderDialog();
+        expect(screen.getByTestId("extraction-export-scope-preview")).toHaveTextContent(
+            t("scope", "previewLine").replace("{{m}}", "1").replace("{{n}}", "2"),
+        );
+        expect(screen.getByText(t("scope", "reasonExtract"))).toBeInTheDocument();
+        expect(useExportPreviewMock).toHaveBeenCalledWith(
+            "11111111-1111-1111-1111-111111111111",
+            expect.objectContaining({
+                scope: "included",
+                template_id: PROBAST.id,
+                article_ids: ["a1", "a2", "a3"],
+                include_omitted: true,
+            }),
+        );
+    });
+
+    it("shows a loading line while the preview loads and an error line when it fails, never blocking Export", () => {
+        useExportPreviewMock.mockReturnValue({data: undefined, isPending: true, isError: false});
+        const view = renderDialog();
+        expect(screen.getByText(t("scope", "previewLoading"))).toBeInTheDocument();
+        useExportPreviewMock.mockReturnValue({data: undefined, isPending: false, isError: true});
+        view.rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <HITLExportDialog {...view.props} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText(t("scope", "previewError"))).toBeInTheDocument();
+        expect(screen.getByTestId("extraction-export-submit")).toBeEnabled();
+    });
+
+    it("has no preview for a Codebook-only export", async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByLabelText(/^Codebook$/i));
+        expect(useExportPreviewMock).toHaveBeenLastCalledWith(
+            "11111111-1111-1111-1111-111111111111",
+            null,
+        );
+        expect(screen.queryByTestId("extraction-export-scope-preview")).not.toBeInTheDocument();
+    });
+    // ---- analysis dataset shape ----------------------------------------
+
+    it("offers the analysis dataset shape with its description", () => {
+        renderDialog();
+        expect(screen.getByRole("radio", {name: "Analysis dataset"})).toBeInTheDocument();
+        expect(
+            screen.getByText(/Tidy rows of published values mapped to analysis roles/),
+        ).toBeInTheDocument();
+    });
+
+    it("sends shape analysis, and still previews the articles it would export", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["x"]),
+            filename: "x.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        // Only the Codebook skips the preview; the analysis shape needs article counts.
+        expect(useExportPreviewMock).toHaveBeenLastCalledWith(
+            "11111111-1111-1111-1111-111111111111",
+            expect.objectContaining({template_id: PROBAST.id, mode: "consensus"}),
+        );
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalled());
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({
+            shape: "analysis",
+            mode: "consensus",
+            include_ai_metadata: false,
+        });
+    });
+
+    it("hides the 'articles x fields' preview line for the analysis dataset", async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        expect(screen.getByTestId("extraction-export-preview")).toBeInTheDocument();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        expect(screen.queryByTestId("extraction-export-preview")).not.toBeInTheDocument();
+    });
+
+    it("locks the options the analysis dataset ignores and says why", async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        expect(screen.getByRole("radio", {name: /Single user/i})).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /All users/i})).toBeDisabled();
+        expect(screen.getByLabelText(/Include AI detail/i)).toBeDisabled();
+        expect(screen.getByLabelText(/Anonymize/i)).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /Consensus/i})).toBeChecked();
+        expect(screen.getByText(/uses consensus values from finalized reports only/)).toBeInTheDocument();
+    });
+
+    it("drops a reviewer or AI choice made before switching to the analysis dataset", async () => {
+        startExportMock.mockResolvedValueOnce({
+            kind: "sync",
+            blob: new Blob(["x"]),
+            filename: "x.xlsx",
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByLabelText(/Include AI detail/i));
+        await user.click(screen.getByRole("radio", {name: /Single user/i}));
+        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
+        await user.click(screen.getByTestId("extraction-export-submit"));
+        await waitFor(() => expect(startExportMock).toHaveBeenCalled());
+        expect(startExportMock.mock.calls[0][1]).toMatchObject({
+            shape: "analysis",
+            mode: "consensus",
+            reviewer_id: null,
+            include_ai_metadata: false,
+        });
     });
 });

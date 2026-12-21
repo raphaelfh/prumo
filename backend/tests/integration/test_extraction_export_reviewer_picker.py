@@ -20,10 +20,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.integration.test_extraction_export_appraisal_summary import (
-    _seed_finalized_qa_run,
-    _service,
-)
+from tests.integration.helpers.qa_fixtures import seed_finalized_qa_run
+from tests.integration.test_extraction_export_appraisal_summary import _service
 
 pytestmark = pytest.mark.asyncio
 
@@ -39,7 +37,7 @@ async def test_qa_template_picker_surfaces_reviewers_with_decisions(
     real reviewer decisions. The manager (primary profile) must see both
     the primary reviewer and the second reviewer.
     """
-    fx = await _seed_finalized_qa_run(db_session, with_second_reviewer=True)
+    fx = await seed_finalized_qa_run(db_session, with_second_reviewer=True)
     if fx is None:
         pytest.skip("Missing fixtures.")
 

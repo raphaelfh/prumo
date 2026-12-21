@@ -146,7 +146,7 @@ fi
 
 if [ $USE_UV -eq 1 ]; then
     echo -e "${YELLOW}   Usando uv...${NC}"
-    uv sync
+    uv sync --extra dev
     echo -e "${GREEN}✓ Dependências do backend instaladas com uv${NC}"
 else
     echo -e "${YELLOW}   Usando pip...${NC}"

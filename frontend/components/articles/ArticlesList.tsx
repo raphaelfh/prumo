@@ -1,7 +1,6 @@
 import type {CSSProperties} from "react";
 import type {LucideIcon} from "lucide-react";
 import {useEffect, useRef, useState} from "react";
-import {useNavigate} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
@@ -50,8 +49,12 @@ import {useIsNarrow} from '@/hooks/use-mobile';
 import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
+import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
+import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
-import {useZoteroIntegration} from "@/hooks/useZoteroIntegration";
+import {ImportMenu, type ImportMethod} from "./ImportMenu";
+import {useImportSelect} from "@/hooks/articles/useImportSelect";
+import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import type {Article} from "@/types/article";
 import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, matchesSourceFilter} from "@/lib/articlesListDisplay";
 
@@ -60,10 +63,8 @@ interface ArticlesListProps {
   onArticleClick: (articleId: string) => void;
   projectId: string;
   onArticlesChange: () => void;
-    /** Opens the parent-owned Zotero import dialog. */
-    onOpenZoteroDialog: () => void;
-    /** Opens the parent-owned RIS import dialog. */
-    onOpenRisDialog: () => void;
+    /** Opens the dialog of the chosen import method (owned by ProjectView). */
+    onOpenImport: (method: ImportMethod) => void;
     /** Opens the article editor panel (toolbar "Add" and the empty state). */
     onOpenAddArticle: () => void;
 }
@@ -274,8 +275,7 @@ export function ArticlesList({
                                  onArticleClick,
                                  projectId,
                                  onArticlesChange,
-                                 onOpenZoteroDialog,
-                                 onOpenRisDialog,
+                                 onOpenImport,
                                  onOpenAddArticle,
                              }: ArticlesListProps) {
     const isNarrow = useIsNarrow();
@@ -293,10 +293,8 @@ export function ArticlesList({
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [articlesWithMainFile, setArticlesWithMainFile] = useState<Set<string>>(new Set());
 
-    const navigate = useNavigate();
     const searchInputRef = useRef<HTMLInputElement>(null);
-    // Hook to check if user has Zotero integration configured
-  const { isConfigured: hasZoteroConfigured } = useZoteroIntegration();
+    const selectImport = useImportSelect(onOpenImport);
 
     // Fetch articles that have MAIN PDF file
   useEffect(() => {
@@ -510,16 +508,16 @@ export function ArticlesList({
   };
 
   // The selection can outlive its rows (deleted from a row menu, removed by a refetch);
-  // the server refuses a batch with an unknown id, so bulk delete sends only ids still listed.
+  // the server refuses a batch with an unknown id, so bulk actions send only ids still listed.
   const listedIds = new Set(articles.map(a => a.id));
-  const bulkDeleteIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
+  const selectedListedIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
 
   // Delete multiple articles
   const handleBulkDelete = async () => {
-    if (bulkDeleteIds.length === 0) return;
+    if (selectedListedIds.length === 0) return;
 
     setDeleting(true);
-    const result = await deleteArticles(projectId, {mode: 'ids', ids: bulkDeleteIds});
+    const result = await deleteArticles(projectId, {mode: 'ids', ids: selectedListedIds});
     setDeleting(false);
     setBulkDeleteDialogOpen(false);
 
@@ -670,8 +668,6 @@ export function ArticlesList({
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
 
-    const openZoteroImport = () =>
-        hasZoteroConfigured ? onOpenZoteroDialog() : navigate('/settings?tab=integrations');
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -705,31 +701,7 @@ export function ArticlesList({
             <p className="text-[13px] text-muted-foreground text-center mb-8 max-w-xs mx-auto">
                 {t('articles', 'listStartByImporting')}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button
-                    onClick={onOpenAddArticle}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg bg-foreground text-background hover:bg-foreground/90 transition-colors shadow-xs"
-                >
-                    <Plus className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listAddFirstArticle')}
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={onOpenRisDialog}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
-                >
-                    <FileText className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listImportFromRis')}
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={openZoteroImport}
-                    className="h-10 px-6 text-[13px] font-medium rounded-lg border-border/50 hover:bg-muted/50 transition-colors"
-                >
-                    <Import className="mr-2 h-4 w-4"/>
-                    {t('articles', 'listFromZotero')}
-                </Button>
-            </div>
+            <ProjectEntryActions projectId={projectId} onSelectImport={selectImport} onOpenAddArticle={onOpenAddArticle}/>
         </div>
     ) : null;
 
@@ -1209,22 +1181,9 @@ export function ArticlesList({
                         {/* Actions sit on the same row as search, separated from the
                             view controls by a hairline: import / export / add. */}
                         <Separator orientation="vertical" className="h-4 bg-border/60"/>
-                        <>
-                        <DropdownMenu>
-                            <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
-                                {(button) => <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>}
-                            </ToolbarAction>
-                            <DropdownMenuContent align="end" sideOffset={6} className="min-w-[180px]">
-                                <DropdownMenuItem onClick={openZoteroImport} className="text-xs">
-                                    <Import className="mr-2 h-3.5 w-3.5"/>
-                                    {t('articles', 'listFromZotero')}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={onOpenRisDialog} className="text-xs">
-                                    <FileText className="mr-2 h-3.5 w-3.5"/>
-                                    {t('articles', 'listFromRisFile')}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <ToolbarAction label={t('articles', 'listImportArticles')} icon={Import}>
+                            {(button) => <ImportMenu projectId={projectId} onSelect={selectImport}>{button}</ImportMenu>}
+                        </ToolbarAction>
                         <ToolbarAction
                             label={t('articles', 'listExportArticles')}
                             icon={FileUp}
@@ -1237,7 +1196,7 @@ export function ArticlesList({
                             onClick={onOpenAddArticle}
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
-                        </>
+                        <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
                         <div className="flex items-center gap-2 shrink-0 ml-auto">
                             {selectedArticles.size === 0 ? (
                                 <ListCount
@@ -1246,23 +1205,11 @@ export function ArticlesList({
                                     label={articles.length === 1 ? t('articles', 'listArticle') : t('articles', 'listArticles')}
                                 />
                             ) : (
-                                <div className="flex items-center gap-2 animate-in fade-in duration-200">
-                                    <span className="text-[11px] font-medium text-foreground tabular-nums">
-                                        {t('articles', 'listSelectedCount').replace('{{n}}', String(selectedArticles.size))}
-                                    </span>
-                                    {isManager && (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => setBulkDeleteDialogOpen(true)}
-                                            disabled={deleting}
-                                            className="h-6 text-[11px] text-destructive hover:text-destructive hover:bg-destructive/10"
-                                        >
-                                            <Trash2 className="mr-1 h-3 w-3"/>
-                                            {t('articles', 'listDelete')}
-                                        </Button>
-                                    )}
-                                </div>
+                                <ArticlesSelectionBar
+                                    projectId={projectId} articleIds={selectedListedIds} selectedCount={selectedArticles.size}
+                                    isManager={isManager} deleting={deleting} onDelete={() => setBulkDeleteDialogOpen(true)}
+                                    onSelected={() => { setSelectedArticles(new Set()); onArticlesChange(); }}
+                                />
                             )}
                         </div>
                     </div>
@@ -1306,7 +1253,7 @@ export function ArticlesList({
         bulkOpen={bulkDeleteDialogOpen}
         onBulkOpenChange={setBulkDeleteDialogOpen}
         onConfirmBulkDelete={handleBulkDelete}
-        bulkCount={bulkDeleteIds.length}
+        bulkCount={selectedListedIds.length}
         deleting={deleting}
       />
 

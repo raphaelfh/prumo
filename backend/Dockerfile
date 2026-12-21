@@ -56,8 +56,11 @@ WORKDIR /app
 # opencv historically dlopen libGL/libxcb/glib at import; the slim base ships
 # none of these. Kept conservatively even though OCR is now disabled — removing
 # them is a separate, tested cleanup once cv2 is confirmed unreachable.
+# curl: Coolify runs its HTTP health probe inside the container with curl or
+# wget, and the slim base has neither; without it the probe always fails.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        curl \
         libgl1 libglib2.0-0 libxcb1 libxext6 libsm6 libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -99,10 +102,19 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 
 # No HEALTHCHECK: web and worker share this image, and Celery serves no
 # HTTP, so an image-level probe marks every worker container unhealthy and
-# Coolify rolls the deploy back. Probe GET /health on the web service from the
-# platform instead; the worker gets no probe.
+# Coolify rolls the deploy back. Coolify probes GET /health on the web service
+# (with the curl installed above); the worker gets no probe.
 
-# Run migrations, converge the seed catalogue, then start the application.
+# Run migrations, converge the privileges and the seed catalogue, then start
+# the application.
+#
+# `python -m app.infrastructure.privileges apply` makes the ACLs of schema
+# `public` equal `app/infrastructure/privileges/manifest.json`. Migrations
+# REVOKE, but a `pg_restore --no-privileges` drops every ACL and Supabase's
+# default privileges re-grant everything to anon/authenticated; neither a restore
+# nor a default privilege can reopen what the manifest closes once this runs on
+# every boot. It is idempotent and fails the boot (an object the manifest does
+# not know, or a grant the role cannot change) rather than serve open.
 #
 # `python -m app.seed` is idempotent end to end, so running it on every boot
 # makes a deploy converge the global template catalogue instead of relying on
@@ -116,4 +128,4 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # is missing (docs/reference/deployment.md § Migrations).
 # The worker overrides this CMD (Celery start command), so the seed runs
 # exactly once per deploy, after Alembic and before gunicorn.
-CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]

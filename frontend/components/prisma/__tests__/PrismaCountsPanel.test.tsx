@@ -3,12 +3,15 @@
  * no pending or in-conflict count, and the panel never shows one.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 // A session token: apiClient refuses to send a request without one.
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
@@ -31,6 +34,11 @@ const FT_OFF = {
   reports_included: null,
   reports_not_retrieved: null,
   full_text_in_progress: null,
+  studies_included: null,
+  studies_reconciled_at: null,
+  studies_reconciled_reports: null,
+  studies_current_reports: null,
+  invariant_violations: [] as string[],
 };
 
 const COUNTS = {
@@ -42,7 +50,10 @@ const COUNTS = {
   duplicates_removed: 1,
   records_not_found: 1,
   other_removed: 2,
+  externally_selected: 0,
+  externally_selected_groups: [],
   screened: 3,
+  screened_decided: 3,
   excluded: 2,
   excluded_by_reason: [{reason: 'Not ML', count: 1}],
   excluded_reasons_differ: 1,
@@ -61,6 +72,8 @@ const FT_ON = {
   full_text_in_progress: false,
 };
 
+const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
+const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
 const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
 
 const CONFIG = {
@@ -85,7 +98,10 @@ const EMPTY = {
   duplicates_removed: 0,
   records_not_found: 0,
   other_removed: 3,
+  externally_selected: 0,
+  externally_selected_groups: [],
   screened: 0,
+  screened_decided: 0,
   excluded: 0,
   excluded_by_reason: [],
   excluded_reasons_differ: 0,
@@ -104,6 +120,14 @@ function renderPanel() {
 }
 
 describe('PrismaCountsPanel', () => {
+  // The AI-use statement reads two more endpoints; no AI pre-screen by default.
+  beforeEach(() => {
+    server.use(
+      http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+    );
+  });
+
   it('shows a busy region while loading', async () => {
     server.use(http.get(PRISMA_URL, () => new Promise<never>(() => {})));
     renderPanel();
@@ -148,6 +172,71 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText('Records screened')).toBeNull();
   });
 
+  const EXTERNAL = {
+    ...COUNTS,
+    other_removed: 1,
+    externally_selected: 3,
+    externally_selected_groups: [
+      {source: 'Hand search', selected_on: '2026-03-12', count: 2},
+      {source: 'Registry', selected_on: null, count: 1},
+    ],
+  };
+
+  it('shows each external group with its source, date and count', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EXTERNAL)));
+    renderPanel();
+    const section = await screen.findByRole('region', {name: 'Selected outside prumo'});
+    const rows = within(section).getAllByRole('row').map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Selected outside prumo (Hand search, Mar 12, 2026)2',
+      'Selected outside prumo (Registry, date not recorded)1',
+      'Screened before selectionNot recorded',
+    ]);
+  });
+
+  it('does not let a UTC calendar date drift with the local time zone', async () => {
+    server.use(
+      http.get(PRISMA_URL, () =>
+        ok({...EXTERNAL, externally_selected_groups: [{source: 'Hand search', selected_on: '2026-01-01', count: 3}]})),
+    );
+    renderPanel();
+    expect(await screen.findByText('Selected outside prumo (Hand search, Jan 1, 2026)')).toBeInTheDocument();
+  });
+
+  it('says "Not recorded" for the screening done before selection, never zero', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EXTERNAL)));
+    renderPanel();
+    const row = await screen.findByRole('row', {name: 'Screened before selection Not recorded'});
+    expect(within(row).getByRole('cell')).toHaveTextContent(/^Not recorded$/);
+    expect(within(row).queryByText('0')).not.toBeInTheDocument();
+  });
+
+  it('keeps the external section when nothing was screened inside prumo', async () => {
+    server.use(
+      http.get(PRISMA_URL, () =>
+        ok({
+          ...EMPTY,
+          other_removed: 0,
+          externally_selected: 3,
+          externally_selected_groups: [{source: 'Registry', selected_on: null, count: 3}],
+        }),
+      ),
+    );
+    renderPanel();
+    expect(await screen.findByText('No records screened yet')).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Selected outside prumo (Registry, date not recorded) 3'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Screened before selection Not recorded'})).toBeInTheDocument();
+  });
+
+  it('renders no external section when nothing was selected outside', async () => {
+    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, externally_selected: 0, externally_selected_groups: []})));
+    renderPanel();
+    await screen.findByText('Records screened');
+    expect(screen.queryByText('Selected outside prumo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Not recorded')).not.toBeInTheDocument();
+    expect(screen.queryByText('Screened before selection')).not.toBeInTheDocument();
+  });
+
   it('renders identification and screening numbers', async () => {
     server.use(http.get(PRISMA_URL, () => ok(COUNTS)));
     renderPanel();
@@ -173,6 +262,60 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText('No reason given')).toBeNull();
     expect(screen.queryByText(/conflict/i)).toBeNull();
     expect(screen.queryByText(/awaiting/i)).toBeNull();
+  });
+
+  it('shows the AI-use statement after the counts, leaving the counts table unchanged', async () => {
+    const key = {
+      engine: {provider: 'openai', model: 'gpt-4o-mini'},
+      prompt: {name: 'screening_title_abstract', version: 'v1', protocol_revision: 2},
+      first_run_at: '2026-12-01T10:00:00Z',
+      last_run_at: '2026-12-01T10:00:00Z',
+      tp: 4, fn: 1, fp: 2, tn: 3, human_positive: 5,
+      recall: {value: 0.8, low: 0.376, high: 0.964, n: 5},
+      specificity: {value: 0.6, low: 0.231, high: 0.882, n: 5},
+      no_abstract: 0, failed: 0, not_run: 0, disagreements: null, disagreements_withheld: null,
+    };
+    server.use(
+      http.get(PRISMA_URL, () => ok(COUNTS)),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, prefix_by_enrollment: [], keys: [key]})),
+    );
+    renderPanel();
+    expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Records screened 3'})).toBeInTheDocument();
+  });
+
+  it('shows the unique-studies line in the counts and in the empty state', async () => {
+    const verified = {
+      studies_included: 4,
+      studies_reconciled_at: '2026-03-12T10:00:00Z',
+      studies_reconciled_reports: 5,
+      studies_current_reports: 5,
+    };
+    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...verified})));
+    const {unmount} = renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
+    expect(screen.getByText('Links verified on Mar 12, 2026')).toBeInTheDocument();
+    unmount();
+    server.use(http.get(PRISMA_URL, () => ok({...EMPTY, ...verified})));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
+  });
+
+  it('shows not verified when nothing is screened yet', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(EMPTY)));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
+  });
+
+  it('puts the unique-studies line above the method line and the AI-use statement', async () => {
+    server.use(
+      http.get(PRISMA_URL, () => ok(COUNTS)),
+      http.get(CONFIG_URL, () => ok(CONFIG)),
+    );
+    renderPanel();
+    const line = await screen.findByRole('row', {name: 'Unique studies Not verified'});
+    const method = await screen.findByText(/independent reviewers at title\/abstract/);
+    expect(line.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('full text off: records included at title/abstract and maybe, no reports box', async () => {
