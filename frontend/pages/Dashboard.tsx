@@ -82,7 +82,7 @@ export default function Dashboard() {
       aria-selected={status === value}
       onClick={() => setStatus(value)}
       className={cn(
-        'h-7 shrink-0 rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+        'h-7 [@media(pointer:coarse)]:h-11 shrink-0 rounded px-3 text-[13px] font-medium transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
         status === value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
       )}
     >

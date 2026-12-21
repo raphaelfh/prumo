@@ -223,6 +223,7 @@ anything under 24×24.
 - [ ] No `TooltipProvider` outside `App.tsx`; no `cursor-pointer`, `cursor-default` or
       `cursor-not-allowed` except in a `peer-*`/`group-*` relation — other cursor
       utilities (`cursor-help`, `cursor-grab`, `col-resize`, `grabbing`) remain legitimate.
+- [ ] Phone check passed: one column, 44px coarse targets, no horizontal scroll at 360/390/430 (§ 10).
 - [ ] Fields follow § 9 (resting border, placeholder, focus ring, growing text area, left labels, no clipped header action).
 - [ ] Configuration lives in a view; a popup is a confirm, a short form or a sheet (§ 8).
 - [ ] Overlays use a `size` and header/body/footer — no size or padding class on the content.
@@ -325,3 +326,17 @@ classes built through variables or `cn()` helpers, spread props, or wrapper
 components. The real guarantee is `tokens.contrast.test.ts` plus the primitives'
 own tests (`field-affordance.test.tsx`); a new wrapper must go through the
 primitives, not re-style a native input.
+
+## 10. Mobile and touch
+
+A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each checkable:
+
+1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
+2. **One column.** A sectioned page (Protocol, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
+3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale, `ToggleGroupItem`, rail items, `SectionNavRail`, disclosure rows carry it; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
+4. **Headers.** A `PageHeader` with no title, description, leading slot or action takes no height below `lg` (no reserved band). Action labels fold with `sr-only @[40rem]/pageheader:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
+5. **Breadcrumb.** The current page name is never truncated before an ancestor: the project crumb is capped (`max-w-[7rem]`) on a narrow bar, the section crumb is `shrink-0`.
+6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
+7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).
+8. **No horizontal page scroll.** At 360, 390 and 430 wide `document.documentElement.scrollWidth <= innerWidth` on every page. Check it in the browser loop (Playwright `isMobile: true, hasTouch: true`, which also makes `pointer: coarse` match) and list targets under 44x44 with the target census of § 6.
+

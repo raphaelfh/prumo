@@ -52,7 +52,7 @@ describe('DialogContent frame', () => {
     );
     expect(classesOf(screen.getByTestId('h'))).toEqual(expect.arrayContaining(['px-5', 'pt-5']));
     expect(classesOf(screen.getByTestId('b'))).toEqual(expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto', 'px-5']));
-    expect(classesOf(screen.getByTestId('f'))).toEqual(expect.arrayContaining(['px-5', 'pb-5', 'sm:justify-end']));
+    expect(classesOf(screen.getByTestId('f'))).toEqual(expect.arrayContaining(['px-5', 'pb-[max(1.25rem,env(safe-area-inset-bottom))]', 'sm:justify-end']));
   });
 
   it('gives the body last-of-type:pb-5 when there is no footer, and still renders the close button', () => {

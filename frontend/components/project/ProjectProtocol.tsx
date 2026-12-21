@@ -38,12 +38,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {cn} from '@/lib/utils';
 import {PageHeader} from '@/components/patterns/PageHeader';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {useAiContext} from '@/hooks/project/useAiContext';
 import type {Json} from '@/integrations/supabase/types';
+import {SectionLayout} from '@/components/settings/SectionLayout';
 import {t} from '@/lib/copy';
 
 import {ReviewQuestionSection} from './settings/ReviewQuestionSection';
@@ -209,32 +209,12 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
         }
       />
 
-      <div className="flex-1 flex flex-col overflow-hidden @[42rem]/view:flex-row">
-        <aside className="shrink-0 overflow-x-auto border-b border-border/40 @[42rem]/view:w-56 @[42rem]/view:overflow-y-auto @[42rem]/view:border-b-0 @[42rem]/view:border-r">
-          <nav className="flex gap-1 px-4 py-2 @[42rem]/view:block @[42rem]/view:space-y-0.5 @[42rem]/view:px-2 @[42rem]/view:py-4">
-            {SECTIONS.map((section) => {
-              const Icon = section.icon;
-              const isActive = activeSection === section.id;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  onClick={() => requestSection(section.id)}
-                  className={cn(
-                    'flex shrink-0 items-center gap-2 whitespace-nowrap px-2 py-1.5 rounded-md text-left text-[13px] font-medium transition-colors duration-75 @[42rem]/view:w-full',
-                    'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-                    isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                  {section.label}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        <main className="min-w-0 flex-1 overflow-y-auto bg-background">
+      <SectionLayout
+        items={SECTIONS}
+        activeId={activeSection}
+        onSelect={requestSection}
+        ariaLabel={t('project', 'protocolSectionsAria')}
+      >
           <div className="w-full p-2">
             {staleFields.length > 0 && (
               <Alert
@@ -289,8 +269,7 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
               <ProtocolAdminSection meta={meta} onChangeMeta={updateMeta} disabled={!isManager} />
             )}
           </div>
-        </main>
-      </div>
+      </SectionLayout>
 
       <AlertDialog open={pendingSection !== null} onOpenChange={(open) => !open && setPendingSection(null)}>
         <AlertDialogContent>

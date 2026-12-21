@@ -27,11 +27,15 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({title, description, leading, actions, className}: PageHeaderProps) {
+    // A bar with nothing in it is a reserved band of dead space; below `lg` it takes no height
+    // (mobile-first: hidden, then flex from `lg`).
+    const empty = !title && !description && !leading && !actions;
   return (
       <div
           data-slot="page-header"
           className={cn(
-              '@container/pageheader h-12 flex items-center justify-between border-b border-border/40 bg-background/80 backdrop-blur-md px-6 shrink-0',
+              '@container/pageheader h-12 items-center justify-between border-b border-border/40 bg-background/80 backdrop-blur-md px-6 shrink-0',
+              empty ? 'hidden lg:flex' : 'flex',
               className
           )}
       >

@@ -103,9 +103,10 @@ describe('UserSettings', () => {
     renderSettings();
 
     const main = screen.getByRole('main');
-    expect(main).toHaveClass('p-2');
-    expect(main.className).not.toMatch(/(?:^|\s)(?:px-4|py-3|lg:px-6)(?:\s|$)/);
+    const body = main.firstElementChild!;
+    expect(body).toHaveClass('p-2');
+    expect(body.className).not.toMatch(/(?:^|\s)(?:px-4|py-3|lg:px-6)(?:\s|$)/);
     expect(main.querySelector('.max-w-3xl')).toBeNull();
-    expect(main.firstElementChild).toHaveTextContent('profile section');
+    expect(body).toHaveTextContent('profile section');
   });
 });

@@ -72,7 +72,7 @@ export default function SectionNavRail({
               aria-label={compact ? `${item.label} ${count}` : undefined}
               onClick={() => onSelect(item.id)}
               className={cn(
-                'flex items-center rounded-md text-[13px] text-muted-foreground',
+                'flex items-center rounded-md text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11',
                 'hover:bg-muted/40 duration-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                 compact
                   ? 'h-6 w-6 justify-center'

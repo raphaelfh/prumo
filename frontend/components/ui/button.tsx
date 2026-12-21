@@ -32,8 +32,8 @@ const buttonVariants = cva(
       // render a tall thin sliver on touch.
       size: {
         default: "h-10 px-4 py-2 text-sm",
-        sm: "h-7 rounded-md px-2.5 text-[13px] [@media(pointer:coarse)]:h-11",
-        xs: "h-6 rounded-md px-2 text-xs [&_svg]:size-3.5 [@media(pointer:coarse)]:h-11",
+        sm: "h-7 rounded-md px-2.5 text-[13px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11",
+        xs: "h-6 rounded-md px-2 text-xs [&_svg]:size-3.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11",
         lg: "h-11 rounded-md px-8 text-sm",
         icon: "h-7 w-7 text-[13px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
         "icon-xs":
