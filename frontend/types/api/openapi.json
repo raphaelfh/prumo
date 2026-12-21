@@ -14721,6 +14721,11 @@
             "description": "True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.",
             "title": "Traffic Light",
             "type": "boolean"
+          },
+          "truncated": {
+            "description": "True when more rows existed than the response cap; `rows` is the first of them.",
+            "title": "Truncated",
+            "type": "boolean"
           }
         },
         "required": [
@@ -14733,7 +14738,8 @@
           "in_scope",
           "domains",
           "overall_labels",
-          "rows"
+          "rows",
+          "truncated"
         ],
         "title": "QualitySummaryRead",
         "type": "object"
@@ -15980,6 +15986,30 @@
             "title": "Allows Not Evaluated",
             "type": "boolean"
           },
+          "analysis_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "estimate",
+                  "lower",
+                  "upper",
+                  "se",
+                  "n",
+                  "events",
+                  "cohort",
+                  "model",
+                  "timepoint",
+                  "outcome",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Role"
+          },
           "description": {
             "anyOf": [
               {
@@ -16023,6 +16053,17 @@
               }
             ],
             "title": "Llm Description"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
           },
           "name": {
             "title": "Name",

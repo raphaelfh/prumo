@@ -7,6 +7,7 @@ export's, not a second rule. Nothing about an unfinished assessment is returned.
 
 from __future__ import annotations
 
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +24,9 @@ from app.services.extraction_export_service import (
 )
 from app.services.project_template_active_service import owned_template
 
+#: Rows one summary returns; ``truncated`` says when more existed (same shape as the
+#: analysis preview's ``ROW_CAP``).
+ROW_CAP: Final[int] = 5000
 TRAFFIC_LIGHT_INSTRUMENTS = ("probast", "probast_ai", "quadas2")
 _LEGACY_OVERALL = "Overall"
 
@@ -51,6 +55,7 @@ def _summary(
     domains: list[str] | None = None,
     overall_labels: list[str] | None = None,
     rows: list[QualitySummaryRow] | None = None,
+    truncated: bool = False,
 ) -> QualitySummaryRead:
     instrument = getattr(template, "instrument", None)
     return QualitySummaryRead(
@@ -64,6 +69,7 @@ def _summary(
         domains=domains or [],
         overall_labels=overall_labels or [],
         rows=rows or [],
+        truncated=truncated,
     )
 
 
@@ -112,7 +118,7 @@ async def quality_summary(
             ],
             overalls=overall_columns(appraisal, row)[1],
         )
-        for row in appraisal.rows
+        for row in appraisal.rows[:ROW_CAP]
     ]
     return _summary(
         scope,
@@ -122,4 +128,5 @@ async def quality_summary(
         domains=list(appraisal.domain_labels),
         overall_labels=overall_labels,
         rows=rows,
+        truncated=len(appraisal.rows) > ROW_CAP,
     )

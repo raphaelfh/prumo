@@ -86,6 +86,9 @@ export function QualitySummaryBody({projectId, scope, templateId, isManager}: Bo
 
   return (
     <div className="flex flex-col gap-4 p-2">
+      {summary.truncated && (
+        <p role="note" className="rounded-md border border-border/50 px-3 py-1.5 text-[13px]">{t('qa', 'summaryTruncated')}</p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <caption className="sr-only">{t('qa', 'summaryTableLabel')}</caption>
