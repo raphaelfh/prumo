@@ -37,8 +37,19 @@ exact policy count, and no write policy left that asks for plain membership. A
 differently named policy left behind in an environment would OR with the new one
 and silently reopen the write, so it fails the deploy instead.
 
-Downgrade restores the baseline predicates exactly (``is_project_member``, and
-the raw ``project_members`` join on ``article_author_links``).
+Every policy keeps the role list it had (``TO authenticated`` on the
+``article_author_links`` trio and ``article_authors_update``, PUBLIC on the
+rest). Every INSERT and UPDATE policy states a WITH CHECK with the same
+reviewer predicate, so a row cannot be re-pointed to a project the caller is not
+a reviewer of; the post-condition requires it.
+
+Downgrade restores the baseline predicates, role lists and WITH CHECK presence
+(``is_project_member``, and the raw ``project_members`` join on
+``article_author_links``). The predicate text is rebuilt, so it is semantically
+equal to the baseline, not byte-identical.
+
+Known limit: a caller who is a reviewer of BOTH projects can still move a row by
+changing its ``project_id``; no trigger guards that.
 
 Revision ID: 0104_article_write_reviewer_rls
 Revises: 0103_article_file_reviewer_rls
@@ -70,28 +81,55 @@ _LINK_RAW_MEMBER = (
     "WHERE a.id = article_author_links.article_id AND pm.user_id = auth.uid())"
 )
 
-# (table, policy, command, USING template, WITH CHECK template, role clause)
+# (table, policy, command, USING template, WITH CHECK on upgrade, WITH CHECK on
+# downgrade, role clause). The downgrade check differs only where the baseline
+# policy had none.
 _PDF_MARKS = ("article_annotations", "article_boxes", "article_highlights")
-_POLICIES: list[tuple[str, str, str, str | None, str | None, str]] = []
+_Policy = tuple[str, str, str, str | None, str | None, str | None, str]
+_POLICIES: list[_Policy] = []
 for _t in _PDF_MARKS:
     _a = _ARTICLE_OF.replace("{table}", _t)
     _POLICIES += [
-        (_t, f"{_t}_insert", "INSERT", None, _a, ""),
-        (_t, f"{_t}_update", "UPDATE", _a, None, ""),
-        (_t, f"{_t}_delete", "DELETE", _a, None, ""),
+        (_t, f"{_t}_insert", "INSERT", None, _a, _a, ""),
+        (_t, f"{_t}_update", "UPDATE", _a, _a, None, ""),
+        (_t, f"{_t}_delete", "DELETE", _a, None, None, ""),
     ]
 _POLICIES += [
-    ("articles", "articles_insert", "INSERT", None, _OWN_PROJECT, ""),
-    ("articles", "articles_update", "UPDATE", _OWN_PROJECT, _OWN_PROJECT, ""),
-    ("extraction_instances", "extraction_instances_insert", "INSERT", None, _OWN_PROJECT, ""),
-    ("extraction_instances", "extraction_instances_update", "UPDATE", _OWN_PROJECT, None, ""),
-    ("extraction_runs", "extraction_runs_insert", "INSERT", None, _OWN_PROJECT, ""),
-    ("extraction_runs", "extraction_runs_update", "UPDATE", _OWN_PROJECT, None, ""),
-    ("article_authors", "article_authors_update", "UPDATE", _AUTHOR_OF, None, "TO authenticated"),
+    ("articles", "articles_insert", "INSERT", None, _OWN_PROJECT, _OWN_PROJECT, ""),
+    ("articles", "articles_update", "UPDATE", _OWN_PROJECT, _OWN_PROJECT, _OWN_PROJECT, ""),
+    (
+        "extraction_instances",
+        "extraction_instances_insert",
+        "INSERT",
+        None,
+        _OWN_PROJECT,
+        _OWN_PROJECT,
+        "",
+    ),
+    (
+        "extraction_instances",
+        "extraction_instances_update",
+        "UPDATE",
+        _OWN_PROJECT,
+        _OWN_PROJECT,
+        None,
+        "",
+    ),
+    ("extraction_runs", "extraction_runs_insert", "INSERT", None, _OWN_PROJECT, _OWN_PROJECT, ""),
+    ("extraction_runs", "extraction_runs_update", "UPDATE", _OWN_PROJECT, _OWN_PROJECT, None, ""),
+    (
+        "article_authors",
+        "article_authors_update",
+        "UPDATE",
+        _AUTHOR_OF,
+        _AUTHOR_OF,
+        None,
+        "TO authenticated",
+    ),
 ]
 
-# The article_author_links trio differs between the two directions: the baseline
-# used the raw join, the new policy asks the helper.
+# article_author_links differs between the two directions: the baseline used the
+# raw join, the new policy asks the helper. Baseline roles: TO authenticated.
 _LINK_NEW = _ARTICLE_OF.replace("{table}", "article_author_links")
 _LINK_POLICIES = [
     ("article_author_links_insert", "INSERT", None, "check"),
@@ -144,6 +182,14 @@ BEGIN
   IF n <> 0 THEN
     RAISE EXCEPTION 'article write policies still asking for plain membership: %', n;
   END IF;
+  SELECT count(*) INTO n FROM pg_policies
+  WHERE schemaname = 'public'
+    AND tablename IN ({", ".join(f"'{t}'" for t in sorted({t for t, _ in _EXPECTED}))})
+    AND cmd IN ('INSERT', 'UPDATE')
+    AND with_check IS NULL;
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'article INSERT/UPDATE policies without a WITH CHECK: %', n;
+  END IF;
 END
 $$;
 """
@@ -168,8 +214,9 @@ def _create(
     )
 
 
-def _apply(pred: str, link_predicate: str) -> None:
-    for table, name, command, using, check, roles in _POLICIES:
+def _apply(pred: str, link_predicate: str, *, upgrading: bool) -> None:
+    for table, name, command, using, up_check, down_check, roles in _POLICIES:
+        check = up_check if upgrading else down_check
         _create(
             table,
             name,
@@ -185,14 +232,18 @@ def _apply(pred: str, link_predicate: str) -> None:
             command,
             link_predicate if using else None,
             link_predicate if check else None,
-            "",
+            "TO authenticated",
         )
 
 
 def upgrade() -> None:
-    _apply("is_project_reviewer", _LINK_NEW.replace("{pred}", "is_project_reviewer"))
+    _apply(
+        "is_project_reviewer",
+        _LINK_NEW.replace("{pred}", "is_project_reviewer"),
+        upgrading=True,
+    )
     op.execute(_postcondition())
 
 
 def downgrade() -> None:
-    _apply("is_project_member", _LINK_RAW_MEMBER)
+    _apply("is_project_member", _LINK_RAW_MEMBER, upgrading=False)

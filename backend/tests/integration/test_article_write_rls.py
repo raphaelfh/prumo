@@ -120,7 +120,10 @@ async def _seed(db: AsyncSession) -> dict[str, str]:
     async def one(sql: str, **params: str) -> str:
         return str((await db.execute(text(sql), params)).scalar_one())
 
-    ids = {"pid": str(SEED.primary_project), "aid": aid}
+    other = Article(project_id=SEED.secondary_project, title="write rls elsewhere")
+    db.add(other)
+    await db.flush()
+    ids = {"pid": str(SEED.primary_project), "aid": aid, "other_aid": str(other.id)}
     for key, table in (
         ("ann", "article_annotations"),
         ("box", "article_boxes"),
@@ -208,3 +211,26 @@ async def test_viewer_still_reads(db_session: AsyncSession, table: str) -> None:
         )
         == 1
     )
+
+
+# A reviewer of the primary project must not re-point a row to an article of a
+# project they are not a reviewer of (the UPDATE's WITH CHECK).
+_REPOINT = {
+    "article_annotations": "UPDATE public.article_annotations SET article_id = "
+    "CAST(:other_aid AS uuid) WHERE id = CAST(:ann AS uuid) RETURNING id",
+    "article_boxes": "UPDATE public.article_boxes SET article_id = "
+    "CAST(:other_aid AS uuid) WHERE id = CAST(:box AS uuid) RETURNING id",
+    "article_highlights": "UPDATE public.article_highlights SET article_id = "
+    "CAST(:other_aid AS uuid) WHERE id = CAST(:hl AS uuid) RETURNING id",
+    "article_author_links": "UPDATE public.article_author_links SET article_id = "
+    "CAST(:other_aid AS uuid) WHERE id = CAST(:link AS uuid) RETURNING id",
+}
+
+
+@pytest.mark.parametrize("table", sorted(_REPOINT))
+async def test_reviewer_cannot_repoint_a_row_to_a_foreign_project_article(
+    db_session: AsyncSession, table: str
+) -> None:
+    ids = await _seed(db_session)
+    reviewer = await add_member(db_session, SEED.primary_project, "reviewer")
+    assert await _write_as(db_session, reviewer, _REPOINT[table], ids) == 0

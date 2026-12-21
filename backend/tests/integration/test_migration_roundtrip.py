@@ -3258,15 +3258,32 @@ async def test_0103_article_file_reviewer_rls_roundtrip(
     assert await policies() == heads
 
 
-_ARTICLE_WRITE_POLICIES = text(
-    "SELECT tablename, polname FROM pg_policies p JOIN pg_policy pp "
-    "ON pp.polname = p.policyname AND pp.polrelid = format('public.%I', p.tablename)::regclass "
-    "WHERE p.schemaname = 'public' AND p.cmd <> 'SELECT' "
-    "AND p.tablename IN ('articles', 'article_annotations', 'article_boxes', "
-    "'article_highlights', 'article_author_links', 'article_authors', "
-    "'extraction_instances', 'extraction_runs') "
-    "AND (coalesce(p.qual, '') || coalesce(p.with_check, '')) ~ :pattern ORDER BY 1, 2"
+_TOUCHED = (
+    "'articles', 'article_annotations', 'article_boxes', 'article_highlights', "
+    "'article_author_links', 'article_authors', 'extraction_instances', 'extraction_runs'"
 )
+_ARTICLE_WRITE_POLICIES = text(
+    "SELECT tablename, policyname FROM pg_policies "
+    f"WHERE schemaname = 'public' AND cmd <> 'SELECT' AND tablename IN ({_TOUCHED}) "
+    "AND (coalesce(qual, '') || coalesce(with_check, '')) ~ :pattern ORDER BY 1, 2"
+)
+# Role list and WITH CHECK presence of every write policy on the touched tables.
+_ARTICLE_WRITE_SHAPE = text(
+    "SELECT p.tablename, p.policyname, "
+    "CASE WHEN pp.polroles = '{0}' THEN 'public' ELSE (SELECT string_agg(rolname, ',' "
+    "ORDER BY rolname) FROM pg_roles WHERE oid = ANY (pp.polroles)) END, "
+    "pp.polwithcheck IS NOT NULL FROM pg_policies p JOIN pg_policy pp "
+    "ON pp.polname = p.policyname AND pp.polrelid = format('public.%I', p.tablename)::regclass "
+    f"WHERE p.schemaname = 'public' AND p.cmd <> 'SELECT' AND p.tablename IN ({_TOUCHED}) "
+    "ORDER BY 1, 2"
+)
+_AUTHENTICATED_ONLY = {
+    "article_author_links_insert",
+    "article_author_links_update",
+    "article_author_links_delete",
+    "article_authors_update",
+    "article_authors_delete",
+}
 
 
 @pytest.mark.asyncio
@@ -3275,7 +3292,8 @@ async def test_0104_article_write_reviewer_rls_roundtrip(
 ) -> None:
     """At head no article-side write policy asks for plain membership (the manager
     DELETE policies stay); 0103 has the member predicates, so a viewer's write is
-    allowed again; re-upgrade restores head."""
+    allowed again; every policy keeps its baseline role list in both directions and
+    every INSERT/UPDATE policy of the head states a WITH CHECK; re-upgrade restores head."""
     session = migration_session
 
     async def policies(pattern: str) -> list[tuple[str, str]]:
@@ -3283,14 +3301,33 @@ async def test_0104_article_write_reviewer_rls_roundtrip(
         await session.rollback()
         return [(str(r[0]), str(r[1])) for r in rows]
 
+    async def shape() -> list[tuple[str, str, str, bool]]:
+        rows = (await session.execute(_ARTICLE_WRITE_SHAPE)).all()
+        await session.rollback()
+        return [(str(r[0]), str(r[1]), str(r[2]), bool(r[3])) for r in rows]
+
+    def roles_ok(rows: list[tuple[str, str, str, bool]]) -> None:
+        assert len(rows) == 22
+        for _table, name, roles, _check in rows:
+            assert roles == ("authenticated" if name in _AUTHENTICATED_ONLY else "public"), name
+
     member = "is_project_member|project_members"
     assert await policies(member) == []
     reviewer = await policies("is_project_reviewer")
     assert len(reviewer) == 19
+    head_shape = await shape()
+    roles_ok(head_shape)
+    for _table, name, _roles, has_check in head_shape:
+        if name.endswith(("_insert", "_update")):
+            assert has_check, name
     try:
         _run_alembic("downgrade", "0103_article_file_reviewer_rls", database_url=migration_db_url)
         assert await policies(member) != []
         assert await policies("is_project_reviewer") == []
+        old_shape = await shape()
+        roles_ok(old_shape)
+        assert [r[:3] for r in old_shape] == [r[:3] for r in head_shape]
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await policies("is_project_reviewer") == reviewer
+    assert await shape() == head_shape
