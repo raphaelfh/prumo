@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0103_article_file_reviewer_rls"
+    expected_head = "0104_article_write_reviewer_rls"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3256,3 +3256,41 @@ async def test_0103_article_file_reviewer_rls_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await policies() == heads
+
+
+_ARTICLE_WRITE_POLICIES = text(
+    "SELECT tablename, polname FROM pg_policies p JOIN pg_policy pp "
+    "ON pp.polname = p.policyname AND pp.polrelid = format('public.%I', p.tablename)::regclass "
+    "WHERE p.schemaname = 'public' AND p.cmd <> 'SELECT' "
+    "AND p.tablename IN ('articles', 'article_annotations', 'article_boxes', "
+    "'article_highlights', 'article_author_links', 'article_authors', "
+    "'extraction_instances', 'extraction_runs') "
+    "AND (coalesce(p.qual, '') || coalesce(p.with_check, '')) ~ :pattern ORDER BY 1, 2"
+)
+
+
+@pytest.mark.asyncio
+async def test_0104_article_write_reviewer_rls_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head no article-side write policy asks for plain membership (the manager
+    DELETE policies stay); 0103 has the member predicates, so a viewer's write is
+    allowed again; re-upgrade restores head."""
+    session = migration_session
+
+    async def policies(pattern: str) -> list[tuple[str, str]]:
+        rows = (await session.execute(_ARTICLE_WRITE_POLICIES, {"pattern": pattern})).all()
+        await session.rollback()
+        return [(str(r[0]), str(r[1])) for r in rows]
+
+    member = "is_project_member|project_members"
+    assert await policies(member) == []
+    reviewer = await policies("is_project_reviewer")
+    assert len(reviewer) == 19
+    try:
+        _run_alembic("downgrade", "0103_article_file_reviewer_rls", database_url=migration_db_url)
+        assert await policies(member) != []
+        assert await policies("is_project_reviewer") == []
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await policies("is_project_reviewer") == reviewer
