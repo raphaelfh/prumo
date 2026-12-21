@@ -18,9 +18,9 @@ Conventions that exist only as "code review will catch it" rot. Each invariant w
 
 - Each check is a single executable file in this directory.
 - Every `.py` check reads `--repo-root PATH`. `--scope GLOB` only where a narrowed scan is meaningful (today `check_legacy_concepts.py`, the one gate `run_all.sh --scope` forwards to). Most also accept `--jsonl-out PATH` + `--emit-telemetry PATH` (see [Harness contract](#harness-contract)); five accept neither: `check_diff_attribute_copy.py`, `check_file_size.py`, `check_response_descriptions.py`, `check_retired_symbols.py`, `check_ui_primitives.py`. `.sh` checks are thin wrappers when an existing script already enforces the invariant.
-- Each `.py` check ships with **two** pytest tests under `backend/tests/unit/scripts/`:
-  - `test_<check>.py` — green-path: assert exit 0 against the current tree (or against baseline if `.baseline` exists).
-  - `test_<check>_canary.py` — **negative test**: plant a deliberate violation in a `tmp_path` repo root, run the check, assert exit 1. A check without a canary is decorative.
+- Each `.py` check ships with pytest tests under `backend/tests/unit/scripts/`; the rule that matters is the **negative test**:
+  - A **canary** (`test_<check>_canary.py`, or a `tmp_path` test inside `test_<check>.py` as `check_retired_symbols.py` does) plants a deliberate violation in a synthetic `tmp_path` repo root, runs the check, and asserts exit 1. It must never depend on the real tree, so it keeps failing if the scanner goes blind. A check without one is decorative.
+  - A **green-path** test (`test_<check>.py`) asserts exit 0 against the current tree (or against the baseline if a `.baseline` exists). `check_legacy_concepts.py` and `check_response_descriptions.py` have only a canary file today.
 - `run_all.sh` aggregates results, returns 0 iff all checks pass.
 
 ## Current checks
