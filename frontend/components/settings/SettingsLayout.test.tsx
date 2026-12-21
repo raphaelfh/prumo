@@ -65,4 +65,12 @@ describe('SettingsActions', () => {
     expect(valueCell).toHaveClass('flex', 'flex-wrap', 'gap-2');
     expect(valueCell).toContainElement(screen.getByRole('button', {name: 'Save'}));
   });
+
+  it('flush starts at the form edge: no label cell, no grid', () => {
+    const {container} = render(<SettingsActions flush><Button>Save</Button></SettingsActions>);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass('flex', 'flex-wrap', 'gap-2');
+    expect(root).not.toHaveClass('grid');
+    expect(root).toContainElement(screen.getByRole('button', {name: 'Save'}));
+  });
 });

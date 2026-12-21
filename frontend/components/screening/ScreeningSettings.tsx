@@ -245,7 +245,7 @@ function ReviewForm({projectId, config}: ScreeningSettingsProps) {
             />
           </SettingsGroup>
         )}
-        <SettingsActions>
+        <SettingsActions flush>
           <Button type="submit" size="sm" disabled={(locked && ftLocked) || save.isPending}>
             {t('screening', 'configureSave')}
           </Button>
