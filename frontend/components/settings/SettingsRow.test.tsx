@@ -55,12 +55,24 @@ describe('SettingsRow', () => {
   it('lays out on the settings container query, not a viewport breakpoint', () => {
     const {container} = render(<SettingsRow label="A" htmlFor="a"><input id="a" /></SettingsRow>);
     const row = container.firstElementChild as HTMLElement;
-    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[11rem_minmax(0,1fr)]', '@[36rem]/settings:items-center');
+    expect(row).toHaveClass('grid', 'gap-x-3', 'gap-y-1', 'py-1', '@[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)]', '@[36rem]/settings:items-start');
     expect(row.className).not.toMatch(/(^|\s)(sm|md|lg):/);
   });
 
-  it('top-aligns with align="start"', () => {
-    const {container} = render(<SettingsRow label="A" htmlFor="a" align="start"><textarea id="a" /></SettingsRow>);
+  it('left-aligns the label at the top of its cell, centred on the first line of a compact field', () => {
+    const {container} = render(<SettingsRow label="A" htmlFor="a"><textarea id="a" /></SettingsRow>);
+    const cell = screen.getByText('A').parentElement as HTMLElement;
+    expect(cell).toHaveClass('@[36rem]/settings:min-h-8', 'items-center');
+    expect(cell.className).not.toMatch(/justify-end|text-right/);
+    expect(screen.getByText('A').className).not.toMatch(/text-right/);
     expect(container.firstElementChild).toHaveClass('@[36rem]/settings:items-start');
+  });
+
+  it('centres a control-less value on the label line, leaving control rows alone', () => {
+    const {container} = render(<SettingsRow label="Email"><span>me@example.com</span></SettingsRow>);
+    expect(screen.getByText('me@example.com').parentElement).toHaveClass('@[36rem]/settings:min-h-8', '@[36rem]/settings:content-center');
+    render(<SettingsRow label="Name" htmlFor="n"><input id="n" /></SettingsRow>);
+    expect(screen.getByRole('textbox').parentElement).not.toHaveClass('@[36rem]/settings:content-center');
+    expect(container).toBeTruthy();
   });
 });

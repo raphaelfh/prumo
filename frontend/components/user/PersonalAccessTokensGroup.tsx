@@ -245,7 +245,7 @@ function ProjectsField({control, projects}: {control: Control<CreateValues>; pro
   const loaded = projects.isSuccess ? projects.data : undefined;
   const canRestrict = loaded !== undefined && loaded.length > 0;
   return (
-    <SettingsRow label={t('personalAccessTokens', 'projectsLabel')} align="start">
+    <SettingsRow label={t('personalAccessTokens', 'projectsLabel')}>
       <FormField
         control={control}
         name="projectMode"
@@ -402,7 +402,7 @@ function CreateDialog({
                   <FormItem className="space-y-0">
                     <SettingsRow label={t('personalAccessTokens', 'nameLabel')} htmlFor="pat-name">
                       <FormControl>
-                        <Input id="pat-name" variant="quiet" {...field} placeholder={t('personalAccessTokens', 'namePlaceholder')} maxLength={80} />
+                        <Input id="pat-name" size="sm" {...field} placeholder={t('personalAccessTokens', 'namePlaceholder')} maxLength={80} />
                       </FormControl>
                       <FormMessage className="text-[12px]" />
                     </SettingsRow>
@@ -415,7 +415,7 @@ function CreateDialog({
                 render={({field}) => (
                   <SettingsRow label={t('personalAccessTokens', 'scopeLabel')} htmlFor="pat-scope">
                     <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger id="pat-scope" variant="quiet">
+                      <SelectTrigger id="pat-scope" size="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -432,7 +432,7 @@ function CreateDialog({
                 render={({field}) => (
                   <SettingsRow label={t('personalAccessTokens', 'expiryLabel')} htmlFor="pat-expiry">
                     <Select value={String(field.value)} onValueChange={(next) => field.onChange(Number(next))}>
-                      <SelectTrigger id="pat-expiry" variant="quiet">
+                      <SelectTrigger id="pat-expiry" size="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -448,7 +448,7 @@ function CreateDialog({
                 control={form.control}
                 name="ai_run"
                 render={({field}) => (
-                  <SettingsRow label={t('personalAccessTokens', 'aiRunRowLabel')} align="start">
+                  <SettingsRow label={t('personalAccessTokens', 'aiRunRowLabel')}>
                     <div className="flex items-start gap-2 py-1">
                       <Checkbox
                         id="pat-ai-run"
@@ -504,7 +504,7 @@ export function PersonalAccessTokensGroup() {
   };
 
   const createButton = (
-    <Button size="sm" variant="ghost" onClick={() => setCreating(true)} disabled={tokens.isPending}>
+    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setCreating(true)} disabled={tokens.isPending}>
       <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />{t('personalAccessTokens', 'createButton')}
     </Button>
   );

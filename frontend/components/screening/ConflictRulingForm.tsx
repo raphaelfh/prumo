@@ -97,7 +97,7 @@ export function ConflictRulingForm({read, busy, onRule, phase}: ConflictRulingFo
                   {t('screening', 'rulingNote')}
                 </FormLabel>
                 <FormControl>
-                  <Textarea rows={2} maxLength={NOTE_MAX} {...field} />
+                  <Textarea maxLength={NOTE_MAX} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

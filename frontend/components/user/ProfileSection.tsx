@@ -137,7 +137,7 @@ export function ProfileSection() {
                         <FormControl aria-describedby={describedBy}>
                           <Input
                             id="profile-fullname"
-                            variant="quiet"
+                            size="sm"
                             {...field}
                             placeholder={t('user', 'profileFullNamePlaceholder')}
                           />

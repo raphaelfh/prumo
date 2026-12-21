@@ -1,0 +1,27 @@
+/**
+ * Checkbox and RadioGroupItem keep a 16px glyph but reach a 24x24 target
+ * (WCAG 2.5.8) through an `after:` pseudo-element, so the layout does not
+ * shift. jsdom has no layout: this pins the class contract.
+ */
+import {render, screen} from '@testing-library/react';
+import {describe, expect, it} from 'vitest';
+
+import {Checkbox} from './checkbox';
+import {RadioGroup, RadioGroupItem} from './radio-group';
+
+const HIT = ['relative', 'h-4', 'w-4', 'after:absolute', 'after:-inset-1'];
+
+describe('24px hit area on a 16px glyph', () => {
+  it('Checkbox', () => {
+    render(<Checkbox aria-label="Agree" />);
+    expect(screen.getByRole('checkbox')).toHaveClass(...HIT);
+  });
+  it('RadioGroupItem', () => {
+    render(
+      <RadioGroup>
+        <RadioGroupItem value="a" aria-label="A" />
+      </RadioGroup>,
+    );
+    expect(screen.getByRole('radio')).toHaveClass(...HIT);
+  });
+});

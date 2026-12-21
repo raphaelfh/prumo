@@ -42,7 +42,9 @@ Tailwind 4 is CSS-first: `frontend/index.css` is the whole config, and there is 
 | `muted` / `muted-foreground` | secondary text, hover fills |
 | `destructive`, `success`, `warning`, `info` (each with `-foreground`) | status |
 | `ai` / `ai-foreground` | AI suggestions (`bg-ai/5`, `border-ai/60`) |
-| `border`, `input`, `ring` | hairlines, focus ring |
+| `border` | hairline dividers between regions |
+| `input` | field boundary (>= 3:1, never a divider) |
+| `ring` | focus ring |
 | `sidebar-*` | sidebar palette (`ProjectSidebar.tsx` still hardcodes its own values) |
 | `reviewer-1..5` | reviewer avatars and dots |
 | `shadow-elev-card`, `-popover`, `-header`, `-overlay` | elevation |
@@ -56,7 +58,7 @@ shadcn is copy-paste: `npx shadcn@latest add <name>` writes `frontend/components
 Keep `ui/*` close to upstream so future diffs stay clean. Three deliberate divergences are pinned by guard tests that fail if an `add` overwrites them:
 
 - `ui/button.tsx` sizes: `default` (h-10), `sm` (h-7, **the default**), `xs`, `lg`, `icon`, `icon-xs`. Guard: `button.test.tsx`.
-- The `quiet` cva variant on `ui/input.tsx`, `ui/textarea.tsx` and `SelectTrigger`: the borderless settings control. It carries `md:text-[13px]` (the base `md:text-sm` would win from 768px), rings on `focus-visible:` only, and `aria-[invalid=true]:focus-visible:ring-2`. Guard: `quiet-controls.test.tsx`.
+- One field look on `ui/input.tsx`, `ui/textarea.tsx` and `SelectTrigger`: a resting `border-input` boundary, `rounded-lg` (8px), `hover:border-muted-foreground`, a `focus-visible` ring, `aria-[invalid=true]` destructive border and a `disabled:bg-muted` fill, with a `size` cva axis (`default` h-10, `sm` h-8 13px `px-2.5`; `md:text-[13px]` is load-bearing because the default's `md:text-sm` would win from 768px). There is no borderless (`quiet`) variant and no `variant` prop; `Input` omits the native `size` attribute. `Textarea` also carries `field-sizing-content`, a 24rem cap and `resize-y`. Guards: `field-affordance.test.tsx`, `check_ui_primitives.py` (`field-affordance`).
 - `ui/form.tsx`'s `FormControl` joins its description id, its message id and any incoming `aria-describedby`, where upstream let a passed id overwrite both. Guard: `form.describedby.test.tsx`.
 
 Status colors for domain buttons live in the domain component, not in `ui/button.tsx`. Most `ui/*` files still use `forwardRef` (React 19 accepts `ref` as a prop): match the neighboring file.
@@ -79,7 +81,7 @@ Status colors for domain buttons live in the domain component, not in `ui/button
 Radix gives focus trap and return, arrow-key navigation, `aria-expanded` and Escape, and hides the page behind a dialog from screen readers. Radix cannot give you:
 
 - `aria-invalid` + `aria-describedby` on inputs in error: the `Form*` wrappers thread them, a raw `<input>` does not.
-- Contrast: `text-muted-foreground` on `bg-background` passes AA; on `bg-muted` it does not, so use `text-foreground` there. `text-destructive-foreground` on `bg-destructive` is 3.6:1 in light mode: large or bold text only.
+- Contrast is gated by `frontend/test/tokens.contrast.test.ts`: `--input` (field boundary) >= 3:1 on background, card and muted; `--<status>-text` (what `text-destructive|warning|info|success` resolve to, via `--text-color-*` in `@theme`) >= 4.5:1 on background, card and muted, while `bg-/border-/ring-<status>` keep the fill hue and the destructive fill carries its foreground at >= 4.5:1; `text-muted-foreground` >= 4.5:1 on background, card, muted and the success/destructive `/10` tints; `text-placeholder` (field placeholders) >= 4.5:1 on background and card and quieter than muted-foreground. Change a token and the test says which pair broke. Chips on a tint still read best in `text-foreground`.
 - A tooltip on a disabled control: a disabled button has `pointer-events-none`, so `IconButton` hangs its tooltip on a wrapping span; do the same by hand for a disabled text button that must explain itself.
 - One tooltip provider, in `App.tsx`; `Tooltip` renders its own when none is mounted, so a test that asserts tooltip text wraps the render in `<TooltipProvider delayDuration={0}>`.
 - Toasts go through `sonner`; both mounted toasters announce, so never nest another live region.

@@ -157,7 +157,6 @@ export function CreateCustomTemplateDialog({
                       {...field}
                       value={field.value || ''}
                       placeholder={t('extraction', 'createDescriptionPlaceholder')}
-                      rows={3}
                       disabled={loading}
                     />
                   </FormControl>

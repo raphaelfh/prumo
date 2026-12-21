@@ -89,9 +89,10 @@ function DocumentSwitcherComponent({
   return (
     <Select value={selectedFileId ?? undefined} onValueChange={onSelect}>
       <SelectTrigger
+        size="sm"
         aria-label={t('pdf', 'docSwitcherAria')}
         className={cn(
-          'h-7 w-auto min-w-0 max-w-72 justify-center gap-1.5 border-transparent bg-transparent px-2 text-[13px] font-medium hover:bg-accent focus:ring-offset-0 data-[state=open]:bg-accent [&>svg]:size-3.5',
+          'w-auto min-w-0 max-w-72 justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5',
           className,
         )}
       >

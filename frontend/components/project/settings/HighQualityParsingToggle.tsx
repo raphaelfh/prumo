@@ -59,7 +59,6 @@ export function HighQualityParsingToggle({
       label={t('parsing', 'highQualityLabel')}
       htmlFor={id}
       hint={t('parsing', 'highQualityHint')}
-      align={hasLlamaCloudKey ? 'center' : 'start'}
     >
       {({ describedBy }) => (
         <div className="space-y-1">

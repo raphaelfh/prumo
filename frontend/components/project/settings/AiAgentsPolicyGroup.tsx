@@ -63,7 +63,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: AiPolicyRead}) 
           render={({field}) => (
             <SettingsRow label={t('llmConnections', 'agentRunsLabel')} htmlFor="ai-agents-runs">
               <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="ai-agents-runs" variant="quiet" className="w-56">
+                <SelectTrigger id="ai-agents-runs" size="sm" className="w-56">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -86,7 +86,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: AiPolicyRead}) 
                 <FormControl>
                   <Input
                     id="ai-agents-per-run"
-                    variant="quiet"
+                    size="sm"
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -119,7 +119,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: AiPolicyRead}) 
                     <FormControl aria-describedby={describedBy}>
                       <Input
                         id="ai-agents-daily"
-                        variant="quiet"
+                        size="sm"
                         type="number"
                         inputMode="numeric"
                         min={1}

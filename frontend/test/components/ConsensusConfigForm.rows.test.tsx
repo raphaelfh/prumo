@@ -28,7 +28,7 @@ describe('ConsensusConfigForm — settings rows', () => {
   it('describes the rule trigger by its hint and a missing arbitrator by the row error', () => {
     render(<ConsensusConfigForm value={ARBITRATOR_RULE} onChange={vi.fn()} members={[MANAGER]} />);
     const [rule, arbitrator] = screen.getAllByRole('combobox');
-    expect(rule).toHaveClass('border-transparent');
+    expect(rule).toHaveClass('border-input');
     expect(describedTexts(rule)).toEqual([consensus.ruleHint]);
     expect(describedTexts(arbitrator)).toEqual([consensus.arbitratorHint, consensus.arbitratorRequired]);
     expect(screen.getByText(consensus.arbitratorRequired)).toHaveClass('text-destructive');

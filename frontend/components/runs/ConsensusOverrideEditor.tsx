@@ -82,7 +82,6 @@ export function ConsensusOverrideEditor({
         value={rationale}
         onChange={(e) => setRationale(e.target.value)}
         placeholder={t('consensus', 'panelRationalePlaceholder')}
-        rows={2}
         disabled={disabled}
       />
       <div className="flex justify-end gap-2">

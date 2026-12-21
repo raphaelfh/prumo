@@ -167,7 +167,7 @@ export function TeamMembersSection({ projectId }: TeamMembersSectionProps) {
                 <Input
                   id="team-invite-email"
                   type="email"
-                  variant="quiet"
+                  size="sm"
                   placeholder={t('project', 'teamEmailPlaceholder')}
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -176,7 +176,7 @@ export function TeamMembersSection({ projectId }: TeamMembersSectionProps) {
                   required
                 />
                 <Select value={selectedRole} onValueChange={(v: MemberRole) => setSelectedRole(v)}>
-                  <SelectTrigger variant="quiet" className="w-[140px]">
+                  <SelectTrigger size="sm" className="w-[140px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -238,14 +238,14 @@ export function TeamMembersSection({ projectId }: TeamMembersSectionProps) {
                           {isSoleManager ? (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <SelectTrigger variant="quiet" className="w-[120px]">
+                                <SelectTrigger size="sm" className="w-[120px]">
                                   <SelectValue />
                                 </SelectTrigger>
                               </TooltipTrigger>
                               <TooltipContent>{t('project', 'teamLastManagerGuard')}</TooltipContent>
                             </Tooltip>
                           ) : (
-                            <SelectTrigger variant="quiet" className="w-[120px]">
+                            <SelectTrigger size="sm" className="w-[120px]">
                               <SelectValue />
                             </SelectTrigger>
                           )}

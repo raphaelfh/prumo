@@ -28,6 +28,7 @@ behaviours
 BinaryContent
 bleach
 BOLA
+borderless
 BYOC
 BYOK
 casefold
@@ -154,6 +155,7 @@ organise
 organised
 overfitting
 PaddleOCR
+pageheader
 parameterised
 pathlib
 pdfium
@@ -282,6 +284,7 @@ verifiability
 vite
 vitest
 VLM
+WCAG
 webstack
 worklist
 workos

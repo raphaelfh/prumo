@@ -72,7 +72,7 @@ export function ConsensusConfigForm({
             onValueChange={(v) => handleRuleChange(v as ConsensusRule)}
             disabled={disabled}
           >
-            <SelectTrigger id={ruleId} variant="quiet" aria-describedby={describedBy} className="w-full max-w-md">
+            <SelectTrigger id={ruleId} size="sm" aria-describedby={describedBy} className="w-full max-w-md">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -105,7 +105,7 @@ export function ConsensusConfigForm({
               >
                 <SelectTrigger
                   id={arbitratorId}
-                  variant="quiet"
+                  size="sm"
                   aria-describedby={describedBy}
                   aria-required="true"
                   className="w-full max-w-md"

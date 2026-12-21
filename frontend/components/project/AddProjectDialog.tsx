@@ -115,9 +115,7 @@ export function AddProjectDialog({
                                   <Textarea
                                       {...field}
                                       placeholder={t("project", "addDialogDescriptionPlaceholder")}
-                                      rows={3}
                                       disabled={isCreating}
-                                      className="resize-none"
                                       maxLength={500}
                                   />
                               </FormControl>

@@ -55,25 +55,23 @@ export function PICOTSItemEditor({
   const exclusionLabel = t('project', 'picotsExclusionCriteriaLabel');
 
   return (
-    <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint} align="start">
+    <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint}>
       {({describedBy}) => (
         <div className="space-y-2">
           <Textarea
             id={`${fieldKey}_description`}
-            variant="quiet"
+            size="sm"
             value={data.description ?? ''}
             onChange={(e) => onUpdate(fieldKey, 'description', e.target.value)}
             placeholder={descriptionPlaceholder}
-            rows={2}
             disabled={disabled}
             aria-describedby={describedBy}
-            className="resize-none"
           />
 
           {withInclusion && (
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2 px-2">
-                <Label htmlFor={`${fieldKey}_inclusion`} className="text-[13px] font-medium text-muted-foreground">
+              <div className="flex items-baseline gap-2">
+                <Label htmlFor={`${fieldKey}_inclusion`} className="text-[13px] font-medium text-foreground">
                   {inclusionLabel}
                 </Label>
                 <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>
@@ -94,8 +92,8 @@ export function PICOTSItemEditor({
 
           {withExclusion && (
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2 px-2">
-                <Label htmlFor={`${fieldKey}_exclusion`} className="text-[13px] font-medium text-muted-foreground">
+              <div className="flex items-baseline gap-2">
+                <Label htmlFor={`${fieldKey}_exclusion`} className="text-[13px] font-medium text-foreground">
                   {exclusionLabel}
                 </Label>
                 <span className="text-[11px] text-muted-foreground">{t('project', 'picotsCriteriaOptional')}</span>
