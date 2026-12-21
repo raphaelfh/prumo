@@ -17,7 +17,7 @@ import {
 import {useAuth} from "@/contexts/AuthContext";
 import {useIsBelowDesktop} from '@/hooks/use-mobile';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
-import {canEditArticleFiles} from '@/types/project';
+import {canEditArticles} from '@/types/project';
 import {ArticleFileUploadDialogNew} from './ArticleFileUploadDialogNew';
 import {type StagedArticleFile} from './ArticleFilesSection';
 import {ArticleFormSteps, type ArticleFormStep, type FormStep} from './ArticleFormSteps';
@@ -185,9 +185,10 @@ export function ArticleForm({
   const navigate = useNavigate();
     const queryClient = useQueryClient();
     const {user: _user} = useAuth();
-    // Add / remove file controls need a reviewer-capable role, unknown while it loads.
+    // Save and the file controls need a reviewer-capable role (unknown while it loads):
+    // RLS refuses an article or file write from a viewer.
     const {role} = useProjectMemberRole(projectId);
-    const canEditFiles = canEditArticleFiles(role);
+    const canEditFiles = canEditArticles(role);
     // Below lg, Save/Cancel join the section-rail row instead of their own bar
     // — reclaiming a whole bar of vertical space in the pane that has least
     // of it (the stacked layout's panel). At lg+ they keep their own strip.
@@ -711,7 +712,7 @@ export function ArticleForm({
         <ArticleFormActions
             mode={mode}
             saving={saving}
-            disabled={saving}
+            disabled={saving || !canEditFiles}
             onCancel={handleDismiss}
             onSave={handleSave}
         />
