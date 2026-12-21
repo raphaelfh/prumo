@@ -35,7 +35,7 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
   };
   const actionClass = 'rounded-full border-0';
   return <div className="sticky top-0 z-20 bg-background pb-1">
-    <div role="toolbar" aria-label={t('extraction', 'reviewTitle')} className="flex min-w-0 flex-wrap items-center gap-0.5 py-1">
+    <div role="toolbar" aria-label={t('extraction', 'reviewTitle')} className="flex min-w-0 flex-wrap items-center gap-0.5 [@media(pointer:coarse)]:gap-1 py-1">
       <IconButton label={t('runs', guideOpen ? 'sectionNavHide' : 'sectionNavShow')} icon={<ListTree strokeWidth={1.5}/>} onClick={onToggleGuide} aria-expanded={guideOpen} className={cn(actionClass, guideOpen && 'text-foreground')}/>
       <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">{current?.label ?? t('extraction', 'reviewQuestionCount').replace('{{count}}', String(rows.length))}</span>
       <IconButton label={t('extraction', nav.focused ? 'reviewLeaveFocus' : 'reviewFocusQuestion')} icon={nav.focused ? <Minimize/> : <Focus/>} shortcut={['F']} onClick={nav.toggleFocus} disabled={!current} aria-pressed={nav.focused} className={cn(actionClass, nav.focused && 'bg-muted text-foreground shadow-sm')}/>
