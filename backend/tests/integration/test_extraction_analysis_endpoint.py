@@ -99,7 +99,7 @@ async def test_finalized_rows_carry_evidence_gaps_and_no_authorship(
 
     # The third entry has only a reviewer's unpublished value: omitted, and the value never shown.
     assert [o["reason"] for o in data["omitted"]] == ["no_estimate"]
-    assert "9.99" not in res.text
+    assert "7654.321" not in res.text
     lowered = res.text.lower()
     assert not [b for b in BANNED if b in lowered]
     assert data["facets"]["models"] == ["Forest", "Logistic"]
@@ -113,7 +113,7 @@ async def test_a_reviewer_member_reads_the_same_published_values(
     as_reviewer = await client_as_reviewer.get(_url(fx.project_id, fx.template_id))
     assert as_reviewer.status_code == 200, as_reviewer.text
     assert as_reviewer.json()["data"]["rows"] == as_manager.json()["data"]["rows"]
-    assert "9.99" not in as_reviewer.text
+    assert "7654.321" not in as_reviewer.text
 
 
 async def test_unfinalized_article_is_omitted_and_its_values_are_not_leaked(

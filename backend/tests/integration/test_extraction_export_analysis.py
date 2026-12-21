@@ -64,7 +64,7 @@ async def test_analysis_shape_writes_the_four_sheets_with_published_values_only(
     assert logistic["outcome"] == "Mortality" and logistic["measure"] == "c-statistic"
     assert rows["Forest"]["upper"] is None and rows["Forest"]["se"] is None
     assert rows["Forest"]["missing"] == "upper (not_extracted)"
-    # Every number in the sheet is a stored input; the reviewer's unpublished 9.99 is nowhere.
+    # Every number in the sheet is a stored input; the reviewer's unpublished 7654.321 is nowhere.
     numeric = {
         c
         for row in wb["Analysis"].iter_rows(min_row=2, values_only=True)
@@ -72,7 +72,7 @@ async def test_analysis_shape_writes_the_four_sheets_with_published_values_only(
         if isinstance(c, (int, float))
     }
     assert numeric <= STORED_NUMBERS
-    assert "9.99" not in str([list(ws.iter_rows(values_only=True)) for ws in wb])
+    assert "7654.321" not in str([list(ws.iter_rows(values_only=True)) for ws in wb])
 
     omitted = _rows(wb, "Omitted rows")
     assert [o["reason"] for o in omitted] == ["no_estimate"]
@@ -87,7 +87,7 @@ async def test_a_reviewer_member_may_export_it_as_the_consensus_rules_allow(
     fx = await build_prediction_fixture(db_session)
     res = await _post(client_as_reviewer, fx.project_id, _body(fx))
     assert res.status_code == 200, res.text
-    assert "9.99" not in str(
+    assert "7654.321" not in str(
         [list(ws.iter_rows(values_only=True)) for ws in _workbook(res.content)]
     )
 
@@ -106,7 +106,7 @@ async def test_single_user_mode_still_reads_only_published_values(
     res = await _post(client_as_manager, fx.project_id, body)
     assert res.status_code == 200, res.text
     wb = _workbook(res.content)
-    assert "9.99" not in str([list(ws.iter_rows(values_only=True)) for ws in wb])
+    assert "7654.321" not in str([list(ws.iter_rows(values_only=True)) for ws in wb])
     assert {r["model"] for r in _rows(wb, "Analysis")} == {"Logistic", "Forest"}
 
 
@@ -139,7 +139,7 @@ async def test_all_users_mode_yields_the_same_consensus_only_workbook_without_na
     consensus, all_users = await build(ExportMode.CONSENSUS), await build(ExportMode.ALL_USERS)
     assert _rows(all_users, "Analysis") == _rows(consensus, "Analysis")
     dump = str([list(ws.iter_rows(values_only=True)) for ws in all_users]).lower()
-    for banned in ("9.99", "integration reviewer", "integration primary", "reviewer secret label"):
+    for banned in ("7654.321", "integration reviewer", "integration primary", "reviewer secret label"):
         assert banned not in dump
 
 
