@@ -103,11 +103,23 @@ VIOLATIONS = [
     ("field-affordance", "frontend/components/a/X.tsx", "<Textarea placeholder={''} />"),
     ("field-affordance", "frontend/components/a/X.tsx", '<Editor descriptionPlaceholder="" />'),
     ("field-affordance", "frontend/components/a/X.tsx", '<Input className="border-0 h-7" />'),
-    ("field-affordance", "frontend/components/a/X.tsx", '<SelectTrigger className="border-transparent" />'),
+    (
+        "field-affordance",
+        "frontend/components/a/X.tsx",
+        '<SelectTrigger className="border-transparent" />',
+    ),
     ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="border-none" />'),
     ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="resize-none" />'),
-    ("field-affordance", "frontend/components/a/X.tsx", '<Textarea className="field-sizing-fixed" />'),
-    ("field-affordance", "frontend/components/a/X.tsx", '<Input className="focus-visible:ring-transparent" />'),
+    (
+        "field-affordance",
+        "frontend/components/a/X.tsx",
+        '<Textarea className="field-sizing-fixed" />',
+    ),
+    (
+        "field-affordance",
+        "frontend/components/a/X.tsx",
+        '<Input className="focus-visible:ring-transparent" />',
+    ),
     (
         "field-affordance",
         "frontend/components/a/X.tsx",
@@ -152,7 +164,10 @@ ALLOWED = [
         "import {Card} from '@/components/ui/card';",
     ),
     ("frontend/components/a/X.tsx", '<Input size="sm" placeholder="Search" className="pl-8" />'),
-    ("frontend/components/a/X.tsx", '<Input placeholder={t("a", "b")} className="focus-visible:ring-2" />'),
+    (
+        "frontend/components/a/X.tsx",
+        '<Input placeholder={t("a", "b")} className="focus-visible:ring-2" />',
+    ),
     ("frontend/components/a/X.tsx", '<InputOTP className="border-0" />'),
     ("frontend/components/a/X.tsx", '<div className="resize-none border-0 focus:ring-0" />'),
     ("frontend/components/a/X.tsx", '<Textarea className="min-h-24 resize-y" />'),
