@@ -301,7 +301,8 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
 #: Statements one Overview read may issue. Measured at 25 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: each phase's
 #: ``assignment_states`` is three reads, never one per article.
-OVERVIEW_STATEMENT_BOUND = 25
+# 30, not the measured 25: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 30
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:

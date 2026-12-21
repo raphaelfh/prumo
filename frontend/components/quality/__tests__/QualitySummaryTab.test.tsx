@@ -23,6 +23,7 @@ const READY = {
   rows: [{article_id: 'a1', label: 'Smith 2024',
     cells: [{label: 'Low', tone: 'low'}, {label: 'High', tone: 'high'}],
     overalls: [{label: 'High', tone: 'high'}]}],
+  truncated: false,
 };
 
 function view(data: object, isManager = true, onRequest?: (url: URL) => void) {
@@ -56,6 +57,15 @@ describe('QualitySummaryBody', () => {
     expect(within(table).getByRole('columnheader', {name: 'Overall'})).toBeInTheDocument();
     expect(within(table).getByRole('rowheader', {name: 'Smith 2024'})).toBeInTheDocument();
     expect(within(table).getAllByText('High')).toHaveLength(2);
+  });
+
+  it('says so when the rows are cut, and stays silent otherwise', async () => {
+    const {unmount} = view(READY);
+    await screen.findByRole('table');
+    expect(screen.queryByRole('note')).toBeNull();
+    unmount();
+    view({...READY, truncated: true});
+    expect(await screen.findByRole('note')).toHaveTextContent(/only the first reports/i);
   });
 
   it('renders one column per derived overall', async () => {
