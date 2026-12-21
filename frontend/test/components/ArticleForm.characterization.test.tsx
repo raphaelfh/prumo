@@ -228,6 +228,27 @@ describe('ArticleForm — edit mode', () => {
             expect(remove).not.toBeInTheDocument();
         });
 
+        it('disables Save for a read-only viewer', async () => {
+            const save = async () => {
+                renderForm(
+                    <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>,
+                );
+                await screen.findByText('paper.pdf');
+                return screen.getByTestId('article-form-actions').querySelector('button:last-child');
+            };
+            memberRole.current = 'viewer';
+            const viewerSave = await save();
+            expect(viewerSave).toBeDisabled();
+        });
+
+        it('keeps Save enabled for a reviewer', async () => {
+            renderForm(
+                <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>,
+            );
+            await screen.findByText('paper.pdf');
+            expect(screen.getByTestId('article-form-actions').querySelector('button:last-child')).toBeEnabled();
+        });
+
         it('hides both while the role is still loading', async () => {
             memberRole.current = null;
             memberRole.loading = true;
