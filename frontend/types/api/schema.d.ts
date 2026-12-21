@@ -207,6 +207,8 @@ export interface paths {
          * Confirm Article File Upload
          * @description Register an already-uploaded object and enqueue its parse.
          *
+         *     The object must exist in storage at ``storageKey`` (422 otherwise, nothing saved).
+         *
          *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
          *     about the parse (``pending`` when queued, ``parse_failed`` when it could not
          *     be scheduled, retriable through the reparse route).
@@ -11693,14 +11695,12 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description No object exists in storage at the given key */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };

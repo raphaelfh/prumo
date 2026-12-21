@@ -17,7 +17,8 @@ from app.api.deps.security import (
     ensure_project_reviewer,
     get_current_user_sub,
 )
-from app.core.deps import DbSession
+from app.core.deps import DbSession, SupabaseClient
+from app.core.factories import create_storage_adapter
 from app.schemas.article import (
     ArticleFileListItem,
     ArticleFileResponse,
@@ -48,6 +49,9 @@ def _trace(request: Request) -> str | None:
             "description": "Not a member of the project, or a member without a reviewer-capable role (a viewer)"
         },
         status.HTTP_404_NOT_FOUND: {"description": "No such article"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "No object exists in storage at the given key"
+        },
     },
 )
 async def confirm_article_file_upload(
@@ -55,9 +59,12 @@ async def confirm_article_file_upload(
     body: ConfirmUploadRequest,
     request: Request,
     db: DbSession,
+    supabase: SupabaseClient,
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ArticleFileResponse]:
     """Register an already-uploaded object and enqueue its parse.
+
+    The object must exist in storage at ``storageKey`` (422 otherwise, nothing saved).
 
     The row is saved whatever the queue does; ``extractionStatus`` is the truth
     about the parse (``pending`` when queued, ``parse_failed`` when it could not
@@ -88,6 +95,7 @@ async def confirm_article_file_upload(
         file_role=body.file_role,
         user_id=str(current_user_sub),
         trace_id=trace_id,
+        storage=create_storage_adapter(supabase),
     )
 
     return ApiResponse.success(ArticleFileResponse.model_validate(article_file), trace_id=trace_id)

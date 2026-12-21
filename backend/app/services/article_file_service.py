@@ -12,9 +12,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.core.logging import get_logger
+from app.infrastructure.storage import StorageAdapter
 from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
@@ -23,6 +26,19 @@ logger = get_logger(__name__)
 
 
 PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
+ARTICLES_BUCKET = "articles"
+
+
+class UploadedObjectMissingError(AppError):
+    """The key to register names no object in the articles bucket (the upload never landed)."""
+
+    def __init__(self, storage_key: str) -> None:
+        super().__init__(
+            code="UPLOADED_OBJECT_MISSING",
+            message="The uploaded file was not found in storage; upload it again before registering.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            details={"storage_key": storage_key},
+        )
 
 
 class ParseEnqueueError(Exception):
@@ -62,8 +78,14 @@ class ArticleFileService:
         file_role: str,
         user_id: str,
         trace_id: str | None,
+        storage: StorageAdapter,
     ) -> ArticleFile:
         """Create the ``article_files`` row and enqueue its parse.
+
+        The object must already exist at ``storage_key`` in the articles bucket: the key
+        is a client claim, so a missing object raises :class:`UploadedObjectMissingError`
+        before any row is written. Binding the key to the article's prefix is the
+        caller's (the endpoint's) job.
 
         The browser already stored the object, so the row is the only handle on
         those bytes: it is kept whatever the queue does. A parse that could not
@@ -71,6 +93,8 @@ class ArticleFileService:
         through :meth:`reparse`) and the caller reports that status; this never
         raises for it.
         """
+        if not await storage.exists(ARTICLES_BUCKET, storage_key):
+            raise UploadedObjectMissingError(storage_key)
         article_file = ArticleFile(
             project_id=project_id,
             article_id=article_id,

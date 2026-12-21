@@ -18,7 +18,11 @@ from app.api.v1.endpoints.article_files import (
 )
 from app.models.article import ArticleFile
 from app.schemas.article import ConfirmUploadRequest
-from app.services.article_file_service import ArticleFileService, ParseEnqueueError
+from app.services.article_file_service import (
+    ArticleFileService,
+    ParseEnqueueError,
+    UploadedObjectMissingError,
+)
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.article_text_block_read_service import ArticleFileNotFoundError
 
@@ -57,6 +61,37 @@ def _make_service():
 # --------------------------------------------------------------------------
 
 
+def _storage(exists: bool) -> MagicMock:
+    storage = MagicMock()
+    storage.exists = AsyncMock(return_value=exists)
+    return storage
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_refuses_a_key_with_no_object_and_writes_nothing() -> None:
+    svc, db = _make_service()
+    storage = _storage(False)
+    with patch(_INGEST) as ingest, pytest.raises(UploadedObjectMissingError) as exc:
+        await svc.register_uploaded_file(
+            project_id=uuid4(),
+            article_id=uuid4(),
+            storage_key="p/a/ghost.pdf",
+            file_type="PDF",
+            original_filename="ghost.pdf",
+            bytes_=1,
+            file_role="MAIN",
+            user_id="u",
+            trace_id=None,
+            storage=storage,
+        )
+    assert exc.value.status_code == 422
+    assert "not found in storage" in exc.value.message
+    storage.exists.assert_awaited_once_with("articles", "p/a/ghost.pdf")
+    svc._repo.create.assert_not_awaited()
+    db.commit.assert_not_awaited()
+    ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
+
+
 @pytest.mark.asyncio
 async def test_register_uploaded_file_commits_before_enqueue() -> None:
     svc, db = _make_service()
@@ -71,6 +106,7 @@ async def test_register_uploaded_file_commits_before_enqueue() -> None:
             file_role="MAIN",
             user_id="u",
             trace_id=None,
+            storage=_storage(True),
         )
     assert isinstance(result, ArticleFile)
     svc._repo.create.assert_awaited_once()
@@ -94,6 +130,7 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed() -> No
             file_role="MAIN",
             user_id="u",
             trace_id="t",
+            storage=_storage(True),
         )
     # the row is kept and says so; the caller is not told to treat it as lost
     assert article_file.extraction_status == "parse_failed"
@@ -167,7 +204,12 @@ async def test_confirm_endpoint_rejects_article_id_mismatch() -> None:
     body = _confirm_body(uuid4(), pid)  # body.article_id != path aid
     with pytest.raises(HTTPException) as exc:
         await confirm_article_file_upload(
-            article_id=aid, body=body, request=_request(), db=AsyncMock(), current_user_sub=uuid4()
+            article_id=aid,
+            body=body,
+            request=_request(),
+            db=AsyncMock(),
+            supabase=MagicMock(),
+            current_user_sub=uuid4(),
         )
     assert exc.value.status_code == 400
 
@@ -185,6 +227,7 @@ async def test_confirm_endpoint_404_when_article_missing() -> None:
             body=body,
             request=_request(),
             db=AsyncMock(),
+            supabase=MagicMock(),
             current_user_sub=uuid4(),
         )
     assert exc.value.status_code == 404
@@ -200,7 +243,12 @@ async def test_confirm_endpoint_rejects_foreign_storage_key() -> None:
         pytest.raises(HTTPException) as exc,
     ):
         await confirm_article_file_upload(
-            article_id=aid, body=body, request=_request(), db=AsyncMock(), current_user_sub=uuid4()
+            article_id=aid,
+            body=body,
+            request=_request(),
+            db=AsyncMock(),
+            supabase=MagicMock(),
+            current_user_sub=uuid4(),
         )
     assert exc.value.status_code == 400
 
@@ -217,7 +265,12 @@ async def test_confirm_endpoint_success_returns_envelope() -> None:
     ):
         svc.return_value.register_uploaded_file = AsyncMock(return_value=af)
         resp = await confirm_article_file_upload(
-            article_id=aid, body=body, request=_request(), db=AsyncMock(), current_user_sub=uuid4()
+            article_id=aid,
+            body=body,
+            request=_request(),
+            db=AsyncMock(),
+            supabase=MagicMock(),
+            current_user_sub=uuid4(),
         )
     assert resp.ok is True
     assert resp.data.extraction_status == "pending"
@@ -238,6 +291,7 @@ async def test_confirm_endpoint_refuses_a_non_reviewer_before_anything_is_writte
             body=_confirm_body(aid, pid),
             request=_request(),
             db=AsyncMock(),
+            supabase=MagicMock(),
             current_user_sub=uuid4(),
         )
     assert exc.value.status_code == 403

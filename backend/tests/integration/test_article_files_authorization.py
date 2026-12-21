@@ -7,7 +7,7 @@ non-member may not either. Nothing is written or enqueued by a refused call.
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest_asyncio
@@ -113,7 +113,13 @@ async def test_reviewer_and_manager_can_register_a_file(
     client_as_manager: AsyncClient,
     article_id: UUID,
 ) -> None:
-    with patch(_ENQUEUE, return_value="task"):
+    with (
+        patch(_ENQUEUE, return_value="task"),
+        patch(
+            "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.exists",
+            AsyncMock(return_value=True),
+        ),
+    ):
         reviewer = await client_as_reviewer.post(
             f"/api/v1/articles/{article_id}/files", json=_confirm_body(article_id)
         )
