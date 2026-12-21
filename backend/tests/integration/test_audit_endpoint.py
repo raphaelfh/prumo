@@ -8,9 +8,10 @@ import json
 from uuid import UUID
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.audit_repository import AuditRepository
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.pat_rows import insert_pat_row
@@ -255,3 +256,29 @@ async def test_export_csv_neutralizes_formulas_and_round_trips_newlines_and_quot
 async def test_export_rejects_an_unknown_format(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     assert (await _export(db_session, project_id, SEED.primary_profile, "xml")).status_code == 422
+
+
+async def test_page_and_total_come_from_one_statement(db_session: AsyncSession) -> None:
+    """Rows and total in one statement share a snapshot, so a concurrent insert cannot
+    make them disagree; the total survives an empty page past the end."""
+    project_id = await make_project(db_session)
+    token_id = await insert_pat_row(db_session, "Claude")
+    for i in range(3):
+        await _agent_row(db_session, project_id, token_id, f"tool_{i}")
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement)
+
+    event.listen(db_session.bind.sync_engine, "before_cursor_execute", record)
+    try:
+        rows, total = await AuditRepository(db_session).page(project_id, limit=2, offset=0)
+        past_rows, past_total = await AuditRepository(db_session).page(
+            project_id, limit=2, offset=10
+        )
+    finally:
+        event.remove(db_session.bind.sync_engine, "before_cursor_execute", record)
+
+    assert (len(rows), total) == (2, 3)
+    assert (len(past_rows), past_total) == (0, 3)
+    assert len(statements) == 2  # one per page() call
