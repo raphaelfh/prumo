@@ -58,7 +58,7 @@ export function SectionLayout<Id extends string>({
             ref={navRef}
             aria-label={ariaLabel}
             role={tabs ? 'tablist' : undefined}
-            className="flex gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] @[42rem]/section:block @[42rem]/section:space-y-0.5 @[42rem]/section:overflow-x-visible @[42rem]/section:px-2 @[42rem]/section:py-4"
+            className="flex gap-1 overflow-x-auto px-3 py-1.5 [@media(pointer:coarse)]:py-1 [scrollbar-width:none] @[42rem]/section:block @[42rem]/section:space-y-0.5 @[42rem]/section:overflow-x-visible @[42rem]/section:px-2 @[42rem]/section:py-4"
           >
             {items.map((item) => {
               const Icon = item.icon;
