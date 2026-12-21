@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
@@ -296,3 +296,49 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
 
     assert after.screening.not_enrolled == 0
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
+
+
+#: Statements one Overview read may issue. Measured at 25 on a project with TA + full-text screening
+#: and the seeded templates, for 2 and for 12 articles alike: each phase's
+#: ``assignment_states`` is three reads, never one per article.
+OVERVIEW_STATEMENT_BOUND = 25
+
+
+async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:
+    seen: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        seen.append(statement)
+
+    event.listen(db.bind.sync_engine, "before_cursor_execute", record)  # type: ignore[union-attr]
+    try:
+        await build_overview(db, project_id=project_id, user_id=user)
+    finally:
+        event.remove(db.bind.sync_engine, "before_cursor_execute", record)  # type: ignore[union-attr]
+    return len(seen)
+
+
+async def _project_of(db: AsyncSession, articles: int) -> tuple[UUID, UUID]:
+    project_id = await make_project(db)
+    r1 = await add_member(db, project_id, "reviewer")
+    r2 = await add_member(db, project_id, "reviewer")
+    await set_reviewer_count(db, project_id, 2)
+    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    ids = [await make_screening_article(db, project_id) for _ in range(articles)]
+    ta = await enroll_articles(db, project_id, ids, by=MANAGER)
+    ft = await enroll_articles(db, project_id, ids, by=MANAGER, phase=FULL_TEXT)
+    for assignment in (*ta, *ft):
+        await add_decision(db, assignment, r1, "include")
+        await add_decision(db, assignment, r2, "include")
+    return project_id, r1
+
+
+async def test_statement_count_does_not_grow_with_the_articles(db_session: AsyncSession) -> None:
+    small_project, small_user = await _project_of(db_session, 2)
+    large_project, large_user = await _project_of(db_session, 12)
+
+    small = await _statements(db_session, small_user, small_project)
+    large = await _statements(db_session, large_user, large_project)
+
+    assert large == small
+    assert large <= OVERVIEW_STATEMENT_BOUND
