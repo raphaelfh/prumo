@@ -53,7 +53,7 @@ export interface ZoteroCollection {
 
 export interface ImportOptions {
   downloadPdfs: boolean;
-  onlyPdfs: boolean; // Baixar apenas PDFs ou incluir HTML/outros formatos
+  onlyPdfs: boolean; // Download only PDFs or include HTML/other formats
   updateExisting: boolean;
   importTags: boolean;
   conflictResolution: 'skip' | 'update' | 'ask';

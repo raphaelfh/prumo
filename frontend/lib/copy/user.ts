@@ -4,7 +4,6 @@
 export const user = {
     // Settings page
     settingsAriaSections: 'Settings sections',
-    ariaGoBack: 'Go back',
     tabProfile: 'Profile',
     tabSecurity: 'Security',
     tabIntegrations: 'Integrations',

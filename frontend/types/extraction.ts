@@ -49,7 +49,7 @@ export type ExtractionValue =
   | boolean     // boolean
     | null;       // unfilled values
 
-// =================== ENTIDADES E CAMPOS ===================
+// =================== ENTITIES AND FIELDS ===================
 
 export interface ExtractionEntityType {
   id: string;

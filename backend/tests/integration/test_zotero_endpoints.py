@@ -9,21 +9,21 @@ from httpx import AsyncClient
 
 
 class TestZoteroEndpoints:
-    """Testes de integração para endpoints do Zotero."""
+    """Integration tests for the Zotero endpoints."""
 
     @pytest.mark.asyncio
     async def test_save_credentials_validation(
         self,
         client: AsyncClient,
     ) -> None:
-        """Test validação de save-credentials."""
-        # Request sem campos obrigatórios
+        """Test save-credentials validation."""
+        # Request without required fields
         response = await client.post(
             "/api/v1/zotero/save-credentials",
             json={},
         )
 
-        # Deve retornar erro de validação
+        # Must return a validation error
         assert response.status_code in (400, 422)
 
     @pytest.mark.asyncio
@@ -31,13 +31,13 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test que library_type inválido é rejeitado."""
+        """Test that an invalid library_type is rejected."""
         response = await client.post(
             "/api/v1/zotero/save-credentials",
             json={
                 "zoteroUserId": "123",
                 "apiKey": "test-key",
-                "libraryType": "invalid",  # Deve ser 'user' ou 'group'
+                "libraryType": "invalid",  # Must be 'user' or 'group'
             },
         )
 
@@ -48,19 +48,19 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test que test-connection sem credenciais retorna erro."""
+        """Test that test-connection without credentials returns an error."""
         with patch("app.services.zotero_service.ZoteroService._get_credentials") as mock_creds:
-            mock_creds.side_effect = ValueError("Credenciais não encontradas")
+            mock_creds.side_effect = ValueError("Credentials not found")
 
             response = await client.post(
                 "/api/v1/zotero/test-connection",
                 json={},
             )
 
-            # O endpoint captura o erro e retorna como resposta
+            # The endpoint catches the error and returns it as the response
             data = response.json()
 
-            # Pode ser 200 com success=false ou 400
+            # May be 200 with success=false, or 400
             if response.status_code == 200:
                 assert data.get("ok") is True or data.get("data", {}).get("success") is False
 
@@ -69,12 +69,12 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test validação de fetch-items."""
+        """Test fetch-items validation."""
         response = await client.post(
             "/api/v1/zotero/fetch-items",
             json={
                 "collectionKey": "ABC123",
-                "limit": 200,  # Máximo é 100
+                "limit": 200,  # Maximum is 100
             },
         )
 
@@ -85,7 +85,7 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test fetch-items com request válida."""
+        """Test fetch-items with a valid request."""
         with patch("app.services.zotero_service.ZoteroService.fetch_items") as mock_fetch:
             mock_fetch.return_value = {
                 "items": [],
@@ -127,10 +127,10 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test validação de download-attachment."""
+        """Test download-attachment validation."""
         response = await client.post(
             "/api/v1/zotero/download-attachment",
-            json={},  # Falta attachmentKey
+            json={},  # Missing attachmentKey
         )
 
         assert response.status_code in (400, 422)

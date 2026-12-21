@@ -75,8 +75,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Iniciar exportacao de articles
-         * @description Exporta articles em CSV, RIS e/ou RDF; optionalmente inclui files. Return 200 with file (sync) or 202 with jobId (async).
+         * Start article export
+         * @description Exports articles as CSV, RIS and/or RDF, optionally including files. Returns 200 with the file (sync) or 202 with jobId (async).
          */
         post: operations["start_export_api_v1_articles_export_post"];
         delete?: never;
@@ -93,15 +93,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Status do job de exportacao
-         * @description Return status do job; quando completed, inclui downloadUrl and expiresAt.
+         * Export job status
+         * @description Return the job status; when completed, includes downloadUrl and expiresAt.
          */
         get: operations["get_export_status_api_v1_articles_export_status__job_id__get"];
         put?: never;
         post?: never;
         /**
-         * Cancelar exportacao (DELETE)
-         * @description Revoga o job de exportacao. Se ja concluido, no-op.
+         * Cancel export (DELETE)
+         * @description Revoke the export job. If already completed, this is a no-op.
          *
          *     Only the user that started the export may cancel it: ownership is
          *     resolved from the Redis ``export_job_owner:<id>`` key written at start
@@ -125,8 +125,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancelar exportacao (POST)
-         * @description Revoga o job de exportacao. Se ja concluido, no-op.
+         * Cancel export (POST)
+         * @description Revoke the export job. If already completed, this is a no-op.
          *
          *     Only the user that started the export may cancel it: ownership is
          *     resolved from the Redis ``export_job_owner:<id>`` key written at start
@@ -2645,8 +2645,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Executar acao Zotero
-         * @description Endpoint unificado for todas as acoes de integracao with Zotero.
+         * Run Zotero action
+         * @description Unified endpoint for all Zotero integration actions.
          */
         post: operations["zotero_action_api_v1_zotero__action__post"];
         delete?: never;
@@ -3018,9 +3018,9 @@ export interface components {
         };
         /**
          * ApiResponse
-         * @description Response padronizado da API.
+         * @description Standardized API response.
          *
-         *     Mantem compatibilidade with formato usado nas Edge Functions:
+         *     Compatible with the format used by the earlier Edge Functions:
          *     ``{ ok: boolean, data?: T, error?: { code, message }, trace_id?: string }``
          *
          *     See module docstring for HTTP-status vs envelope semantics.
@@ -3028,70 +3028,70 @@ export interface components {
         ApiResponse: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: unknown | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[AISuggestionsResponse] */
         ApiResponse_AISuggestionsResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["AISuggestionsResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[AiPolicyRead] */
         ApiResponse_AiPolicyRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["AiPolicyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[AnalysisPreviewRead] */
         ApiResponse_AnalysisPreviewRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["AnalysisPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -3099,597 +3099,597 @@ export interface components {
         ApiResponse_Annotated_Union_PubmedDryRunRead__PubmedImportStarted___FieldInfo_annotation_NoneType__required_True__discriminator__kind____: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: (components["schemas"]["PubmedDryRunRead"] | components["schemas"]["PubmedImportStarted"]) | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ApproveFinalizeResponse] */
         ApiResponse_ApproveFinalizeResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ApproveFinalizeResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ArticleContentMarkdownResponse] */
         ApiResponse_ArticleContentMarkdownResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ArticleContentMarkdownResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ArticleDeleteRead] */
         ApiResponse_ArticleDeleteRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ArticleDeleteRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ArticleFileResponse] */
         ApiResponse_ArticleFileResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ArticleFileResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ArticleProgressRead] */
         ApiResponse_ArticleProgressRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ArticleProgressRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ArticleScopeRead] */
         ApiResponse_ArticleScopeRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ArticleScopeRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[AuditPageRead] */
         ApiResponse_AuditPageRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["AuditPageRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[CloneTemplateResponse] */
         ApiResponse_CloneTemplateResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["CloneTemplateResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ConsensusResultResponse] */
         ApiResponse_ConsensusResultResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ConsensusResultResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[DiscardDraftResponse] */
         ApiResponse_DiscardDraftResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["DiscardDraftResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[DuplicateVerdictsResult] */
         ApiResponse_DuplicateVerdictsResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["DuplicateVerdictsResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[DuplicatesRead] */
         ApiResponse_DuplicatesRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["DuplicatesRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[EntryBulkDeleteResponse] */
         ApiResponse_EntryBulkDeleteResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["EntryBulkDeleteResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[EntryCreateResponse] */
         ApiResponse_EntryCreateResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["EntryCreateResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExportCancelResponse] */
         ApiResponse_ExportCancelResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExportCancelResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExportStatusResponse] */
         ApiResponse_ExportStatusResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExportStatusResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExternalPreviewRead] */
         ApiResponse_ExternalPreviewRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExternalPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExternalSelectionRead] */
         ApiResponse_ExternalSelectionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExternalSelectionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExternalSelectionRemoved] */
         ApiResponse_ExternalSelectionRemoved_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExternalSelectionRemoved"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExternalSelectionResult] */
         ApiResponse_ExternalSelectionResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExternalSelectionResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExtractionBatchDetail] */
         ApiResponse_ExtractionBatchDetail_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExtractionBatchDetail"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExtractionExportCancelResponse] */
         ApiResponse_ExtractionExportCancelResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExtractionExportCancelResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExtractionExportPreviewRead] */
         ApiResponse_ExtractionExportPreviewRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExtractionExportPreviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExtractionExportStatusResponse] */
         ApiResponse_ExtractionExportStatusResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExtractionExportStatusResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ExtractionJobStatusResponse] */
         ApiResponse_ExtractionJobStatusResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ExtractionJobStatusResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[HitlConfigRead] */
         ApiResponse_HitlConfigRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["HitlConfigRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ImportRunRead] */
         ApiResponse_ImportRunRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ImportRunRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[LlmConnectionDeleteResult] */
         ApiResponse_LlmConnectionDeleteResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["LlmConnectionDeleteResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[LlmConnectionRead] */
         ApiResponse_LlmConnectionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["LlmConnectionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[LlmConnectionVerifyResult] */
         ApiResponse_LlmConnectionVerifyResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["LlmConnectionVerifyResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[LlmEngineRead] */
         ApiResponse_LlmEngineRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["LlmEngineRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ManagerReviewVisibilityRead] */
         ApiResponse_ManagerReviewVisibilityRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ManagerReviewVisibilityRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[MatchFilesResult] */
         ApiResponse_MatchFilesResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["MatchFilesResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[MethodsFactsRead] */
         ApiResponse_MethodsFactsRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["MethodsFactsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -3697,835 +3697,835 @@ export interface components {
         ApiResponse_NoneType_: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[OAuthConnectionRead] */
         ApiResponse_OAuthConnectionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["OAuthConnectionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[OAuthConsentDecisionRead] */
         ApiResponse_OAuthConsentDecisionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["OAuthConsentDecisionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[OAuthConsentRequestRead] */
         ApiResponse_OAuthConsentRequestRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["OAuthConsentRequestRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[OpenHITLSessionResponse] */
         ApiResponse_OpenHITLSessionResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["OpenHITLSessionResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[OverlapFlagRead] */
         ApiResponse_OverlapFlagRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["OverlapFlagRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ParserSettingsRead] */
         ApiResponse_ParserSettingsRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ParserSettingsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[PersonalAccessTokenCreated] */
         ApiResponse_PersonalAccessTokenCreated_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["PersonalAccessTokenCreated"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[PersonalAccessTokenRead] */
         ApiResponse_PersonalAccessTokenRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["PersonalAccessTokenRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[PortableTemplate] */
         ApiResponse_PortableTemplate_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["PortableTemplate"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[PrismaCountsRead] */
         ApiResponse_PrismaCountsRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["PrismaCountsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ProjectAiContextRead] */
         ApiResponse_ProjectAiContextRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ProjectAiContextRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ProjectArchiveRead] */
         ApiResponse_ProjectArchiveRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ProjectArchiveRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ProjectDeleteRead] */
         ApiResponse_ProjectDeleteRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ProjectDeleteRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ProjectDetailsRead] */
         ApiResponse_ProjectDetailsRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ProjectDetailsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ProjectOverviewRead] */
         ApiResponse_ProjectOverviewRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[QualitySummaryRead] */
         ApiResponse_QualitySummaryRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["QualitySummaryRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ReconciliationRead] */
         ApiResponse_ReconciliationRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ReconciliationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RepublishTemplateVersionResponse] */
         ApiResponse_RepublishTemplateVersionResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RepublishTemplateVersionResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RestoreVersionResponse] */
         ApiResponse_RestoreVersionResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RestoreVersionResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ReviewerDecisionResponse] */
         ApiResponse_ReviewerDecisionResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ReviewerDecisionResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RisImportResult] */
         ApiResponse_RisImportResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RisImportResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunDetailResponse] */
         ApiResponse_RunDetailResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunDetailResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunReadyStateResponse] */
         ApiResponse_RunReadyStateResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunReadyStateResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunReviewersResponse] */
         ApiResponse_RunReviewersResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunReviewersResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunSummaryResponse] */
         ApiResponse_RunSummaryResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunSummaryResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunViewInstance] */
         ApiResponse_RunViewInstance_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunViewInstance"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[RunViewResponse] */
         ApiResponse_RunViewResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunViewResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningAiStateRead] */
         ApiResponse_ScreeningAiStateRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningAiStateRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningAssignmentRead] */
         ApiResponse_ScreeningAssignmentRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningAssignmentRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningCalibrationRead] */
         ApiResponse_ScreeningCalibrationRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningCalibrationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningConfigRead] */
         ApiResponse_ScreeningConfigRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningConfigRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningEnrollResult] */
         ApiResponse_ScreeningEnrollResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningEnrollResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[ScreeningRecordsRead] */
         ApiResponse_ScreeningRecordsRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["ScreeningRecordsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[SectionDeleteResponse] */
         ApiResponse_SectionDeleteResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["SectionDeleteResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[SectionRead] */
         ApiResponse_SectionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["SectionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[StudiesRead] */
         ApiResponse_StudiesRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["StudiesRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[StudyRead] */
         ApiResponse_StudyRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["StudyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TakeOverDraftLockResponse] */
         ApiResponse_TakeOverDraftLockResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TakeOverDraftLockResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateActiveVersionRead] */
         ApiResponse_TemplateActiveVersionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateActiveVersionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateConfigDiffRead] */
         ApiResponse_TemplateConfigDiffRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateConfigDiffRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateConfigStatusRead] */
         ApiResponse_TemplateConfigStatusRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateConfigStatusRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateDeleteResponse] */
         ApiResponse_TemplateDeleteResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateDeleteResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateFieldDeleteResponse] */
         ApiResponse_TemplateFieldDeleteResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateFieldDeleteResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateFieldRead] */
         ApiResponse_TemplateFieldRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateFieldRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateFieldReorderResponse] */
         ApiResponse_TemplateFieldReorderResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateFieldReorderResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateInstructionRead] */
         ApiResponse_TemplateInstructionRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateInstructionRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[TemplateVersionHistoryRead] */
         ApiResponse_TemplateVersionHistoryRead_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["TemplateVersionHistoryRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[Union[RunSummaryResponse, NoneType]] */
         ApiResponse_Union_RunSummaryResponse__NoneType__: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["RunSummaryResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4533,70 +4533,70 @@ export interface components {
         ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__FetchItemsResponse__FetchAttachmentsResponse__DownloadAttachmentResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["SaveCredentialsResponse"] | components["schemas"]["TestConnectionResponse"] | components["schemas"]["ListCollectionsResponse"] | components["schemas"]["FetchItemsResponse"] | components["schemas"]["FetchAttachmentsResponse"] | components["schemas"]["DownloadAttachmentResponse"] | components["schemas"]["SyncCollectionResponse"] | components["schemas"]["SyncStatusResponse"] | components["schemas"]["SyncRetryFailedResponse"] | components["schemas"]["SyncItemResultsResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[UpdateTemplateActiveResponse] */
         ApiResponse_UpdateTemplateActiveResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["UpdateTemplateActiveResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[UpdateTemplateInstructionResponse] */
         ApiResponse_UpdateTemplateInstructionResponse_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["UpdateTemplateInstructionResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
         /** ApiResponse[UserEngineClearResult] */
         ApiResponse_UserEngineClearResult_: {
-            /** @description Dados da resposta */
+            /** @description Response data */
             data?: components["schemas"]["UserEngineClearResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4604,19 +4604,19 @@ export interface components {
         ApiResponse_list_AISuggestionHistoryItem__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["AISuggestionHistoryItem"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4624,19 +4624,19 @@ export interface components {
         ApiResponse_list_ArticleFileListItem__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["ArticleFileListItem"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4644,19 +4644,19 @@ export interface components {
         ApiResponse_list_ArticleRunRef__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["ArticleRunRef"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4664,19 +4664,19 @@ export interface components {
         ApiResponse_list_ExtractionBatchSummary__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["ExtractionBatchSummary"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4684,19 +4684,19 @@ export interface components {
         ApiResponse_list_GlobalTemplateSummaryRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["GlobalTemplateSummaryRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4704,19 +4704,19 @@ export interface components {
         ApiResponse_list_LlmConnectionRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["LlmConnectionRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4724,19 +4724,19 @@ export interface components {
         ApiResponse_list_OAuthConnectionRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["OAuthConnectionRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4744,19 +4744,19 @@ export interface components {
         ApiResponse_list_PersonalAccessTokenRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["PersonalAccessTokenRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4764,19 +4764,19 @@ export interface components {
         ApiResponse_list_ProjectTemplateRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["ProjectTemplateRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4784,19 +4784,19 @@ export interface components {
         ApiResponse_list_ProviderRead__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: components["schemas"]["ProviderRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4804,19 +4804,19 @@ export interface components {
         ApiResponse_list_UUID__: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: string[] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4824,7 +4824,7 @@ export interface components {
         ApiResponse_list_dict_str__Any___: {
             /**
              * Data
-             * @description Dados da resposta
+             * @description Response data
              */
             data?: {
                 [key: string]: unknown;
@@ -4833,12 +4833,12 @@ export interface components {
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
              * Ok
-             * @description Indica se a operacao foi bem-sucedida
+             * @description Whether the operation succeeded
              */
             ok: boolean;
             /**
              * Trace Id
-             * @description rastreamento
+             * @description Trace identifier
              */
             trace_id?: string | null;
         };
@@ -4884,7 +4884,7 @@ export interface components {
         };
         /**
          * ArticleFileListItem
-         * @description Item de lista de files de um article (document switcher).
+         * @description Item in an article's file list (document switcher).
          */
         ArticleFileListItem: {
             /** Bytes */
@@ -4917,7 +4917,7 @@ export interface components {
         };
         /**
          * ArticleFileResponse
-         * @description Response de file de article.
+         * @description Article file response.
          */
         ArticleFileResponse: {
             /**
@@ -5249,7 +5249,7 @@ export interface components {
         };
         /**
          * ConfirmUploadRequest
-         * @description Request for confirmar upload.
+         * @description Request to confirm an upload.
          */
         ConfirmUploadRequest: {
             /**
@@ -5540,7 +5540,7 @@ export interface components {
         };
         /**
          * DownloadAttachmentResponse
-         * @description Response de download de attachment.
+         * @description Attachment download response.
          */
         DownloadAttachmentResponse: {
             /** Base64 */
@@ -5866,7 +5866,7 @@ export interface components {
         };
         /**
          * ExportCancelResponse
-         * @description Response do cancelamento do job.
+         * @description Response for cancelling the job.
          */
         ExportCancelResponse: {
             /** Cancelled */
@@ -5890,55 +5890,55 @@ export interface components {
         };
         /**
          * ExportProgress
-         * @description Progresso do export (optional).
+         * @description Export progress (optional).
          */
         ExportProgress: {
             /**
              * Current
-             * @description Item atual
+             * @description Current item
              */
             current: number;
             /**
              * Stage
-             * @description Etapa: metadata, files, etc.
+             * @description Stage: metadata, files, etc.
              */
             stage: string;
             /**
              * Total
-             * @description Total de itens
+             * @description Total number of items
              */
             total: number;
         };
         /**
          * ExportRequest
-         * @description Request for iniciar exportacao de articles.
+         * @description Request to start an article export.
          */
         ExportRequest: {
             /**
              * Article Ids
-             * @description IDs of the articles a exportar
+             * @description IDs of the articles to export
              */
             article_ids: string[];
             /**
              * File Scope
-             * @description Escopo de files: none, main_only, all
+             * @description File scope: none, main_only, all
              */
             file_scope: string;
             /**
              * Formats
-             * @description Formatos: csv, ris, rdf (um or mais)
+             * @description Formats: csv, ris, rdf (one or more)
              */
             formats: string[];
             /**
              * Project Id
              * Format: uuid
-             * @description project
+             * @description Project ID
              */
             project_id: string;
         };
         /**
          * ExportStatusResponse
-         * @description Response do status do job de export.
+         * @description Response with the export job status.
          */
         ExportStatusResponse: {
             /** Download Url */
@@ -6554,7 +6554,7 @@ export interface components {
         };
         /**
          * FetchAttachmentsResponse
-         * @description Response de buscar attachments.
+         * @description Response for fetching attachments.
          */
         FetchAttachmentsResponse: {
             /** Attachments */
@@ -6564,7 +6564,7 @@ export interface components {
         };
         /**
          * FetchItemsResponse
-         * @description Response de buscar items.
+         * @description Response for fetching items.
          */
         FetchItemsResponse: {
             /**
@@ -6824,7 +6824,7 @@ export interface components {
         };
         /**
          * ListCollectionsResponse
-         * @description Response de listar collections.
+         * @description Response for listing collections.
          */
         ListCollectionsResponse: {
             /** Collections */
@@ -10051,7 +10051,7 @@ export interface components {
         };
         /**
          * SectionExtractionRequest
-         * @description Request for extraction de section.
+         * @description Section extraction request.
          */
         SectionExtractionRequest: {
             /**
@@ -11210,7 +11210,7 @@ export interface components {
         };
         /**
          * TestConnectionResponse
-         * @description Response de teste de conexao.
+         * @description Connection test response.
          */
         TestConnectionResponse: {
             /**
@@ -11319,7 +11319,7 @@ export interface components {
         };
         /**
          * ZoteroAction
-         * @description Acoes disponiveis for Zotero.
+         * @description Actions available for Zotero.
          * @enum {string}
          */
         ZoteroAction: "save-credentials" | "test-connection" | "list-collections" | "fetch-items" | "fetch-attachments" | "download-attachment" | "sync-collection" | "sync-status" | "sync-retry-failed" | "sync-item-result";

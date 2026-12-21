@@ -1,12 +1,12 @@
 """
 Zotero Import Endpoint.
 
-Endpoints for integracao with Zotero:
+Endpoints for the Zotero integration:
 - Save credentials
-- Testar conexao
-- Listar collections
-- Buscar items
-- Download de attachments
+- Test the connection
+- List collections
+- Fetch items
+- Download attachments
 """
 
 from enum import StrEnum
@@ -59,7 +59,7 @@ logger = get_logger(__name__)
 
 
 class ZoteroAction(StrEnum):
-    """Acoes disponiveis for Zotero."""
+    """Actions available for Zotero."""
 
     SAVE_CREDENTIALS = "save-credentials"
     TEST_CONNECTION = "test-connection"
@@ -89,8 +89,8 @@ async def _assert_project_member(db: AsyncSession, project_id: UUID, user_sub: s
 @router.post(
     "/{action}",
     response_model=ApiResponse[ZoteroActionData],
-    summary="Executar acao Zotero",
-    description="Endpoint unificado for todas as acoes de integracao with Zotero.",
+    summary="Run Zotero action",
+    description="Unified endpoint for all Zotero integration actions.",
 )
 @limiter.limit("120/minute")
 async def zotero_action(
@@ -102,14 +102,14 @@ async def zotero_action(
     body: dict[str, Any] | None = None,
 ) -> ApiResponse[ZoteroActionData]:
     """
-    Executa uma acao de integracao with Zotero.
+    Run a Zotero integration action.
 
     Args:
-        action: Tipo de acao a executar.
-        body: Dados especificos da acao.
+        action: Type of action to run.
+        body: Action-specific data.
 
     Returns:
-        ApiResponse with resultado da acao.
+        ApiResponse with the action result.
     """
     trace_id = getattr(request.state, "trace_id", None)
     service = ZoteroService(db=db, user_id=user.sub)

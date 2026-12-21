@@ -1,15 +1,15 @@
 /**
- * Tipos TypeScript para Articles
+ * TypeScript types for Articles
  *
  * Based on Supabase generated types for consistency
- * e type safety em toda a aplicação.
+ * and type safety across the application.
  */
 
 import type {Database} from '@/integrations/supabase/types';
 
 /**
- * Tipo base de Article do banco de dados
- * Usa o tipo gerado do Supabase para garantir type safety
+ * Base Article type from the database
+ * Uses the generated Supabase type to guarantee type safety
  */
 export type Article = Database['public']['Tables']['articles']['Row'];
 

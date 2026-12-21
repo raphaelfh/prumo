@@ -50,7 +50,7 @@ interface AllModelsSectionsParams {
 }
 
 /**
- * Tipo de retorno do hook
+ * Return type of the hook
  */
 export interface UseBatchAllModelsSectionsExtractionReturn {
   extractAllSectionsForAllModels: (params: AllModelsSectionsParams) => Promise<void>;
@@ -120,7 +120,7 @@ export function useBatchAllModelsSectionsExtraction(options?: {
         let totalTokensUsed = 0;
         let totalDurationMs = 0;
 
-        // Processar cada modelo sequencialmente
+        // Process each model sequentially
         for (const [i, model] of models.entries()) {
             console.warn(`[useBatchAllModelsSectionsExtraction] Processing model ${i + 1}/${models.length}`, {
             entryName: model.entryName,

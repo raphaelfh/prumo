@@ -1,8 +1,8 @@
 """
 Read Models (CQRS).
 
-DTOs otimizados for leitura with data desnormalizados.
-Usados for queries complexas with JOINs.
+DTOs optimized for reads, with denormalized data.
+Used for complex queries with JOINs.
 """
 
 from app.schemas.read_models.article import ArticleDetailReadModel, ArticleListReadModel

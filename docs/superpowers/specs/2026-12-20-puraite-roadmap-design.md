@@ -1,12 +1,12 @@
 ---
-status: approved
-last_reviewed: 2026-12-20
+status: shipped
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 
 # Review continuity roadmap (Puraite review follow-up) — design
 
-> **Status:** Approved 2026-12-20 (owner; spec gate reconciled, §9) · Owner: @raphaelfh ·
+> **Status:** Approved 2026-12-20 (owner; spec gate reconciled, §9); all eleven slices shipped 2026-12-20/21 (#1106–#1117) · Owner: @raphaelfh ·
 > Sources: [`puraite-ux-review.md`](../../reference/puraite-ux-review.md)
 > ("the review") and
 > [`puraite-benchmark.md`](../../reference/puraite-benchmark.md). Builds on the

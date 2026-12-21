@@ -1,7 +1,7 @@
 """
 API v1 Router.
 
-Agrega todas as rotas da API v1.
+Aggregates all API v1 routes.
 """
 
 from fastapi import APIRouter

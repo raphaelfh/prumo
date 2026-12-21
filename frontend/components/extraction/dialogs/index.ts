@@ -1,5 +1,5 @@
 /**
- * Exportações centralizadas dos dialogs de extração
+ * Centralized exports of the extraction dialogs
  */
 
 ;

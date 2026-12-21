@@ -1,7 +1,7 @@
 """
 Article Read Models.
 
-DTOs otimizados for listagem and detalhes de articles.
+DTOs optimized for article listings and details.
 """
 
 from datetime import datetime
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ArticleFileReadModel(BaseModel):
-    """Arquivo de article for leitura."""
+    """Article file for reading."""
 
     id: UUID
     file_type: str
@@ -23,9 +23,9 @@ class ArticleFileReadModel(BaseModel):
 
 class ArticleListReadModel(BaseModel):
     """
-    Artigo for listagem.
+    Article for listings.
 
-    Inclui data desnormalizados for evitar N+1 queries.
+    Includes denormalized data to avoid N+1 queries.
     """
 
     id: UUID
@@ -33,15 +33,15 @@ class ArticleListReadModel(BaseModel):
     authors: str | None = None
     publication_year: int | None = None
 
-    # Dados do project (JOIN)
+    # Project data (JOIN)
     project_id: UUID
     project_name: str | None = None
 
-    # Contagens (aggregations)
+    # Counts (aggregations)
     files_count: int = 0
     extractions_count: int = 0
 
-    # Status computado
+    # Computed status
     has_pdf: bool = False
 
     # Timestamps
@@ -53,9 +53,9 @@ class ArticleListReadModel(BaseModel):
 
 class ArticleDetailReadModel(BaseModel):
     """
-    Artigo with detalhes completos.
+    Article with full details.
 
-    Inclui files and extractions.
+    Includes files and extractions.
     """
 
     id: UUID
@@ -69,20 +69,20 @@ class ArticleDetailReadModel(BaseModel):
     issue: str | None = None
     pages: str | None = None
 
-    # Dados do project
+    # Project data
     project_id: UUID
     project_name: str | None = None
     review_title: str | None = None
 
-    # Arquivos (eager loaded)
+    # Files (eager loaded)
     files: list[ArticleFileReadModel] = []
 
-    # Resumo de extractions
+    # Extraction summary
     extractions_total: int = 0
     extractions_completed: int = 0
     models_extracted: int = 0
 
-    # Status computados
+    # Computed statuses
     has_pdf: bool = False
     extraction_progress: float = 0.0  # 0-100%
     overall_status: str = "pending"  # pending, in_progress, completed
@@ -96,7 +96,7 @@ class ArticleDetailReadModel(BaseModel):
 
     @classmethod
     def compute_progress(cls, completed: int, total: int) -> float:
-        """Calcula progresso percentual."""
+        """Compute the progress percentage."""
         if total == 0:
             return 0.0
         return round((completed / total) * 100, 1)
@@ -106,7 +106,7 @@ class ArticleDetailReadModel(BaseModel):
         cls,
         extraction_progress: float,
     ) -> str:
-        """Computa status geral do article."""
+        """Compute the overall article status."""
         if extraction_progress == 0:
             return "pending"
         if extraction_progress >= 100:

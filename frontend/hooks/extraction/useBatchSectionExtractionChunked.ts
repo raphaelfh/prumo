@@ -53,7 +53,7 @@ type BatchSectionExtractionParams =
   };
 
 /**
- * Tipo de retorno do hook
+ * Return type of the hook
  */
 export interface UseBatchSectionExtractionChunkedReturn {
   extractAllSections: (request: BatchSectionExtractionParams) => Promise<void>;
@@ -199,7 +199,7 @@ export function useBatchSectionExtractionChunked(options?: {
 
       return doExtract()
         .catch((err: unknown) => {
-          console.error('[useBatchSectionExtractionChunked] Erro capturado', {
+          console.error('[useBatchSectionExtractionChunked] Caught error', {
             error: err instanceof Error ? err.message : String(err),
             name: err instanceof Error ? err.name : 'Unknown',
             stack: err instanceof Error ? err.stack : undefined,

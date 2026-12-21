@@ -58,7 +58,7 @@ describe('Project Structure Validation', () => {
     expect(typeof mockField.sort_order).toBe('number');
   });
 
-  it('deve validar framework CHARMS', () => {
+  it('should validate the CHARMS framework', () => {
     const charmsFramework = 'CHARMS';
     const expectedSections = [
       'source_of_data',

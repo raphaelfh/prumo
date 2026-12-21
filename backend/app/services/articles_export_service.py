@@ -1,8 +1,8 @@
 """
 Articles Export Service.
 
-Constroi export de articles em CSV, RIS and RDF; monta ZIP with opcao de files;
-faz upload for storage and retorna URL assinada.
+Builds article exports as CSV, RIS and RDF; assembles a ZIP with an option to include files;
+uploads it to storage and returns a signed URL.
 """
 
 import csv
@@ -23,7 +23,7 @@ from app.repositories.project_repository import ProjectMemberRepository
 
 
 def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
-    """Gera nome de pasta: id_sanitized_title. Remove caracteres invalids."""
+    """Build a folder name: id_sanitized_title. Strips invalid characters."""
     safe = (title or "").strip()
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", safe)[:80].strip() or "article"
     safe = re.sub(r"\s+", "_", safe)
@@ -31,7 +31,7 @@ def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
 
 
 def _authors_ris(authors: list[str] | None) -> list[str]:
-    """Formata autores for RIS (AU - um por linha)."""
+    """Format authors for RIS (AU - one per line)."""
     if not authors:
         return []
     out = []
@@ -43,7 +43,7 @@ def _authors_ris(authors: list[str] | None) -> list[str]:
 
 
 def _build_csv(articles: list[Article]) -> bytes:
-    """Gera CSV with colunas: title, authors, publication_year, journal_title, doi, pmid, keywords, abstract."""
+    """Generate a CSV with columns: title, authors, publication_year, journal_title, doi, pmid, keywords, abstract."""
     buf = io.StringIO()
     writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL)
     writer.writerow(
@@ -75,7 +75,7 @@ def _build_csv(articles: list[Article]) -> bytes:
 
 
 def _build_ris(articles: list[Article]) -> bytes:
-    """Gera RIS: TY, TI, AU, PY, JO, AB, DO, AN, ER por registro."""
+    """Generate RIS: TY, TI, AU, PY, JO, AB, DO, AN, ER per record."""
     lines: list[str] = []
     for a in articles:
         lines.append("TY  - JOUR")
@@ -97,8 +97,8 @@ def _build_ris(articles: list[Article]) -> bytes:
 
 
 def _build_rdf(articles: list[Article]) -> bytes:
-    """Gera RDF minimo compativel with Zotero (Bibliontology-style)."""
-    # Namespace and documento RDF minimo for importacao Zotero
+    """Generate minimal RDF compatible with Zotero (Bibliontology-style)."""
+    # Namespaces and minimal RDF document for Zotero import
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"',
@@ -134,7 +134,7 @@ def _xml_esc(s: str) -> str:
 
 class ArticlesExportService(LoggerMixin):
     """
-    Service de exportacao de articles (CSV, RIS, RDF) with opcao de files.
+    Article export service (CSV, RIS, RDF) with an option to include files.
     """
 
     def __init__(
@@ -162,7 +162,7 @@ class ArticlesExportService(LoggerMixin):
         *,
         include_files: bool = True,
     ) -> list[Article]:
-        """Carrega articles por IDs in the project; verifica permissao via project_id."""
+        """Load articles by IDs within the project; checks permission via project_id."""
         repo = self._articles_repo()
         return await repo.get_by_ids(
             article_ids,
@@ -179,7 +179,7 @@ class ArticlesExportService(LoggerMixin):
         job_id: str | None = None,  # noqa: ARG002
     ) -> tuple[bytes, str, str, list[dict[str, Any]]]:
         """
-        Executa export sincrono: gera conteudo (CSV/RIS/RDF and optionalmente ZIP with files).
+        Run a synchronous export: generates the content (CSV/RIS/RDF and optionally a ZIP with files).
         Return (content_bytes, content_type, suggested_filename, skipped_files).
         """
         articles = await self.get_articles_for_export(
@@ -194,7 +194,7 @@ class ArticlesExportService(LoggerMixin):
         bucket = "articles"
 
         if file_scope == "none":
-            # Apenas metadata: um or mais files; se um formato, retorna direto
+            # Metadata only: one or more files; with a single format, return it directly
             if len(formats) == 1:
                 fmt = formats[0].lower()
                 if fmt == "csv":
@@ -206,7 +206,7 @@ class ArticlesExportService(LoggerMixin):
                 if fmt == "rdf":
                     content = _build_rdf(articles)
                     return content, "application/rdf+xml", "articles_export.rdf", []
-            # Multiplos formatos -> ZIP
+            # Multiple formats -> ZIP
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 if "csv" in [f.lower() for f in formats]:
@@ -217,11 +217,11 @@ class ArticlesExportService(LoggerMixin):
                     zf.writestr("articles_export.rdf", _build_rdf(articles))
             return buf.getvalue(), "application/zip", "articles_export.zip", []
 
-        # file_scope main_only or all: sempre ZIP
+        # file_scope main_only or all: always a ZIP
         zip_buf = io.BytesIO()
         with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
             if file_scope == "main_only":
-                # Flat: metadata files + um file por article (main)
+                # Flat: metadata files + one file per article (main)
                 if "csv" in [f.lower() for f in formats]:
                     zf.writestr("articles_export.csv", _build_csv(articles))
                 if "ris" in [f.lower() for f in formats]:
@@ -253,7 +253,7 @@ class ArticlesExportService(LoggerMixin):
                             )
                     # else: article without main file -> metadata only, no error
             else:
-                # all: pasta por article id_sanitized_title
+                # all: one folder per article, named id_sanitized_title
                 for art in articles:
                     folder = _sanitize_folder_name(art.title, art.id)
                     if "csv" in [f.lower() for f in formats]:
@@ -294,7 +294,7 @@ class ArticlesExportService(LoggerMixin):
         job_id: str,
     ) -> dict[str, Any]:
         """
-        Executa export and faz upload do ZIP for storage; retorna download_url, expires_at, skipped_files.
+        Run the export and upload the ZIP to storage; returns download_url, expires_at, skipped_files.
         """
         content, _ct, _name, skipped = await self.run_export(
             project_id, article_ids, formats, file_scope, job_id=job_id

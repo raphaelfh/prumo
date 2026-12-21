@@ -1,6 +1,6 @@
+import {t} from '@/lib/copy';
 import {
     EXTENSION_TO_FORMAT,
-    FILE_ERROR_MESSAGES,
     FILE_FORMATS,
     FILE_UPLOAD_CONFIG,
     type FileFormat,
@@ -40,7 +40,7 @@ export function validateFile(file: File | null): FileValidationResult {
   if (!file) {
     return {
       valid: false,
-      error: FILE_ERROR_MESSAGES.NO_FILE_SELECTED
+      error: t('articles', 'fileErrorNoFile')
     };
   }
 
@@ -48,7 +48,7 @@ export function validateFile(file: File | null): FileValidationResult {
   if (file.size > FILE_UPLOAD_CONFIG.MAX_SIZE_BYTES) {
     return {
       valid: false,
-      error: FILE_ERROR_MESSAGES.FILE_TOO_LARGE
+      error: t('articles', 'fileErrorTooLarge').replace('{{max}}', String(FILE_UPLOAD_CONFIG.MAX_SIZE_MB))
     };
   }
 
@@ -63,7 +63,7 @@ export function validateFile(file: File | null): FileValidationResult {
     if (!isValidType) {
       return {
         valid: false,
-          error: `${FILE_ERROR_MESSAGES.INVALID_TYPE}. Allowed types: ${FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(', ')}`
+          error: `${t('articles', 'fileErrorInvalidType')}. ${t('articles', 'fileErrorAllowedTypes').replace('{{types}}', FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(', '))}`
       };
     }
   }

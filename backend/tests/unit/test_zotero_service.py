@@ -1,10 +1,10 @@
 """
 Unit tests for ZoteroService.
 
-Testa funcionalidades de integração com Zotero:
-- Criptografia de credenciais
-- Comunicação com API Zotero
-- Download de attachments
+Tests Zotero integration functionality:
+- Credential encryption
+- Communication with the Zotero API
+- Attachment downloads
 """
 
 import base64
@@ -46,7 +46,7 @@ def _wire_stream(mock_client, mock_response):
 
 @pytest.fixture
 def mock_db():
-    """Mock da sessão de banco."""
+    """Mock database session."""
     return AsyncMock(spec=AsyncSession)
 
 
@@ -59,7 +59,7 @@ def mock_repo():
 
 @pytest.fixture
 def zotero_service(mock_db, mock_repo):
-    """Fixture do ZoteroService com mocks."""
+    """ZoteroService fixture with mocks."""
     with patch("app.services.zotero_service.ZoteroIntegrationRepository") as mock_repo_class:
         mock_repo_class.return_value = mock_repo
         service = ZoteroService(
@@ -71,10 +71,10 @@ def zotero_service(mock_db, mock_repo):
 
 
 class TestZoteroServiceEncryption:
-    """Testes de criptografia de credenciais."""
+    """Credential encryption tests."""
 
     def test_encrypt_decrypt_roundtrip(self, zotero_service):
-        """Testa que encrypt/decrypt funciona corretamente."""
+        """Test that encrypt/decrypt works correctly."""
         original_text = "my-secret-api-key"
 
         encrypted = zotero_service._encrypt(original_text)
@@ -84,7 +84,7 @@ class TestZoteroServiceEncryption:
         assert encrypted != original_text
 
     def test_fernet_is_cached(self, zotero_service):
-        """Testa que o Fernet é cacheado."""
+        """Test that the Fernet instance is cached."""
         fernet1 = zotero_service.fernet
         fernet2 = zotero_service.fernet
 
@@ -95,7 +95,7 @@ class TestZoteroServiceEncryption:
         mock_db,
         mock_repo,  # noqa: ARG002
     ):
-        """Testa que usuários diferentes têm chaves diferentes."""
+        """Test that different users get different keys."""
         with patch("app.services.zotero_service.ZoteroIntegrationRepository"):
             service1 = ZoteroService(db=mock_db, user_id="user-1")
             service2 = ZoteroService(db=mock_db, user_id="user-2")
@@ -108,12 +108,12 @@ class TestZoteroServiceEncryption:
 
 
 class TestZoteroServiceCredentials:
-    """Testes de gerenciamento de credenciais."""
+    """Credential management tests."""
 
     @pytest.mark.asyncio
     async def test_save_credentials_success(self, zotero_service, mock_repo):
-        """Testa salvamento de credenciais."""
-        # Configurar mock para retornar dados do upsert
+        """Test saving credentials."""
+        # Configure the mock to return the upsert data
         mock_integration = MagicMock()
         mock_integration.id = "integration-uuid"
         mock_repo.upsert = AsyncMock(return_value=mock_integration)
@@ -129,7 +129,7 @@ class TestZoteroServiceCredentials:
 
     @pytest.mark.asyncio
     async def test_save_credentials_invalid_library_type(self, zotero_service):
-        """Testa erro com library_type inválido."""
+        """Test error with an invalid library_type."""
         with pytest.raises(ValueError, match="library_type must be"):
             await zotero_service.save_credentials(
                 zotero_user_id="12345",
@@ -139,7 +139,7 @@ class TestZoteroServiceCredentials:
 
     @pytest.mark.asyncio
     async def test_get_credentials_success(self, zotero_service, mock_repo):
-        """Testa busca de credenciais."""
+        """Test fetching credentials."""
         encrypted_key = zotero_service._encrypt("my-api-key")
 
         mock_integration = MagicMock()
@@ -157,7 +157,7 @@ class TestZoteroServiceCredentials:
 
     @pytest.mark.asyncio
     async def test_get_credentials_not_found(self, zotero_service, mock_repo):
-        """Testa erro quando credenciais não encontradas."""
+        """Test error when credentials are not found."""
         mock_repo.get_by_user = AsyncMock(return_value=None)
 
         with pytest.raises(ValueError, match="Credentials not found"):
@@ -165,11 +165,11 @@ class TestZoteroServiceCredentials:
 
 
 class TestZoteroServiceAPI:
-    """Testes de comunicação com API Zotero."""
+    """Zotero API communication tests."""
 
     @pytest.mark.asyncio
     async def test_test_connection_success(self, zotero_service, mock_repo):
-        """Testa conexão bem-sucedida."""
+        """Test successful connection."""
         encrypted_key = zotero_service._encrypt("valid-api-key")
 
         # Mock _get_credentials
@@ -203,7 +203,7 @@ class TestZoteroServiceAPI:
 
     @pytest.mark.asyncio
     async def test_test_connection_invalid_key(self, zotero_service, mock_repo):
-        """Testa conexão com API key inválida."""
+        """Test connection with an invalid API key."""
         encrypted_key = zotero_service._encrypt("invalid-key")
 
         mock_integration = MagicMock()
@@ -228,7 +228,7 @@ class TestZoteroServiceAPI:
 
     @pytest.mark.asyncio
     async def test_list_collections(self, zotero_service, mock_repo):
-        """Testa listagem de collections."""
+        """Test listing collections."""
         encrypted_key = zotero_service._encrypt("api-key")
 
         mock_integration = MagicMock()
@@ -256,7 +256,7 @@ class TestZoteroServiceAPI:
 
     @pytest.mark.asyncio
     async def test_fetch_items(self, zotero_service, mock_repo):
-        """Testa busca de items."""
+        """Test fetching items."""
         encrypted_key = zotero_service._encrypt("api-key")
 
         mock_integration = MagicMock()
@@ -328,11 +328,11 @@ class TestZoteroServiceAPI:
 
 
 class TestZoteroServiceDownload:
-    """Testes de download de attachments."""
+    """Attachment download tests."""
 
     @pytest.mark.asyncio
     async def test_download_attachment_success(self, zotero_service, mock_repo):
-        """Testa download bem-sucedido."""
+        """Test successful download."""
         encrypted_key = zotero_service._encrypt("api-key")
 
         mock_integration = MagicMock()
@@ -359,7 +359,7 @@ class TestZoteroServiceDownload:
         assert result["content_type"] == "application/pdf"
         assert result["size"] == len(pdf_content)
 
-        # Verificar que o base64 decodifica corretamente
+        # Verify that the base64 decodes correctly
         decoded = base64.b64decode(result["base64"])
         assert decoded == pdf_content
 
@@ -390,7 +390,7 @@ class TestZoteroServiceDownload:
             )
             _wire_stream(mock_client, mock_response)
 
-            with pytest.raises(ValueError, match="muito grande"):
+            with pytest.raises(ValueError, match="too large"):
                 await zotero_service.download_attachment("ATT123")
 
         # Crossed 50MB after the 6th 10MB chunk; must not have drained all 100.
@@ -423,7 +423,7 @@ class TestZoteroServiceDownload:
             )
             _wire_stream(mock_client, mock_response)
 
-            with pytest.raises(ValueError, match="muito grande"):
+            with pytest.raises(ValueError, match="too large"):
                 await zotero_service.download_attachment("ATT123")
 
         assert counter["count"] == 0  # rejected before streaming the body

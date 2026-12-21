@@ -1,6 +1,6 @@
 ---
-status: draft
-last_reviewed: 2026-12-20
+status: shipped
+last_reviewed: 2026-12-21
 owner: '@raphaelfh'
 ---
 

@@ -1,7 +1,7 @@
 """
 Articles Export Schemas.
 
-Pydantic request/response for exportacao de articles (CSV, RIS, RDF).
+Pydantic request/response for article export (CSV, RIS, RDF).
 """
 
 from uuid import UUID
@@ -12,12 +12,12 @@ from pydantic import BaseModel, Field
 
 
 class ExportRequest(BaseModel):
-    """Request for iniciar exportacao de articles."""
+    """Request to start an article export."""
 
-    project_id: UUID = Field(..., description="project")
-    article_ids: list[UUID] = Field(..., description="IDs of the articles a exportar")
-    formats: list[str] = Field(..., description="Formatos: csv, ris, rdf (um or mais)")
-    file_scope: str = Field(..., description="Escopo de files: none, main_only, all")
+    project_id: UUID = Field(..., description="Project ID")
+    article_ids: list[UUID] = Field(..., description="IDs of the articles to export")
+    formats: list[str] = Field(..., description="Formats: csv, ris, rdf (one or more)")
+    file_scope: str = Field(..., description="File scope: none, main_only, all")
 
 
 # =================== RESPONSE (JSON) ===================
@@ -32,15 +32,15 @@ class SkippedFileEntry(BaseModel):
 
 
 class ExportProgress(BaseModel):
-    """Progresso do export (optional)."""
+    """Export progress (optional)."""
 
-    current: int = Field(..., description="Item atual")
-    total: int = Field(..., description="Total de itens")
-    stage: str = Field(..., description="Etapa: metadata, files, etc.")
+    current: int = Field(..., description="Current item")
+    total: int = Field(..., description="Total number of items")
+    stage: str = Field(..., description="Stage: metadata, files, etc.")
 
 
 class ExportStatusResponse(BaseModel):
-    """Response do status do job de export."""
+    """Response with the export job status."""
 
     job_id: str
     status: str = Field(
@@ -55,13 +55,13 @@ class ExportStatusResponse(BaseModel):
 
 
 class ExportStartedResponse(BaseModel):
-    """Response 202 quando export e enfileirado (async)."""
+    """202 response when the export is queued (async)."""
 
     job_id: str
     message: str | None = "Export started. Poll status for download link."
 
 
 class ExportCancelResponse(BaseModel):
-    """Response do cancelamento do job."""
+    """Response for cancelling the job."""
 
     cancelled: bool

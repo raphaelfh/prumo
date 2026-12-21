@@ -73,8 +73,8 @@ describe('Type Definitions - Article', () => {
 });
 
 describe('Type Definitions - Project', () => {
-  it('deve ter tipo Project definido corretamente', () => {
-    // Mock de Project baseado no tipo do Supabase
+  it('should have the Project type defined correctly', () => {
+    // Mock of Project based on the Supabase type
     const mockProject: Project = {
       id: 'test-project-id',
       name: 'Test Project',

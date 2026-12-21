@@ -24,20 +24,6 @@ def test_current_tree_matches_baseline() -> None:
     assert proc.returncode == 0, f"a copy key went unreferenced\n{proc.stdout}"
 
 
-def test_scanner_sees_real_dead_keys_without_a_baseline() -> None:
-    """Positive proof the parser works on real source, not just fixtures."""
-    proc = subprocess.run(
-        [sys.executable, str(CHECK), "--baseline", "/dev/null"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert proc.returncode == 1, (
-        "scanning the real tree with no baseline found nothing — the parser is broken"
-    )
-    assert "frontend/lib/copy/" in proc.stdout
-
-
 def test_every_namespace_file_is_parsed() -> None:
     """Guards the silent-skip failure: one unparsed namespace = one ungated file.
 

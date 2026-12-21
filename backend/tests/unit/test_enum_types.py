@@ -1,17 +1,17 @@
 """
-Testes para PostgreSQLEnumType e mapeamento de ENUMs.
+Tests for PostgreSQLEnumType and the ENUM mapping.
 
-Verifica que:
-1. PostgreSQLEnumType processa valores corretamente
-2. Todos os ENUMs Python estão alinhados com PostgreSQL
-3. Mapeamento POSTGRESQL_ENUM_VALUES está completo
+Verifies that:
+1. PostgreSQLEnumType processes values correctly
+2. All Python ENUMs are aligned with PostgreSQL
+3. The POSTGRESQL_ENUM_VALUES mapping is complete
 """
 
 from enum import Enum as PyEnum
 
 import pytest
 
-# Importar todos os ENUMs Python para validação
+# Import all Python ENUMs for validation
 from app.models.article import FileRole
 from app.models.base import POSTGRESQL_ENUM_VALUES, PostgreSQLEnumType
 from app.models.extraction import (
@@ -25,15 +25,15 @@ from app.models.project import ProjectMemberRole, ReviewType
 
 
 class TestPostgreSQLEnumType:
-    """Testes para o TypeDecorator PostgreSQLEnumType."""
+    """Tests for the PostgreSQLEnumType TypeDecorator."""
 
     def test_create_with_valid_enum_name(self):
-        """Verifica criação com nome de enum válido."""
+        """Verify creation with a valid enum name."""
         enum_type = PostgreSQLEnumType("extraction_run_status")
         assert enum_type.enum_name == "extraction_run_status"
 
     def test_create_with_invalid_enum_name_raises(self):
-        """Verifica que nome inválido levanta exceção."""
+        """Verify that an invalid name raises an exception."""
         with pytest.raises(ValueError) as exc_info:
             PostgreSQLEnumType("invalid_enum_name")
 
@@ -55,30 +55,30 @@ class TestPostgreSQLEnumType:
         assert result == "pending"
 
     def test_process_bind_param_with_none(self):
-        """Verifica que None é mantido."""
+        """Verify that None is preserved."""
         enum_type = PostgreSQLEnumType("extraction_run_status")
 
         result = enum_type.process_bind_param(None, None)
         assert result is None
 
     def test_process_result_value(self):
-        """Verifica que valor do banco é retornado sem modificação."""
+        """Verify that the database value is returned unmodified."""
         enum_type = PostgreSQLEnumType("extraction_run_status")
 
         result = enum_type.process_result_value("completed", None)
         assert result == "completed"
 
     def test_cache_ok_is_true(self):
-        """Verifica que cache está habilitado."""
+        """Verify that caching is enabled."""
         enum_type = PostgreSQLEnumType("extraction_run_status")
         assert enum_type.cache_ok is True
 
 
 class TestPostgreSQLEnumValuesMapping:
-    """Testes para o mapeamento POSTGRESQL_ENUM_VALUES."""
+    """Tests for the POSTGRESQL_ENUM_VALUES mapping."""
 
     def test_all_enums_are_registered(self):
-        """Verifica que todos os ENUMs esperados estão registrados."""
+        """Verify that all expected ENUMs are registered."""
         expected_enums = {
             "review_type",
             "project_member_role",
@@ -101,16 +101,16 @@ class TestPostgreSQLEnumValuesMapping:
         assert expected_enums == actual_enums
 
     def test_each_enum_has_values(self):
-        """Verifica que cada enum tem pelo menos um valor."""
+        """Verify that each enum has at least one value."""
         for enum_name, values in POSTGRESQL_ENUM_VALUES.items():
-            assert len(values) > 0, f"Enum '{enum_name}' não tem valores"
+            assert len(values) > 0, f"Enum '{enum_name}' has no values"
             assert all(isinstance(v, str) for v in values), (
-                f"Enum '{enum_name}' tem valores não-string"
+                f"Enum '{enum_name}' has non-string values"
             )
 
 
 class TestPythonEnumsMatchPostgreSQL:
-    """Testes que verificam alinhamento entre ENUMs Python e PostgreSQL."""
+    """Tests that verify alignment between Python and PostgreSQL ENUMs."""
 
     @pytest.mark.parametrize(
         "python_enum,postgres_enum_name",
@@ -128,14 +128,14 @@ class TestPythonEnumsMatchPostgreSQL:
     def test_python_enum_matches_postgresql(
         self, python_enum: type[PyEnum], postgres_enum_name: str
     ):
-        """Verifica que valores do Enum Python correspondem ao PostgreSQL."""
-        # Valores do Python
+        """Verify that Python Enum values match PostgreSQL."""
+        # Python values
         python_values = {e.value for e in python_enum}
 
-        # Valores do PostgreSQL
+        # PostgreSQL values
         postgres_values = set(POSTGRESQL_ENUM_VALUES[postgres_enum_name])
 
-        # Verificar que são iguais
+        # Verify that they are equal
         assert python_values == postgres_values, (
             f"Mismatch para {postgres_enum_name}:\n"
             f"  Python:     {sorted(python_values)}\n"
@@ -156,35 +156,35 @@ class TestPythonEnumsMatchPostgreSQL:
         ],
     )
     def test_python_enum_is_str_subclass(self, python_enum: type[PyEnum], postgres_enum_name: str):
-        """Verifica que todos os ENUMs Python herdam de str."""
+        """Verify that all Python ENUMs inherit from str."""
         assert issubclass(python_enum, str), (
-            f"{python_enum.__name__} ({postgres_enum_name}) deve herdar de str "
-            "para compatibilidade com PostgreSQL"
+            f"{python_enum.__name__} ({postgres_enum_name}) must inherit from str "
+            "for PostgreSQL compatibility"
         )
 
 
 class TestEnumDefaults:
-    """Testes para valores padrão dos ENUMs."""
+    """Tests for ENUM default values."""
 
     def test_extraction_run_status_default(self):
-        """Verifica valor padrão de ExtractionRunStatus."""
+        """Verify the default value of ExtractionRunStatus."""
         assert ExtractionRunStatus.PENDING.value == "pending"
 
     def test_file_role_default(self):
-        """Verifica valor padrão de FileRole."""
+        """Verify the default value of FileRole."""
         assert FileRole.MAIN.value == "MAIN"
 
     def test_project_member_role_default(self):
-        """Verifica valor padrão de ProjectMemberRole."""
+        """Verify the default value of ProjectMemberRole."""
         assert ProjectMemberRole.REVIEWER.value == "reviewer"
 
     def test_review_type_default(self):
-        """Verifica valor padrão de ReviewType."""
+        """Verify the default value of ReviewType."""
         assert ReviewType.INTERVENTIONAL.value == "interventional"
 
 
 class TestEnumCreationFromString:
-    """Testes de criação de ENUMs a partir de strings."""
+    """Tests for creating ENUMs from strings."""
 
     @pytest.mark.parametrize(
         "python_enum,valid_value",
@@ -200,7 +200,7 @@ class TestEnumCreationFromString:
         ],
     )
     def test_enum_from_valid_string(self, python_enum: type[PyEnum], valid_value: str):
-        """Verifica que podemos criar enum a partir de string válida."""
+        """Verify that an enum can be created from a valid string."""
         instance = python_enum(valid_value)
         assert instance.value == valid_value
 
@@ -218,7 +218,7 @@ class TestEnumCreationFromString:
         ],
     )
     def test_enum_from_invalid_string_raises(self, python_enum: type[PyEnum]):
-        """Verifica que string inválida levanta ValueError."""
+        """Verify that an invalid string raises ValueError."""
         with pytest.raises(ValueError):
             python_enum("totally_invalid_value_12345")
 

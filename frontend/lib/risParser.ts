@@ -18,7 +18,7 @@ export type RisArticleRecord = components['schemas']['RisArticleRecord'];
 const RIS_TAG_REGEX = /^([A-Z0-9]{2})\s{2}-\s(.*)$/;
 
 /**
- * Extrai o primeiro valor de um tag ou null
+ * Extracts the first value of a tag, or null
  */
 function first(record: ParsedRisRecord, tag: string): string | null {
     const arr = record.fields[tag];
@@ -28,7 +28,7 @@ function first(record: ParsedRisRecord, tag: string): string | null {
 }
 
 /**
- * Retorna todos os valores de um tag (ex.: AU, KW) como array, sem vazios
+ * Returns all values of a tag (e.g. AU, KW) as an array, without empty ones
  */
 function all(record: ParsedRisRecord, tag: string): string[] {
     const arr = record.fields[tag];
