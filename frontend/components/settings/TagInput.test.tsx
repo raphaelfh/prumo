@@ -21,10 +21,28 @@ describe('TagInput', () => {
     expect(input).toHaveAccessibleDescription('Terms that describe the review');
   });
 
-  it('draws the draft input quiet, with no size override', () => {
+  it('draws the draft input with a resting border at the compact size', () => {
     render(<TagInput addLabel="Add" items={[]} onAdd={noop} onRemove={noop} />);
-    expect(screen.getByRole('textbox')).toHaveClass('border-transparent', 'h-8', 'md:text-[13px]');
+    expect(screen.getByRole('textbox')).toHaveClass('border-input', 'h-8', 'md:text-[13px]');
     expect(screen.getByRole('textbox')).not.toHaveClass('h-7');
+  });
+
+  it('puts the add control inside the bordered field, at the right', () => {
+    render(<TagInput addLabel="Add to Keywords" items={[]} onAdd={noop} onRemove={noop} />);
+    const input = screen.getByRole('textbox');
+    const add = screen.getByRole('button', {name: 'Add to Keywords'});
+    expect(input.parentElement).toHaveClass('relative');
+    expect(input.parentElement).toContainElement(add);
+    expect(add).toHaveClass('absolute', 'right-1');
+    expect(input).toHaveClass('pr-8');
+  });
+
+  it('tints list rows by kind but keeps their text foreground, with a 24px remove target', () => {
+    render(<TagInput variant="list" listVariant="red" addLabel="Add" items={['no kids']} onAdd={noop} onRemove={noop} />);
+    const row = screen.getByText('no kids').closest('li') as HTMLElement;
+    expect(row).toHaveClass('bg-destructive/10', 'text-foreground');
+    expect(screen.getByText('no kids')).toHaveClass('text-foreground');
+    expect(screen.getByRole('button', {name: /remove/i})).toHaveClass('h-6', 'w-6');
   });
 
   it.each(['badge', 'list'] as const)('names the %s add control by addLabel and adds the trimmed draft', async (variant) => {

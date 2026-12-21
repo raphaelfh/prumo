@@ -106,23 +106,54 @@ async def test_confirm_rejects_foreign_storage_key(db_client: AsyncClient, membe
 
 
 @pytest.mark.asyncio
-async def test_confirm_does_not_swallow_enqueue_failure(
+async def test_confirm_reports_a_saved_file_whose_parse_was_not_queued(
     db_client: AsyncClient, db_session: AsyncSession, member_article
 ) -> None:
+    """The row and the object are saved, so the answer is 201 and says the parse failed."""
     project_id, _, article_id = member_article
     with patch(
         "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
-        side_effect=RuntimeError("broker down"),
+        side_effect=RuntimeError("broker down at redis://secret-host"),
     ):
         res = await db_client.post(
             f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
         )
-    assert res.status_code == 503, res.text
+    assert res.status_code == 201, res.text
+    data = res.json()["data"]
+    assert data["extractionStatus"] == "parse_failed"
+    assert "secret-host" not in (data["extractionError"] or "")
     row = (
         await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
     ).scalar_one()
     await db_session.refresh(row)
     assert row.extraction_status == "parse_failed"
+    assert "secret-host" not in (row.extraction_error or "")
+
+
+@pytest.mark.asyncio
+async def test_reparse_answers_503_when_the_parse_cannot_be_queued(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    """A retry that did not queue anything must not look like success."""
+    project_id, _, article_id = member_article
+    file = ArticleFile(
+        project_id=project_id,
+        article_id=article_id,
+        file_type="PDF",
+        storage_key=f"{project_id}/{article_id}/old.pdf",
+        extraction_status="parse_failed",
+        extraction_error="boom",
+    )
+    db_session.add(file)
+    await db_session.commit()
+    with patch(
+        "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
+        side_effect=RuntimeError("broker down"),
+    ):
+        res = await db_client.post(f"/api/v1/article-files/{file.id}/reparse")
+    assert res.status_code == 503, res.text
+    await db_session.refresh(file)
+    assert file.extraction_status == "parse_failed"
 
 
 @pytest.mark.asyncio

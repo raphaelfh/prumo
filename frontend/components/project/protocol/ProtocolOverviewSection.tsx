@@ -42,7 +42,7 @@ export function ProtocolOverviewSection({
                         >
                             <SelectTrigger
                                 id="review_type"
-                                variant="quiet"
+                                size="sm"
                                 aria-describedby={describedBy}
                                 aria-required="true"
                                 className="max-w-md"
@@ -74,7 +74,7 @@ export function ProtocolOverviewSection({
                     {({describedBy}) => (
                         <Input
                             id="review_title"
-                            variant="quiet"
+                            size="sm"
                             value={project.review_title ?? ''}
                             onChange={(e) => onChangeProject({review_title: e.target.value})}
                             placeholder={t('project', 'reviewTitlePlaceholder')}
@@ -91,7 +91,7 @@ export function ProtocolOverviewSection({
                     {({describedBy}) => (
                         <Input
                             id="original_language_title"
-                            variant="quiet"
+                            size="sm"
                             value={meta.original_language_title}
                             onChange={(e) => onChangeMeta({original_language_title: e.target.value})}
                             placeholder={t('protocol', 'originalTitlePlaceholder')}
@@ -123,7 +123,7 @@ export function ProtocolOverviewSection({
                     {({describedBy}) => (
                         <Input
                             id="condition_studied"
-                            variant="quiet"
+                            size="sm"
                             value={project.condition_studied ?? ''}
                             onChange={(e) => onChangeProject({condition_studied: e.target.value})}
                             placeholder={t('project', 'reviewConditionStudiedPlaceholder')}
@@ -136,19 +136,16 @@ export function ProtocolOverviewSection({
                     label={t('protocol', 'reviewQuestionLabel')}
                     htmlFor="protocol_review_question"
                     hint={t('protocol', 'reviewQuestionHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
                             id="protocol_review_question"
-                            variant="quiet"
+                            size="sm"
                             value={meta.review_question}
                             onChange={(e) => onChangeMeta({review_question: e.target.value})}
                             placeholder={t('protocol', 'reviewQuestionPlaceholder')}
-                            rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
                         />
                     )}
                 </SettingsRow>
@@ -156,19 +153,17 @@ export function ProtocolOverviewSection({
                     label={t('project', 'reviewRationaleLabel')}
                     htmlFor="review_rationale"
                     hint={t('project', 'reviewRationaleHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
                             id="review_rationale"
-                            variant="quiet"
+                            size="sm"
                             value={project.review_rationale ?? ''}
                             onChange={(e) => onChangeProject({review_rationale: e.target.value})}
                             placeholder={t('project', 'reviewRationalePlaceholder')}
-                            rows={5}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
+                            className="min-h-[8rem]"
                         />
                     )}
                 </SettingsRow>
@@ -176,19 +171,17 @@ export function ProtocolOverviewSection({
                     label={t('project', 'reviewContextLabel')}
                     htmlFor="review_context"
                     hint={t('project', 'reviewContextHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
                             id="review_context"
-                            variant="quiet"
+                            className="min-h-[6.5rem]"
+                            size="sm"
                             value={project.review_context ?? ''}
                             onChange={(e) => onChangeProject({review_context: e.target.value})}
                             placeholder={t('project', 'reviewContextPlaceholder')}
-                            rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
                         />
                     )}
                 </SettingsRow>
@@ -196,19 +189,17 @@ export function ProtocolOverviewSection({
                     label={t('protocol', 'checkSimilarLabel')}
                     htmlFor="check_similar"
                     hint={t('protocol', 'checkSimilarHint')}
-                    align="start"
                 >
                     {({describedBy}) => (
                         <Textarea
                             id="check_similar"
-                            variant="quiet"
+                            className="min-h-[6.5rem]"
+                            size="sm"
                             value={meta.check_similar}
                             onChange={(e) => onChangeMeta({check_similar: e.target.value})}
                             placeholder={t('protocol', 'checkSimilarPlaceholder')}
-                            rows={3}
                             disabled={disabled}
                             aria-describedby={describedBy}
-                            className="resize-none"
                         />
                     )}
                 </SettingsRow>

@@ -18,7 +18,7 @@ export const project = {
     addDialogNameLabel: 'Project Name',
     addDialogNamePlaceholder: 'e.g. Systematic Review on Type 2 Diabetes',
     addDialogDescriptionLabel: 'Description',
-    addDialogOptional: '(optional)',
+    addDialogOptional: 'optional',
     addDialogDescriptionPlaceholder: 'Brief description of the review objective...',
     addDialogCreating: 'Creating…',
     addDialogCreateProject: 'Create Project',

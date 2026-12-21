@@ -94,7 +94,7 @@ function EngineCard({
                 write({provider, model});
               }}
             >
-              <SelectTrigger id="engine-default" variant="quiet" aria-describedby={describedBy}>
+              <SelectTrigger id="engine-default" size="sm" aria-describedby={describedBy}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -121,7 +121,7 @@ function EngineCard({
       <SettingsRow label={t('llmConnections', 'modeLabel')} htmlFor={isManager ? 'engine-mode' : undefined}>
         {isManager ? (
           <Select value={read.default.mode} onValueChange={(v) => write({mode: v as 'fast' | 'verified'})}>
-            <SelectTrigger id="engine-mode" variant="quiet" className="w-32">
+            <SelectTrigger id="engine-mode" size="sm" className="w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -175,7 +175,7 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
       },
     );
   const addButton = (
-    <Button size="sm" variant="ghost" onClick={() => setAdding(true)} disabled={adding}>
+    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={adding}>
       <Plus strokeWidth={1.5} />
       {t('llmConnections', 'sharedAddButton')}
     </Button>
@@ -254,7 +254,7 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
         >
           <SettingsRow label={t('llmConnections', 'providerLabel')} htmlFor="shared-provider">
             <Select value={provider} onValueChange={setProvider}>
-              <SelectTrigger id="shared-provider" variant="quiet">
+              <SelectTrigger id="shared-provider" size="sm">
                 <SelectValue placeholder={t('llmConnections', 'providerPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
@@ -272,7 +272,7 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
           <SettingsRow label={t('llmConnections', 'labelLabel')} htmlFor="shared-label">
             <Input
               id="shared-label"
-              variant="quiet"
+              size="sm"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder={t('llmConnections', 'labelPlaceholder')}
@@ -282,7 +282,7 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
           <SettingsRow label={t('llmConnections', 'keyLabel')} htmlFor="shared-key">
             <Input
               id="shared-key"
-              variant="quiet"
+              size="sm"
               type="password"
               autoComplete="off"
               value={apiKey}

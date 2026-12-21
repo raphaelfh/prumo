@@ -320,7 +320,6 @@ export function SectionInspectorForm({
         onBlur={commitDescription}
         placeholder={t('extraction', 'inspectorDescriptionEmpty')}
         disabled={saving}
-        rows={3}
         className="text-[13px]"
       />
       <p className="mt-[3px] text-[11px] leading-snug text-muted-foreground">

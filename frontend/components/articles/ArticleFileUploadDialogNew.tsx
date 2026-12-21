@@ -53,6 +53,9 @@ interface FileWithRole {
   speed?: number;
 }
 
+/** One file's upload: not stored (message), or stored with the server's parse verdict. */
+type UploadAttempt = {stored: false; message: string} | {stored: true; parseQueued: boolean};
+
 interface ArticleFileUploadDialogNewProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -200,8 +203,8 @@ export function ArticleFileUploadDialogNew({
   };
 
   // Upload one file
-  /** Resolves to the failure message, or null once the file is stored. */
-  const uploadFile = async (fileWithRole: FileWithRole): Promise<string | null> => {
+  /** Resolves to the failure message, or to what the server said once the file is stored. */
+  const uploadFile = async (fileWithRole: FileWithRole): Promise<UploadAttempt> => {
     const { file, role } = fileWithRole;
 
     // Set status to uploading with initial progress
@@ -219,7 +222,7 @@ export function ArticleFileUploadDialogNew({
           ? {...f, status: 'error' as const, error: validation.error || t('articles', 'invalidFile')}
           : f
       ));
-      return validation.error || t('articles', 'invalidFile');
+      return {stored: false, message: validation.error || t('articles', 'invalidFile')};
     }
 
     // Update progress: validation done (5%)
@@ -234,10 +237,10 @@ export function ArticleFileUploadDialogNew({
           ? {...f, status: 'error' as const, error: t('articles', 'mainExistsError')}
           : f
       ));
-      return t('articles', 'mainExistsError');
+      return {stored: false, message: t('articles', 'mainExistsError')};
     }
 
-    if (articleId === undefined) return null; // staging never reaches here
+    if (articleId === undefined) return {stored: true, parseQueued: true}; // staging never reaches here
     const storageKey = generateStorageKey(projectId, articleId, file.name);
 
     // Update progress: preparation done (10%)
@@ -259,16 +262,23 @@ export function ArticleFileUploadDialogNew({
           ? {...f, status: 'error' as const, error: result.error.message || t('articles', 'errorUnknown')}
           : f
       ));
-      return result.error.message || t('articles', 'errorUnknown');
+      return {stored: false, message: result.error.message || t('articles', 'errorUnknown')};
     }
 
-    // Set status: completed (100%)
+    // Set status: completed (100%). A saved file whose parse could not be
+    // scheduled is stored, not "ok": its row says so.
+    const {parseQueued} = result.data;
     setFiles(prev => prev.map(f =>
       f.id === fileWithRole.id
-        ? { ...f, status: 'completed', progress: 100 }
+        ? {
+            ...f,
+            status: 'completed',
+            progress: 100,
+            error: parseQueued ? undefined : t('articles', 'uploadParseNotQueuedNote'),
+          }
         : f
     ));
-    return null;
+    return {stored: true, parseQueued};
   };
 
   /**
@@ -341,10 +351,15 @@ export function ArticleFileUploadDialogNew({
     // StrictMode runs updaters twice, and a side effect in one fires twice.
     const failures: string[] = [];
     let completedFiles = 0;
+    let unparsedFiles = 0;
     for (const fileWithRole of filesToUpload) {
-      const failure = await uploadFile(fileWithRole);
-      if (failure === null) completedFiles += 1;
-      else failures.push(failure);
+      const attempt = await uploadFile(fileWithRole);
+      if (!attempt.stored) {
+        failures.push(attempt.message);
+        continue;
+      }
+      completedFiles += 1;
+      if (!attempt.parseQueued) unparsedFiles += 1;
     }
     const failedFiles = failures.length;
 
@@ -358,6 +373,11 @@ export function ArticleFileUploadDialogNew({
       if (articleId) void queryClient.invalidateQueries({queryKey: articleKeys.files(articleId)});
       if (failedFiles > 0) {
         toast.warning(t('articles', 'uploadPartialCount').replace('{{completed}}', String(completedFiles)).replace('{{failed}}', String(failedFiles)));
+        onFileUploaded?.();
+      } else if (unparsedFiles > 0) {
+        // Saved, so the lists refresh; but not "ok": the dialog stays open on the
+        // rows that say which file still needs its parse retried.
+        toast.warning(t('articles', 'uploadSavedParseNotQueued').replace('{{n}}', String(unparsedFiles)));
         onFileUploaded?.();
       } else {
         toast.success(t('articles', 'uploadSuccessCount').replace('{{n}}', String(completedFiles)));

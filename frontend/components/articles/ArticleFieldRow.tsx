@@ -294,7 +294,7 @@ export function ArticleFieldRow({
         <div className="flex items-baseline gap-2 py-1">
             <Label
                 htmlFor={fieldId}
-                className={cn("w-32 shrink-0 text-right text-muted-foreground", disabled && "opacity-50")}
+                className={cn("w-36 shrink-0 text-muted-foreground", disabled && "opacity-50")}
             >
                 {label}
             </Label>

@@ -184,8 +184,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                 placeholder={t('navigation', 'feedbackDescriptionPlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                rows={5}
-                className="resize-none"
+                className="min-h-[8rem]"
                 required
               />
               <p className="text-xs text-muted-foreground">

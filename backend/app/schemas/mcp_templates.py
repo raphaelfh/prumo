@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.extraction import InstrumentCode
 from app.schemas.template_lint import LintFinding
 
@@ -29,6 +30,8 @@ class McpTemplateQuestion(BaseModel):
     unit: str | None
     allowed_units: list[str] | None
     flags: list[str]
+    analysis_role: AnalysisRole | None
+    measure: str | None
 
 
 class McpTemplateSection(BaseModel):
@@ -113,6 +116,7 @@ class McpTemplateView(BaseModel):
         "sections[].questions[].options[].value",
         "sections[].questions[].options[].label",
         "sections[].questions[].instructions",
+        "sections[].questions[].measure",
         "sections[].questions[].unit",
         "sections[].questions[].allowed_units[]",
         "draft_diff.changes[].label_path[]",

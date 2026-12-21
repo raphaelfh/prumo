@@ -97,12 +97,12 @@ export function SecuritySection() {
               name="newPassword"
               render={({field}) => (
                 <FormItem className="space-y-0">
-                  <SettingsRow label={t('user', 'securityNewPasswordLabel')} htmlFor="security-new-password" align="start">
+                  <SettingsRow label={t('user', 'securityNewPasswordLabel')} htmlFor="security-new-password">
                     <div className="flex items-center gap-1">
                       <FormControl>
                         <Input
                           id="security-new-password"
-                          variant="quiet"
+                          size="sm"
                           {...field}
                           type={showPasswords.new ? 'text' : 'password'}
                           placeholder={t('user', 'securityNewPasswordPlaceholder')}
@@ -146,12 +146,12 @@ export function SecuritySection() {
               name="confirmPassword"
               render={({field}) => (
                 <FormItem className="space-y-0">
-                  <SettingsRow label={t('user', 'securityConfirmLabel')} htmlFor="security-confirm-password" align="start">
+                  <SettingsRow label={t('user', 'securityConfirmLabel')} htmlFor="security-confirm-password">
                     <div className="flex items-center gap-1">
                       <FormControl>
                         <Input
                           id="security-confirm-password"
-                          variant="quiet"
+                          size="sm"
                           {...field}
                           type={showPasswords.confirm ? 'text' : 'password'}
                           placeholder={t('user', 'securityConfirmPlaceholder')}

@@ -170,25 +170,37 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
   };
 
   return (
-    <div className="h-full flex flex-col bg-background">
+    <div className="@container/view h-full flex flex-col bg-background">
       <PageHeader
         className="px-4 lg:px-6"
         actions={
           <div className="flex items-center gap-1.5">
             {project && (
               <>
-                <Button variant="ghost" size="sm" onClick={() => void handleCopyProspero()} className="text-[13px]">
-                  <Copy className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
-                  {t('protocol', 'copyProspero')}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void handleCopyProspero()}
+                  title={t('protocol', 'copyProspero')}
+                  className="text-[13px]"
+                >
+                  <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
+                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={handleExportProspero} className="text-[13px]">
-                  <Download className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
-                  {t('protocol', 'exportProspero')}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleExportProspero}
+                  title={t('protocol', 'exportProspero')}
+                  className="text-[13px]"
+                >
+                  <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
+                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
                 </Button>
               </>
             )}
             {isManager && hasUnsavedChanges && (
-              <Button onClick={saveProject} disabled={loading} size="sm" className="text-[13px]">
+              <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0 text-[13px]">
                 <Save className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
                 {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
               </Button>
@@ -197,9 +209,9 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
         }
       />
 
-      <div className="flex-1 flex overflow-hidden">
-        <aside className="w-56 shrink-0 overflow-y-auto border-r border-border/40">
-          <nav className="py-4 px-2 space-y-0.5">
+      <div className="flex-1 flex flex-col overflow-hidden @[42rem]/view:flex-row">
+        <aside className="shrink-0 overflow-x-auto border-b border-border/40 @[42rem]/view:w-56 @[42rem]/view:overflow-y-auto @[42rem]/view:border-b-0 @[42rem]/view:border-r">
+          <nav className="flex gap-1 px-4 py-2 @[42rem]/view:block @[42rem]/view:space-y-0.5 @[42rem]/view:px-2 @[42rem]/view:py-4">
             {SECTIONS.map((section) => {
               const Icon = section.icon;
               const isActive = activeSection === section.id;
@@ -209,8 +221,8 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
                   type="button"
                   onClick={() => requestSection(section.id)}
                   className={cn(
-                    'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[13px] font-medium transition-colors duration-75',
-                    'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:ring-offset-1',
+                    'flex shrink-0 items-center gap-2 whitespace-nowrap px-2 py-1.5 rounded-md text-left text-[13px] font-medium transition-colors duration-75 @[42rem]/view:w-full',
+                    'hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                     isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
                   )}
                 >
@@ -222,7 +234,7 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
           </nav>
         </aside>
 
-        <main className="flex-1 overflow-y-auto bg-background">
+        <main className="min-w-0 flex-1 overflow-y-auto bg-background">
           <div className="w-full p-2">
             {staleFields.length > 0 && (
               <Alert

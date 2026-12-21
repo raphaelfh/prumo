@@ -7,6 +7,11 @@
  *   description="125 articles for review"
  *   actions={<Button>Add Article</Button>}
  * />
+ *
+ * The bar is a container (`@container/pageheader`). Action labels fold to
+ * `sr-only` on a narrow bar (the icon stays and `title` carries the hover
+ * text) before anything can clip; the primary action is `shrink-0` so it is
+ * the last thing to give way. Never `hidden`.
  */
 
 import React from 'react';
@@ -26,7 +31,7 @@ export function PageHeader({title, description, leading, actions, className}: Pa
       <div
           data-slot="page-header"
           className={cn(
-              'h-12 flex items-center justify-between border-b border-border/40 bg-background/80 backdrop-blur-md px-6 shrink-0',
+              '@container/pageheader h-12 flex items-center justify-between border-b border-border/40 bg-background/80 backdrop-blur-md px-6 shrink-0',
               className
           )}
       >

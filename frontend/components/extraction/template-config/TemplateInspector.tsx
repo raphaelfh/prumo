@@ -518,7 +518,6 @@ function FieldInspectorForm({
         onChange={(e) => setDraft({...draft, aiInstruction: e.target.value})}
         placeholder={t('extraction', 'inspectorAiEmpty')}
         disabled={saving}
-        rows={3}
         className="text-[13px]"
       />
       <p className="mt-[3px] text-[11px] text-muted-foreground">
@@ -534,7 +533,6 @@ function FieldInspectorForm({
         onChange={(e) => setDraft({...draft, description: e.target.value})}
         placeholder={t('extraction', 'inspectorDescriptionEmpty')}
         disabled={saving}
-        rows={2}
         className="text-[13px]"
       />
       <p className="mt-[3px] text-[11px] text-muted-foreground">

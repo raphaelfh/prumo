@@ -28,6 +28,9 @@ vi.mock('@/contexts/AuthContext', () => ({
     useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
 }));
 
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+}));
 vi.mock('@/services/articlesService', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/services/articlesService')>()),
     fetchArticle: vi.fn(),

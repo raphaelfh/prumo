@@ -113,7 +113,7 @@ export function FilterCategoricalField({
                             onChange={(e) => setQuery(e.target.value)}
                             placeholder={t('common', 'listFilterFacetSearchPlaceholder')}
                             aria-label={t('common', 'listFilterSearchOptionsAria')}
-                            className="h-7 border-0 bg-transparent px-1.5 text-[12px] shadow-none placeholder:text-muted-foreground/80 focus-visible:ring-0 focus-visible:ring-offset-0"
+                            size="sm"
                         />
                     </div>
                     <div

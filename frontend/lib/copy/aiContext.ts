@@ -38,4 +38,12 @@ export const aiContext = {
 
     // Timing needs a hint the label alone cannot carry.
     timingHint: 'Covers both the prediction moment (T0) and the prediction horizon.',
+
+    // One empty-state prompt per PICOTS slot: an empty field must still say what goes in it.
+    placeholderPopulation: 'Who is studied, e.g. adults with type 2 diabetes',
+    placeholderIndexModels: 'The model, test or intervention under review',
+    placeholderComparatorModels: 'What it is compared with, e.g. standard care or a reference model',
+    placeholderOutcomes: 'The outcomes or performance measures of interest',
+    placeholderTiming: 'The prediction moment (T0) and the horizon, e.g. at admission, within 30 days',
+    placeholderSettingAndIntendedUse: 'Where and how the model or intervention will be used',
 } as const;

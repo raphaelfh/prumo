@@ -201,7 +201,7 @@ describe('AiConnectionsSection', () => {
     expect(screen.getByRole('link', {name: t('llmConnections', 'docsLink')})).toHaveAttribute('href', OPENAI.docs_url);
     const labelInput = screen.getByLabelText(t('llmConnections', 'labelLabel'));
     expect(labelInput).not.toHaveClass('h-9');
-    expect(labelInput).toHaveClass('border-transparent');
+    expect(labelInput).toHaveClass('border-input');
     expect(screen.getByRole('button', {name: t('llmConnections', 'saveButton')})).toHaveClass('bg-primary');
     const cancel = screen.getByRole('button', {name: t('llmConnections', 'cancelButton')});
     expect(cancel).toHaveClass('active:bg-accent/80');

@@ -186,7 +186,7 @@ afterEach(() => {
 async function attachAPdf(user: ReturnType<typeof userEvent.setup>, files: {current: unknown[]}) {
   vi.mocked(uploadArticleFile).mockImplementation(async () => {
     files.current = [MAIN_FILE];
-    return {ok: true, data: undefined} as never;
+    return {ok: true, data: {parseQueued: true}} as never;
   });
   await user.click(await screen.findByRole('button', {name: 'Add file'}));
   await user.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'a.pdf', {type: 'application/pdf'}));
@@ -357,7 +357,7 @@ describe('FullTextRecordView file states', () => {
     serve(assignment(), files);
     vi.mocked(uploadArticleFile).mockImplementation(async () => {
       files.current = [MAIN_FILE];
-      return {ok: true, data: undefined} as never;
+      return {ok: true, data: {parseQueued: true}} as never;
     });
     const user = userEvent.setup();
     const {rerender} = renderPanel();
@@ -445,7 +445,7 @@ describe('FullTextRecordView file states', () => {
     );
     vi.mocked(uploadArticleFile).mockImplementation(async () => {
       files.current = [MAIN_FILE];
-      return {ok: true, data: undefined} as never;
+      return {ok: true, data: {parseQueued: true}} as never;
     });
     const notRetrieved = row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus'});
     const user = userEvent.setup();

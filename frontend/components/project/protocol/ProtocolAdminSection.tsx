@@ -20,7 +20,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'namedContactLabel')} htmlFor="named_contact">
                     <Input
                         id="named_contact"
-                        variant="quiet"
+                        size="sm"
                         value={meta.named_contact}
                         onChange={(e) => onChangeMeta({named_contact: e.target.value})}
                         placeholder={t('protocol', 'namedContactPlaceholder')}
@@ -31,7 +31,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                     <Input
                         id="named_contact_email"
                         type="email"
-                        variant="quiet"
+                        size="sm"
                         value={meta.named_contact_email}
                         onChange={(e) => onChangeMeta({named_contact_email: e.target.value})}
                         placeholder={t('protocol', 'namedContactEmailPlaceholder')}
@@ -41,7 +41,7 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'affiliationLabel')} htmlFor="organisational_affiliation">
                     <Input
                         id="organisational_affiliation"
-                        variant="quiet"
+                        size="sm"
                         value={meta.organisational_affiliation}
                         onChange={(e) => onChangeMeta({organisational_affiliation: e.target.value})}
                         placeholder={t('protocol', 'affiliationPlaceholder')}
@@ -51,41 +51,39 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                 <SettingsRow label={t('protocol', 'countryLabel')} htmlFor="country">
                     <Input
                         id="country"
-                        variant="quiet"
+                        size="sm"
                         value={meta.country}
                         onChange={(e) => onChangeMeta({country: e.target.value})}
                         placeholder={t('protocol', 'countryPlaceholder')}
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'fundingLabel')} htmlFor="funding" align="start">
+                <SettingsRow label={t('protocol', 'fundingLabel')} htmlFor="funding">
                     <Textarea
                         id="funding"
-                        variant="quiet"
+                        className="min-h-[6.5rem]"
+                        size="sm"
                         value={meta.funding}
                         onChange={(e) => onChangeMeta({funding: e.target.value})}
                         placeholder={t('protocol', 'fundingPlaceholder')}
-                        rows={3}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'conflictsLabel')} htmlFor="conflicts_of_interest" align="start">
+                <SettingsRow label={t('protocol', 'conflictsLabel')} htmlFor="conflicts_of_interest">
                     <Textarea
                         id="conflicts_of_interest"
-                        variant="quiet"
+                        className="min-h-[6.5rem]"
+                        size="sm"
                         value={meta.conflicts_of_interest}
                         onChange={(e) => onChangeMeta({conflicts_of_interest: e.target.value})}
                         placeholder={t('protocol', 'conflictsPlaceholder')}
-                        rows={3}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
                 <SettingsRow label={t('protocol', 'registrationIdLabel')} htmlFor="registration_id">
                     <Input
                         id="registration_id"
-                        variant="quiet"
+                        size="sm"
                         value={meta.registration_id}
                         onChange={(e) => onChangeMeta({registration_id: e.target.value})}
                         placeholder={t('protocol', 'registrationIdPlaceholder')}
@@ -96,47 +94,42 @@ export function ProtocolAdminSection({meta, onChangeMeta, disabled = false}: Pro
                     <Input
                         id="published_protocol_url"
                         type="url"
-                        variant="quiet"
+                        size="sm"
                         value={meta.published_protocol_url}
                         onChange={(e) => onChangeMeta({published_protocol_url: e.target.value})}
                         placeholder={t('protocol', 'publishedProtocolUrlPlaceholder')}
                         disabled={disabled}
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'otherRegLabel')} htmlFor="other_registration_details" align="start">
+                <SettingsRow label={t('protocol', 'otherRegLabel')} htmlFor="other_registration_details">
                     <Textarea
                         id="other_registration_details"
-                        variant="quiet"
+                        size="sm"
                         value={meta.other_registration_details}
                         onChange={(e) => onChangeMeta({other_registration_details: e.target.value})}
                         placeholder={t('protocol', 'otherRegPlaceholder')}
-                        rows={2}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'sameAuthorLabel')} htmlFor="same_author_existing_review" align="start">
+                <SettingsRow label={t('protocol', 'sameAuthorLabel')} htmlFor="same_author_existing_review">
                     <Textarea
                         id="same_author_existing_review"
-                        variant="quiet"
+                        size="sm"
                         value={meta.same_author_existing_review}
                         onChange={(e) => onChangeMeta({same_author_existing_review: e.target.value})}
                         placeholder={t('protocol', 'sameAuthorPlaceholder')}
-                        rows={2}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
-                <SettingsRow label={t('protocol', 'additionalInfoLabel')} htmlFor="additional_info" align="start">
+                <SettingsRow label={t('protocol', 'additionalInfoLabel')} htmlFor="additional_info">
                     <Textarea
                         id="additional_info"
-                        variant="quiet"
+                        className="min-h-[6.5rem]"
+                        size="sm"
                         value={meta.additional_info}
                         onChange={(e) => onChangeMeta({additional_info: e.target.value})}
                         placeholder={t('protocol', 'additionalInfoPlaceholder')}
-                        rows={3}
                         disabled={disabled}
-                        className="resize-none"
                     />
                 </SettingsRow>
             </SettingsGroup>

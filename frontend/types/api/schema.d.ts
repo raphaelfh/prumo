@@ -36,7 +36,7 @@ export interface paths {
         put?: never;
         /**
          * Reparse Article File
-         * @description Re-enqueue a parse for an existing ArticleFile (recovery).
+         * @description Re-enqueue a parse for an existing ArticleFile (recovery); 503 when it was not queued.
          */
         post: operations["reparse_article_file_api_v1_article_files__article_file_id__reparse_post"];
         delete?: never;
@@ -206,6 +206,10 @@ export interface paths {
         /**
          * Confirm Article File Upload
          * @description Register an already-uploaded object and enqueue its parse.
+         *
+         *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
+         *     about the parse (``pending`` when queued, ``parse_failed`` when it could not
+         *     be scheduled, retriable through the reparse route).
          */
         post: operations["confirm_article_file_upload_api_v1_articles__article_id__files_post"];
         delete?: never;
@@ -8788,6 +8792,11 @@ export interface components {
              * @description True for PROBAST, PROBAST+AI and QUADAS-2: the plot is offered.
              */
             traffic_light: boolean;
+            /**
+             * Truncated
+             * @description True when more rows existed than the response cap; `rows` is the first of them.
+             */
+            truncated: boolean;
         };
         /** QualitySummaryRow */
         QualitySummaryRow: {
@@ -9028,6 +9037,11 @@ export interface components {
          */
         RisImportFailure: {
             /**
+             * Fields
+             * @description With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.
+             */
+            fields: string[];
+            /**
              * Index
              * @description Zero-based position of the record in the request.
              */
@@ -9036,7 +9050,12 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "MISSING_TITLE" | "INSERT_FAILED";
+            reason: "MISSING_TITLE" | "FIELD_TOO_LONG" | "INSERT_FAILED";
+            /**
+             * Title
+             * @description The record's title, cut to 200 characters; empty when it has none.
+             */
+            title: string;
         };
         /**
          * RisImportRequest
@@ -9352,6 +9371,8 @@ export interface components {
              * @default false
              */
             allows_not_evaluated: boolean;
+            /** Analysis Role */
+            analysis_role?: ("estimate" | "lower" | "upper" | "se" | "n" | "events" | "cohort" | "model" | "timepoint" | "outcome" | "none") | null;
             /** Description */
             description?: string | null;
             /** Field Type */
@@ -9372,6 +9393,8 @@ export interface components {
             label: string;
             /** Llm Description */
             llm_description?: string | null;
+            /** Measure */
+            measure?: string | null;
             /** Name */
             name: string;
             /** Other Label */
@@ -11348,6 +11371,20 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ArticleFileResponse_"];
                 };
             };
+            /** @description Not a member of the project, or a member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such article file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -11356,6 +11393,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description The parse could not be queued */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11634,6 +11678,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ArticleFileResponse_"];
                 };
+            };
+            /** @description Not a member of the project, or a member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such article */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -12999,7 +13057,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 5000 records, or an unknown or invalid field */
+            /** @description Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed` */
             422: {
                 headers: {
                     [name: string]: unknown;

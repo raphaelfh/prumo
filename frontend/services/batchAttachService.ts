@@ -9,7 +9,10 @@ import {generateStorageKey} from '@/lib/file-validation';
 import {BATCH_CONCURRENCY, runPool, type UploadItem} from '@/lib/screening/batchAttach';
 import {uploadArticleFile} from '@/services/articlesService';
 
-export type RowOutcome = {state: 'uploading'} | {state: 'done'} | {state: 'failed'; error: Error};
+export type RowOutcome =
+  | {state: 'uploading'}
+  | {state: 'done'; parseQueued: boolean}
+  | {state: 'failed'; error: Error};
 
 async function uploadRow(projectId: string, item: UploadItem): Promise<RowOutcome> {
   const attempt = await toResult(
@@ -24,7 +27,9 @@ async function uploadRow(projectId: string, item: UploadItem): Promise<RowOutcom
     'batchAttachService.uploadRow',
   );
   const result = attempt.ok ? attempt.data : attempt;
-  return result.ok ? {state: 'done'} : {state: 'failed', error: result.error};
+  return result.ok
+    ? {state: 'done', parseQueued: result.data.parseQueued}
+    : {state: 'failed', error: result.error};
 }
 
 export function uploadBatch(params: {

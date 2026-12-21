@@ -35,7 +35,11 @@ router = APIRouter()
             "description": "Not a member of the project, or no such project"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "Empty batch, more than 5000 records, or an unknown or invalid field"
+            "description": (
+                "Empty batch, more than 5000 records, or an unknown or invalid field; also "
+                "when no row could be imported (every row failed and none was created or "
+                "skipped): the rows and their reasons are in `error.details.failed`"
+            )
         },
     },
 )

@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0102_default_privileges"
+    expected_head = "0103_article_file_reviewer_rls"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3210,3 +3210,49 @@ async def test_0102_default_privileges_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await state() == closed
+
+
+_ARTICLE_FILE_POLICIES = text(
+    "SELECT polname, polcmd::text, coalesce(pg_get_expr(polqual, polrelid), ''), "
+    "coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy "
+    "WHERE (polrelid = 'public.article_files'::regclass AND polname = 'article_files_delete') "
+    "OR (polrelid = 'storage.objects'::regclass AND polname IN ("
+    "'Authenticated users can upload article files', 'Members can update article files', "
+    "'Members can delete article files')) ORDER BY polname"
+)
+
+
+@pytest.mark.asyncio
+async def test_0103_article_file_reviewer_rls_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the four article-file write policies ask for a reviewer (the storage
+    INSERT reads the project from the key); 0102 has the 0003 member / any-user
+    predicates, exactly; re-upgrade restores head."""
+    session = migration_session
+
+    async def policies() -> dict[str, tuple[str, str, str]]:
+        rows = (await session.execute(_ARTICLE_FILE_POLICIES)).all()
+        await session.rollback()
+        return {str(r[0]): (str(r[1]), str(r[2]), str(r[3])) for r in rows}
+
+    heads = await policies()
+    assert len(heads) == 4
+    for name, (_cmd, qual, check) in heads.items():
+        assert "is_project_reviewer" in qual + check, name
+        assert "is_project_member" not in qual + check, name
+    upload = heads["Authenticated users can upload article files"]
+    assert upload[0] == "a" and "split_part" in upload[2] and "[0-9a-f]{8}" in upload[2]
+    try:
+        _run_alembic("downgrade", "0102_default_privileges", database_url=migration_db_url)
+        olds = await policies()
+        assert set(olds) == set(heads)
+        for name, (_cmd, qual, check) in olds.items():
+            if name == "Authenticated users can upload article files":
+                assert "auth.uid() IS NOT NULL" in check and "is_project_" not in check
+            else:
+                assert "is_project_member" in qual + check, name
+                assert "is_project_reviewer" not in qual + check, name
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await policies() == heads

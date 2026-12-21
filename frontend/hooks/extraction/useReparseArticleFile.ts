@@ -14,7 +14,6 @@ export function useReparseArticleFile(articleId: string) {
       apiClient(`/api/v1/article-files/${articleFileId}/reparse`, { method: "POST" }),
     onSuccess: (_data, articleFileId) => {
       toast.success(t("pdf", "docReparseQueued"));
-      queryClient.invalidateQueries({ queryKey: articleKeys.files(articleId) });
       queryClient.invalidateQueries({ queryKey: articleKeys.textBlocks(articleFileId) });
       // Re-parsing regenerates the stored block-projection markdown (ADR-0013,
       // "the exact text the LLM received"). Unlike files/text-blocks it has no
@@ -25,6 +24,11 @@ export function useReparseArticleFile(articleId: string) {
     },
     onError: (error) => {
       toast.error(error.message || t("pdf", "docReparseError"));
+    },
+    // Success or not, the request rewrote the file's parse state (pending, or
+    // parse_failed again after a 503), so the list must be read back.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: articleKeys.files(articleId) });
     },
   });
 }

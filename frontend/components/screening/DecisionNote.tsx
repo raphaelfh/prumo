@@ -53,7 +53,7 @@ export function DecisionNote({form, disabled}: {form: DecisionNoteForm; disabled
             <FormItem>
               <FormLabel className="text-xs font-medium text-muted-foreground">{t('screening', 'noteLabel')}</FormLabel>
               <FormControl>
-                <Textarea rows={2} maxLength={NOTE_MAX} autoFocus {...field} disabled={disabled} />
+                <Textarea maxLength={NOTE_MAX} autoFocus {...field} disabled={disabled} />
               </FormControl>
               <FormMessage />
             </FormItem>

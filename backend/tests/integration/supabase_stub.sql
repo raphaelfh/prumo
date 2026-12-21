@@ -92,3 +92,15 @@ CREATE TABLE IF NOT EXISTS storage.objects (
   metadata JSONB
 );
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+-- Supabase lets the API roles reach storage.objects and leaves the decision to
+-- its RLS policies; the stub must do the same or a policy probe run as
+-- `authenticated` stops at the schema instead of at the policy. On a real
+-- Supabase database these privileges already exist, so nothing is granted.
+DO $$
+BEGIN
+  IF NOT has_schema_privilege('authenticated', 'storage', 'USAGE') THEN
+    GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects
+      TO anon, authenticated, service_role;
+  END IF;
+END $$;
