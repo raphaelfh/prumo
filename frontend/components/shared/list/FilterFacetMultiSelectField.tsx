@@ -108,7 +108,7 @@ export function FilterFacetMultiSelectField({
                                 placeholder={
                                     searchPlaceholder ?? t('common', 'listFilterFacetSearchPlaceholder')
                                 }
-                                className="h-9 border-0 text-[13px]"
+                                className="h-9 text-[13px]"
                             />
                             <CommandList>
                                 <CommandEmpty>
