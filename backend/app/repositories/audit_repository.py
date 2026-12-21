@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Integer, Row, Text, cast, func, literal, null, select, union_all
+from sqlalchemy import Integer, Row, Text, cast, func, literal, null, select, true, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_action import AgentAction
@@ -76,15 +76,22 @@ class AuditRepository:
     async def page(
         self, project_id: UUID, *, limit: int, offset: int
     ) -> tuple[Sequence[Row[Any]], int]:
-        """Newest-first page of the project's rows and the project's total row count."""
+        """Newest-first page of the project's rows and the project's total row count.
+
+        ONE statement, so rows and total share a snapshot: a row inserted between two
+        reads cannot make them disagree. The total is a scalar subquery, left-joined to
+        the page so it still comes back when the page is empty (offset past the end).
+        """
         u = _union(project_id)
-        total = int((await self.db.execute(select(func.count()).select_from(u))).scalar_one())
-        rows = (
-            await self.db.execute(
-                select(u)
-                .order_by(u.c.occurred_at.desc(), u.c.id.desc())
-                .limit(limit)
-                .offset(offset)
-            )
-        ).all()
-        return rows, total
+        page = (
+            select(u).order_by(u.c.occurred_at.desc(), u.c.id.desc()).limit(limit).offset(offset)
+        ).subquery("page")
+        total = select(func.count()).select_from(u).scalar_subquery()
+        stmt = (
+            select(total.label("total"), page)
+            .select_from(select(literal(1)).subquery("one").outerjoin(page, true()))
+            .order_by(page.c.occurred_at.desc(), page.c.id.desc())
+        )
+        result = (await self.db.execute(stmt)).all()
+        # The outer join keeps one all-NULL row when the page is empty.
+        return [row for row in result if row.id is not None], int(result[0].total)
