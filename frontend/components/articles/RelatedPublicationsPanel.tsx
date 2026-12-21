@@ -176,7 +176,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
 
       {found && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">{t('studies', 'historyHeading')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('studies', 'historyHeading')}</h3>
           {history.length === 0 ? (
             <p className="text-[13px] text-muted-foreground">{t('studies', 'historyEmpty')}</p>
           ) : (

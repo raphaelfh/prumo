@@ -32,7 +32,7 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">
         {title}
       </h3>
       <table className="w-full text-[13px]">

@@ -23,7 +23,7 @@ function CriteriaGroup({title, items}: {title: string; items: string[]}) {
   if (items.length === 0) return null;
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <ul className="flex list-disc flex-col gap-0.5 pl-4 text-[13px] text-foreground">
         {items.map((item) => (
           <li key={item}>{item}</li>

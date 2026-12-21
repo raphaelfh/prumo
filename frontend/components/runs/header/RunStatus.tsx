@@ -127,7 +127,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
                 left) and on the wide bar (58rem+); it folds away only on the one-row mid
                 widths (40-58rem) where the bar is full. */}
             <span className="@[40rem]/headerbar:hidden @[58rem]/headerbar:inline">{chipLabel}</span>
-            <ChevronDown className="h-3 w-3 text-muted-foreground @[40rem]/headerbar:hidden @[58rem]/headerbar:block" aria-hidden="true" />
+            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[58rem]/headerbar:block" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         {showAvatars && (

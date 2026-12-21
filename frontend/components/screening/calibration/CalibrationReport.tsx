@@ -93,7 +93,7 @@ function Outside({k}: {k: CalibrationKeyRead}) {
   ] as const;
   return (
     <div className="flex flex-col gap-1">
-      <h4 className="text-xs font-medium text-muted-foreground">{t('screeningAi', 'outsideTitle')}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{t('screeningAi', 'outsideTitle')}</h4>
       <table className="w-full max-w-md text-[13px]">
         <tbody>
           {rows.map(([label, n]) => (
@@ -115,7 +115,7 @@ function Disagreements({k}: {k: CalibrationKeyRead}) {
   const withheld = k.disagreements_withheld ?? 0;
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-xs font-medium text-muted-foreground">{t('screeningAi', 'disagreementsTitle')}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{t('screeningAi', 'disagreementsTitle')}</h4>
       {listed.length === 0 && withheld === 0 && (
         <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'disagreementsNone')}</p>
       )}

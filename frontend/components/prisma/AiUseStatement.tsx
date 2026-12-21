@@ -37,7 +37,7 @@ export function AiUseStatement({projectId, reviewerCount}: {projectId: string; r
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">
         {t('screeningAi', 'statementTitle')}
       </h3>
       {text === null ? (
