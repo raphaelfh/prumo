@@ -117,7 +117,7 @@ _MANAGER_ONLY = "Only a project manager can read the draft."
     description=(
         "Return a questionnaire: the template instruction (and whether it is still the "
         "imported default), sections (description, entry label, required) -> questions "
-        "(type, options, instructions, unit, allowed units, flags), whether a draft is open, "
+        "(type, options, instructions, unit, allowed units, flags, analysis_role and measure: the analysis mapping, null when unset), whether a draft is open, "
         "the published version and the draft's changes vs published. `instrument` is the "
         "stable code of the tool the template comes from (custom for an in-house one). "
         "`narrow` is true when the published version is empty or in an older format (a "
@@ -344,6 +344,8 @@ def _question(field: RunViewField) -> McpTemplateQuestion:
         unit=field.unit,
         allowed_units=_unit_strings(field.allowed_units),
         flags=[flag for flag, attr in _FLAGS if getattr(field, attr)],
+        analysis_role=field.analysis_role,
+        measure=field.measure,
     )
 
 

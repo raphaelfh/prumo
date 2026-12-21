@@ -29,6 +29,7 @@ def _empty() -> QualitySummaryRead:
         domains=[],
         overall_labels=[],
         rows=[],
+        truncated=False,
     )
 
 

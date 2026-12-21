@@ -560,3 +560,47 @@ async def test_pending_and_conflict_projects_return_identical_payloads(
         return (await _get_prisma(db_session, a, project_id)).json()["data"]
 
     assert await build(conflict=False) == await build(conflict=True)
+
+
+async def _verdict(
+    db: AsyncSession, project_id: UUID, article: UUID, kept: UUID, *, verdict: str = "duplicate"
+) -> None:
+    db.add(
+        ArticleDuplicateVerdict(
+            project_id=project_id,
+            article_id=article,
+            kept_article_id=kept,
+            verdict=verdict,
+            basis="pmid",
+            decided_by=MANAGER,
+        )
+    )
+    await db.flush()
+
+
+async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
+    db_session: AsyncSession,
+) -> None:
+    """Removal is by distinct record: two current verdicts on one article, a removed
+    duplicate that is itself a survivor of another, and a superseded verdict each
+    leave ``duplicates_removed`` equal to the number of removed ARTICLES."""
+    project_id = await make_project(db_session)
+    a, b, c, d = [
+        await make_screening_article(db_session, project_id, ingestion_source="RIS")
+        for _ in range(4)
+    ]
+    await enroll_articles(db_session, project_id, [c, d], by=MANAGER)
+    await _verdict(db_session, project_id, a, b)  # A removed, kept B
+    await _verdict(db_session, project_id, a, c)  # A again, kept C: still ONE record
+    await _verdict(db_session, project_id, b, c)  # B removed, though it is A's survivor
+    # D: removed, then re-ruled distinct (the later row supersedes the first)
+    await _verdict(db_session, project_id, d, c)
+    await _verdict(db_session, project_id, d, c, verdict="distinct")
+
+    counts = await prisma_counts(db_session, project_id)
+
+    assert counts.identified_total == 4
+    assert counts.duplicates_removed == 2  # A and B, not 3 verdict rows
+    assert counts.other_removed == 0
+    assert counts.screened == 2
+    assert counts.invariant_violations == []

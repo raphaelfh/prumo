@@ -87,6 +87,8 @@ export const qa = {
   summaryOpenConfiguration: 'Open Configuration',
   summaryNoReports: 'No reports with finalized assessments are in this scope.',
   summaryReport: 'Report',
+  summaryTruncated:
+    'The table and plot show only the first reports in scope; the in-scope total counts all of them. Export the assessment to get every report.',
   summaryTableLabel: 'Consensus judgments by report and domain',
   summaryDownloadSvg: 'Download SVG',
   plotTitle: 'Risk of bias traffic light plot',

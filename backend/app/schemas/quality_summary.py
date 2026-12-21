@@ -40,3 +40,6 @@ class QualitySummaryRead(BaseModel):
         "overalls, else the single worst-case `Overall`."
     )
     rows: list[QualitySummaryRow]
+    truncated: bool = Field(
+        description="True when more rows existed than the response cap; `rows` is the first of them."
+    )
