@@ -776,7 +776,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                             disabled={article.isLoading}
                             variant="outline"
                             label={t('extraction', 'tableStart')}
-                            className="relative z-10 rounded-full border-border/60 bg-background shadow-none"
+                            className="relative z-10 border-border/60 bg-background shadow-none"
                             icon={article.isLoading ? (
                                 <Loader2 className="animate-spin"/>
                             ) : (
@@ -788,7 +788,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                             onClick={() => handleContinueExtraction(article.id)}
                             variant="outline"
                             label={isComplete ? t('extraction', 'tableView') : t('extraction', 'tableContinue')}
-                            className={`relative z-10 rounded-full shadow-none ${
+                            className={`relative z-10 shadow-none ${
                                 isComplete
                                     ? 'border-border/60 bg-background'
                                     : 'border-info/30 bg-info/10 text-info hover:bg-info/20'
@@ -839,7 +839,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                                               handleStartExtraction(article.id);
                                           }} variant="outline"
                                                   label={t('extraction', 'tableStart')}
-                                                  className="rounded-full border-border/60 bg-background shadow-none"
+                                                  className="border-border/60 bg-background shadow-none"
                                                   disabled={article.isLoading}
                                                   icon={article.isLoading ? <Loader2 className="animate-spin"/> :
                                                       <PlayCircle/>}
@@ -850,7 +850,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                                               handleContinueExtraction(article.id);
                                           }} variant="outline"
                                                   label={isComplete ? t('extraction', 'tableView') : t('extraction', 'tableContinue')}
-                                                  className={`rounded-full shadow-none ${
+                                                  className={`shadow-none ${
                                                       isComplete
                                                           ? 'border-border/60 bg-background'
                                                           : 'border-info/30 bg-info/10 text-info hover:bg-info/20'

@@ -37,7 +37,7 @@ export function PrismaDiagramView({projectId}: {projectId: string}) {
   if (counts.invariant_violations.length > 0) {
     return (
       <div role="alert" className="mx-auto my-6 flex max-w-xl flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-4">
-        <h2 className="text-sm font-medium text-foreground">{t('reporting', 'diagramBrokenTitle')}</h2>
+        <h2 className="text-sm font-semibold text-foreground">{t('reporting', 'diagramBrokenTitle')}</h2>
         <p className="text-[13px] text-muted-foreground">
           {t('reporting', 'diagramBrokenBody').replace('{{names}}', counts.invariant_violations.join(', '))}
         </p>

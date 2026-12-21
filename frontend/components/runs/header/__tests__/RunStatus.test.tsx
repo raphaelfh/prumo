@@ -31,6 +31,13 @@ describe('RunStatus chip', () => {
     expect(chip).toHaveTextContent('stageExtract');
     expect(chip).toHaveAttribute('data-stage', 'extract');
   });
+  it('keeps the stage label visible on the phone (never display:none by default), folding only at 40-58rem', () => {
+    renderStatus({ stage: 'extract' });
+    const label = screen.getByText('stageExtract');
+    const cls = label.className.split(/\s+/);
+    expect(cls).not.toContain('hidden');
+    expect(cls).toEqual(expect.arrayContaining(['@[40rem]/headerbar:hidden', '@[58rem]/headerbar:inline']));
+  });
   it('QA runs label the extract stage as Assessment', () => {
     renderStatus({ kind: 'qa', stage: 'extract' });
     expect(screen.getByTestId('run-stage-current')).toHaveTextContent('stageAssessment');

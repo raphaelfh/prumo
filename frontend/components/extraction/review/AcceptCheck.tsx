@@ -59,7 +59,6 @@ export function AcceptCheck({accepted, saving, pending, acceptedElsewhere, onTog
     aria-busy={pending || undefined}
     onClick={() => {if (!saving) onToggle();}}
     className={cn(
-      'rounded-full',
       shows && 'bg-success/10 text-success shadow-sm hover:text-success',
       !shows && elsewhere && 'text-success ring-1 ring-success/40 hover:text-success',
       saving && 'cursor-wait',

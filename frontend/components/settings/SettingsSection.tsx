@@ -4,6 +4,7 @@
  */
 
 import * as React from 'react';
+import {SECTION_HEADING} from '@/components/ui/typography';
 import {cn} from '@/lib/utils';
 
 export interface SettingsSectionProps {
@@ -36,7 +37,7 @@ export function SettingsSection({
     return (
         <div className={cn(DENSITY_SPACING[density], className)}>
             <div>
-                <h2 className="text-[13px] font-medium text-foreground mb-1">
+                <h2 className={cn(SECTION_HEADING, "mb-1")}>
                     {title}
                 </h2>
                 {description && (

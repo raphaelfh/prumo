@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 
 import {FieldHint} from '@/components/patterns/FieldHint';
+import {SECTION_HEADING} from '@/components/ui/typography';
 import {cn} from '@/lib/utils';
 
 interface SettingsGroupProps {
@@ -17,7 +18,7 @@ export function SettingsGroup({title, hint, tone = 'default', children}: Setting
     <div className="border-t border-border/40 pt-4 mt-4 first:border-t-0 first:pt-0 first:mt-0">
       {title ? (
         <div className="mb-1 flex items-center gap-1">
-          <h2 className={cn('text-[13px] font-medium', tone === 'danger' && 'text-destructive')}>{title}</h2>
+          <h2 className={cn(SECTION_HEADING, tone === 'danger' && 'text-destructive')}>{title}</h2>
           {hint ? <FieldHint label={title} hint={hint} /> : null}
         </div>
       ) : null}

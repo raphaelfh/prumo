@@ -175,7 +175,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
-      <h2 className="text-sm font-medium text-foreground">{t('screening', 'prismaTitle')}</h2>
+      <h2 className="text-sm font-semibold text-foreground">{t('screening', 'prismaTitle')}</h2>
       <CountsSection title={t('screening', 'prismaIdentification')} lines={identificationLines(counts)} />
       {counts.externally_selected > 0 && (
         <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />

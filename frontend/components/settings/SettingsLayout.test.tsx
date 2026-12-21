@@ -29,7 +29,7 @@ describe('SettingsGroup', () => {
   it('titles itself with an h2 and a hint trigger', () => {
     render(<SettingsGroup title="Shared keys" hint="Used by every member">body</SettingsGroup>);
     const heading = screen.getByRole('heading', {level: 2, name: 'Shared keys'});
-    expect(heading).toHaveClass('text-[13px]', 'font-medium');
+    expect(heading).toHaveClass('text-sm', 'font-semibold');
     expect(heading).not.toHaveClass('text-destructive');
     expect(screen.getByRole('button', {name: 'About Shared keys'})).toBeInTheDocument();
   });

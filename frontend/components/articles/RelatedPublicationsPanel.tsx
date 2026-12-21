@@ -120,7 +120,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4" data-testid="related-publications">
       {found?.live ? (
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium text-foreground">{found.study.label}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{found.study.label}</h3>
           <ul aria-label={t('studies', 'reportsHeading')} className="flex flex-col gap-2">
             {liveReports(found.study).map((report) => (
               <ReportItem
@@ -141,7 +141,7 @@ export function RelatedPublicationsPanel({projectId, articleId}: {projectId: str
         </section>
       ) : (
         <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-medium text-foreground">{t('studies', 'emptyTitle')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('studies', 'emptyTitle')}</h3>
           <p className="max-w-sm text-[13px] text-muted-foreground">{t('studies', 'emptyBody')}</p>
         </div>
       )}

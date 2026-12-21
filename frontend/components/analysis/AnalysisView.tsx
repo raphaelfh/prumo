@@ -41,7 +41,7 @@ function MissingSummary({missing, filtered}: {missing: AnalysisPreview['missing'
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="rounded-md border border-border/50 px-3 py-2 text-[13px]">
-      <h3 id={headingId} className="text-[12px] font-medium text-foreground">{t('analysis', 'missingTitle')}</h3>
+      <h3 id={headingId} className="text-sm font-semibold text-foreground">{t('analysis', 'missingTitle')}</h3>
       {filtered && <p className="text-[12px] text-muted-foreground">{t('analysis', 'missingAllRows')}</p>}
       {missing.rows_with_gaps === 0 ? (
         <p className="text-muted-foreground">{t('analysis', 'missingNone')}</p>
@@ -145,7 +145,7 @@ export function AnalysisView({projectId, templateId, scope, isManager}: Analysis
   return (
     <section aria-label={t('analysis', 'title')} className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 px-3 py-3">
       <div>
-        <h2 className="text-sm font-medium text-foreground">{t('analysis', 'title')}</h2>
+        <h2 className="text-sm font-semibold text-foreground">{t('analysis', 'title')}</h2>
         <p className="text-[13px] text-muted-foreground">{t('analysis', 'intro')}</p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] tabular-nums text-muted-foreground">

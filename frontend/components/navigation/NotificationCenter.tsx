@@ -43,9 +43,18 @@ import {extractionExportErrorText} from '@/lib/extraction-export-errors';
 import {getExportStatus as getArticlesExportStatus, type ExportStatusResponse} from '@/services/articlesExportService';
 import {getExportStatus as getExtractionExportStatus} from '@/services/extractionExportService';
 
-export function NotificationCenter() {
+interface NotificationCenterProps {
+  /** Narrow run header: the bell lives in the kebab. The component stays mounted (it
+   *  owns the job polling and completion toasts) but its trigger is an invisible anchor
+   *  and the kebab's "Notifications" item opens it through `open`. */
+  folded?: { open: boolean; onOpenChange: (open: boolean) => void };
+}
+
+export function NotificationCenter({folded}: NotificationCenterProps = {}) {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = folded ? folded.open : ownOpen;
+  const setOpen = folded ? folded.onOpenChange : setOwnOpen;
   const [batchIdForSheet, setBatchIdForSheet] = useState<string | null>(null);
     const {jobs, removeJob, clearCompletedJobs, updateJob, lastReadAt, markAllRead} = useBackgroundJobs();
 
@@ -275,6 +284,9 @@ export function NotificationCenter() {
   return (
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
+        {folded ? (
+          <span aria-hidden="true" className="pointer-events-none fixed right-3 top-24 size-px opacity-0" />
+        ) : (
         <IconButton
           label={bellLabel}
           side="bottom"
@@ -308,6 +320,7 @@ export function NotificationCenter() {
             </>
           }
         />
+        )}
       </DropdownMenuTrigger>
       
       <DropdownMenuContent align="end" className="w-[min(400px,calc(100vw-1rem))]">

@@ -363,6 +363,21 @@ components. The real guarantee is `tokens.contrast.test.ts` plus the primitives'
 own tests (`field-affordance.test.tsx`); a new wrapper must go through the
 primitives, not re-style a native input.
 
+### Label hierarchy
+
+One style per tier (`ui/typography.ts`; `Label`, `SettingsRow`, `SettingsGroup` and
+`SettingsSection` already use it). A child is never stronger than its parent.
+
+| Tier | Style | Use |
+|---|---|---|
+| Page heading | `text-lg font-semibold` | One per page |
+| Section heading | `SECTION_HEADING` = `text-sm font-semibold text-foreground` | Settings groups, report and panel headings |
+| Field label | `FIELD_LABEL` = `text-[13px] font-medium text-foreground` | Every top-level field: Population, Timing, Project name, Send to the AI. The `Label` primitive default. |
+| Child label | `CHILD_LABEL` = `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |
+| Optional / caption | `OPTIONAL_TAG` = `text-[11px] text-muted-foreground` | "Optional", micro-captions (uppercase filter captions stay 11px muted) |
+
+Never pass a colour or weight to a `Label` to make it quieter or louder; pick the tier.
+
 ## 10. Mobile and touch
 
 A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each checkable:

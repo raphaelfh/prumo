@@ -123,11 +123,11 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
             className="shrink-0 gap-1.5 font-medium"
           >
             <span className={cn('h-[7px] w-[7px] rounded-full', DOT_BG[cs])} aria-hidden="true" />
-            {/* Label shows when the bar has room: 26rem+ on the phone's second row (it is
-                the only thing on that row's left), folds away on the one-row mid widths
-                (40-58rem) and returns at 58rem. Below that it is a plain ghost icon button. */}
-            <span className="hidden @[26rem]/headerbar:inline @[40rem]/headerbar:hidden @[58rem]/headerbar:inline">{chipLabel}</span>
-            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[26rem]/headerbar:block @[40rem]/headerbar:hidden @[58rem]/headerbar:block" aria-hidden="true" />
+            {/* The label is always shown on the phone's second row (status sits alone on its
+                left) and on the wide bar (58rem+); it folds away only on the one-row mid
+                widths (40-58rem) where the bar is full. */}
+            <span className="@[40rem]/headerbar:hidden @[58rem]/headerbar:inline">{chipLabel}</span>
+            <ChevronDown className="h-3 w-3 text-muted-foreground @[40rem]/headerbar:hidden @[58rem]/headerbar:block" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         {showAvatars && (

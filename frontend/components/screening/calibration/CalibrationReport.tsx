@@ -159,7 +159,7 @@ function KeyBlock({k}: {k: CalibrationKeyRead}) {
     .replace('{{revision}}', String(k.prompt.protocol_revision));
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-[13px] font-medium text-foreground">{heading}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{heading}</h3>
       <Matrix k={k} />
       <table className="w-full max-w-md text-[13px]">
         <caption className="sr-only">{t('screeningAi', 'figuresCaption')}</caption>
@@ -204,7 +204,7 @@ export function CalibrationReport({projectId}: {projectId: string}) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2 id={headingId} className="text-sm font-medium text-foreground">
+      <h2 id={headingId} className="text-sm font-semibold text-foreground">
         {t('screeningAi', 'calibrationHeading')}
       </h2>
       {query.isPending && <LoadingState />}

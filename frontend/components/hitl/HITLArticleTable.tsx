@@ -637,7 +637,7 @@ export function HITLArticleTable({
                             onClick={openRow}
                             variant="outline"
                             label={t("extraction", "tableStart")}
-                            className="relative z-10 rounded-full border-border/60 bg-background shadow-none"
+                            className="relative z-10 border-border/60 bg-background shadow-none"
                             data-testid={`hitl-${kind}-row-action-${article.id}`}
                             icon={<PlayCircle />}
                           />
@@ -650,7 +650,7 @@ export function HITLArticleTable({
                                 ? t("extraction", "tableView")
                                 : t("extraction", "tableContinue")
                             }
-                            className={`relative z-10 rounded-full shadow-none ${
+                            className={`relative z-10 shadow-none ${
                               isComplete
                                 ? "border-border/60 bg-background"
                                 : "border-info/30 bg-info/10 text-info hover:bg-info/20"
@@ -705,7 +705,7 @@ export function HITLArticleTable({
                           }}
                           variant="outline"
                           label={t("extraction", "tableStart")}
-                          className="rounded-full border-border/60 bg-background shadow-none"
+                          className="border-border/60 bg-background shadow-none"
                           icon={<PlayCircle />}
                         />
                       ) : (
@@ -720,7 +720,7 @@ export function HITLArticleTable({
                               ? t("extraction", "tableView")
                               : t("extraction", "tableContinue")
                           }
-                          className={`rounded-full shadow-none ${
+                          className={`shadow-none ${
                             isComplete
                               ? "border-border/60 bg-background"
                               : "border-info/30 bg-info/10 text-info hover:bg-info/20"

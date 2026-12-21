@@ -86,7 +86,7 @@ export function AiRunPanel({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium text-foreground">{t('screeningAi', 'calibrationTitle')}</h2>
+      <h2 className="text-sm font-semibold text-foreground">{t('screeningAi', 'calibrationTitle')}</h2>
       {run ? (
         <>
           <p className="flex flex-wrap gap-x-1 text-xs text-muted-foreground">

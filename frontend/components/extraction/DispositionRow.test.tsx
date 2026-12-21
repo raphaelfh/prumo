@@ -82,6 +82,13 @@ describe('DispositionRow', () => {
     expect(btn.className).toContain('aria-pressed:bg-foreground/10');
   });
 
+  it('pulls the first chip out by its own padding so its text sits on the field edge', () => {
+    renderRow({});
+    const btn = screen.getByRole('button', { name: 'dispositionNoInformation' });
+    expect(btn.className).toContain('first:-ml-2');
+    expect(btn.className).toContain('[@media(pointer:coarse)]:first:-ml-3');
+  });
+
   it('uses the named button size rather than a hand-rebuilt one', () => {
     // The consensus copy hand-rebuilt `size="xs"` as `size="sm" className="h-6
     // px-2 text-xs"`. That matched on every box metric but inherited the

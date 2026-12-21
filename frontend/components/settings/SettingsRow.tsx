@@ -1,6 +1,7 @@
 import {useId, type ReactNode} from 'react';
 
 import {FieldHint} from '@/components/patterns/FieldHint';
+import {FIELD_LABEL} from '@/components/ui/typography';
 import {cn} from '@/lib/utils';
 
 /** A container query on SettingsPage's body, not a viewport breakpoint: the
@@ -37,8 +38,8 @@ export function SettingsRow({label, htmlFor, hint, required, error, children}: S
       {/* Left-aligned at the top of its cell: `min-h-8` is the compact control's
           height, so the label centres on the first line of the field however
           tall the field grows. */}
-      <div className="flex min-w-0 items-center gap-1 @[36rem]/settings:min-h-8">
-        <label htmlFor={htmlFor} className="text-[13px] text-muted-foreground">
+      <div className={cn('flex min-w-0 items-center gap-1 @[36rem]/settings:min-h-8', hint && '[@media(pointer:coarse)]:min-h-11')}>
+        <label htmlFor={htmlFor} className={FIELD_LABEL}>
           {label}
         </label>
         {/* Siblings of the label, never inside it: they must not join the control's name. */}

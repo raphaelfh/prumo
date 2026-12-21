@@ -151,7 +151,7 @@ export function TeamMembersSection({ projectId }: TeamMembersSectionProps) {
   const managerCount = members.filter((m) => m.role === 'manager').length;
 
   const revealClasses =
-    'flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100';
+    'flex items-center gap-0.5 [@media(pointer:coarse)]:gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100';
 
   return (
     <SettingsPage>
