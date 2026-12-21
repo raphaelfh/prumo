@@ -113,10 +113,10 @@ const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
         ]
     },
     {
-        id: 'sync_state', label: 'Sync state', type: 'categorical', options: [
-            {value: 'active', label: 'Active'},
-            {value: 'removed_at_source', label: 'Removed at source'},
-            {value: 'conflict', label: 'Conflict'},
+        id: 'sync_state', label: t('articles', 'listFilterSyncState'), type: 'categorical', options: [
+            {value: 'active', label: t('articles', 'listFilterSyncActive')},
+            {value: 'removed_at_source', label: t('articles', 'listFilterSyncRemoved')},
+            {value: 'conflict', label: t('articles', 'listFilterSyncConflict')},
         ]
     },
 ];

@@ -129,10 +129,10 @@ class TestPythonEnumsMatchPostgreSQL:
         self, python_enum: type[PyEnum], postgres_enum_name: str
     ):
         """Verify that Python Enum values match PostgreSQL."""
-        # Valores do Python
+        # Python values
         python_values = {e.value for e in python_enum}
 
-        # Valores do PostgreSQL
+        # PostgreSQL values
         postgres_values = set(POSTGRESQL_ENUM_VALUES[postgres_enum_name])
 
         # Verify that they are equal
