@@ -190,7 +190,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
             onOpenSuggestions={props.ai.onOpenSuggestions}
           />
           <RunHeader.PrimaryAction />
-          <Utility>
+          <Utility onTogglePanel={reader.pdf.toggle}>
             {reopen.canReopen && (
               <RunHeader.MenuItem onSelect={() => void reopen.reopenRevision()}>
                 {reopen.reopening ? spec.menu.reopening : spec.menu.reopenRevision}

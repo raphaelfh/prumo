@@ -17,7 +17,7 @@
  * @component
  */
 
-import {useLayoutEffect, useRef, type ComponentProps} from 'react';
+import type {ComponentProps} from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -77,24 +77,15 @@ function toInputValue(value: unknown): string {
   return String(value);
 }
 
-/** Native resizing writes inline height; stop autosizing once the user changes it. */
+/**
+ * Compact text editor: the Textarea primitive's `field-sizing: content` grows it from one
+ * row (an empty field is 32px) to the 20rem cap, then it scrolls; the native resize handle
+ * writes its own inline height. No JS measuring: it used to feed its own scrollHeight back
+ * into `height` and ratcheted an empty field to ~230px.
+ */
 function CompactTextEditor(props: ComponentProps<typeof Textarea>) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const automaticHeight = useRef<string | null>(null);
-  const manuallyResized = useRef(false);
-  useLayoutEffect(() => {
-    const editor = ref.current;
-    if (!editor) return;
-    if (automaticHeight.current !== null && editor.style.height !== automaticHeight.current) {
-      manuallyResized.current = true;
-    }
-    if (manuallyResized.current) return;
-    editor.style.height = 'auto';
-    editor.style.height = `${Math.min(320, Math.max(32, editor.scrollHeight))}px`;
-    automaticHeight.current = editor.style.height;
-  }, [props.value]);
-  return <Textarea {...props} ref={ref} rows={1}
-    className={cn('min-h-8 max-h-80 resize-y overflow-y-auto py-1 text-sm', props.className)} />;
+  return <Textarea {...props} rows={1}
+    className={cn('min-h-8 max-h-80 py-1 text-sm', props.className)} />;
 }
 
 export function FieldValueEditor({

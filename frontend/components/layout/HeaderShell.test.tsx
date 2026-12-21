@@ -31,4 +31,14 @@ describe('HeaderShell', () => {
     rerender(<HeaderShell lifted><span>a</span></HeaderShell>);
     expect(screen.getByText('a').closest('header')!.className).toContain('shadow-elev-header');
   });
+
+  it('is a fixed 48px single row by default, and wraps into two rows below 40rem with `stack`', () => {
+    const {rerender} = render(<HeaderShell><span>a</span></HeaderShell>);
+    const row = () => screen.getByText('a').parentElement!;
+    expect(row()).toHaveClass('h-12');
+    expect(row()).not.toHaveClass('flex-wrap');
+    rerender(<HeaderShell stack><span>a</span></HeaderShell>);
+    expect(row()).toHaveClass('flex-wrap', 'min-h-12', '@[40rem]/headerbar:h-12', '@[40rem]/headerbar:flex-nowrap');
+    expect(row()).not.toHaveClass('h-12');
+  });
 });

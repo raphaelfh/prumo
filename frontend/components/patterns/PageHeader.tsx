@@ -30,11 +30,15 @@ export function PageHeader({title, description, leading, actions, className}: Pa
     // A bar with nothing in it is a reserved band of dead space; below `lg` it takes no height
     // (mobile-first: hidden, then flex from `lg`).
     const empty = !title && !description && !leading && !actions;
+    // An actions-only bar (icon buttons floating right) is not a header on a phone: it drops its
+    // fixed height and rule and hugs the buttons; from `lg` it is the standard 48px bar again.
+    const actionsOnly = !title && !description && !leading && !!actions;
   return (
       <div
           data-slot="page-header"
           className={cn(
-              '@container/pageheader h-12 items-center justify-between border-b border-border/40 bg-background/80 backdrop-blur-md px-6 shrink-0',
+              '@container/pageheader items-center justify-between bg-background/80 backdrop-blur-md px-6 shrink-0 lg:h-12 lg:border-b lg:border-border/40',
+              actionsOnly ? 'h-auto py-0.5' : 'h-12 border-b border-border/40',
               empty ? 'hidden lg:flex' : 'flex',
               className
           )}

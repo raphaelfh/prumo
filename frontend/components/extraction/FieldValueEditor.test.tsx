@@ -138,26 +138,20 @@ describe('FieldValueEditor', () => {
 });
 
 describe('compact FieldValueEditor', () => {
-  it('allows a long value on any text field, grows with content, and preserves a manually resized height', () => {
+  it('allows a long value on any text field and never pins an inline height', () => {
     const onChange = vi.fn();
     const {rerender} = render(<FieldValueEditor density="compact" field={base({})} value={'Long answer '.repeat(30)} onChange={onChange} />);
     const editor = screen.getByRole('textbox') as HTMLTextAreaElement;
     expect(editor.tagName).toBe('TEXTAREA');
+    // Growth is the primitive's `field-sizing: content` (an empty field is one row, 32px; the 20rem cap
+    // then scrolls). A JS-written inline height ratcheted an EMPTY field to ~230px on a phone.
     Object.defineProperty(editor, 'scrollHeight', {configurable: true, value: 240});
     rerender(<FieldValueEditor density="compact" field={base({})} value={'Long answer '.repeat(31)} onChange={onChange} />);
-    expect(editor.style.height).toBe('240px');
-    editor.style.height = '280px'; // Native vertical resize updates inline height.
-    rerender(<FieldValueEditor density="compact" field={base({})} value={'Long answer '.repeat(32)} onChange={onChange} />);
-    expect(editor.style.height).toBe('280px');
+    expect(editor.style.height).toBe('');
+    expect(editor).toHaveClass('field-sizing-content', 'min-h-8', 'max-h-80');
+    expect(editor).toHaveAttribute('rows', '1');
     fireEvent.change(editor, {target: {value: 'Saved long answer'}});
     expect(onChange).toHaveBeenCalledWith('Saved long answer');
-  });
-  it('bounds automatic content growth at 320px', () => {
-    const {rerender} = render(<FieldValueEditor density="compact" field={base({})} value="" onChange={vi.fn()} />);
-    const editor = screen.getByRole('textbox');
-    Object.defineProperty(editor, 'scrollHeight', {configurable: true, value: 1000});
-    rerender(<FieldValueEditor density="compact" field={base({})} value={'x'.repeat(1000)} onChange={vi.fn()} />);
-    expect(editor.style.height).toBe('320px');
   });
   it('offers human multi-select labels while emitting stored codes', async () => {
     const onChange = vi.fn();

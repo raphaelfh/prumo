@@ -39,6 +39,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {PageHeader} from '@/components/patterns/PageHeader';
+import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {useAiContext} from '@/hooks/project/useAiContext';
@@ -169,45 +170,49 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
     toast.success(t('protocol', 'exportedSuccess'));
   };
 
+  const actions = (
+    <div className="flex items-center gap-1.5">
+      {project && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleCopyProspero()}
+            title={t('protocol', 'copyProspero')}
+            className="text-[13px]"
+          >
+            <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleExportProspero}
+            title={t('protocol', 'exportProspero')}
+            className="text-[13px]"
+          >
+            <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
+            <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
+          </Button>
+        </>
+      )}
+      {isManager && hasUnsavedChanges && (
+        <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0 text-[13px]">
+          <Save className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
+          <span className="sr-only @[40rem]/pageheader:not-sr-only">
+            {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
+          </span>
+        </Button>
+      )}
+    </div>
+  );
+
+  useSetHeaderActions(<div className="flex items-center gap-1 lg:hidden">{actions}</div>);
+
   return (
     <div className="@container/view h-full flex flex-col bg-background">
-      <PageHeader
-        className="px-4 lg:px-6"
-        actions={
-          <div className="flex items-center gap-1.5">
-            {project && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void handleCopyProspero()}
-                  title={t('protocol', 'copyProspero')}
-                  className="text-[13px]"
-                >
-                  <Copy className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'copyProspero')}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleExportProspero}
-                  title={t('protocol', 'exportProspero')}
-                  className="text-[13px]"
-                >
-                  <Download className="h-3.5 w-3.5 @[40rem]/pageheader:mr-1.5" strokeWidth={1.5} />
-                  <span className="sr-only @[40rem]/pageheader:not-sr-only">{t('protocol', 'exportProspero')}</span>
-                </Button>
-              </>
-            )}
-            {isManager && hasUnsavedChanges && (
-              <Button onClick={saveProject} disabled={loading} size="sm" className="shrink-0 text-[13px]">
-                <Save className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
-                {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
-              </Button>
-            )}
-          </div>
-        }
-      />
+      {/* Phone: these actions live in the top bar's slot (below), so the page bar is lg+ only. */}
+      <PageHeader className="hidden px-4 lg:flex lg:px-6" actions={actions} />
 
       <SectionLayout
         items={SECTIONS}

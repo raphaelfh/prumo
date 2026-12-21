@@ -22,4 +22,18 @@ describe('PageHeader', () => {
     expect(bar(container).className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(bar(container).className).toContain('flex');
   });
+
+  it('hugs an actions-only bar on a phone and restores the 48px rule from lg', () => {
+    const {container} = render(<PageHeader actions={<button type="button">Copy</button>} />);
+    const cls = bar(container).className;
+    expect(cls).toMatch(/(^|\s)h-auto(\s|$)/);
+    expect(cls).not.toMatch(/(^|\s)h-12(\s|$)/);
+    expect(cls).toContain('lg:h-12');
+    expect(cls).toContain('lg:border-b');
+  });
+
+  it('keeps the full bar when there is a title', () => {
+    const {container} = render(<PageHeader title="Title" actions={<button type="button">Save</button>} />);
+    expect(bar(container).className).toMatch(/(^|\s)h-12(\s|$)/);
+  });
 });

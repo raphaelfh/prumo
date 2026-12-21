@@ -137,7 +137,7 @@ export function SectionAccordion(props: SectionAccordionProps) {
               <AccordionPrimitive.Trigger
                 ref={triggerRef}
                 className={cn(
-                  "flex flex-1 items-center justify-between font-medium transition-all hover:no-underline", compact ? "py-1.5" : "py-4"
+                  "flex flex-1 items-center justify-between font-medium transition-all hover:no-underline", compact ? "py-1.5 [@media(pointer:coarse)]:min-h-11" : "py-4"
                 )}
               >
                   {/* Title on the left */}

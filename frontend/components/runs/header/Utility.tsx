@@ -12,6 +12,8 @@ interface UtilityProps {
    * TOP of the kebab, above the folded help item.
    */
   children?: ReactNode;
+  /** Narrow-bar fold of the source-panel toggle (the bar hides its own button there). */
+  onTogglePanel?: () => void;
 }
 
 /**
@@ -38,7 +40,7 @@ interface UtilityProps {
  * is the accepted price of a single entry point; re-adding a trigger here is
  * what this change removed.
  */
-export function Utility({ children }: UtilityProps) {
+export function Utility({ children, onTogglePanel }: UtilityProps) {
   const { ref, compact } = useHeaderCompact();
   const [helpOpen, setHelpOpen] = useState(false);
   const hasBusinessItems = Children.toArray(children).length > 0;
@@ -53,7 +55,10 @@ export function Utility({ children }: UtilityProps) {
       {!compact && <Help />}
       <Menu>
         {children}
-        {compact && hasBusinessItems && <DropdownMenuSeparator />}
+        {compact && onTogglePanel && (
+          <MenuItem onSelect={onTogglePanel}>{t('runs', 'togglePanel')}</MenuItem>
+        )}
+        {compact && (hasBusinessItems || onTogglePanel) && <DropdownMenuSeparator />}
         {compact && (
           <MenuItem onSelect={() => setHelpOpen(true)}>{t('runs', 'helpButton')}</MenuItem>
         )}

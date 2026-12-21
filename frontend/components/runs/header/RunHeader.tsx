@@ -60,7 +60,9 @@ function Right({ children }: { children: ReactNode }) {
   // `min-width: auto` floors it at min-content, which is what guarantees
   // PrimaryAction is never clipped. When the cluster genuinely outgrows its
   // half, it pushes and the pager slides left rather than overlapping.
-  return <div className={cn('flex flex-1 items-center justify-end gap-1 @[48rem]/headerbar:gap-2')}>{children}</div>;
+  // Below 40rem the header stacks (HeaderShell `stack`): this track takes the
+  // whole second row, right-aligned, so the controls never clip.
+  return <div className={cn('flex w-full basis-full items-center justify-end gap-1 @[40rem]/headerbar:w-auto @[40rem]/headerbar:flex-1 @[40rem]/headerbar:basis-0 @[48rem]/headerbar:gap-2')}>{children}</div>;
 }
 
 function RunHeaderRoot({
@@ -76,7 +78,7 @@ function RunHeaderRoot({
             body is a fixed-height panel split. Shadow stays off (border-only).
             HeaderShell owns the `@container/headerbar` + frosted chrome, so the
             consumer no longer wraps RunHeader in its own container div. */}
-        <HeaderShell position="relative">
+        <HeaderShell position="relative" stack>
           {children}
         </HeaderShell>
     </RunHeaderProvider>

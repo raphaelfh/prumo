@@ -57,7 +57,7 @@ export function PICOTSItemEditor({
   return (
     <SettingsRow label={label} htmlFor={`${fieldKey}_description`} hint={hint}>
       {({describedBy}) => (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <Textarea
             id={`${fieldKey}_description`}
             size="sm"
