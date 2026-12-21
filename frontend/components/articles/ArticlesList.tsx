@@ -1129,7 +1129,7 @@ export function ArticlesList({
                     <div className="flex flex-wrap items-center gap-2 w-full">
                         <ListToolbarSearch
                             ref={searchInputRef}
-                            placeholder="Search... (⌘F / Ctrl+F)"
+                            placeholder={t('articles', 'listSearchPlaceholder')}
                             value={searchTerm}
                             onChange={setSearchTerm}
                         />
