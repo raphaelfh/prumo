@@ -1,7 +1,7 @@
 """Integration tests for the article-file ingest/recovery endpoints."""
 
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import TokenPayload, get_current_user
+from app.infrastructure.storage.base import StorageError
 from app.main import app
 from app.models.article import Article, ArticleFile
 from app.models.screening import FULL_TEXT
@@ -51,6 +52,10 @@ async def member_article(
         app.dependency_overrides.pop(get_current_user, None)
 
 
+_EXISTS = "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.object_size"
+_ENQUEUE = "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest"
+
+
 def _body(project_id: UUID, article_id: UUID, key: str | None = None) -> dict:
     return {
         "articleId": str(article_id),
@@ -67,10 +72,10 @@ async def test_confirm_creates_row_and_enqueues(
     db_client: AsyncClient, db_session: AsyncSession, member_article
 ) -> None:
     project_id, _, article_id = member_article
-    with patch(
-        "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
-        return_value="task-123",
-    ) as enq:
+    with (
+        patch(_EXISTS, AsyncMock(return_value=1234)),
+        patch(_ENQUEUE, return_value="task-123") as enq,
+    ):
         res = await db_client.post(
             f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
         )
@@ -111,9 +116,9 @@ async def test_confirm_reports_a_saved_file_whose_parse_was_not_queued(
 ) -> None:
     """The row and the object are saved, so the answer is 201 and says the parse failed."""
     project_id, _, article_id = member_article
-    with patch(
-        "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
-        side_effect=RuntimeError("broker down at redis://secret-host"),
+    with (
+        patch(_EXISTS, AsyncMock(return_value=1234)),
+        patch(_ENQUEUE, side_effect=RuntimeError("broker down at redis://secret-host")),
     ):
         res = await db_client.post(
             f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
@@ -128,6 +133,63 @@ async def test_confirm_reports_a_saved_file_whose_parse_was_not_queued(
     await db_session.refresh(row)
     assert row.extraction_status == "parse_failed"
     assert "secret-host" not in (row.extraction_error or "")
+
+
+@pytest.mark.asyncio
+async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    project_id, _, article_id = member_article
+    exists = AsyncMock(return_value=None)
+    with patch(_EXISTS, exists), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 422, res.text
+    assert "not found in storage" in res.json()["error"]["message"]
+    exists.assert_awaited_once_with("articles", f"{project_id}/{article_id}/doc.pdf")
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_refuses_a_size_that_differs_from_the_stored_object(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    project_id, _, article_id = member_article
+    with patch(_EXISTS, AsyncMock(return_value=999)), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 422, res.text
+    assert "size" in res.json()["error"]["message"]
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_answers_503_when_storage_cannot_answer_and_saves_no_row(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    project_id, _, article_id = member_article
+    down = AsyncMock(side_effect=StorageError("down", "articles", "k"))
+    with patch(_EXISTS, down), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 503, res.text
+    assert "upload it again" not in res.json()["error"]["message"]
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
 
 
 @pytest.mark.asyncio
@@ -263,9 +325,9 @@ async def test_attaching_after_not_retrieved_leaves_the_outcome(db_session: Asyn
     }
     try:
         async with client_as(str(scope.reviewer_1), db_session) as client:
-            with patch(
-                "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest",
-                return_value="task-1",
+            with (
+                patch(_EXISTS, AsyncMock(return_value=10)),
+                patch(_ENQUEUE, return_value="task-1"),
             ):
                 response = await client.post(f"/api/v1/articles/{article_id}/files", json=body)
     finally:
