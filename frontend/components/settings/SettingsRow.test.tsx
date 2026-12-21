@@ -67,4 +67,12 @@ describe('SettingsRow', () => {
     expect(screen.getByText('A').className).not.toMatch(/text-right/);
     expect(container.firstElementChild).toHaveClass('@[36rem]/settings:items-start');
   });
+
+  it('centres a control-less value on the label line, leaving control rows alone', () => {
+    const {container} = render(<SettingsRow label="Email"><span>me@example.com</span></SettingsRow>);
+    expect(screen.getByText('me@example.com').parentElement).toHaveClass('@[36rem]/settings:min-h-8', '@[36rem]/settings:content-center');
+    render(<SettingsRow label="Name" htmlFor="n"><input id="n" /></SettingsRow>);
+    expect(screen.getByRole('textbox').parentElement).not.toHaveClass('@[36rem]/settings:content-center');
+    expect(container).toBeTruthy();
+  });
 });

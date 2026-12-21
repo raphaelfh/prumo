@@ -1,6 +1,7 @@
 import {useId, type ReactNode} from 'react';
 
 import {FieldHint} from '@/components/patterns/FieldHint';
+import {cn} from '@/lib/utils';
 
 /** A container query on SettingsPage's body, not a viewport breakpoint: the
  *  body sits beside a 224px rail. Shared with SettingsActions. */
@@ -44,7 +45,8 @@ export function SettingsRow({label, htmlFor, hint, required, error, children}: S
         {required ? <span aria-hidden="true" className="text-[13px] text-destructive">*</span> : null}
         {hint ? <FieldHint label={label} hint={hint} /> : null}
       </div>
-      <div className="min-w-0">
+      {/* A row with no control (read-only text) centres its value on the label's line. */}
+      <div className={cn('min-w-0', !htmlFor && '@[36rem]/settings:grid @[36rem]/settings:min-h-8 @[36rem]/settings:content-center')}>
         {typeof children === 'function' ? children({describedBy}) : children}
         {hint ? <span id={hintId} className="sr-only">{hint}</span> : null}
         {error ? <p id={errorId} className="mt-1 text-xs text-destructive">{error}</p> : null}
