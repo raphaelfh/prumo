@@ -4,7 +4,8 @@
  * exist. Shared by the Articles side panel and the full-text screening panel.
  */
 import {useState, type ReactNode} from 'react';
-import {FileText, Loader2} from 'lucide-react';
+import {FileText} from 'lucide-react';
+import {Skeleton} from '@/components/ui/skeleton';
 
 import {Button} from '@/components/ui/button';
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -38,9 +39,8 @@ export function ArticleDocumentsBody({
   let body: ReactNode;
   if (filesLoading) {
     body = (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true"/>
-        <p className="text-[12px] text-muted-foreground">{t('articles', 'panelDocumentLoading')}</p>
+      <div role="status" aria-busy="true" aria-label={t('articles', 'panelDocumentLoading')} className="h-full p-3">
+        <Skeleton className="h-full w-full"/>
       </div>
     );
   } else if (filesError) {

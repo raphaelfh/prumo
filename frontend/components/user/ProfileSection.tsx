@@ -84,7 +84,7 @@ export function ProfileSection() {
 
   if (loading) {
     return (
-      <SettingsPage>
+      <SettingsPage intro={t('user', 'tabProfileDesc')}>
         <SettingsGroup>
           <SettingsRow label={t('user', 'profilePicture')}>
             <Skeleton className="h-8 w-8 rounded-full"/>
@@ -103,7 +103,7 @@ export function ProfileSection() {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)}>
-        <SettingsPage>
+        <SettingsPage intro={t('user', 'tabProfileDesc')}>
           <SettingsGroup>
             <SettingsRow label={t('user', 'profilePicture')}>
               <div className="flex items-center gap-2 px-2">

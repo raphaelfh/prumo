@@ -138,7 +138,7 @@ export function FullTextRecordView({
         // The strip's own hairline replaces the first section's.
         <div
           data-testid="ft-decision-pane"
-          className="flex max-h-[50%] shrink-0 flex-col gap-4 overflow-y-auto border-t border-border/40 bg-background px-4 py-3 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"
+          className="flex max-h-[50%] shrink-0 flex-col gap-4 overflow-y-auto border-t border-border/40 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"
         >
           {decisionPane}
         </div>

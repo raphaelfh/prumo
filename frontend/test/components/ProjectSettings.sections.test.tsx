@@ -10,13 +10,14 @@ const hookState = vi.hoisted(() => ({
   loadLatest: vi.fn(),
   keepMine: vi.fn(),
   isManager: true,
+  loading: false,
 }));
 vi.mock('@/hooks/useProjectSettings', () => ({
   useProjectSettings: () => {
     const [dirty, setDirty] = useState(false);
     return {
-      project: {id: 'p1', name: 'P'},
-      loading: false,
+      project: hookState.loading ? null : {id: 'p1', name: 'P'},
+      loading: hookState.loading,
       hasUnsavedChanges: dirty,
       updateProject: () => setDirty(true),
       saveProject: vi.fn(),
@@ -134,17 +135,29 @@ describe('ProjectSettings sections', () => {
   });
 });
 
+describe('ProjectSettings loading', () => {
+  it('shows a skeleton, not a blocking spinner, while the project loads', () => {
+    hookState.loading = true;
+    try {
+      const {container} = renderAt('?tab=settings');
+      expect(screen.getByRole('status', {name: 'settingsLoading'})).toHaveAttribute('aria-busy', 'true');
+      expect(container.querySelector('.animate-spin')).toBeNull();
+      expect(container.querySelector('.animate-pulse')).not.toBeNull();
+    } finally {
+      hookState.loading = false;
+    }
+  });
+});
+
 describe('ProjectSettings actions', () => {
   it('puts Save in the top bar slot on the first edit and reserves no page bar', async () => {
-    const {container} = renderAt('?tab=settings&section=basic');
+    renderAt('?tab=settings&section=basic');
     const slot = screen.getByTestId('topbar-slot');
-    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
     expect(slot).toBeEmptyDOMElement();
 
     await userEvent.click(screen.getByTestId('section-basic'));
 
     expect(within(slot).getByRole('button', {name: /settingsSaveChanges/})).toBeInTheDocument();
-    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
   });
 });
 

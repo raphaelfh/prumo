@@ -45,6 +45,7 @@ import {useAiContext} from '@/hooks/project/useAiContext';
 import type {Json} from '@/integrations/supabase/types';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {t} from '@/lib/copy';
+import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 import {ReviewQuestionSection} from './settings/ReviewQuestionSection';
 import {
@@ -242,9 +243,7 @@ export function ProjectProtocol({projectId}: ProjectProtocolProps) {
                 )}
               </>
             ) : loading && !project ? (
-              <div className="flex items-center justify-center min-h-[300px]">
-                <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-              </div>
+              <RunFormSkeleton label={t('common', 'loading')} />
             ) : !project ? null : activeSection === 'overview' ? (
               <ProtocolOverviewSection
                 project={project}

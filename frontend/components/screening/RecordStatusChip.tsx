@@ -37,11 +37,11 @@ export function RecordStatusChip({status, arbitrated = false}: {status: RecordSt
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[11px] font-medium leading-none',
+        'inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-px text-[11px] font-medium leading-none',
         RECORD_STATUS_TONE[status],
       )}
     >
-      <span className="truncate">{t('screening', RECORD_STATUS_LABEL[status])}</span>
+      <span className="truncate leading-[1.25]">{t('screening', RECORD_STATUS_LABEL[status])}</span>
       {arbitrated && (
         <>
           <span aria-hidden="true">·</span>

@@ -73,7 +73,7 @@ export function SectionViewSwitcher() {
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="outline" className="gap-1.5">
               {activeLabel}
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center">

@@ -64,5 +64,6 @@ describe('IntegrationsSection', () => {
     expect(within(groups[4] as HTMLElement).getByRole('heading', {level: 2, name: t('personalAccessTokens', 'connectTitle')})).toBeInTheDocument();
     expect(container.querySelector('.space-y-8')).toBeNull();
     expect(screen.getAllByRole('heading', {level: 2})).toHaveLength(5);
+    expect(screen.getByText(t('user', 'tabIntegrationsDesc')).tagName).toBe('P');
   });
 });

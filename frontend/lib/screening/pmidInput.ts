@@ -8,7 +8,7 @@ import Papa from 'papaparse';
 export const MAX_PMIDS = 10_000;
 export const MAX_CSV_BYTES = 25 * 1024 * 1024;
 
-export type PmidInputError = 'empty' | 'no_pmid_column' | 'invalid' | 'too_many' | 'file_too_large';
+type PmidInputError = 'empty' | 'no_pmid_column' | 'invalid' | 'too_many' | 'file_too_large';
 export type PmidParseResult =
   | {ok: true; pmids: string[]}
   | {ok: false; error: PmidInputError; invalid?: string[]};

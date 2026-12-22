@@ -13,10 +13,11 @@ import {ZoteroIntegrationSection} from '@/components/project/settings/ZoteroInte
 import {PersonalAccessTokensGroup} from '@/components/user/PersonalAccessTokensGroup';
 import {ConnectedAppsGroup} from '@/components/user/ConnectedAppsGroup';
 import {McpClientConfigCard} from '@/components/user/McpClientConfigCard';
+import {t} from '@/lib/copy';
 
 export function IntegrationsSection() {
   return (
-    <SettingsPage>
+    <SettingsPage intro={t('user', 'tabIntegrationsDesc')}>
       <AiConnectionsSection/>
       <ZoteroIntegrationSection/>
       <PersonalAccessTokensGroup/>

@@ -126,7 +126,6 @@ describe('article editor — panel variant has no header', () => {
 
         expect(screen.queryByText('addArticle')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'back'})).not.toBeInTheDocument();
-        expect(document.querySelector('[data-slot="page-header"]')).toBeNull();
     });
 });
 

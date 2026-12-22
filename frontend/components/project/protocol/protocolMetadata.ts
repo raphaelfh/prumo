@@ -10,7 +10,7 @@ import type {Project} from '@/types/project';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 export type ProtocolMetadata = components['schemas']['ProtocolMetadata'];
-export type ReviewStage = components['schemas']['ReviewStage'];
+type ReviewStage = components['schemas']['ReviewStage'];
 export type ReviewStageState = NonNullable<ReviewStage['pilot']>;
 export type ReviewStatusValue = NonNullable<ProtocolMetadata['review_status']>;
 

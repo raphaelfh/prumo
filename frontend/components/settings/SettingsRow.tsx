@@ -8,7 +8,7 @@ import {cn} from '@/lib/utils';
  *  body sits beside a 224px rail. Shared with SettingsActions. */
 export const SETTINGS_ROW_GRID = 'grid gap-x-3 gap-y-1 py-1 @[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)] @[36rem]/settings:items-start';
 
-export interface SettingsRowA11y {
+interface SettingsRowA11y {
   describedBy: string | undefined;
 }
 

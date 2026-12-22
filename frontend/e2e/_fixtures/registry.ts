@@ -8,7 +8,7 @@ type ResourceKind =
   | "extraction_field"
   | "storage_object";
 
-export type ResourceEntry = {
+type ResourceEntry = {
   kind: ResourceKind;
   id: string;
   /** Optional bucket name when kind === "storage_object". */

@@ -17,7 +17,7 @@ import {resolveProjectSection} from '@/lib/projectSection';
 import type {SidebarTabId} from '@/components/layout/sidebarConfig';
 import type {ProjectSummary} from '@/types/project';
 
-export interface ProjectContextType {
+interface ProjectContextType {
   project: ProjectSummary | null;
   setProject: (project: ProjectSummary | null) => void;
   activeTab: SidebarTabId;

@@ -17,7 +17,7 @@ import {deleteOne, SupabaseRepositoryError} from '@/lib/supabase/baseRepository'
 
 // =================== SERVICE CLASS ===================
 
-export class ExtractionInstanceService {
+class ExtractionInstanceService {
   /**
    * Removes an instance (CASCADE automatic via Postgres)
    */

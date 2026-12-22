@@ -76,7 +76,7 @@ export const tabIdToLabel: Record<string, string> = {
 };
 
 /** Workspace-level destinations, shown when no project is open. */
-export interface WorkspaceNavItem {
+interface WorkspaceNavItem {
     id: 'hub' | 'settings';
     label: string;
     icon: LucideIcon;
@@ -92,13 +92,13 @@ export const workspaceSectionTitle = t('layout', 'sectionWorkspace');
  * has none: `⌘,` is bound app-wide by `useGlobalShortcuts`, and this rail
  * neither registers nor owns it.
  */
-export const workspaceNavItems: WorkspaceNavItem[] = [
+const workspaceNavItems: WorkspaceNavItem[] = [
     {id: 'hub', label: t('layout', 'projects'), icon: Folder, path: '/', shortcut: 'H'},
     {id: 'settings', label: t('layout', 'settings'), icon: Settings, path: '/settings'},
 ];
 
 /** One rendered nav item, already resolved to a destination and a state. */
-export interface SidebarNavEntry {
+interface SidebarNavEntry {
     id: string;
     label: string;
     icon: LucideIcon;

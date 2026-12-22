@@ -9,14 +9,12 @@
 import {Loader2, Save} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 export function ArticleFormLoadingState() {
     return (
-        <div className="flex items-center justify-center h-full min-h-[240px]">
-            <div className="text-center">
-                <Loader2 className="h-6 w-6 animate-spin mx-auto mb-3 text-muted-foreground"/>
-                <p className="text-[13px] text-muted-foreground">{t('articles', 'loadingArticle')}</p>
-            </div>
+        <div className="p-4">
+            <RunFormSkeleton label={t('articles', 'loadingArticle')}/>
         </div>
     );
 }

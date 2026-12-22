@@ -61,9 +61,9 @@ export function wheelStep({deltaY, deltaMode}: {deltaY: number; deltaMode: numbe
 }
 
 /** How long after a pinch plain wheel events still count as its inertia. */
-export const WHEEL_INERTIA_GAP_MS = 140;
+const WHEEL_INERTIA_GAP_MS = 140;
 /** A plain wheel delta this many times the last one (+1) is the user scrolling, not inertia. */
-export const WHEEL_INERTIA_ESCAPE_FACTOR = 1.35;
+const WHEEL_INERTIA_ESCAPE_FACTOR = 1.35;
 
 export interface WheelInertia {
   active: boolean;

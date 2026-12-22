@@ -17,7 +17,7 @@
 import { qa } from "@/lib/copy/qa";
 
 /** The wire literal for a row the template's scope rules took out of play. */
-export const OUT_OF_SCOPE = "out-of-scope";
+const OUT_OF_SCOPE = "out-of-scope";
 
 /**
  * Display for a row's `state`, or null when it carries none.

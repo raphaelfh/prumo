@@ -30,7 +30,8 @@ function setMatches(matches: boolean) {
     Object.defineProperty(window, 'matchMedia', {
         writable: true,
         value: (query: string) => ({
-            matches,
+            // Desktop satisfies min-width only; a phone (max-width) query never matches there.
+            matches: matches && query.includes('min-width'),
             media: query,
             onchange: null,
             addListener: () => {},
