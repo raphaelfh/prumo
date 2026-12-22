@@ -14207,6 +14207,47 @@
         "title": "ProposalRecordResponse",
         "type": "object"
       },
+      "ProtocolClash": {
+        "description": "A field changed by somebody else since the caller read it, with its stored value.",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "current"
+        ],
+        "title": "ProtocolClash",
+        "type": "object"
+      },
       "ProtocolDocument": {
         "description": "Every protocol field, each in canonical form.",
         "properties": {
@@ -14272,6 +14313,82 @@
           }
         },
         "title": "ProtocolDocument",
+        "type": "object"
+      },
+      "ProtocolFieldsWrite": {
+        "additionalProperties": false,
+        "description": "The fields a caller may set; an omitted field is left as stored.",
+        "properties": {
+          "condition_studied": {
+            "default": "",
+            "title": "Condition Studied",
+            "type": "string"
+          },
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteria"
+          },
+          "picots": {
+            "$ref": "#/components/schemas/PicotsSlotsWrite"
+          },
+          "picots_enabled": {
+            "default": true,
+            "title": "Picots Enabled",
+            "type": "boolean"
+          },
+          "protocol_metadata": {
+            "$ref": "#/components/schemas/ProtocolMetadata"
+          },
+          "review_context": {
+            "default": "",
+            "title": "Review Context",
+            "type": "string"
+          },
+          "review_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Keywords",
+            "type": "array"
+          },
+          "review_rationale": {
+            "default": "",
+            "title": "Review Rationale",
+            "type": "string"
+          },
+          "review_title": {
+            "default": "",
+            "title": "Review Title",
+            "type": "string"
+          },
+          "review_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "interventional",
+                  "predictive_model",
+                  "diagnostic",
+                  "prognostic",
+                  "qualitative",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Type"
+          },
+          "search_strategy": {
+            "default": "",
+            "title": "Search Strategy",
+            "type": "string"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesign"
+          }
+        },
+        "title": "ProtocolFieldsWrite",
         "type": "object"
       },
       "ProtocolMetadata": {
@@ -14781,6 +14898,121 @@
           "preview"
         ],
         "title": "ProtocolRead",
+        "type": "object"
+      },
+      "ProtocolRefusalCode": {
+        "description": "Why a protocol write returned 409.\n\nSlice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not\npart of the cross-cutting ``ApiErrorCode`` vocabulary.",
+        "enum": [
+          "FIELD_CLASH",
+          "STALE_VERSION"
+        ],
+        "title": "ProtocolRefusalCode",
+        "type": "string"
+      },
+      "ProtocolRefusalDetails": {
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` to send to keep your values.",
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolClash"
+            },
+            "title": "Clashes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_version",
+          "clashes"
+        ],
+        "title": "ProtocolRefusalDetails",
+        "type": "object"
+      },
+      "ProtocolRefusalError": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProtocolRefusalCode"
+          },
+          "details": {
+            "$ref": "#/components/schemas/ProtocolRefusalDetails"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "title": "ProtocolRefusalError",
+        "type": "object"
+      },
+      "ProtocolRefusalResponse": {
+        "description": "The 409 body, declared so the generated client types ``details.clashes``.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ProtocolRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ProtocolRefusalResponse",
+        "type": "object"
+      },
+      "ProtocolSave": {
+        "additionalProperties": false,
+        "description": "One save of the page: the fields it sets, checked against the version it was read at.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the fields were edited from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ProtocolFieldsWrite"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said in the history; blank is no note.",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "base_version",
+          "fields"
+        ],
+        "title": "ProtocolSave",
         "type": "object"
       },
       "ProviderRead": {
@@ -25808,6 +26040,69 @@
           }
         ],
         "summary": "Read Project Protocol",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Save the fields sent, merged field by field with what others saved since the read.",
+        "operationId": "save_project_protocol_api_v1_projects__project_id__protocol_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: a field changed since the caller read it"
+          },
+          "422": {
+            "description": "Unknown or invalid field, or a NUL character in a text"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Save Project Protocol",
         "tags": [
           "projects"
         ]

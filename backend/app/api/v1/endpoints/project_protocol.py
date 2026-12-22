@@ -1,7 +1,8 @@
-"""The protocol page read: auth and envelope only; the read lives in ``protocol_page_service``.
+"""The protocol page, read and saved: auth and envelope only; both live in ``protocol_page_service``.
 
-Members of any role read it. Both guards answer 403 for an outsider AND for a
-project that does not exist, as ``/ai-context`` does, so the route is no existence oracle.
+Members of any role read it; a manager saves it. Both guards answer 403 for an
+outsider AND for a project that does not exist, as ``/ai-context`` does, so the
+routes are no existence oracle.
 """
 
 from __future__ import annotations
@@ -10,11 +11,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.api.deps.security import is_project_manager, require_project_scope
+from app.api.deps.security import (
+    is_project_manager,
+    require_project_manager,
+    require_project_scope,
+)
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.protocol import ProtocolRead
-from app.services.protocol_page_service import read_protocol
+from app.schemas.protocol import ProtocolRead, ProtocolRefusalResponse, ProtocolSave
+from app.services.protocol_page_service import read_protocol, save_protocol
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -39,4 +44,41 @@ async def read_project_protocol(
     """The protocol text, its version numbers, the AI marks, and whether the caller may edit."""
     can_edit = await is_project_manager(db, project_id, viewer)
     page = await read_protocol(db, project_id, can_edit=can_edit)
+    return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.patch(
+    "/{project_id}/protocol",
+    response_model=ApiResponse[ProtocolRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a manager of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ProtocolRefusalResponse,
+            "description": "Refused: a field changed since the caller read it",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Unknown or invalid field, or a NUL character in a text"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def save_project_protocol(
+    project_id: UUID,
+    body: ProtocolSave,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolRead]:
+    """Save the fields sent, merged field by field with what others saved since the read."""
+    page = await save_protocol(
+        db,
+        project_id,
+        user_id=manager,
+        base_version=body.base_version,
+        fields=body.fields,
+        note=body.note,
+    )
+    await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))

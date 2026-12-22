@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import NotFoundError
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
@@ -34,6 +36,26 @@ class VersionActor:
     origin: ProtocolOrigin = "edit"
     agent_connection_id: UUID | None = None
     agent_name: str | None = None
+
+
+async def owned_protocol_version(
+    db: AsyncSession, *, project_id: UUID, number: int
+) -> ProtocolVersion:
+    """Version ``number`` of ``project_id``, or 404: the same for a missing and a foreign one.
+
+    The project is part of the WHERE clause, so a version of another project is
+    never read. Every route that takes a version number goes through here.
+    """
+    version = (
+        await db.execute(
+            select(ProtocolVersion).where(
+                ProtocolVersion.project_id == project_id, ProtocolVersion.number == number
+            )
+        )
+    ).scalar_one_or_none()
+    if version is None:
+        raise NotFoundError("Protocol version")
+    return version
 
 
 async def latest_version_number(db: AsyncSession, project_id: UUID) -> int | None:

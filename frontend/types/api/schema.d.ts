@@ -1405,7 +1405,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Save Project Protocol
+         * @description Save the fields sent, merged field by field with what others saved since the read.
+         */
+        patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/quality/summary": {
@@ -8490,6 +8494,18 @@ export interface components {
             source_user_id: string | null;
         };
         /**
+         * ProtocolClash
+         * @description A field changed by somebody else since the caller read it, with its stored value.
+         */
+        ProtocolClash: {
+            /** Current */
+            current: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Key */
+            key: string;
+        };
+        /**
          * ProtocolDocument
          * @description Every protocol field, each in canonical form.
          */
@@ -8532,6 +8548,50 @@ export interface components {
              */
             search_strategy: string;
             study_design?: components["schemas"]["StudyDesignRead"];
+        };
+        /**
+         * ProtocolFieldsWrite
+         * @description The fields a caller may set; an omitted field is left as stored.
+         */
+        ProtocolFieldsWrite: {
+            /**
+             * Condition Studied
+             * @default
+             */
+            condition_studied: string;
+            eligibility_criteria?: components["schemas"]["EligibilityCriteria"];
+            picots?: components["schemas"]["PicotsSlotsWrite"];
+            /**
+             * Picots Enabled
+             * @default true
+             */
+            picots_enabled: boolean;
+            protocol_metadata?: components["schemas"]["ProtocolMetadata"];
+            /**
+             * Review Context
+             * @default
+             */
+            review_context: string;
+            /** Review Keywords */
+            review_keywords?: string[];
+            /**
+             * Review Rationale
+             * @default
+             */
+            review_rationale: string;
+            /**
+             * Review Title
+             * @default
+             */
+            review_title: string;
+            /** Review Type */
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            /**
+             * Search Strategy
+             * @default
+             */
+            search_strategy: string;
+            study_design?: components["schemas"]["StudyDesign"];
         };
         /**
          * ProtocolMetadata
@@ -8939,6 +8999,63 @@ export interface components {
              * @description The latest saved version, or null before any.
              */
             version: number | null;
+        };
+        /**
+         * ProtocolRefusalCode
+         * @description Why a protocol write returned 409.
+         *
+         *     Slice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not
+         *     part of the cross-cutting ``ApiErrorCode`` vocabulary.
+         * @enum {string}
+         */
+        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION";
+        /** ProtocolRefusalDetails */
+        ProtocolRefusalDetails: {
+            /**
+             * Base Version
+             * @description The ``base_version`` to send to keep your values.
+             */
+            base_version: number;
+            /** Clashes */
+            clashes: components["schemas"]["ProtocolClash"][];
+        };
+        /** ProtocolRefusalError */
+        ProtocolRefusalError: {
+            code: components["schemas"]["ProtocolRefusalCode"];
+            details: components["schemas"]["ProtocolRefusalDetails"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProtocolRefusalResponse
+         * @description The 409 body, declared so the generated client types ``details.clashes``.
+         */
+        ProtocolRefusalResponse: {
+            error: components["schemas"]["ProtocolRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
+         * ProtocolSave
+         * @description One save of the page: the fields it sets, checked against the version it was read at.
+         */
+        ProtocolSave: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the fields were edited from.
+             */
+            base_version: number;
+            fields: components["schemas"]["ProtocolFieldsWrite"];
+            /**
+             * Note
+             * @description Said in the history; blank is no note.
+             */
+            note?: string | null;
         };
         /**
          * ProviderRead
@@ -14780,6 +14897,55 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    save_project_protocol_api_v1_projects__project_id__protocol_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: a field changed since the caller read it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                };
+            };
+            /** @description Unknown or invalid field, or a NUL character in a text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

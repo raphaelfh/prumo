@@ -7,7 +7,8 @@ is the bounded write: it reuses the bounds of ``project_protocol``.
 
 from __future__ import annotations
 
-from typing import Literal
+from enum import StrEnum
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -19,6 +20,7 @@ from app.schemas.project_protocol import (
     ProtocolMetadata,
     StudyDesign,
 )
+from app.utils.nul import nul_path
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -135,3 +137,62 @@ class ProtocolRead(BaseModel):
     )
     labels: dict[str, str] = Field(description="The PICOTS slot labels for the review type.")
     preview: str | None = Field(description="The review question the AI is given, or null.")
+
+
+class ProtocolSave(BaseModel):
+    """One save of the page: the fields it sets, checked against the version it was read at."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_version: int = Field(
+        ge=1, description="The ``base_version`` of the read the fields were edited from."
+    )
+    fields: ProtocolFieldsWrite
+    note: str | None = Field(
+        default=None, max_length=500, description="Said in the history; blank is no note."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_nul(cls, data: Any) -> Any:
+        found = nul_path(data)
+        if found is not None:
+            where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
+            raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
+        return data
+
+
+class ProtocolRefusalCode(StrEnum):
+    """Why a protocol write returned 409.
+
+    Slice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not
+    part of the cross-cutting ``ApiErrorCode`` vocabulary."""
+
+    FIELD_CLASH = "FIELD_CLASH"
+    STALE_VERSION = "STALE_VERSION"
+
+
+class ProtocolClash(BaseModel):
+    """A field changed by somebody else since the caller read it, with its stored value."""
+
+    key: str
+    current: ProtocolFieldValue
+
+
+class ProtocolRefusalDetails(BaseModel):
+    base_version: int = Field(description="The ``base_version`` to send to keep your values.")
+    clashes: list[ProtocolClash]
+
+
+class ProtocolRefusalError(BaseModel):
+    code: ProtocolRefusalCode
+    message: str
+    details: ProtocolRefusalDetails
+
+
+class ProtocolRefusalResponse(BaseModel):
+    """The 409 body, declared so the generated client types ``details.clashes``."""
+
+    ok: bool = False
+    error: ProtocolRefusalError
+    trace_id: str | None = None

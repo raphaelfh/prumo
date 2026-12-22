@@ -2,21 +2,63 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.error_handler import NotFoundError
+from app.core.error_handler import AppError, NotFoundError
 from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
-from app.schemas.protocol import ProtocolRead
+from app.schemas.protocol import (
+    ProtocolClash,
+    ProtocolFieldsWrite,
+    ProtocolFieldValue,
+    ProtocolRead,
+    ProtocolRefusalCode,
+    ProtocolRefusalDetails,
+)
 from app.services.project_ai_context import labels_for, review_question_of
-from app.services.protocol_fields import changed_keys, document_of, field_values, snapshot_of
+from app.services.project_protocol import write_project_columns
+from app.services.protocol_fields import (
+    changed_keys,
+    document_of,
+    field_values,
+    merged_columns,
+    snapshot_of,
+    submitted_values,
+)
 from app.services.protocol_history import ai_marked_fields, protocol_is_empty
+from app.services.protocol_version_service import (
+    VersionActor,
+    owned_protocol_version,
+    versioned_write,
+)
+
+_REFUSAL_MESSAGES = {
+    ProtocolRefusalCode.FIELD_CLASH: "These fields changed since you read them.",
+    ProtocolRefusalCode.STALE_VERSION: "The protocol changed since you read it.",
+}
+
+
+class ProtocolConflictError(AppError):
+    """A protocol write refused because of what somebody else wrote since the caller read it."""
+
+    def __init__(
+        self, *, code: ProtocolRefusalCode, base_version: int, clashes: list[ProtocolClash]
+    ) -> None:
+        details = ProtocolRefusalDetails(base_version=base_version, clashes=clashes)
+        super().__init__(
+            code=code,
+            message=_REFUSAL_MESSAGES[code],
+            status_code=status.HTTP_409_CONFLICT,
+            details=details.model_dump(mode="json"),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,3 +114,80 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         labels=labels_for(project.review_type),
         preview=review_question_of(project).text,
     )
+
+
+async def _base_values(
+    db: AsyncSession, project_id: UUID, state: LiveState, base_version: int
+) -> dict[str, ProtocolFieldValue] | None:
+    """The fields as the caller read them, or ``None`` when no stored state is that one."""
+    if state.latest is not None and base_version <= state.latest.number:
+        version = await owned_protocol_version(db, project_id=project_id, number=base_version)
+        return field_values(version.snapshot)
+    if base_version == state.base_version:
+        return field_values(state.snapshot)
+    return None
+
+
+def _merge(
+    mine: Mapping[str, ProtocolFieldValue],
+    base: Mapping[str, ProtocolFieldValue] | None,
+    current: Mapping[str, ProtocolFieldValue],
+) -> tuple[dict[str, ProtocolFieldValue], list[ProtocolClash]]:
+    """Three-way merge, field by field: what to write, and what both sides changed."""
+    edits: dict[str, ProtocolFieldValue] = {}
+    clashes: list[ProtocolClash] = []
+    for key, value in mine.items():
+        if base is not None and value == base[key]:
+            continue  # the caller did not change it
+        if value == current[key]:
+            continue  # already so
+        if base is not None and current[key] == base[key]:
+            edits[key] = value
+        else:
+            clashes.append(ProtocolClash(key=key, current=current[key]))
+    return edits, clashes
+
+
+async def save_protocol(
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    user_id: UUID,
+    base_version: int,
+    fields: ProtocolFieldsWrite,
+    note: str | None,
+) -> ProtocolRead:
+    """Write the fields the caller changed, unless somebody else changed one of them too.
+
+    The merge runs under the project row lock, against the stored row. Any clash
+    refuses the whole save and writes nothing.
+    """
+    mine = submitted_values(fields)
+
+    async def write() -> None:
+        state = await live_state(db, project_id)
+        edits, clashes = _merge(
+            mine,
+            await _base_values(db, project_id, state, base_version),
+            field_values(state.snapshot),
+        )
+        if clashes:
+            raise ProtocolConflictError(
+                code=ProtocolRefusalCode.FIELD_CLASH,
+                base_version=state.base_version,
+                clashes=clashes,
+            )
+        if not edits:
+            return
+        switch = edits.get("picots_enabled")
+        await write_project_columns(
+            db,
+            state.project,
+            columns=merged_columns(state.snapshot, edits),
+            picots_enabled=switch if isinstance(switch, bool) else None,
+        )
+
+    await versioned_write(
+        db, project_id, actor=VersionActor(user_id=user_id), write=write, note=note
+    )
+    return await read_protocol(db, project_id, can_edit=True)
