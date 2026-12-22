@@ -340,6 +340,7 @@ export function ScreeningWorkspace({
       {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
         <EnrollAllButton
           projectId={projectId}
+          variant="outline"
           className="shrink-0"
           label={t('screening', 'enrollNew').replace('{{n}}', String(config.not_enrolled))}
         />

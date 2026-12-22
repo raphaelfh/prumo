@@ -12,7 +12,7 @@ import type {components} from '@/types/api/schema';
 export type LlmConnectionRead = components['schemas']['LlmConnectionRead'];
 
 const ME = '/api/v1/me/connections';
-export const projectConnectionsPath = (projectId: string): string =>
+const projectConnectionsPath = (projectId: string): string =>
   `/api/v1/projects/${projectId}/connections`;
 
 export function fetchMyConnections(): Promise<ErrorResult<LlmConnectionRead[]>> {

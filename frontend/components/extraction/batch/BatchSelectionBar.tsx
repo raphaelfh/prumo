@@ -16,7 +16,7 @@ import type {ExtractionBatchSummary} from '@/types/extraction-batch';
 
 import {RunAIBatchDialog} from './RunAIBatchDialog';
 
-export const MAX_BATCH_ARTICLES = 100;
+const MAX_BATCH_ARTICLES = 100;
 
 interface BatchSelectionBarProps {
   projectId: string;

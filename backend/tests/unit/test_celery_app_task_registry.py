@@ -34,6 +34,7 @@ EXPECTED_TASK_MODULES = (
     ("app.worker.tasks.extraction_export_tasks", "export_extraction_task"),
     ("app.worker.tasks.feedback_tasks", "forward_feedback_to_linear_task"),
     ("app.worker.tasks.parsing_tasks", "parse_article_file_task"),
+    ("app.worker.tasks.storage_sweep_tasks", "sweep_unregistered_objects_task"),
 )
 
 

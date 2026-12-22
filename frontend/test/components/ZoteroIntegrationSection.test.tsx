@@ -35,14 +35,14 @@ const isGhost = (el: HTMLElement) => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('ZoteroIntegrationSection', () => {
-  it('is the Zotero group: h2 title, hint trigger, and the loading line inside it', () => {
+  it('is the Zotero group: h2 title, hint trigger, and the loading skeleton inside it', () => {
     mockHook({loading: true});
     const {container} = renderSection();
     const title = t('user', 'integrationsZoteroTitle');
     expect(screen.getByRole('heading', {level: 2, name: title})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: t('common', 'fieldHintAria').replace('{{label}}', title)})).toBeInTheDocument();
     expect(container.firstElementChild).toHaveClass('border-t');
-    expect(container.firstElementChild).toHaveTextContent(t('project', 'zoteroLoading'));
+    expect(within(container.firstElementChild as HTMLElement).getByRole('status', {name: t('project', 'zoteroLoading')})).toBeInTheDocument();
   });
 
   it('connected: label and value sit in separate cells (no "User ID130...353" run-together)', () => {

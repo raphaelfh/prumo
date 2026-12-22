@@ -195,7 +195,7 @@ describe('ArticleSidePanel', () => {
 
         expect(screen.queryByText('panelNoDocumentTitle')).not.toBeInTheDocument();
         expect(screen.queryByTestId('run-pdf-content')).not.toBeInTheDocument();
-        expect(screen.getByText('panelDocumentLoading')).toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'panelDocumentLoading'})).toBeInTheDocument();
     });
 
     it('renders the viewer, not the loading state, once files resolve non-empty even if filesLoading lingers stale', () => {
@@ -204,7 +204,7 @@ describe('ArticleSidePanel', () => {
         render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="document"/>);
 
         expect(screen.getByTestId('run-pdf-content')).toBeInTheDocument();
-        expect(screen.queryByText('panelDocumentLoading')).not.toBeInTheDocument();
+        expect(screen.queryByRole('status', {name: 'panelDocumentLoading'})).not.toBeInTheDocument();
     });
 
     // Show/hide lives in the Topbar only (ArticlesSplitShell's header toggle and

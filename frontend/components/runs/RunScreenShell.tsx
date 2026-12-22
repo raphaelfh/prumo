@@ -40,7 +40,7 @@ import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissi
 import { t } from '@/lib/copy';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
-export interface RunScreenConsensus {
+interface RunScreenConsensus {
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
   /** Form values keyed by `coordKey`. */

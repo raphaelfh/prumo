@@ -1,5 +1,5 @@
 
-export type ApiEnvelope<T> = {
+type ApiEnvelope<T> = {
   ok: boolean;
   data: T;
   error?: {

@@ -4,7 +4,7 @@
  * Spec §1's defect was that this page carried its own title and back arrow —
  * "a third navigation model". The breadcrumb names the page now and the
  * sidebar is the way back, so the page must offer neither; that absence is
- * asserted positively (an empty page-header apart from the description, and no
+ * asserted positively (no second description bar above the tabs, and no
  * buttons at all beside the tabs) rather than by hoping a string is missing.
  */
 import {describe, expect, it, vi} from 'vitest';
@@ -71,12 +71,12 @@ describe('UserSettings', () => {
     expect(screen.getByTestId('url')).toHaveTextContent('/settings?tab=security');
   });
 
-  it('shows the active tab description and no page title beside it', () => {
+  it('has no description bar above the tabs; the description is the first line of the body', () => {
     const {container} = renderSettings();
 
-    const header = container.querySelector('[data-slot="page-header"]') as HTMLElement;
-    // Exactly the description — the breadcrumb owns the page name now.
-    expect(header.textContent).toBe('tabProfileDesc');
+    // The tab strip is the first thing in the page: no bar sits above it.
+    expect(container.firstElementChild!.firstElementChild).toContainElement(screen.getByRole('tablist'));
+    expect(screen.getByRole('main')).toHaveTextContent('profile section');
   });
 
   it('offers no back control — the sidebar is the way back', () => {

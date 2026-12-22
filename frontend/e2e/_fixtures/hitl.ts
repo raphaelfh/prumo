@@ -25,7 +25,7 @@ interface OpenSessionResponse {
   instances_by_entity_type: Record<string, string>;
 }
 
-export interface QaRunFixture {
+interface QaRunFixture {
   runId: string;
   projectTemplateId: string;
   /** entity_type_id → instance_id from the freshly opened session. */

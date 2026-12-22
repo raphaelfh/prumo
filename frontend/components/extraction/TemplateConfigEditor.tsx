@@ -15,7 +15,8 @@ import {
 } from "@/services/templateService";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Import, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, Import, Plus } from "lucide-react";
+import { PageSkeleton } from "@/components/layout/RouteSkeleton";
 import { TemplateConfigGridPanel } from "@/components/extraction/template-config/TemplateConfigGridPanel";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
 import { TemplateExportButton } from "@/components/extraction/template-config/TemplateExportButton";
@@ -244,14 +245,7 @@ export function TemplateConfigEditor({
   // mounted or the panel loses its view state — selection, search query,
   // collapsed sections, column toggles.
   if (isPending) {
-    return (
-      <div className="flex items-center justify-center p-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <span className="ml-3 text-muted-foreground">
-          {t("extraction", "loadingConfiguration")}
-        </span>
-      </div>
-    );
+    return <PageSkeleton label={t("extraction", "loadingConfiguration")} />;
   }
 
   if (isError && entityTypes.length === 0) {

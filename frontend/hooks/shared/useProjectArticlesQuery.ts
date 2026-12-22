@@ -47,7 +47,7 @@ export function useProjectArticlesQuery(
 }
 
 /** What the run headers' article pager and ⌘K palette navigate by. */
-export interface WorklistItem {
+interface WorklistItem {
   id: string;
   title: string;
 }

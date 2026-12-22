@@ -43,5 +43,8 @@ export const layout = {
 
     // Sidebar toggle
     sidebarToggleAriaLabel: 'Toggle sidebar',
+
+    // One-pane master-detail on a phone: the way back from an open record to its list
+    backToList: 'Back to list',
 } as const;
 

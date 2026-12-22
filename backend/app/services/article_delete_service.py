@@ -5,7 +5,9 @@ pointing at nothing whenever the row delete was then refused. Here the rows
 go first inside the caller's transaction; the storage keys are collected
 before the delete, because the ``article_files`` cascade removes the rows that
 hold them. A storage failure after the commit only orphans objects, which
-:func:`remove_article_objects` logs by key.
+:func:`remove_article_objects` logs by key. Unregistered uploads left in the
+article's folder are removed afterwards by a queued task, never in the request
+(``article_storage_sweep_service.enqueue_deleted_article_cleanup``).
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ class DeletedArticles:
 
     deleted: int
     storage_keys: list[str]
+    article_ids: list[UUID]
 
 
 async def delete_project_articles(
@@ -59,9 +62,11 @@ async def delete_project_articles(
         .where(Article.id.in_(ids), Article.project_id == project_id)
         .returning(Article.id)
     )
-    deleted = len(result.scalars().all())
+    deleted_ids = list(result.scalars().all())
     await db.flush()
-    return DeletedArticles(deleted=deleted, storage_keys=storage_keys)
+    return DeletedArticles(
+        deleted=len(deleted_ids), storage_keys=storage_keys, article_ids=deleted_ids
+    )
 
 
 async def remove_article_objects(storage: StorageAdapter, keys: list[str]) -> int:

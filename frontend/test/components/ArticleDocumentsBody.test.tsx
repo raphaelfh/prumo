@@ -46,7 +46,7 @@ describe('ArticleDocumentsBody', () => {
     it('shows the loading spinner while files load', () => {
         setHook({filesLoading: true});
         renderBody();
-        expect(screen.getByText('panelDocumentLoading')).toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'panelDocumentLoading'})).toBeInTheDocument();
         expect(screen.queryByTestId('children')).not.toBeInTheDocument();
     });
 

@@ -286,7 +286,7 @@ describe('TemplateConfigEditor — entity types come from the query (B-9c2 T3, D
 
     renderEditor();
 
-    expect(screen.getByText('loadingConfiguration')).toBeInTheDocument();
+    expect(screen.getByRole('status', {name: 'loadingConfiguration'})).toBeInTheDocument();
     expect(screen.queryByText('noSectionsConfigured')).toBeNull();
   });
 

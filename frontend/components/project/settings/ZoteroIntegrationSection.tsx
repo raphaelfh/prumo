@@ -6,6 +6,7 @@
 
 import {useState} from 'react';
 import {CheckCircle2, ExternalLink, Loader2, Unlink} from 'lucide-react';
+import {Skeleton} from '@/components/ui/skeleton';
 import {SettingsActions, SettingsGroup, SettingsRow} from '@/components/settings';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -54,10 +55,9 @@ export function ZoteroIntegrationSection() {
   if (loading && !integration) {
     return (
       <SettingsGroup title={title} hint={hint}>
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={1.5}/>
-          {t('project', 'zoteroLoading')}
-        </p>
+        <div role="status" aria-busy="true" aria-label={t('project', 'zoteroLoading')}>
+          <Skeleton className="h-8 w-full"/>
+        </div>
       </SettingsGroup>
     );
   }

@@ -58,7 +58,8 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
-      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate) */}
+      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
+          view name beside it wins the room: it is the more specific label, so the crumb yields. */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <IconButton
           label={t('navigation', 'ariaOpenMenu')}

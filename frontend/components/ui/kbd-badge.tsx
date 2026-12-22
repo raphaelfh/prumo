@@ -20,14 +20,16 @@ interface KbdBadgeProps {
 
 const chipClasses =
   'inline-flex items-center justify-center rounded border border-border/40 bg-muted/40 ' +
-  'px-1 min-w-[18px] h-[18px] font-mono text-[10px] text-muted-foreground/70 leading-none select-none';
+  'px-1 min-w-[18px] h-[18px] font-mono text-[10px] text-muted-foreground/70 leading-none select-none ' +
+  // A key hint means nothing without a keyboard: hidden on a coarse pointer.
+  '[@media(pointer:coarse)]:hidden';
 
 export const KbdBadge: React.FC<KbdBadgeProps> = ({keys, variant = 'chord', className}) => {
   const rendered = keys.map((k) => (k === 'mod' ? modifierLabel() : k));
 
   if (variant === 'sequence') {
     return (
-      <span aria-hidden="true" className={cn('inline-flex items-center gap-0.5', className)}>
+      <span aria-hidden="true" className={cn('inline-flex items-center gap-0.5 [@media(pointer:coarse)]:hidden', className)}>
         {rendered.map((k, i) => (
           <kbd key={i} className={chipClasses}>
             {k}

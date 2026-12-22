@@ -5,8 +5,10 @@
  * on first use and never enters the main bundle. Parsed-document diagrams are
  * untrusted and frequently malformed (the parser flattens flow charts), so the
  * render is wrapped: any parse/render failure falls back to the diagram source
- * in a code block rather than throwing. `securityLevel: 'strict'` sanitizes the
- * emitted SVG.
+ * in a code block rather than throwing. `securityLevel: 'stricter'` (mermaid 13:
+ * relative links only, no external images, no click callbacks, no HTML labels)
+ * is tighter than the v12 `strict` this file used before; diagrams here never
+ * need an absolute link.
  */
 import {useEffect, useId, useState} from 'react';
 
@@ -22,7 +24,7 @@ async function loadMermaid() {
       document.documentElement.classList.contains('dark');
     mermaid.initialize({
       startOnLoad: false,
-      securityLevel: 'strict',
+      securityLevel: 'stricter',
       theme: dark ? 'dark' : 'default',
       fontFamily: 'inherit',
     });
@@ -84,7 +86,7 @@ export function Mermaid({code}: {code: string}) {
     <div
       className="my-4 flex justify-center overflow-x-auto rounded-md border bg-background p-3 [&_svg]:h-auto [&_svg]:max-w-full"
       role="img"
-      // Sanitized by mermaid (securityLevel: 'strict').
+      // Sanitized by mermaid (securityLevel: 'stricter').
       dangerouslySetInnerHTML={{__html: svg}}
     />
   );

@@ -36,7 +36,7 @@ import {
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
 import {t} from '@/lib/copy';
 
-export interface ArticlesSplitShellListApi {
+interface ArticlesSplitShellListApi {
   /** Row click: opens the panel on that article. */
   onArticleClick: (id: string) => void;
 }

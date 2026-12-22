@@ -18,7 +18,7 @@ export interface FlowBox {
   h: number;
 }
 
-export interface FlowArrow {
+interface FlowArrow {
   from: string;
   to: string;
 }

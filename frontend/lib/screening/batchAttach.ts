@@ -18,7 +18,7 @@ export interface AttachTarget {
 }
 
 /** What the match request said about one file; absent when the user picks by hand. */
-export type MatchState =
+type MatchState =
   | {kind: 'matched'}
   | {kind: 'ambiguous'; candidates: AttachTarget[]}
   | {kind: 'unmatched'};
@@ -31,7 +31,7 @@ export interface BatchEntry {
   match?: MatchState;
 }
 
-export type EntryFlag = 'existing-main' | 'shared-target';
+type EntryFlag = 'existing-main' | 'shared-target';
 
 export interface PlannedEntry extends BatchEntry {
   role: FileRole;

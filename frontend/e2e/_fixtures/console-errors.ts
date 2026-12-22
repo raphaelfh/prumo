@@ -28,7 +28,7 @@ const DEFAULT_ALLOWLIST_PATTERNS: RegExp[] = [
   /Maximum update depth exceeded/i,
 ];
 
-export interface ConsoleErrorWatcher {
+interface ConsoleErrorWatcher {
   /** All unexpected console.error / pageerror messages collected so far. */
   errors: () => string[];
   /** Asserts the bucket is empty — call at the end of the test. */

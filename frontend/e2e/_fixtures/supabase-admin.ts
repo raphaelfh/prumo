@@ -134,7 +134,7 @@ export async function resolveLeafSectionEntityTypeId(templateId: string): Promis
 
 type ProposalInsert = Database["public"]["Tables"]["extraction_proposal_records"]["Insert"];
 
-export interface ProposalSeed {
+interface ProposalSeed {
   runId: string;
   instanceId: string;
   fieldId: string;

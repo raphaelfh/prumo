@@ -15,7 +15,7 @@ export type LlmEngineUpdateRequest = components['schemas']['LlmEngineUpdateReque
 export type UserEngineUpdateRequest = components['schemas']['UserEngineUpdateRequest'];
 export type UserEngineClearResult = components['schemas']['UserEngineClearResult'];
 
-export const enginePath = (projectId: string): string => `/api/v1/projects/${projectId}/llm-engine`;
+const enginePath = (projectId: string): string => `/api/v1/projects/${projectId}/llm-engine`;
 
 export function fetchLlmEngine(projectId: string): Promise<ErrorResult<LlmEngineRead>> {
   return toResult(() => apiClient<LlmEngineRead>(enginePath(projectId)), 'llmEngineService.fetchLlmEngine');

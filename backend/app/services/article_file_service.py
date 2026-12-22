@@ -23,6 +23,7 @@ from app.infrastructure.storage.keys import is_plain_key
 from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
+from app.services.article_storage_sweep_service import enqueue_storage_sweep
 
 logger = get_logger(__name__)
 
@@ -157,6 +158,17 @@ class ArticleFileService:
         await self._enqueue_or_mark_failed(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
         )
+        # Clean up this article's older unregistered uploads. Best effort: it can
+        # never change the answer for the file that was just registered.
+        try:
+            enqueue_storage_sweep(project_id=project_id, article_id=article_id)
+        except Exception as exc:
+            logger.warning(
+                "article_storage_sweep_enqueue_failed",
+                trace_id=trace_id,
+                article_id=str(article_id),
+                error=str(exc),
+            )
         return article_file
 
     async def reparse(
