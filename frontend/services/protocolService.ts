@@ -26,6 +26,7 @@ export function saveProtocol(projectId: string, body: ProtocolSave): Promise<Err
   return toResult(
     () => apiClient<ProtocolRead>(base(projectId), {method: 'PATCH', body}),
     'protocolService.saveProtocol',
+    savedByAnother,
   );
 }
 
@@ -56,6 +57,7 @@ export function restoreProtocolVersion(
   return toResult(
     () => apiClient<ProtocolRead>(`${base(projectId)}/versions/${number}/restore`, {method: 'POST', body: {base_version: baseVersion}}),
     'protocolService.restoreProtocolVersion',
+    savedByAnother,
   );
 }
 
@@ -70,6 +72,9 @@ export function clashesOf(error: Error): ProtocolClash[] | null {
 export function isStale(error: Error): boolean {
   return error instanceof ApiError && error.status === 409 && error.code === 'STALE_VERSION';
 }
+
+/** Somebody saved first: the page asks or reloads, so it is an answer and not a failure. */
+const savedByAnother = (error: Error): boolean => clashesOf(error) !== null || isStale(error);
 
 export interface FieldError {
   /** The longest known field the error's location starts with; null when it names none. */

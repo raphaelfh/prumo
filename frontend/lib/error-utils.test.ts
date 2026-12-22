@@ -27,6 +27,18 @@ describe('toResult', () => {
     }
   });
 
+  it('logs a failure, but not an outcome the caller expects', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const refuse = () => Promise.reject(new Error('refused'));
+    const expected = await toResult(refuse, 'test.op', (error) => error.message === 'refused');
+    expect(expected.ok).toBe(false);
+    expect(log).not.toHaveBeenCalled();
+    await toResult(refuse, 'test.op', () => false);
+    await toResult(refuse, 'test.op');
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
   it('never toasts - presentation is the caller\'s job', async () => {
     await toResult(async () => {
       throw new Error('boom');
