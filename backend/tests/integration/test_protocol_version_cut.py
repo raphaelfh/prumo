@@ -24,6 +24,7 @@ from app.services.protocol_version_service import VersionActor, versioned_write
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project, engine_setup
 from tests.integration.helpers.committed_project import race
+from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.helpers.shared_fixtures import make_project
 
 client_as_manager = engine_setup.client_as_manager
@@ -33,14 +34,6 @@ project_id = committed_project.project_id
 _AI = "/api/v1/projects/{pid}/ai-context"
 _DETAILS = "/api/v1/projects/{pid}/details"
 _SLOT = {"description": "Adults", "inclusion": [], "exclusion": []}
-
-
-async def _versions(db: AsyncSession, pid: UUID) -> list[dict[str, Any]]:
-    rows = await db.execute(
-        text("SELECT * FROM public.protocol_versions WHERE project_id = :p ORDER BY number"),
-        {"p": str(pid)},
-    )
-    return [dict(row) for row in rows.mappings()]
 
 
 async def _project(db: AsyncSession, pid: UUID, *columns: str) -> dict[str, Any]:
@@ -94,7 +87,7 @@ async def test_first_change_keeps_the_stored_protocol_as_the_starting_point(
         client_as_manager, pid, eligibility_criteria={"inclusion": ["new"], "exclusion": ["x"]}
     )
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert [v["origin"] for v in versions] == ["baseline", "edit"]
     assert [v["number"] for v in versions] == [1, 2]
     assert versions[0]["snapshot"]["eligibility_criteria"] == {
@@ -113,14 +106,14 @@ async def test_each_rest_surface_makes_one_version(
 ) -> None:
     pid = await make_project(db_session)
     await _put(client_as_manager, pid, picots={"population": _SLOT})
-    before = len(await _versions(db_session, pid))
+    before = len(await versions_of(db_session, pid))
 
     if surface == "put_ai_context":
         await _put(client_as_manager, pid, picots={"population": {**_SLOT, "description": "Kids"}})
     else:
         await _patch(client_as_manager, pid, {"review_title": "T"}, {"review_title": None})
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert len(versions) == before + 1
     assert versions[-1]["origin"] == "edit"
     assert versions[-1]["author_id"] == SEED.primary_profile
@@ -141,7 +134,7 @@ async def test_ai_context_with_question_and_switch_is_one_version_and_one_count(
         picots_enabled=False,
     )
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert versions[-1]["changed_fields"] == ["picots.population.description", "picots_enabled"]
     assert (await _project(db_session, pid, "protocol_revision"))["protocol_revision"] == start + 1
     assert versions[-1]["protocol_revision"] == start + 1
@@ -159,7 +152,7 @@ async def test_no_version_when_the_protocol_did_not_change(
 
     await _patch(client_as_manager, pid, {field: new}, {field: current})
 
-    assert await _versions(db_session, pid) == []
+    assert await versions_of(db_session, pid) == []
 
 
 _LEGACY = {
@@ -183,7 +176,7 @@ async def test_resaving_a_legacy_row_in_canonical_form_makes_no_version(
         },
     )
 
-    assert await _versions(db_session, pid) == []
+    assert await versions_of(db_session, pid) == []
 
 
 async def test_a_real_change_on_a_legacy_row_is_not_lost(
@@ -194,7 +187,7 @@ async def test_a_real_change_on_a_legacy_row_is_not_lost(
 
     await _put(client_as_manager, pid, picots={"population": {"description": "Children"}})
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert [v["origin"] for v in versions] == ["baseline", "edit"]
     assert versions[0]["snapshot"]["picots_config_ai_review"] == _LEGACY
 
@@ -204,7 +197,7 @@ async def test_a_change_made_outside_is_kept_first(
 ) -> None:
     pid = await make_project(db_session)
     await _put(client_as_manager, pid, picots={"population": _SLOT})
-    assert len(await _versions(db_session, pid)) == 2
+    assert len(await versions_of(db_session, pid)) == 2
     await _text_column(db_session, pid, "review_rationale", "Changed outside")
 
     await _patch(
@@ -218,7 +211,7 @@ async def test_a_change_made_outside_is_kept_first(
         },
     )
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert [v["origin"] for v in versions[2:]] == ["external", "edit"]
     external, edit = versions[2], versions[3]
     assert external["author_id"] is None
@@ -239,7 +232,7 @@ async def test_a_funding_edit_leaves_the_counter_and_the_prompt(
     expected_text = "- Population: Adults\n  Include: ICU"
     question = await build_review_question(db_session, pid)
     assert question is not None and question.text == expected_text
-    count = len(await _versions(db_session, pid))
+    count = len(await versions_of(db_session, pid))
     revision = (await _project(db_session, pid, "protocol_revision"))["protocol_revision"]
 
     await _patch(
@@ -253,7 +246,7 @@ async def test_a_funding_edit_leaves_the_counter_and_the_prompt(
         },
     )
 
-    versions = await _versions(db_session, pid)
+    versions = await versions_of(db_session, pid)
     assert len(versions) == count + 1
     assert versions[-1]["protocol_revision"] == revision
     assert (await _project(db_session, pid, "protocol_revision"))["protocol_revision"] == revision
@@ -273,7 +266,7 @@ async def test_a_refused_write_leaves_no_version(
     )
 
     assert res.status_code == 409
-    assert await _versions(db_session, pid) == []
+    assert await versions_of(db_session, pid) == []
 
 
 async def test_two_writers_get_consecutive_numbers(
@@ -304,6 +297,6 @@ async def test_two_writers_get_consecutive_numbers(
     await race(session_factory, details, question)
 
     async with session_factory() as db:
-        versions = await _versions(db, project_id)
+        versions = await versions_of(db, project_id)
     assert [v["number"] for v in versions] == [1, 2, 3]
     assert [v["origin"] for v in versions] == ["baseline", "edit", "edit"]

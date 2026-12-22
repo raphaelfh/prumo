@@ -12,6 +12,7 @@ from app.api.mcp.tools import project_details as project_details_tool
 from app.services import project_details_service
 from app.utils.text_caps import TITLE_CAP
 from tests.integration.conftest import SEED
+from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.mcp.test_mcp_audit import _audit_count
 from tests.integration.mcp.tool_calls import call_tool, error_payload, structured
 
@@ -124,18 +125,7 @@ async def test_a_protocol_edit_makes_an_agent_version(
     )
 
     assert body["version"] == 2
-    rows = (
-        (
-            await db_session.execute(
-                text(
-                    "SELECT * FROM public.protocol_versions WHERE project_id = :id ORDER BY number"
-                ),
-                {"id": str(P)},
-            )
-        )
-        .mappings()
-        .all()
-    )
+    rows = await versions_of(db_session, P)
     assert [r["origin"] for r in rows] == ["baseline", "agent"]
     assert rows[1]["author_id"] == SEED.primary_profile
     assert rows[1]["agent_connection_id"] == pat_primary_rw.principal.token_id
@@ -306,7 +296,7 @@ async def test_deadlock_maps_to_retry(
 async def test_deadlock_at_the_audit_insert_is_audited_retry(
     mcp_client, pat_primary_rw, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ):
-    current = await _current(db_session, "description")
+    current = await _current(db_session, "review_title")
 
     async def _raise(*_args: object, **_kwargs: object) -> None:
         raise DBAPIError("INSERT", {}, _Pg())
@@ -319,15 +309,16 @@ async def test_deadlock_at_the_audit_insert_is_audited_retry(
         "update_project_details",
         {
             "project_id": str(P),
-            "fields": {"description": "New"},
-            "expected": {"description": current["description"]},
+            "fields": {"review_title": "New title"},
+            "expected": {"review_title": current["review_title"]},
         },
     )
     error = error_payload(result)
     assert error["code"] == "RETRY"
 
-    after = await _current(db_session, "description")
-    assert after["description"] == current["description"]
+    after = await _current(db_session, "review_title")
+    assert after["review_title"] == current["review_title"]
+    assert await versions_of(db_session, P) == []
 
     assert (await _audit_count(db_session, outcome="refused", error_code="RETRY")) == 1
     assert (await _audit_count(db_session, outcome="applied")) == 0
