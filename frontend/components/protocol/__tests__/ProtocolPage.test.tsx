@@ -226,6 +226,8 @@ describe('ProtocolPage: the start box', () => {
   });
 });
 
+const notice = () => screen.getByRole('group', {name: /^Someone else changed these fields/});
+
 describe('ProtocolPage: a clash', () => {
   async function clash() {
     const view = mount({values: {review_title: 'Old', 'protocol_metadata.funding': 'Old funding'}});
@@ -240,7 +242,7 @@ describe('ProtocolPage: a clash', () => {
 
   it('names the field that clashed and offers Load latest and Keep mine', async () => {
     await clash();
-    const alert = screen.getByRole('alert');
+    const alert = notice();
     expect(within(alert).getByText('Funding')).toBeInTheDocument();
     expect(within(alert).getByRole('button', {name: 'Load latest'})).toBeInTheDocument();
     expect(within(alert).getByRole('button', {name: 'Keep mine'})).toBeInTheDocument();
@@ -250,7 +252,7 @@ describe('ProtocolPage: a clash', () => {
 
   it('shows both texts of a clashed field, labelled, and what each button does', async () => {
     await clash();
-    const alert = screen.getByRole('alert');
+    const alert = notice();
     const row = within(within(alert).getByRole('list', {name: 'Fields that changed under you'}).children[0] as HTMLElement);
     expect(row.getByText('Theirs')).toBeInTheDocument();
     expect(row.getByText('Their funding')).toBeInTheDocument();
@@ -274,7 +276,7 @@ describe('ProtocolPage: a clash', () => {
     await userEvent.click(slot().getByRole('button', {name: 'Save'}));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
     await screen.findByText(/Someone else changed these fields/);
-    const alert = screen.getByRole('alert');
+    const alert = notice();
     expect(within(alert).queryByRole('button', {name: 'Show more'})).toBeInTheDocument();
     expect(within(alert).getAllByRole('button', {name: 'Show more'})).toHaveLength(1);
     await userEvent.click(within(alert).getByRole('button', {name: 'Show more'}));
@@ -283,7 +285,7 @@ describe('ProtocolPage: a clash', () => {
 
   it('Load latest shows their text and keeps the other edit', async () => {
     await clash();
-    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Load latest'}));
+    await userEvent.click(within(notice()).getByRole('button', {name: 'Load latest'}));
     await waitFor(() => expect(screen.getByLabelText('Funding')).toHaveValue('Their funding'));
     expect(screen.getByLabelText('Title')).toHaveValue('My title');
     expect(screen.queryByText(/Someone else changed these fields/)).toBeNull();
@@ -291,7 +293,7 @@ describe('ProtocolPage: a clash', () => {
 
   it('Keep mine saves mine and the banner goes', async () => {
     const {fake} = await clash();
-    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Keep mine'}));
+    await userEvent.click(within(notice()).getByRole('button', {name: 'Keep mine'}));
     await waitFor(() => expect(fake.stored('protocol_metadata.funding')).toBe('My funding'));
     await waitFor(() => expect(screen.queryByText(/Someone else changed these fields/)).toBeNull());
   });
@@ -299,11 +301,46 @@ describe('ProtocolPage: a clash', () => {
   it('a failed Load latest says so and keeps the banner and the edits', async () => {
     await clash();
     server.use(http.get(ROUTE, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'boom'}}, {status: 500})));
-    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Load latest'}));
+    await userEvent.click(within(notice()).getByRole('button', {name: 'Load latest'}));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load the latest text. Your edits are kept.'));
     expect(screen.getByText(/Someone else changed these fields/)).toBeInTheDocument();
     expect(screen.getByLabelText('Funding')).toHaveValue('My funding');
     expect(screen.getByLabelText('Title')).toHaveValue('My title');
+  });
+
+  it('announces the lead line only: typing in a clashed field changes nothing in an alert', async () => {
+    await clash();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/^Someone else changed these fields while you were editing:$/);
+    await edit('Funding', 'My other funding');
+    expect(within(notice()).getByText('My other funding')).toBeInTheDocument();
+    expect(within(alert).queryByText('My other funding')).toBeNull();
+  });
+
+  it('a list reads as words, not as JSON', async () => {
+    const KEY = 'picots.population.inclusion';
+    const view = mount({values: {[KEY]: ['Adults']}});
+    fireEvent.change(await screen.findByDisplayValue('Adults'), {target: {value: 'Older adults'}});
+    view.fake.externalWrite({[KEY]: ['Adults', 'Children']});
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+    await screen.findByText(/Someone else changed these fields/);
+    expect(within(notice()).getByRole('group', {name: 'Theirs'})).toHaveTextContent(/^TheirsAdultsChildren$/);
+    expect(within(notice()).getByRole('group', {name: 'Yours'})).toHaveTextContent(/^YoursOlder adults$/);
+    expect(notice().textContent).not.toMatch(/[[\]"{}]/);
+  });
+
+  it('a clash the page found itself says Keep mine only settles it: Save is still to come', async () => {
+    const view = await clash();
+    view.fake.externalWrite({review_title: 'Their title'});
+    // Load latest settles Funding and finds that the title, still edited, moved too.
+    await userEvent.click(within(notice()).getByRole('button', {name: 'Load latest'}));
+    await waitFor(() => expect(within(notice()).getByText('Their title')).toBeInTheDocument());
+    expect(within(notice()).getByText(/Keep mine keeps yours: it is stored when you save\./)).toBeInTheDocument();
+    expect(within(notice()).queryByText(/saves yours over it/)).toBeNull();
+    await userEvent.click(within(notice()).getByRole('button', {name: 'Keep mine'}));
+    expect(view.fake.stored('review_title')).toBe('Their title');
+    expect(slot().getByRole('button', {name: 'Save'})).toBeEnabled();
   });
 });
 

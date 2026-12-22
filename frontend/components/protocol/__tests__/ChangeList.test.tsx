@@ -1,7 +1,7 @@
 import {render, screen, within} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 
-import {ChangeList} from '@/components/protocol/ChangeList';
+import {ChangeList, ClashSides} from '@/components/protocol/ChangeList';
 import type {FieldChange} from '@/lib/protocol/changes';
 
 const render1 = (...changes: FieldChange[]) => render(<ChangeList changes={changes} labels={{}} />);
@@ -59,5 +59,69 @@ describe('ChangeList', () => {
     const signs = [...document.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent);
     expect(signs).toEqual(['−', '+']);
     expect(screen.getByText('Removed')).toHaveClass('sr-only');
+  });
+});
+
+describe('ClashSides', () => {
+  const side = (name: string) => screen.getByRole('group', {name});
+
+  it('for a list shows what each side has that the other has not, and how many they share', () => {
+    render(<ClashSides fieldKey="picots.population.inclusion" theirs={['Adults', 'Theirs one', 'Both']} mine={['Adults', 'Both', 'Mine one', 'Mine two']} />);
+    expect(side('Theirs')).toHaveTextContent(/^TheirsTheirs one$/);
+    expect(side('Yours')).toHaveTextContent(/^YoursMine oneMine two$/);
+    expect(screen.getByText('In both lists: 2')).toBeInTheDocument();
+  });
+
+  it('says so when one side only took items out, and when it is empty', () => {
+    const {rerender} = render(<ClashSides fieldKey="review_keywords" theirs={['a', 'b']} mine={['a']} />);
+    expect(side('Theirs')).toHaveTextContent(/^Theirsb$/);
+    expect(side('Yours')).toHaveTextContent('Nothing else');
+    rerender(<ClashSides fieldKey="review_keywords" theirs={['a']} mine={[]} />);
+    expect(side('Yours')).toHaveTextContent('Empty');
+    expect(screen.queryByText(/In both lists/)).toBeNull();
+  });
+
+  it('shows both orders of a list that only changed its order', () => {
+    render(<ClashSides fieldKey="review_keywords" theirs={['a', 'b']} mine={['b', 'a']} />);
+    expect(side('Theirs')).toHaveTextContent(/^Theirsab$/);
+    expect(side('Yours')).toHaveTextContent(/^Yoursba$/);
+    expect(screen.getByText('The same items in another order')).toBeInTheDocument();
+  });
+
+  it('does not speak of order when both lists came to read the same', () => {
+    render(<ClashSides fieldKey="review_keywords" theirs={['a', 'b']} mine={['a', ' b ']} />);
+    expect(screen.queryByText('The same items in another order')).toBeNull();
+    expect(screen.getByText('In both lists: 2')).toBeInTheDocument();
+  });
+
+  it('names the phases of the stage that differ, in words', () => {
+    render(
+      <ClashSides
+        fieldKey="protocol_metadata.review_stage"
+        theirs={{pilot: 'completed', searching: 'started'}}
+        mine={{pilot: 'completed', searching: 'completed', rob: 'started'}}
+      />,
+    );
+    expect(side('Theirs')).toHaveTextContent('Formal searching / study identification: Started');
+    expect(side('Theirs')).toHaveTextContent('Risk of bias / quality assessment: Not started');
+    expect(side('Yours')).toHaveTextContent('Formal searching / study identification: Completed');
+    expect(side('Yours')).toHaveTextContent('Risk of bias / quality assessment: Started');
+    expect(screen.queryByText(/Pilot work/)).toBeNull();
+  });
+
+  it('shows a switch as Yes or No and a review type by its name', () => {
+    const {rerender} = render(<ClashSides fieldKey="picots_enabled" theirs={false} mine />);
+    expect(side('Theirs')).toHaveTextContent(/^TheirsNo$/);
+    expect(side('Yours')).toHaveTextContent(/^YoursYes$/);
+    rerender(<ClashSides fieldKey="review_type" theirs="diagnostic" mine={null} />);
+    expect(side('Theirs')).toHaveTextContent('Diagnostic Tests');
+    expect(side('Yours')).toHaveTextContent('Empty');
+  });
+
+  it('strikes nothing and marks nothing as removed or added: both texts are valid', () => {
+    const {container} = render(<ClashSides fieldKey="review_title" theirs="Their title" mine="My title" />);
+    expect(container.querySelector('del, ins')).toBeNull();
+    expect(container.innerHTML).not.toMatch(/line-through|destructive|success/);
+    expect(container.textContent).toBe('TheirsTheir titleYoursMy title');
   });
 });

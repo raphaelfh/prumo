@@ -1,22 +1,25 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import type {FieldChange} from '@/lib/protocol/changes';
 import {
   fieldLabel,
+  listItems,
   PHASE_LABELS,
   PROTOCOL_FIELDS,
   REVIEW_PHASES,
   REVIEW_STATUSES,
+  sameValue,
   STAGE_STATES,
   type FieldValue,
+  type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** A value as the page words it: a yes/no as Yes or No, a type or status by its label. */
-function wording(change: FieldChange, value: FieldValue): string {
-  const control = PROTOCOL_FIELDS[change.key].control;
+function wording(key: ProtocolFieldKey, value: FieldValue): string {
+  const control = PROTOCOL_FIELDS[key].control;
   if (typeof value === 'boolean') return t('protocol', value ? 'changeYes' : 'changeNo');
   if (typeof value !== 'string') return '';
   if (control === 'reviewType') return REVIEW_TYPES[value as ReviewType]?.label ?? value;
@@ -45,18 +48,15 @@ function Clamped({text}: {text: string}) {
   );
 }
 
-/**
- * Removed and added text say so in words and in a sign, so the tint is never the only cue. With a
- * `side` the word is shown (Theirs, Yours) and a long text is clamped.
- */
-function Mark({sign, word, tone, side, children}: {sign: string; word: string; tone: 'removed' | 'added'; side?: string; children: string}) {
+/** Removed and added text say so in words and in a sign, so the tint is never the only cue. */
+function Mark({sign, word, tone, children}: {sign: string; word: string; tone: 'removed' | 'added'; children: string}) {
   const Tag = tone === 'removed' ? 'del' : 'ins';
   return (
     <div className="flex gap-1.5">
       <span aria-hidden="true" className="w-3 shrink-0 text-center text-muted-foreground">
         {sign}
       </span>
-      {side ? <span className="w-12 shrink-0 text-muted-foreground">{side}</span> : <span className="sr-only">{word}</span>}
+      <span className="sr-only">{word}</span>
       <Tag
         className={
           tone === 'removed'
@@ -64,7 +64,7 @@ function Mark({sign, word, tone, side, children}: {sign: string; word: string; t
             : 'min-w-0 whitespace-pre-wrap break-words rounded-sm bg-success/10 px-1 text-foreground no-underline'
         }
       >
-        {side ? <Clamped text={children} /> : children}
+        {children}
       </Tag>
     </div>
   );
@@ -92,9 +92,10 @@ function without(from: string[], against: string[]): string[] {
   });
 }
 
-function stageMoves(change: FieldChange): string[] {
-  const was = (change.before ?? {}) as Record<string, string>;
-  const will = (change.after ?? {}) as Record<string, string>;
+/** The phases whose state differs between two stages, each with both states, in words. */
+function stageDifferences(a: FieldValue, b: FieldValue): {phase: string; from: string; to: string}[] {
+  const was = (a ?? {}) as Record<string, string>;
+  const will = (b ?? {}) as Record<string, string>;
   const known: readonly string[] = REVIEW_PHASES;
   const phases = [...known, ...[...new Set([...Object.keys(was), ...Object.keys(will)])].filter((name) => !known.includes(name)).sort()];
   const stateName = (state: string): string => {
@@ -103,12 +104,11 @@ function stageMoves(change: FieldChange): string[] {
   };
   return phases
     .filter((phase) => (was[phase] ?? 'not_started') !== (will[phase] ?? 'not_started'))
-    .map((phase) =>
-      t('protocol', 'changeStage')
-        .replace('{{phase}}', phase in PHASE_LABELS ? t('protocol', PHASE_LABELS[phase as keyof typeof PHASE_LABELS]) : phase)
-        .replace('{{from}}', stateName(was[phase] ?? 'not_started'))
-        .replace('{{to}}', stateName(will[phase] ?? 'not_started')),
-    );
+    .map((phase) => ({
+      phase: phase in PHASE_LABELS ? t('protocol', PHASE_LABELS[phase as keyof typeof PHASE_LABELS]) : phase,
+      from: stateName(was[phase] ?? 'not_started'),
+      to: stateName(will[phase] ?? 'not_started'),
+    }));
 }
 
 const Kept = () => <p className="text-muted-foreground">{t('protocol', 'changeKept')}</p>;
@@ -116,7 +116,9 @@ const Kept = () => <p className="text-muted-foreground">{t('protocol', 'changeKe
 function Change({change}: {change: FieldChange}) {
   const control = PROTOCOL_FIELDS[change.key].control;
   if (control === 'stage') {
-    const moves = stageMoves(change);
+    const moves = stageDifferences(change.before, change.after).map(({phase, from, to}) =>
+      t('protocol', 'changeStage').replace('{{phase}}', phase).replace('{{from}}', from).replace('{{to}}', to),
+    );
     if (moves.length === 0) return <Kept />;
     return (
       <>
@@ -146,8 +148,8 @@ function Change({change}: {change: FieldChange}) {
       </>
     );
   }
-  const was = wording(change, change.before);
-  const will = wording(change, change.after);
+  const was = wording(change.key, change.before);
+  const will = wording(change.key, change.after);
   // A field chosen over a stored text can read the same as before: it is shown as it stands.
   if (was === will) return will === '' ? <Kept /> : <p className="whitespace-pre-wrap break-words">{will}</p>;
   return (
@@ -183,16 +185,63 @@ export function ChangeList({
   );
 }
 
-/** A field two people changed: their stored text struck, yours added, each named. */
-export function ClashSides({theirs, mine}: {theirs: string; mine: string}) {
+interface Sides {
+  theirs: string[];
+  mine: string[];
+  /** Said under both: what the two lists have in common, or that only their order differs. */
+  common?: string;
+}
+
+/** What to read on each side: for a list or the stage only where they differ, for anything else the value. */
+function sidesOf(key: ProtocolFieldKey, theirs: FieldValue, mine: FieldValue): Sides {
+  if (PROTOCOL_FIELDS[key].control === 'stage') {
+    const phases = stageDifferences(theirs, mine);
+    return {theirs: phases.map(({phase, from}) => `${phase}: ${from}`), mine: phases.map(({phase, to}) => `${phase}: ${to}`)};
+  }
+  if (Array.isArray(theirs) && Array.isArray(mine)) {
+    const [left, right] = [listItems(theirs), listItems(mine)];
+    const [onlyLeft, onlyRight] = [without(left, right), without(right, left)];
+    const shared = left.length - onlyLeft.length;
+    const reordered = onlyLeft.length === 0 && onlyRight.length === 0 && !sameValue(left, right);
+    if (reordered) return {theirs: left, mine: right, common: t('protocol', 'clashOrder')};
+    const rest = (all: string[], only: string[]) => (only.length === 0 && all.length > 0 ? [t('protocol', 'clashNothingElse')] : only);
+    return {
+      theirs: rest(left, onlyLeft),
+      mine: rest(right, onlyRight),
+      common: shared > 0 ? t('protocol', 'clashShared').replace('{{n}}', String(shared)) : undefined,
+    };
+  }
+  const text = (value: FieldValue) => [wording(key, value)].filter((words) => words.trim() !== '');
+  return {theirs: text(theirs), mine: text(mine)};
+}
+
+function Side({name, lines}: {name: string; lines: string[]}) {
+  const id = useId();
   return (
-    <div className="space-y-1">
-      <Mark sign={'\u2212'} word={t('protocol', 'changeRemoved')} tone="removed" side={t('protocol', 'clashTheirs')}>
-        {theirs}
-      </Mark>
-      <Mark sign="+" word={t('protocol', 'changeAdded')} tone="added" side={t('protocol', 'clashYours')}>
-        {mine}
-      </Mark>
+    <div role="group" aria-labelledby={id} className="min-w-0 space-y-1 rounded-lg bg-muted px-3 py-2">
+      <p id={id} className="text-muted-foreground">
+        {name}
+      </p>
+      {lines.map((line, at) => (
+        <p key={at} className="whitespace-pre-wrap break-words text-foreground">
+          <Clamped text={line} />
+        </p>
+      ))}
+      {lines.length === 0 && <p className="text-muted-foreground">{t('protocol', 'clashEmpty')}</p>}
+    </div>
+  );
+}
+
+/** A field two people changed: two valid values to choose from, so neither is marked as removed or added. */
+export function ClashSides({fieldKey, theirs, mine}: {fieldKey: ProtocolFieldKey; theirs: FieldValue; mine: FieldValue}) {
+  const sides = sidesOf(fieldKey, theirs, mine);
+  return (
+    <div className="space-y-1.5">
+      <div className="grid gap-2 @[40rem]/view:grid-cols-2">
+        <Side name={t('protocol', 'clashTheirs')} lines={sides.theirs} />
+        <Side name={t('protocol', 'clashYours')} lines={sides.mine} />
+      </div>
+      {sides.common && <p className="text-muted-foreground">{sides.common}</p>}
     </div>
   );
 }

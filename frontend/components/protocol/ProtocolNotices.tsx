@@ -1,4 +1,5 @@
-import {get, useFormState} from 'react-hook-form';
+import {useId} from 'react';
+import {get, useFormState, useWatch} from 'react-hook-form';
 import {toast} from 'sonner';
 
 import {ClashSides} from '@/components/protocol/ChangeList';
@@ -8,7 +9,7 @@ import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
-import {fieldLabel, PROTOCOL_FIELDS, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldLabel, PROTOCOL_FIELDS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {clearStartText, useStartText} from '@/stores/protocolStartText';
 
 const ALL = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
@@ -71,12 +72,10 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
   );
 }
 
-const asText = (value: unknown): string => (typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value));
-
-/** One clashed field: the text stored by the other writer and the one waiting here, side by side. */
-function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey; theirs: unknown}) {
-  const mine = useProtocolFact(doc, (edits) => asText(edits[fieldKey]));
-  return <ClashSides theirs={asText(theirs)} mine={mine} />;
+/** One clashed field: what the other writer stored and what waits here, as it is typed now. */
+function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey; theirs: FieldValue}) {
+  const mine = useWatch({control: doc.form.control, name: fieldKey, exact: true}) as FieldValue;
+  return <ClashSides fieldKey={fieldKey} theirs={theirs} mine={mine} />;
 }
 
 /** What the page says above its body: a reader's note, a clash waiting for a choice, fields the server refused. */
@@ -86,6 +85,7 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const starting = useProtocolFact(doc, isStarting) && canEdit;
   const keptText = useStartText(doc.projectId);
   const goTo = useGoToField();
+  const leadId = useId();
   const {errors} = useFormState({control: doc.form.control});
   const refused = ALL.filter((key) => (get(errors, key) as {type?: string} | undefined)?.type === 'server');
 
@@ -114,9 +114,12 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
       )}
       {canEdit && !starting && keptText !== '' && <KeptText doc={doc} text={keptText} />}
       {clashing > 0 && (
-        <div role="alert" className="flex max-h-[60vh] flex-col gap-2 overflow-hidden border-b border-border/40 px-4 py-2 text-[13px]">
+        <div role="group" aria-labelledby={leadId} className="flex max-h-[60vh] flex-col gap-2 overflow-hidden border-b border-border/40 px-4 py-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <p className="min-w-0 flex-1 basis-56">{t('protocol', 'clashLead')}</p>
+            {/* The only part announced by itself: the texts below follow what is typed. */}
+            <p id={leadId} role="alert" className="min-w-0 flex-1 basis-56">
+              {t('protocol', 'clashLead')}
+            </p>
             <div className={CHOICES}>
               <Button id={CLASH_FIRST_BUTTON_ID} size="sm" variant="outline" disabled={doc.saving} onClick={() => void loadLatest()}>
                 {t('protocol', 'clashLoadLatest')}
@@ -127,13 +130,13 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
             </div>
           </div>
           <p id={CLASH_NOTICE_ID} className="text-muted-foreground">
-            <span>{t('protocol', 'clashChoices')}</span> <span>{t('protocol', 'clashSaveOff')}</span>
+            <span>{t('protocol', doc.ledger.refused ? 'clashChoicesRefused' : 'clashChoicesFound')}</span> <span>{t('protocol', 'clashSaveOff')}</span>
           </p>
           <ul aria-label={t('protocol', 'clashFieldsLabel')} className="min-h-0 space-y-3 overflow-y-auto">
             {doc.ledger.clashes.map(({key, current}) => (
               <li key={key} className="space-y-1">
                 <p className="font-medium text-foreground">{fieldLabel(key as ProtocolFieldKey, labels)}</p>
-                <ClashRow doc={doc} fieldKey={key as ProtocolFieldKey} theirs={current} />
+                <ClashRow doc={doc} fieldKey={key as ProtocolFieldKey} theirs={current as FieldValue} />
               </li>
             ))}
           </ul>
