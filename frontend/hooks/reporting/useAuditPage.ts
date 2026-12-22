@@ -4,7 +4,7 @@ import {keepPreviousData, useMutation, useQuery} from '@tanstack/react-query';
 import {reportingKeys} from '@/lib/query-keys/reporting';
 import {exportAudit, fetchAuditPage, type AuditExportFormat, type AuditPageRead} from '@/services/reportingService';
 
-export const AUDIT_PAGE_SIZE = 50;
+const AUDIT_PAGE_SIZE = 50;
 
 export function useAuditPage(projectId: string, page: number) {
   return useQuery({

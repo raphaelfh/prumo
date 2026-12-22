@@ -62,7 +62,7 @@ import type {
 } from "@/types/extraction-export";
 
 /** One exportable template as the dialog needs it. */
-export interface ExportTemplateOption {
+interface ExportTemplateOption {
     id: string;
     name: string;
 }

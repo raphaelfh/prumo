@@ -44,7 +44,7 @@ export class SupabaseRepositoryError extends Error {
 /**
  * Handles Supabase error consistently
  */
-export function handleSupabaseError(
+function handleSupabaseError(
   error: PostgrestError | null,
   context: string,
   customMessage?: string

@@ -1,6 +1,6 @@
 import * as F from "./fixture-ids";
 
-export type E2EEnvConfig = {
+type E2EEnvConfig = {
   frontendUrl: string;
   apiUrl: string;
   authToken?: string;

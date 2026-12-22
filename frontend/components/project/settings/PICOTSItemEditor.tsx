@@ -12,7 +12,7 @@ import {t} from '@/lib/copy';
 
 /** One PICOTS slot. Declared here now — the section that used to own this
  * type no longer edits slots, and the editor is the only shape authority. */
-export interface PICOTSItem {
+interface PICOTSItem {
   description?: string;
   inclusion?: string[];
   exclusion?: string[];

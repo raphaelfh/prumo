@@ -26,7 +26,7 @@ export interface PageTextItem {
 }
 
 /** Where an emitted character came from. */
-export interface CharSource {
+interface CharSource {
   itemIndex: number;
   /** Offset into that item's own `text`. */
   offset: number;

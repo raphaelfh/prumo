@@ -5,7 +5,7 @@ import {cn} from '@/lib/utils';
 /** Arrow-key increment, in px. Home/End jump to the clamp edges. */
 const STEP = 16;
 
-export interface PaneClamp {
+interface PaneClamp {
   min: number;
   max: number;
   /** Double-click restores this. */
