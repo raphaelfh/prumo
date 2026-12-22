@@ -126,7 +126,7 @@ class Project(BaseModel):
     )
 
     # Counts changes to the review protocol; bumped only by
-    # ``services/project_protocol.bump_protocol_revision`` (0088).
+    # ``services/project_protocol.write_project_columns`` (0088).
     protocol_revision: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("1")
     )

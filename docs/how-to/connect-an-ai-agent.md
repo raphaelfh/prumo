@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-10-19
+last_reviewed: 2026-12-22
 owner: '@raphaelfh'
 ---
 
@@ -288,6 +288,12 @@ run them without asking you before each call:
 - `set_review_question` replaces each named slot whole (description,
   inclusion, exclusion) and keeps the others. It requires
   `expected_revision`; a stale revision writes nothing.
+- Every applied protocol edit (`set_review_question`, and
+  `update_project_details` when it changes the protocol) is saved as a
+  version a manager can restore, marked as written by an AI agent with
+  the connection's name. `get_review_question` and both tools return
+  `version`, the number of the latest saved version (`null` while none
+  exists). `version` is not a precondition: `revision` keeps its meaning.
 - `edit_template_draft` applies a batch of up to 25 ops, in order and
   all-or-nothing: one failing op leaves the draft as it was. The change
   is saved as an **unpublished draft** — reviewers and AI extraction

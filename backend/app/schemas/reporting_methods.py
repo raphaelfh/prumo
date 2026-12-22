@@ -33,6 +33,17 @@ class MethodsDedupBasis(BaseModel):
     count: int
 
 
+class MethodsEligibilityChanges(BaseModel):
+    count: int = Field(
+        description="Versions after screening began that changed the criteria or a PICOTS slot."
+    )
+    dates: list[datetime] = Field(description="When each one was made, oldest first.")
+    recorded_from: datetime | None = Field(
+        description="When version 1 was made, the earliest change on record; null when the "
+        "protocol has no versions, so no change before now was recorded."
+    )
+
+
 class MethodsFactsRead(BaseModel):
     sources: list[MethodsSource]
     dedup_bases: list[MethodsDedupBasis] = Field(
@@ -51,4 +62,9 @@ class MethodsFactsRead(BaseModel):
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]
+    eligibility_changes_after_screening: MethodsEligibilityChanges | None = Field(
+        description="Null while screening has not begun. Otherwise the eligibility changes "
+        "recorded since it did; `recorded_from` later than the start means earlier ones were "
+        "not recorded."
+    )
     counts: PrismaCountsRead

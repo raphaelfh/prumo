@@ -39,7 +39,8 @@ from app.services.llm_connection_service import (
 )
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.parser_settings_service import ParserSettingsService
-from app.services.project_ai_context import build_review_question, picots_switch_on
+from app.services.project_ai_context import build_review_question
+from app.services.project_protocol import picots_switch_on
 from app.services.project_read_service import (
     article_text_counts,
     project_name,

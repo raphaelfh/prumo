@@ -118,6 +118,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_protocol_version_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "set_updated_at()": {
       "anon": [],
       "authenticated": [],
@@ -467,6 +472,11 @@
       "authenticated": [
         "SELECT"
       ],
+      "public": []
+    },
+    "protocol_versions": {
+      "anon": [],
+      "authenticated": [],
       "public": []
     },
     "screening_ai_runs": {

@@ -14,6 +14,7 @@ from app.api.mcp.tools import review_question as review_question_tool
 from app.services.project_ai_context import get_review_question_view
 from app.utils.compact_json import RESULT_CAP, compact_json
 from tests.integration.conftest import SEED
+from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.mcp.tool_calls import call_tool, error_payload, structured
 
 P = SEED.primary_project
@@ -129,6 +130,77 @@ async def test_round_trip_changes_preview_and_revision(
     }
     # The read now reflects the write.
     assert (await _read(mcp_client, pat_primary_rw))["preview"] == body["preview"]
+
+
+async def test_a_write_makes_an_agent_version_and_the_read_returns_its_number(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+) -> None:
+    await _set_protocol(db_session)
+    read = await _read(mcp_client, pat_primary_rw)
+    assert read["version"] is None
+
+    body = structured(
+        await _write(
+            mcp_client,
+            pat_primary_rw,
+            expected_revision=read["revision"],
+            slots={"population": _ADULTS},
+        )
+    )
+
+    assert body["version"] == 2
+    assert (await _read(mcp_client, pat_primary_rw))["version"] == 2
+    baseline, applied = await versions_of(db_session, P)
+    assert (baseline["origin"], applied["origin"]) == ("baseline", "agent")
+    assert applied["author_id"] == SEED.primary_profile
+    assert applied["agent_connection_id"] == pat_primary_rw.principal.token_id
+    assert applied["agent_name"] == "pytest-read_write"
+
+
+async def test_repeating_the_same_write_returns_the_same_version(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+) -> None:
+    await _set_protocol(db_session)
+    first = structured(
+        await _write(
+            mcp_client,
+            pat_primary_rw,
+            expected_revision=(await _read(mcp_client, pat_primary_rw))["revision"],
+            slots={"population": _ADULTS},
+        )
+    )
+
+    again = structured(
+        await _write(
+            mcp_client,
+            pat_primary_rw,
+            expected_revision=first["revision"],
+            slots={"population": _ADULTS},
+        )
+    )
+
+    assert again["version"] == first["version"] == 2
+    assert len(await versions_of(db_session, P)) == 2
+
+
+async def test_a_stale_refusal_carries_no_version(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+) -> None:
+    await _set_protocol(db_session)
+    revision = (await _read(mcp_client, pat_primary_rw))["revision"]
+
+    refused = error_payload(
+        await _write(
+            mcp_client,
+            pat_primary_rw,
+            expected_revision=revision + 1,
+            slots={"population": _ADULTS},
+        )
+    )
+
+    assert refused["code"] == "STALE_VALUE"
+    assert "version" not in refused["current"]
+    assert await versions_of(db_session, P) == []
 
 
 async def test_picots_enabled_only_write_mutes_the_preview(
@@ -544,3 +616,5 @@ async def test_tool_annotations(mcp_client, pat_primary_rw) -> None:
     assert "$ref" not in json.dumps(slots)
     assert "update_project_details" in write.description
     assert "set_review_question" in read.description
+    assert "version" in read.output_schema["properties"]
+    assert "version" in write.output_schema["properties"]

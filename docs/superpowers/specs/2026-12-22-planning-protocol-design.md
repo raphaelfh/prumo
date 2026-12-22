@@ -118,8 +118,8 @@ nothing is listed before it works. `G P` still opens Protocol. This supersedes
 design, §4.
 
 `?section=` stays and scrolls to a heading, so today's links keep working:
-`overview`, `details`, `question` → Research question; `eligibility`, `searches`,
-`methods` → their own; `timeline`, `admin` → Registration. The `review` and
+`overview`, `details` → Research question; `question` → Eligibility, as today;
+`eligibility`, `searches`, `methods` → their own; `timeline`, `admin` → Registration. The `review` and
 `review-question` redirects from Configuration stay.
 
 ### 6.2 Starting
@@ -237,7 +237,9 @@ name, and is the same in the document and the board **[call]**.
 - Consecutive writes by one connection within ten minutes are shown as one entry that
   opens to the individual ones **[call]**.
 - Once screening has begun, the list shows where, and Reporting → Methods says
-  how many times eligibility changed after that and when. When screening has
+  how many times eligibility changed after that and when. A project whose history
+  starts after screening began says instead that changes before that date were not
+  recorded, and still counts the later ones. When screening has
   begun and a save changes or removes an exclusion, the summary adds: "Decisions
   already made keep the reason as it was worded." It gives no count, because a
   count would reveal other reviewers' work.
@@ -280,6 +282,7 @@ a version.
 | Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill |
 | Versions | loading; error; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
 | Connect | checking; check failed; none, read-only, editing |
+| Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
 
 On a phone the header folds Copy, Export, Versions and Connect into one menu;
 Save and the missing total stay.
@@ -385,7 +388,7 @@ separate files and can be built side by side.
 | board | Drag, menu and keyboard move a criterion between elements; none can change Include into Exclude; same data as the document |
 | draft | Only empty fields change, also when one is filled meanwhile; no rationale, method or fact from a bare question; pasted text with instructions yields field values only; over the limit is refused with the text kept |
 | draft | No engine, running, failed and nothing-to-fill states; one at a time; trace recorded and input not logged; mark appears and goes on edit |
-| connect | None, read-only, editing and failed check; hidden for non-managers; Methods sentence with zero, one and several changes |
+| connect | None, read-only, editing and failed check; hidden for non-managers; Methods sentence with zero, one and several changes, and with changes before <date> not recorded |
 | every UI slice | 360 px with no sideways page scroll, 44 px targets, keyboard alone, contrast in light and dark, axe clean |
 
 ## 10. Left to the builder

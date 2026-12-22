@@ -9,12 +9,16 @@ from pydantic import BaseModel
 
 
 class UpdateProjectDetailsResult(BaseModel):
-    """What ``update_project_details`` changed. ``before``/``after`` carry only the keys in ``fields``."""
+    """What ``update_project_details`` changed. ``before``/``after`` carry only the keys in ``fields``.
+
+    ``version`` is the number of the latest saved protocol version, null while none exists.
+    """
 
     project_id: UUID
     project_name: str
     before: dict[str, Any]
     after: dict[str, Any]
+    version: int | None = None
     note: str | None = None
     untrusted_content: Literal[True] = True
     untrusted_fields: list[str] = [

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, TypeVar
 from uuid import UUID
 
@@ -148,6 +149,13 @@ class ScreeningRepository:
     async def count_enrolled(self, *, project_id: UUID, phase: ScreeningPhase) -> int:
         live = live_assignments(project_id, phase).subquery()
         return int((await self.db.execute(select(func.count()).select_from(live))).scalar_one())
+
+    async def first_enrolled_at(self, *, project_id: UUID) -> datetime | None:
+        """THE "screening has begun" rule: the earliest enrolment of the project, any phase."""
+        stmt = select(func.min(ScreeningAssignment.enrolled_at)).where(
+            ScreeningAssignment.project_id == project_id
+        )
+        return (await self.db.execute(stmt)).scalar_one()
 
     async def count_project_articles(self, *, project_id: UUID) -> int:
         stmt = select(func.count()).select_from(Article).where(Article.project_id == project_id)

@@ -3632,6 +3632,150 @@
         "title": "ApiResponse[ProjectOverviewRead]",
         "type": "object"
       },
+      "ApiResponse_ProtocolRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolRead]",
+        "type": "object"
+      },
+      "ApiResponse_ProtocolVersionDetail_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolVersionDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolVersionDetail]",
+        "type": "object"
+      },
+      "ApiResponse_ProtocolVersionPage_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolVersionPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolVersionPage]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -11044,6 +11188,44 @@
         "title": "MethodsDedupBasis",
         "type": "object"
       },
+      "MethodsEligibilityChanges": {
+        "properties": {
+          "count": {
+            "description": "Versions after screening began that changed the criteria or a PICOTS slot.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "description": "When each one was made, oldest first.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "recorded_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When version 1 was made, the earliest change on record; null when the protocol has no versions, so no change before now was recorded.",
+            "title": "Recorded From"
+          }
+        },
+        "required": [
+          "count",
+          "dates",
+          "recorded_from"
+        ],
+        "title": "MethodsEligibilityChanges",
+        "type": "object"
+      },
       "MethodsFactsRead": {
         "properties": {
           "arbitrators": {
@@ -11061,6 +11243,17 @@
             },
             "title": "Dedup Bases",
             "type": "array"
+          },
+          "eligibility_changes_after_screening": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsEligibilityChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded."
           },
           "external_groups": {
             "items": {
@@ -11132,6 +11325,7 @@
           "full_text_in_progress",
           "reports_not_retrieved",
           "external_groups",
+          "eligibility_changes_after_screening",
           "counts"
         ],
         "title": "MethodsFactsRead",
@@ -14159,6 +14353,257 @@
         "title": "ProposalRecordResponse",
         "type": "object"
       },
+      "ProtocolClash": {
+        "description": "A field changed by somebody else since the caller read it, with its stored value.",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "current"
+        ],
+        "title": "ProtocolClash",
+        "type": "object"
+      },
+      "ProtocolDocument": {
+        "description": "Every protocol field, each in canonical form.",
+        "properties": {
+          "condition_studied": {
+            "default": "",
+            "title": "Condition Studied",
+            "type": "string"
+          },
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteriaRead"
+          },
+          "picots": {
+            "$ref": "#/components/schemas/PicotsSlots"
+          },
+          "picots_enabled": {
+            "default": true,
+            "title": "Picots Enabled",
+            "type": "boolean"
+          },
+          "protocol_metadata": {
+            "$ref": "#/components/schemas/ProtocolMetadataRead"
+          },
+          "review_context": {
+            "default": "",
+            "title": "Review Context",
+            "type": "string"
+          },
+          "review_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Keywords",
+            "type": "array"
+          },
+          "review_rationale": {
+            "default": "",
+            "title": "Review Rationale",
+            "type": "string"
+          },
+          "review_title": {
+            "default": "",
+            "title": "Review Title",
+            "type": "string"
+          },
+          "review_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Type"
+          },
+          "search_strategy": {
+            "default": "",
+            "title": "Search Strategy",
+            "type": "string"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesignRead"
+          }
+        },
+        "title": "ProtocolDocument",
+        "type": "object"
+      },
+      "ProtocolFieldChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "before",
+          "after"
+        ],
+        "title": "ProtocolFieldChange",
+        "type": "object"
+      },
+      "ProtocolFieldsWrite": {
+        "additionalProperties": false,
+        "description": "The fields a caller may set; an omitted field is left as stored.",
+        "properties": {
+          "condition_studied": {
+            "default": "",
+            "title": "Condition Studied",
+            "type": "string"
+          },
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteria"
+          },
+          "picots": {
+            "$ref": "#/components/schemas/PicotsSlotsWrite"
+          },
+          "picots_enabled": {
+            "default": true,
+            "title": "Picots Enabled",
+            "type": "boolean"
+          },
+          "protocol_metadata": {
+            "$ref": "#/components/schemas/ProtocolMetadata"
+          },
+          "review_context": {
+            "default": "",
+            "title": "Review Context",
+            "type": "string"
+          },
+          "review_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Keywords",
+            "type": "array"
+          },
+          "review_rationale": {
+            "default": "",
+            "title": "Review Rationale",
+            "type": "string"
+          },
+          "review_title": {
+            "default": "",
+            "title": "Review Title",
+            "type": "string"
+          },
+          "review_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "interventional",
+                  "predictive_model",
+                  "diagnostic",
+                  "prognostic",
+                  "qualitative",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Type"
+          },
+          "search_strategy": {
+            "default": "",
+            "title": "Search Strategy",
+            "type": "string"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesign"
+          }
+        },
+        "title": "ProtocolFieldsWrite",
+        "type": "object"
+      },
       "ProtocolMetadata": {
         "additionalProperties": false,
         "description": "PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).",
@@ -14395,6 +14840,616 @@
           }
         },
         "title": "ProtocolMetadata",
+        "type": "object"
+      },
+      "ProtocolMetadataRead": {
+        "description": "``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.",
+        "properties": {
+          "additional_info": {
+            "default": "",
+            "title": "Additional Info",
+            "type": "string"
+          },
+          "additional_outcomes": {
+            "default": "",
+            "title": "Additional Outcomes",
+            "type": "string"
+          },
+          "certainty": {
+            "default": "",
+            "title": "Certainty",
+            "type": "string"
+          },
+          "check_similar": {
+            "default": "",
+            "title": "Check Similar",
+            "type": "string"
+          },
+          "completion_date": {
+            "default": "",
+            "title": "Completion Date",
+            "type": "string"
+          },
+          "conflicts_of_interest": {
+            "default": "",
+            "title": "Conflicts Of Interest",
+            "type": "string"
+          },
+          "country": {
+            "default": "",
+            "title": "Country",
+            "type": "string"
+          },
+          "data_extraction_plan": {
+            "default": "",
+            "title": "Data Extraction Plan",
+            "type": "string"
+          },
+          "data_synthesis_strategy": {
+            "default": "",
+            "title": "Data Synthesis Strategy",
+            "type": "string"
+          },
+          "databases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "funding": {
+            "default": "",
+            "title": "Funding",
+            "type": "string"
+          },
+          "is_living_review": {
+            "default": false,
+            "title": "Is Living Review",
+            "type": "boolean"
+          },
+          "language_restrictions": {
+            "default": "",
+            "title": "Language Restrictions",
+            "type": "string"
+          },
+          "named_contact": {
+            "default": "",
+            "title": "Named Contact",
+            "type": "string"
+          },
+          "named_contact_email": {
+            "default": "",
+            "title": "Named Contact Email",
+            "type": "string"
+          },
+          "organisational_affiliation": {
+            "default": "",
+            "title": "Organisational Affiliation",
+            "type": "string"
+          },
+          "original_language_title": {
+            "default": "",
+            "title": "Original Language Title",
+            "type": "string"
+          },
+          "other_id_methods": {
+            "default": "",
+            "title": "Other Id Methods",
+            "type": "string"
+          },
+          "other_registration_details": {
+            "default": "",
+            "title": "Other Registration Details",
+            "type": "string"
+          },
+          "publication_plans": {
+            "default": "",
+            "title": "Publication Plans",
+            "type": "string"
+          },
+          "published_protocol_url": {
+            "default": "",
+            "title": "Published Protocol Url",
+            "type": "string"
+          },
+          "published_search_url": {
+            "default": "",
+            "title": "Published Search Url",
+            "type": "string"
+          },
+          "registration_id": {
+            "default": "",
+            "title": "Registration Id",
+            "type": "string"
+          },
+          "reporting_bias": {
+            "default": "",
+            "title": "Reporting Bias",
+            "type": "string"
+          },
+          "review_question": {
+            "default": "",
+            "title": "Review Question",
+            "type": "string"
+          },
+          "review_stage": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Review Stage",
+            "type": "object"
+          },
+          "review_status": {
+            "default": "",
+            "title": "Review Status",
+            "type": "string"
+          },
+          "rob_plan": {
+            "default": "",
+            "title": "Rob Plan",
+            "type": "string"
+          },
+          "same_author_existing_review": {
+            "default": "",
+            "title": "Same Author Existing Review",
+            "type": "string"
+          },
+          "screening_plan": {
+            "default": "",
+            "title": "Screening Plan",
+            "type": "string"
+          },
+          "search_date_from": {
+            "default": "",
+            "title": "Search Date From",
+            "type": "string"
+          },
+          "search_date_to": {
+            "default": "",
+            "title": "Search Date To",
+            "type": "string"
+          },
+          "start_date": {
+            "default": "",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "study_date_restrictions": {
+            "default": "",
+            "title": "Study Date Restrictions",
+            "type": "string"
+          },
+          "subgroups": {
+            "default": "",
+            "title": "Subgroups",
+            "type": "string"
+          },
+          "unpublished_studies": {
+            "default": "",
+            "title": "Unpublished Studies",
+            "type": "string"
+          }
+        },
+        "title": "ProtocolMetadataRead",
+        "type": "object"
+      },
+      "ProtocolRead": {
+        "description": "The protocol page in one read: the text, and what the page needs to draw it.",
+        "properties": {
+          "ai_fields": {
+            "description": "Fields whose text still comes from an AI and nobody has changed since.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Fields",
+            "type": "array"
+          },
+          "base_version": {
+            "description": "The number a save made now is checked against and cut as: the latest version when the stored text equals it, the next one when it was changed outside.",
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ProtocolDocument"
+          },
+          "is_empty": {
+            "description": "Nothing has been written to the protocol yet.",
+            "title": "Is Empty",
+            "type": "boolean"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The PICOTS slot labels for the review type.",
+            "title": "Labels",
+            "type": "object"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The review question the AI is given, or null.",
+            "title": "Preview"
+          },
+          "revision": {
+            "description": "The counter the AI context is checked against.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest saved version, or null before any.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "document",
+          "version",
+          "base_version",
+          "revision",
+          "can_edit",
+          "is_empty",
+          "ai_fields",
+          "labels",
+          "preview"
+        ],
+        "title": "ProtocolRead",
+        "type": "object"
+      },
+      "ProtocolRefusalCode": {
+        "description": "Why a protocol write returned 409.\n\nSlice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not\npart of the cross-cutting ``ApiErrorCode`` vocabulary.",
+        "enum": [
+          "FIELD_CLASH",
+          "STALE_VERSION"
+        ],
+        "title": "ProtocolRefusalCode",
+        "type": "string"
+      },
+      "ProtocolRefusalDetails": {
+        "properties": {
+          "base_version": {
+            "description": "The number the stored protocol has now. It tells the client its view is old, and a restore is sent with it. Never resend a refused save with it: that would overwrite what others saved; use ``keep`` instead.",
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolClash"
+            },
+            "title": "Clashes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_version",
+          "clashes"
+        ],
+        "title": "ProtocolRefusalDetails",
+        "type": "object"
+      },
+      "ProtocolRefusalError": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProtocolRefusalCode"
+          },
+          "details": {
+            "$ref": "#/components/schemas/ProtocolRefusalDetails"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "title": "ProtocolRefusalError",
+        "type": "object"
+      },
+      "ProtocolRefusalResponse": {
+        "description": "The 409 body, declared so the generated client types ``details.clashes``.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ProtocolRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ProtocolRefusalResponse",
+        "type": "object"
+      },
+      "ProtocolRestore": {
+        "additionalProperties": false,
+        "description": "Restore an old version: checked against the version the caller read.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the restore was chosen from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_version"
+        ],
+        "title": "ProtocolRestore",
+        "type": "object"
+      },
+      "ProtocolSave": {
+        "additionalProperties": false,
+        "description": "One save of the page: the fields it sets, checked against the version it was read at.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the fields were edited from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ProtocolFieldsWrite"
+          },
+          "keep": {
+            "description": "\"Keep mine\": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolClash"
+            },
+            "maxItems": 67,
+            "title": "Keep",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said in the history; blank is no note.",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "base_version",
+          "fields"
+        ],
+        "title": "ProtocolSave",
+        "type": "object"
+      },
+      "ProtocolVersionDetail": {
+        "description": "One version: its text as it stood, and what it changed from the one before.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolFieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ProtocolDocument"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ProtocolVersionRead"
+          }
+        },
+        "required": [
+          "version",
+          "document",
+          "changes"
+        ],
+        "title": "ProtocolVersionDetail",
+        "type": "object"
+      },
+      "ProtocolVersionPage": {
+        "description": "A page of versions, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolVersionRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as ``before`` for the next page; null on the last.",
+            "title": "Next Before"
+          },
+          "screening_began_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the first record was enrolled in screening, in any phase.",
+            "title": "Screening Began At"
+          }
+        },
+        "required": [
+          "items",
+          "next_before",
+          "screening_began_at"
+        ],
+        "title": "ProtocolVersionPage",
+        "type": "object"
+      },
+      "ProtocolVersionRead": {
+        "description": "What one version says about itself, without its text.",
+        "properties": {
+          "agent_connection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Connection Id"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Untrusted text the agent gave itself.",
+            "title": "Agent Name"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "author_is_member": {
+            "description": "The author is still a member of the project.",
+            "title": "Author Is Member",
+            "type": "boolean"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The author's name; kept after they left.",
+            "title": "Author Name"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "origin": {
+            "enum": [
+              "edit",
+              "ai_draft",
+              "agent",
+              "restore",
+              "baseline",
+              "external"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "protocol_revision": {
+            "description": "The counter as this version left it.",
+            "title": "Protocol Revision",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          }
+        },
+        "required": [
+          "number",
+          "origin",
+          "author_id",
+          "author_name",
+          "author_is_member",
+          "agent_connection_id",
+          "agent_name",
+          "note",
+          "restored_from",
+          "protocol_revision",
+          "changed_fields",
+          "created_at"
+        ],
+        "title": "ProtocolVersionRead",
         "type": "object"
       },
       "ProviderRead": {
@@ -25372,6 +26427,334 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol": {
+      "get": {
+        "description": "The protocol text, its version numbers, the AI marks, and whether the caller may edit.",
+        "operationId": "read_project_protocol_api_v1_projects__project_id__protocol_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Project Protocol",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Save the fields sent, merged field by field with what others saved since the read.",
+        "operationId": "save_project_protocol_api_v1_projects__project_id__protocol_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: a field changed since the caller read it"
+          },
+          "422": {
+            "description": "Unknown or invalid field, a repeated or unknown keep, or a NUL character"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Save Project Protocol",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions": {
+      "get": {
+        "description": "The versions of the protocol, newest first: who, how, what fields, and when.",
+        "operationId": "list_protocol_versions_api_v1_projects__project_id__protocol_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolVersionPage_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "before or limit out of range"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "List Protocol Versions",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions/{number}": {
+      "get": {
+        "description": "One version: its text as it stood and the fields it changed.",
+        "operationId": "read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolVersionDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "404": {
+            "description": "No such version in this project"
+          },
+          "422": {
+            "description": "number out of range"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Protocol Version",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions/{number}/restore": {
+      "post": {
+        "description": "Bring a version back as a new one: the text, the AI marks and the switch.",
+        "operationId": "restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "404": {
+            "description": "No such version in this project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the protocol changed since the caller read it"
+          },
+          "422": {
+            "description": "number or base_version invalid"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Restore Protocol Version",
+        "tags": [
+          "projects"
         ]
       }
     },

@@ -27,6 +27,7 @@ from app.schemas.project_protocol import (
     StudyDesign,
 )
 from app.services.project_ai_context import ProjectNotFoundError, StaleProtocolRevisionError
+from app.services.protocol_version_service import VersionActor
 
 _EP = "app.api.v1.endpoints.ai_context"
 
@@ -50,6 +51,18 @@ def _payload(preview: str | None = "- Population: Adults") -> dict:
         "preview": preview,
         "revision": 3,
     }
+
+
+@pytest.fixture(autouse=True)
+def passthrough_versioned_write():
+    """``versioned_write`` patched in the endpoint module: it awaits ``write()`` and
+    records the actor it was handed."""
+
+    async def run(*_args, write, **_kwargs):
+        return await write()
+
+    with patch(f"{_EP}.versioned_write", AsyncMock(side_effect=run)) as spy:
+        yield spy
 
 
 def _request() -> MagicMock:
@@ -98,6 +111,26 @@ async def test_put_passes_both_halves_as_named_kwargs_and_commits() -> None:
     assert svc.await_args.kwargs["picots"]["population"]["description"] == "Adults"
     db.commit.assert_awaited_once()
     assert res.data.preview is None
+
+
+@pytest.mark.asyncio
+async def test_put_cuts_the_version_as_the_calling_manager(passthrough_versioned_write) -> None:
+    caller, pid = uuid4(), uuid4()
+    db = AsyncMock()
+
+    with patch(f"{_EP}.set_ai_context", AsyncMock(return_value=_payload())):
+        await _put(
+            project_id=pid,
+            body=ProjectAiContextUpdate(picots_enabled=True),
+            request=_request(),
+            db=db,
+            manager=caller,
+        )
+
+    call = passthrough_versioned_write.await_args
+    assert call.args == (db, pid)
+    assert call.kwargs["actor"] == VersionActor(user_id=caller, origin="edit")
+    db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

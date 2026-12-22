@@ -22,7 +22,7 @@ import {MethodsView} from '@/components/reporting/MethodsView';
 const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [], title_abstract_reviewers: 2, full_text_reviewers: null, arbitrators: 1,
-  full_text_in_progress: null, reports_not_retrieved: null, external_groups: [],
+  full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
   counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10,
     externally_selected: 0, externally_selected_groups: []},
 };
