@@ -1,0 +1,110 @@
+"""The review protocol as one document, and the shapes that read and write it.
+
+``ProtocolDocument`` is the tolerant read: stored rows can hold shapes written
+before any bound existed, so nothing here is length-limited. ``ProtocolFieldsWrite``
+is the bounded write: it reuses the bounds of ``project_protocol``.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
+from app.schemas.project_details import ReviewTypeValue
+from app.schemas.project_protocol import (
+    EligibilityCriteria,
+    PicotsSlotsWrite,
+    ProtocolMetadata,
+    StudyDesign,
+)
+
+ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
+ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
+ProtocolOrigin = Literal["edit", "ai_draft", "agent", "restore", "baseline", "external"]
+ProtocolFieldValue = str | bool | list[str] | dict[str, str] | None
+
+REVIEW_STAGE_PHASES = ("pilot", "searching", "screening", "extraction", "rob", "synthesis")
+REVIEW_STAGE_STATES = ("not_started", "started", "completed")
+
+
+def _not_started() -> dict[str, str]:
+    return dict.fromkeys(REVIEW_STAGE_PHASES, "not_started")
+
+
+class ProtocolMetadataRead(BaseModel):
+    """``ProtocolMetadata`` without its bounds: the same 36 keys and defaults."""
+
+    original_language_title: str = ""
+    review_question: str = ""
+    is_living_review: bool = False
+    check_similar: str = ""
+    additional_outcomes: str = ""
+    study_date_restrictions: str = ""
+    databases: list[str] = Field(default_factory=list)
+    search_date_from: str = ""
+    search_date_to: str = ""
+    language_restrictions: str = ""
+    other_id_methods: str = ""
+    unpublished_studies: str = ""
+    published_search_url: str = ""
+    screening_plan: str = ""
+    data_extraction_plan: str = ""
+    rob_plan: str = ""
+    data_synthesis_strategy: str = ""
+    subgroups: str = ""
+    reporting_bias: str = ""
+    certainty: str = ""
+    start_date: str = ""
+    completion_date: str = ""
+    review_stage: dict[str, str] = Field(default_factory=_not_started)
+    review_status: str = ""
+    publication_plans: str = ""
+    named_contact: str = ""
+    named_contact_email: str = ""
+    organisational_affiliation: str = ""
+    funding: str = ""
+    conflicts_of_interest: str = ""
+    country: str = ""
+    registration_id: str = ""
+    published_protocol_url: str = ""
+    other_registration_details: str = ""
+    same_author_existing_review: str = ""
+    additional_info: str = ""
+
+
+class ProtocolDocument(BaseModel):
+    """Every protocol field, each in canonical form."""
+
+    review_title: str = ""
+    condition_studied: str = ""
+    review_rationale: str = ""
+    review_context: str = ""
+    search_strategy: str = ""
+    review_type: str | None = None
+    review_keywords: list[str] = Field(default_factory=list)
+    picots: PicotsSlots = Field(default_factory=PicotsSlots)
+    eligibility_criteria: EligibilityCriteriaRead = Field(default_factory=EligibilityCriteriaRead)
+    study_design: StudyDesignRead = Field(default_factory=StudyDesignRead)
+    protocol_metadata: ProtocolMetadataRead = Field(default_factory=ProtocolMetadataRead)
+    picots_enabled: bool = True
+
+
+class ProtocolFieldsWrite(BaseModel):
+    """The fields a caller may set; an omitted field is left as stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_title: str = ""
+    condition_studied: str = ""
+    review_rationale: str = ""
+    review_context: str = ""
+    search_strategy: str = ""
+    review_type: ReviewTypeValue | None = None
+    review_keywords: list[str] = Field(default_factory=list)
+    picots: PicotsSlotsWrite = Field(default_factory=PicotsSlotsWrite)
+    eligibility_criteria: EligibilityCriteria = Field(default_factory=EligibilityCriteria)
+    study_design: StudyDesign = Field(default_factory=StudyDesign)
+    protocol_metadata: ProtocolMetadata = Field(default_factory=ProtocolMetadata)
+    picots_enabled: bool = True

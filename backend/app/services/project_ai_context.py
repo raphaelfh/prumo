@@ -36,7 +36,7 @@ from app.schemas.mcp_review_question import (
     McpReviewSlot,
     McpStudyDesign,
 )
-from app.services.project_protocol import bump_protocol_revision
+from app.services.project_protocol import bump_protocol_revision, picots_switch_on
 from app.services.project_read_service import project_name
 from app.utils.text_caps import cap_text
 
@@ -109,12 +109,12 @@ def _texts(raw: Any) -> tuple[str, list[str], list[str]]:
     description = raw.get("description")
     return (
         description.strip() if isinstance(description, str) else "",
-        _string_list(raw.get("inclusion")),
-        _string_list(raw.get("exclusion")),
+        string_list(raw.get("inclusion")),
+        string_list(raw.get("exclusion")),
     )
 
 
-def _string_list(raw: Any) -> list[str]:
+def string_list(raw: Any) -> list[str]:
     """``jsonb_build_object`` with a SQL NULL emits JSON null, not ``[]``."""
     if not isinstance(raw, list):
         return []
@@ -179,9 +179,9 @@ def _protocol_lines(eligibility: Any, study_design: Any) -> list[str]:
     and were never migrated, so a legacy dict or junk items read as empty.
     """
     eligibility = eligibility if isinstance(eligibility, Mapping) else {}
-    inclusion = _string_list(eligibility.get("inclusion"))
-    exclusion = _string_list(eligibility.get("exclusion"))
-    designs = _string_list(study_design.get("types")) if isinstance(study_design, Mapping) else []
+    inclusion = string_list(eligibility.get("inclusion"))
+    exclusion = string_list(eligibility.get("exclusion"))
+    designs = string_list(study_design.get("types")) if isinstance(study_design, Mapping) else []
     lines: list[str] = []
     if inclusion or exclusion:
         lines.append("Eligibility:")
@@ -207,7 +207,7 @@ def protocol_exclusion_reasons(picots: Any, eligibility: Any) -> list[str]:
             reader = _timing_texts if key == "timing" else _texts
             reasons.extend(reader(picots.get(key))[2])
     if isinstance(eligibility, Mapping):
-        reasons.extend(_string_list(eligibility.get("exclusion")))
+        reasons.extend(string_list(eligibility.get("exclusion")))
     return list(dict.fromkeys(reasons))
 
 
@@ -228,7 +228,7 @@ def protocol_inclusion_criteria(picots: Any, eligibility: Any) -> list[str]:
             reader = _timing_texts if key == "timing" else _texts
             criteria.extend(reader(picots.get(key))[1])
     if isinstance(eligibility, Mapping):
-        criteria.extend(_string_list(eligibility.get("inclusion")))
+        criteria.extend(string_list(eligibility.get("inclusion")))
     return list(dict.fromkeys(criteria))
 
 
@@ -265,12 +265,6 @@ def _render_for(project: Project) -> str | None:
         project.eligibility_criteria,
         project.study_design,
     )
-
-
-def picots_switch_on(settings: Any) -> bool:
-    """``settings.ai_context.picots`` — an absent key is the default, ON."""
-    ai_context = (settings or {}).get("ai_context") if isinstance(settings, Mapping) else None
-    return bool((ai_context or {}).get("picots", True)) if isinstance(ai_context, Mapping) else True
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,7 +313,7 @@ class StaleProtocolRevisionError(AppError):
         )
 
 
-def _slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
+def slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
     """Every slot in canonical flat form, for the editor.
 
     Reuses the SAME readers the prompt uses, so what the editor shows and what
@@ -339,19 +333,19 @@ def _slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _eligibility_payload(raw: Any) -> dict[str, Any]:
+def eligibility_payload(raw: Any) -> dict[str, Any]:
     eligibility = raw if isinstance(raw, Mapping) else {}
     return {
-        "inclusion": _string_list(eligibility.get("inclusion")),
-        "exclusion": _string_list(eligibility.get("exclusion")),
+        "inclusion": string_list(eligibility.get("inclusion")),
+        "exclusion": string_list(eligibility.get("exclusion")),
         "notes": _notes(eligibility),
     }
 
 
-def _study_design_payload(raw: Any) -> dict[str, Any]:
+def study_design_payload(raw: Any) -> dict[str, Any]:
     design = raw if isinstance(raw, Mapping) else {}
     return {
-        "types": _string_list(design.get("types")),
+        "types": string_list(design.get("types")),
         "notes": _notes(design),
     }
 
@@ -359,9 +353,9 @@ def _study_design_payload(raw: Any) -> dict[str, Any]:
 def _read_model(project: Project) -> dict[str, Any]:
     enabled = picots_switch_on(project.settings)
     return {
-        "picots": _slots_payload(project.picots_config_ai_review),
-        "eligibility_criteria": _eligibility_payload(project.eligibility_criteria),
-        "study_design": _study_design_payload(project.study_design),
+        "picots": slots_payload(project.picots_config_ai_review),
+        "eligibility_criteria": eligibility_payload(project.eligibility_criteria),
+        "study_design": study_design_payload(project.study_design),
         "labels": labels_for(project.review_type),
         "review_type": project.review_type,
         "picots_enabled": enabled,
