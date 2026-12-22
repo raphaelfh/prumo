@@ -1,3 +1,6 @@
+import {useState} from 'react';
+
+import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import type {FieldChange} from '@/lib/protocol/changes';
 import {
@@ -24,15 +27,36 @@ function wording(change: FieldChange, value: FieldValue): string {
   return value;
 }
 
-/** Removed and added text say so in words and in a sign, so the tint is never the only cue. */
-function Mark({sign, word, tone, children}: {sign: string; word: string; tone: 'removed' | 'added'; children: string}) {
+/** A long text shows three lines and the rest on demand; a short one shows as it is. */
+const CLAMP_AT = 200;
+
+function Clamped({text}: {text: string}) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > CLAMP_AT;
+  return (
+    <span className="min-w-0">
+      <span className={long && !open ? 'line-clamp-3' : undefined}>{text}</span>
+      {long && (
+        <Button type="button" variant="ghost" size="sm" className="mt-0.5 h-6 px-1 text-xs" onClick={() => setOpen(!open)}>
+          {t('protocol', open ? 'showLess' : 'showMore')}
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Removed and added text say so in words and in a sign, so the tint is never the only cue. With a
+ * `side` the word is shown (Theirs, Yours) and a long text is clamped.
+ */
+function Mark({sign, word, tone, side, children}: {sign: string; word: string; tone: 'removed' | 'added'; side?: string; children: string}) {
   const Tag = tone === 'removed' ? 'del' : 'ins';
   return (
     <div className="flex gap-1.5">
       <span aria-hidden="true" className="w-3 shrink-0 text-center text-muted-foreground">
         {sign}
       </span>
-      <span className="sr-only">{word}</span>
+      {side ? <span className="w-12 shrink-0 text-muted-foreground">{side}</span> : <span className="sr-only">{word}</span>}
       <Tag
         className={
           tone === 'removed'
@@ -40,7 +64,7 @@ function Mark({sign, word, tone, children}: {sign: string; word: string; tone: '
             : 'min-w-0 whitespace-pre-wrap break-words rounded-sm bg-success/10 px-1 text-foreground no-underline'
         }
       >
-        {children}
+        {side ? <Clamped text={children} /> : children}
       </Tag>
     </div>
   );
@@ -156,5 +180,19 @@ export function ChangeList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A field two people changed: their stored text struck, yours added, each named. */
+export function ClashSides({theirs, mine}: {theirs: string; mine: string}) {
+  return (
+    <div className="space-y-1">
+      <Mark sign={'\u2212'} word={t('protocol', 'changeRemoved')} tone="removed" side={t('protocol', 'clashTheirs')}>
+        {theirs}
+      </Mark>
+      <Mark sign="+" word={t('protocol', 'changeAdded')} tone="added" side={t('protocol', 'clashYours')}>
+        {mine}
+      </Mark>
+    </div>
   );
 }

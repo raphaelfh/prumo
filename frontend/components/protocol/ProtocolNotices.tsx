@@ -1,8 +1,9 @@
 import {get, useFormState} from 'react-hook-form';
 import {toast} from 'sonner';
 
+import {ClashSides} from '@/components/protocol/ChangeList';
 import {Button} from '@/components/ui/button';
-import {CLASH_FIRST_BUTTON_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
+import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -70,6 +71,14 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
   );
 }
 
+const asText = (value: unknown): string => (typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value));
+
+/** One clashed field: the text stored by the other writer and the one waiting here, side by side. */
+function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey; theirs: unknown}) {
+  const mine = useProtocolFact(doc, (edits) => asText(edits[fieldKey]));
+  return <ClashSides theirs={asText(theirs)} mine={mine} />;
+}
+
 /** What the page says above its body: a reader's note, a clash waiting for a choice, fields the server refused. */
 export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const {labels, can_edit: canEdit} = doc.ledger.read;
@@ -105,19 +114,29 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
       )}
       {canEdit && !starting && keptText !== '' && <KeptText doc={doc} text={keptText} />}
       {clashing > 0 && (
-        <div role="alert" className={LINE}>
-          <p className="min-w-0 flex-1 basis-56">
-            {t('protocol', 'clashLead')}{' '}
-            <strong>{doc.ledger.clashes.map(({key}) => fieldLabel(key as ProtocolFieldKey, labels)).join(', ')}</strong>
-          </p>
-          <div className={CHOICES}>
-            <Button id={CLASH_FIRST_BUTTON_ID} size="sm" variant="outline" disabled={doc.saving} onClick={() => void loadLatest()}>
-              {t('protocol', 'clashLoadLatest')}
-            </Button>
-            <Button size="sm" variant="outline" disabled={doc.saving} onClick={() => void keepMine()}>
-              {t('protocol', 'clashKeepMine')}
-            </Button>
+        <div role="alert" className="flex max-h-[60vh] flex-col gap-2 overflow-hidden border-b border-border/40 px-4 py-2 text-[13px]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <p className="min-w-0 flex-1 basis-56">{t('protocol', 'clashLead')}</p>
+            <div className={CHOICES}>
+              <Button id={CLASH_FIRST_BUTTON_ID} size="sm" variant="outline" disabled={doc.saving} onClick={() => void loadLatest()}>
+                {t('protocol', 'clashLoadLatest')}
+              </Button>
+              <Button size="sm" variant="outline" disabled={doc.saving} onClick={() => void keepMine()}>
+                {t('protocol', 'clashKeepMine')}
+              </Button>
+            </div>
           </div>
+          <p id={CLASH_NOTICE_ID} className="text-muted-foreground">
+            <span>{t('protocol', 'clashChoices')}</span> <span>{t('protocol', 'clashSaveOff')}</span>
+          </p>
+          <ul aria-label={t('protocol', 'clashFieldsLabel')} className="min-h-0 space-y-3 overflow-y-auto">
+            {doc.ledger.clashes.map(({key, current}) => (
+              <li key={key} className="space-y-1">
+                <p className="font-medium text-foreground">{fieldLabel(key as ProtocolFieldKey, labels)}</p>
+                <ClashRow doc={doc} fieldKey={key as ProtocolFieldKey} theirs={current} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {refused.length > 0 && (

@@ -248,6 +248,39 @@ describe('ProtocolPage: a clash', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('My title');
   });
 
+  it('shows both texts of a clashed field, labelled, and what each button does', async () => {
+    await clash();
+    const alert = screen.getByRole('alert');
+    const row = within(within(alert).getByRole('list', {name: 'Fields that changed under you'}).children[0] as HTMLElement);
+    expect(row.getByText('Theirs')).toBeInTheDocument();
+    expect(row.getByText('Their funding')).toBeInTheDocument();
+    expect(row.getByText('Yours')).toBeInTheDocument();
+    expect(row.getByText('My funding')).toBeInTheDocument();
+    expect(within(alert).getByText('Load latest uses their text in these fields. Keep mine saves yours over it.')).toBeInTheDocument();
+  });
+
+  it('says why Save is off, to the page and to a screen reader', async () => {
+    await clash();
+    const save = slot().getByRole('button', {name: 'Save'});
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(/Save is off until you choose/);
+  });
+
+  it('clamps a long text behind Show more', async () => {
+    const long = 'word '.repeat(80).trim();
+    const view = mount({values: {review_title: 'Old', 'protocol_metadata.funding': 'Old funding'}});
+    await edit('Funding', 'My funding');
+    view.fake.externalWrite({'protocol_metadata.funding': long});
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+    await screen.findByText(/Someone else changed these fields/);
+    const alert = screen.getByRole('alert');
+    expect(within(alert).queryByRole('button', {name: 'Show more'})).toBeInTheDocument();
+    expect(within(alert).getAllByRole('button', {name: 'Show more'})).toHaveLength(1);
+    await userEvent.click(within(alert).getByRole('button', {name: 'Show more'}));
+    expect(within(alert).getByRole('button', {name: 'Show less'})).toBeInTheDocument();
+  });
+
   it('Load latest shows their text and keeps the other edit', async () => {
     await clash();
     await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Load latest'}));
@@ -356,7 +389,7 @@ describe('ProtocolPage: the header', () => {
 
   it('labels Versions with the version in use, and opens the history', async () => {
     mount();
-    await userEvent.click(await slot().findByRole('button', {name: 'Versions, v3'}));
+    await userEvent.click(await slot().findByRole('button', {name: 'Versions v3'}));
     expect(await screen.findByRole('dialog', {name: 'Versions'})).toBeInTheDocument();
   });
 });
@@ -543,10 +576,10 @@ describe('ProtocolPage: the header', () => {
 
   it('puts focus back on Versions after it closes', async () => {
     mount();
-    await userEvent.click(await slot().findByRole('button', {name: 'Versions, v3'}));
+    await userEvent.click(await slot().findByRole('button', {name: 'Versions v3'}));
     await screen.findByRole('dialog', {name: 'Versions'});
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions, v3'})).toHaveFocus());
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveFocus());
   });
 });
 
@@ -561,7 +594,7 @@ describe('ProtocolPage: after a save', () => {
     await edit('Title', 'New');
     await save();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved as v4'));
-    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions, v4'})).toHaveFocus());
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions v4'})).toHaveFocus());
   });
 
   it('after a clash closes the dialog, focus goes to the banner', async () => {
@@ -645,17 +678,17 @@ describe('ProtocolPage: Versions is offered once', () => {
     mount();
     await title();
     await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
-    expect(await screen.findByRole('menuitem', {name: 'Versions, v3'})).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', {name: 'Versions v3'})).toBeInTheDocument();
     remove();
   });
 
   it('is not in the menu when the button is drawn', async () => {
     mount();
     await title();
-    expect(slot().getByRole('button', {name: 'Versions, v3'})).toBeInTheDocument();
+    expect(slot().getByRole('button', {name: 'Versions v3'})).toBeInTheDocument();
     await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
     await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
-    expect(screen.queryByRole('menuitem', {name: 'Versions, v3'})).toBeNull();
+    expect(screen.queryByRole('menuitem', {name: 'Versions v3'})).toBeNull();
   });
 });
 

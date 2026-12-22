@@ -7,7 +7,7 @@ import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {CLASH_FIRST_BUTTON_ID, focusVersionsControl, isShown, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
+import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl, isShown, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -150,7 +150,13 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         </DropdownMenu>
       )}
       {canEdit && dirty && (
-        <Button id={SAVE_BUTTON_ID} size="sm" className="shrink-0" disabled={doc.saving || clashing} onClick={() => void save()}>
+        <Button
+          id={SAVE_BUTTON_ID}
+          size="sm"
+          className="shrink-0"
+          disabled={doc.saving || clashing}
+          aria-describedby={clashing ? CLASH_NOTICE_ID : undefined}
+          onClick={() => void save()}>
           <Save className="h-3.5 w-3.5 @[52rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
           <span className="sr-only @[52rem]/headerbar:not-sr-only">{t('common', 'save')}</span>
         </Button>

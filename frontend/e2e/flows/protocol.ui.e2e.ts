@@ -223,6 +223,14 @@ test.describe("Protocol page", () => {
     const banner = other.getByRole("alert").filter({ hasText: "Someone else changed these fields" });
     await expect(banner).toContainText("Title");
     await expect(banner).not.toContainText("Condition");
+    // Both texts, named, and what each button does; Save says why it is off.
+    const field = banner.getByRole("list", { name: "Fields that changed under you" }).getByRole("listitem");
+    await expect(field).toContainText("Theirs");
+    await expect(field).toContainText("A title");
+    await expect(field).toContainText("Yours");
+    await expect(field).toContainText("B title");
+    await expect(banner).toContainText("Load latest uses their text in these fields. Keep mine saves yours over it.");
+    await expect(other.getByRole("button", { name: "Save", exact: true })).toHaveAccessibleDescription(/Save is off until you choose/);
     await banner.getByRole("button", { name: "Keep mine" }).click();
     await expect(banner).toBeHidden();
 
