@@ -59,6 +59,9 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
   await expect(target, `${key} never reached it`).toBeFocused();
 }
 
+/** The notice of a clash: a group named by its lead line. */
+const clashNotice = (page: Page): Locator => page.getByRole("group", { name: /^Someone else changed these fields/ });
+
 /** Start box to a document, the question in the review question. */
 async function startDocument(page: Page, question = QUESTION): Promise<void> {
   await page.getByLabel("Your question or idea").fill(question);
@@ -220,7 +223,7 @@ test.describe("Protocol page", () => {
 
     await other.getByRole("button", { name: "Save", exact: true }).click();
     await other.getByRole("dialog", { name: "Save changes" }).getByRole("button", { name: "Save", exact: true }).click();
-    const banner = other.getByRole("alert").filter({ hasText: "Someone else changed these fields" });
+    const banner = clashNotice(other);
     await expect(banner).toContainText("Title");
     await expect(banner).not.toContainText("Condition");
     // Both texts, named, and what each button does; Save says why it is off.
@@ -238,6 +241,78 @@ test.describe("Protocol page", () => {
     const reader = await freshWindow(browser, projectId);
     await expect(reader.getByLabel("Title", { exact: true })).toHaveValue("B title");
     await expect(reader.getByLabel("Condition", { exact: true })).toHaveValue("B condition");
+  });
+
+  test("two windows clash on a list: the notice says in words what each side has", async ({ page, browser }) => {
+    await loginViaUi(page);
+    const projectId = await savedProtocol(page, "clash list");
+    const add = async (window: Page, text: string) => {
+      await window.getByRole("button", { name: "Add include criterion for Population" }).click();
+      await window.keyboard.type(text);
+      await window.keyboard.press("Enter");
+    };
+    await add(page, "Adults");
+    await save(page);
+    const other = await freshWindow(browser, projectId);
+    await expect(other.getByLabel("Population: Include 1")).toHaveValue("Adults");
+    await add(other, "Outpatients");
+    await add(page, "Inpatients");
+    await save(page);
+
+    await save(other);
+    const notice = clashNotice(other);
+    await expect(notice.getByRole("group", { name: "Theirs" })).toHaveText("TheirsInpatients");
+    await expect(notice.getByRole("group", { name: "Yours" })).toHaveText("YoursOutpatients");
+    await expect(notice).toContainText("In both lists: 1");
+    expect(await notice.innerText()).not.toMatch(/[[\]"{}]/);
+    expect(await violations(other), "clash notice").toEqual([]);
+    await notice.getByRole("button", { name: "Load latest" }).click();
+    await expect(notice).toBeHidden();
+    await expect(other.getByLabel("Population: Include 2")).toHaveValue("Inpatients");
+    await expect(other.getByLabel("Population: Include 3")).toHaveCount(0);
+  });
+
+  test("a half-typed criterion and a half-typed keyword are asked about, and saved from the keyboard", async ({ page, browser }) => {
+    await loginViaUi(page);
+    const projectId = await savedProtocol(page, "half typed");
+    const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
+    const saveButton = page.getByRole("button", { name: "Save", exact: true });
+    /** The settings shortcut asks; "Keep editing" gives the field back with its text, ready to go on. */
+    const survivesTheShortcut = async (field: Locator, text: string) => {
+      await expect(saveButton).toBeVisible();
+      await page.keyboard.press("Control+Comma");
+      await expect(ask).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(ask).toBeHidden();
+      await expect(page).toHaveURL(/tab=protocol/);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(" more");
+      await expect(field).toHaveValue(`${text} more`);
+    };
+    const saveByKeyboard = async () => {
+      await tabTo(page, saveButton, "Shift+Tab");
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Save changes" });
+      await tabTo(page, dialog.getByRole("button", { name: "Save", exact: true }));
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeHidden();
+    };
+
+    await expect(saveButton).toHaveCount(0);
+    await page.getByRole("button", { name: "Add include criterion for Population" }).click();
+    await page.keyboard.type("Adults over 18");
+    await survivesTheShortcut(page.getByLabel("Population: Include", { exact: true }), "Adults over 18");
+    await saveByKeyboard();
+
+    const keywords = page.getByLabel("Keywords", { exact: true });
+    await keywords.click();
+    await page.keyboard.type("heart");
+    await survivesTheShortcut(keywords, "heart");
+    await saveByKeyboard();
+
+    const reader = await freshWindow(browser, projectId);
+    await expect(reader.getByLabel("Population: Include 1")).toHaveValue("Adults over 18 more");
+    await expect(reader.getByRole("listitem").filter({ hasText: "heart more" })).toBeVisible();
   });
 
   test("restore brings back an earlier text as a new version", async ({ page }) => {
