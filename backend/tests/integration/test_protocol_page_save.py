@@ -84,7 +84,9 @@ async def test_the_old_question_route_is_gone(method: str, db_session: AsyncSess
     try:
         async with engine_setup.client_as(str(SEED.primary_profile), db_session) as client:
             response = await client.request(
-                method.upper(), f"/api/v1/projects/{pid}/ai-context", json={"picots_enabled": False}
+                method.upper(),
+                f"/api/v1/projects/{pid}/ai-context",
+                json={"picots_enabled": False} if method == "put" else None,
             )
     finally:
         engine_setup.app.dependency_overrides.clear()
@@ -115,6 +117,31 @@ async def test_an_over_bound_slot_is_422(db_session: AsyncSession) -> None:
 
 
 @pytest.mark.asyncio
+async def test_51_inclusion_items_are_422_at_the_field(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    base = (await _get(db_session, pid))["base_version"]
+
+    response = await _save(
+        db_session,
+        pid,
+        base,
+        {"picots": {"population": {"inclusion": [f"c{i}" for i in range(51)]}}},
+    )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["details"]["errors"][0]["loc"] == [
+        "body",
+        "fields",
+        "picots",
+        "population",
+        "inclusion",
+    ]
+    assert await versions_of(db_session, pid) == []
+
+
+@pytest.mark.asyncio
 async def test_a_save_touching_both_halves_is_one_version_and_one_count(
     db_session: AsyncSession,
 ) -> None:
@@ -140,6 +167,7 @@ async def test_a_save_touching_both_halves_is_one_version_and_one_count(
     versions = await versions_of(db_session, pid)
     assert [v["origin"] for v in versions] == ["baseline", "edit"]
     assert versions[1]["note"] == "First pass"
+    assert versions[1]["author_id"] == SEED.primary_profile
     assert data["revision"] == before["revision"] + 1
     assert data["version"] == 2
     document = data["document"]

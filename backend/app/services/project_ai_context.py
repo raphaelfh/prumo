@@ -11,11 +11,13 @@ Two halves, split so the rendering is testable without a database:
   the PICOTS slots, then the project's eligibility and eligible study designs.
 * ``build_review_question`` — reads the project + the one toggle.
 
-The column's writers are the protocol page save and the researcher MCP
-``review_question`` tool (through ``set_ai_context``). It has no server default,
-and rows written before the bounds existed can hold anything: absent, ``{}``, per-slot dicts, per-slot strings, a
-``timing`` nested one level deeper than its five siblings, or junk. Every branch below
-exists because one of those shapes is reachable, not defensively.
+The column has two writers: the protocol page save (``protocol_page_service``)
+and the researcher MCP ``review_question`` tool, the only caller of
+``set_ai_context``. It has no server default, and rows written before the
+bounds existed can hold anything: absent, ``{}``, per-slot dicts, per-slot
+strings, a ``timing`` nested one level deeper than its five siblings, or junk.
+Every branch below exists because one of those shapes is reachable, not
+defensively.
 """
 
 from __future__ import annotations
@@ -83,7 +85,7 @@ _IC_LABELS = {
 }
 
 #: Migration 0063 flattened ``timing`` to match its five siblings, and the PICOT
-#: editor writes the flat shape. The nested pair is still read, PERMANENTLY, not
+#: page writes the flat shape. The nested pair is still read, PERMANENTLY, not
 #: as a leftover: the backend and Vercel deploy independently, so a browser holding
 #: the pre-0063 bundle keeps writing ``timing.prediction_moment`` after the
 #: migration has run, and a reader that only understood flat would silently drop
@@ -284,7 +286,7 @@ async def build_review_question(db: AsyncSession, project_id: UUID) -> ReviewQue
 
     ``settings.ai_context.picots`` is the off switch for the WHOLE block,
     defaulting to ON: an absent key is the default state, and an empty protocol
-    renders nothing, so every project that has not filled the editor keeps a
+    renders nothing, so every project that has not filled the question keeps a
     byte-identical prompt.
     """
     project = await ProjectRepository(db).get_by_id(project_id)
@@ -315,9 +317,9 @@ class StaleProtocolRevisionError(AppError):
 
 
 def slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
-    """Every slot in canonical flat form, for the editor.
+    """Every slot in canonical flat form, for the page.
 
-    Reuses the SAME readers the prompt uses, so what the editor shows and what
+    Reuses the SAME readers the prompt uses, so what the page shows and what
     the model gets cannot describe the stored value differently — including for
     a legacy nested or hybrid ``timing``.
     """
@@ -373,12 +375,12 @@ async def _load(db: AsyncSession, project_id: UUID) -> Project:
 
 
 async def get_ai_context(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
-    """The editor's read model. Raises ``ProjectNotFoundError`` if the row is gone."""
+    """The review question's read model. Raises ``ProjectNotFoundError`` if the row is gone."""
     return _read_model(await _load(db, project_id))
 
 
 async def lock_ai_context(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
-    """The editor's read model under the row lock, held to the end of the transaction.
+    """The review question's read model under the row lock, held to the end of the transaction.
 
     A writer that audits its "before" reads it here, so no concurrent write can
     land between that read and its own ``set_ai_context``.
@@ -395,9 +397,9 @@ def _notes(raw: Any) -> str:
 
 
 async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpReviewQuestion:
-    """The agent's read model: the editor's, plus eligibility and study design.
+    """The agent's read model: the page's, plus eligibility and study design.
 
-    One project read. ``preview`` is the editor's, byte-identical to
+    One project read. ``preview`` is the page's, byte-identical to
     ``build_review_question(...).text``; eligibility and design go through the
     renderer's own tolerant list reader, so the agent sees what the AI gets.
     ``note`` is left for the caller. A missing project raises ``NotFoundError``

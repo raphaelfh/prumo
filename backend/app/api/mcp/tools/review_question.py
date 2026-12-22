@@ -256,7 +256,7 @@ def _json_len(value: object) -> int:
 
 
 def _audit_view(model: dict[str, Any], updates: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
-    """The revision, the switch and the named slots, as the editor reads them."""
+    """The revision, the switch and the named slots, as the page reads them."""
     return {
         "revision": model["revision"],
         "slots": {key: model["picots"][key] for key in updates or {}},

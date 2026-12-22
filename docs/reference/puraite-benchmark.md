@@ -127,7 +127,7 @@ Tracked as a future-cycle item in [ROADMAP.md](../ROADMAP.md): `RoB 2`, `ROBINS-
 
 ## 6. `Project Protocol` in the sidebar
 
-The working tree adds six sections to the Protocol component: Overview, Eligibility, Searches, Methods, Timeline, and Team & admin. PICOTS, eligibility criteria, and study design continue through `PUT /ai-context`. Registration-only metadata persists through `PATCH /details` as JSONB. Both paths retain optimistic concurrency (`409 STALE_VALUE`). The component provides a read-only view for non-managers. The app still needs the [routing correction](./puraite-ux-review.md#1-restore-protocol-routing-through-the-real-app-shell) to reach it.
+The working tree adds six sections to the Protocol component: Overview, Eligibility, Searches, Methods, Timeline, and Team & admin. PICOTS, eligibility criteria, and study design are saved by the protocol page through `PATCH /protocol`. Registration-only metadata persists through `PATCH /details` as JSONB. Both paths retain optimistic concurrency (`409 STALE_VALUE`). The component provides a read-only view for non-managers. The app still needs the [routing correction](./puraite-ux-review.md#1-restore-protocol-routing-through-the-real-app-shell) to reach it.
 
 The protocol covers PROSPERO's registration form fields, including the review team/contact, searches and restrictions, outcomes and effect measures, methods, stage/status, funding, registration details, and final publication fields. Copy/export produces a Markdown draft for manual entry; it does not submit to PROSPERO. Remaining product gaps versus Puraite are live-edit diffs/history and protocol document import.
 
