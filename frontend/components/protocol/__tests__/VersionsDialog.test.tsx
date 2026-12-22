@@ -217,7 +217,7 @@ describe('VersionsDialog', () => {
     mount();
     await loaded();
     const items = within(list()).getAllByRole('listitem');
-    const at = items.findIndex((item) => /Screening began Dec 1, 2026/.test(item.textContent ?? ''));
+    const at = items.findIndex((item) => /Screening began Dec 1, 2026, 9:50 AM UTC/.test(item.textContent ?? ''));
     expect(at).toBeGreaterThan(0);
     expect(items[at - 1].textContent).toMatch(/3 writes/);
     expect(items[at + 1].textContent).toMatch(/^v4\b/);
@@ -240,7 +240,7 @@ describe('VersionsDialog', () => {
   describe('the list', () => {
     it('says it is loading', async () => {
       mount({list: () => new Promise<Response>(() => undefined) as never});
-      expect(await within(dialog()).findByLabelText('Loading versions')).toBeInTheDocument();
+      expect(await within(dialog()).findByRole('status')).toHaveTextContent('Loading versions');
     });
 
     it('says it failed and retries', async () => {
@@ -262,7 +262,7 @@ describe('VersionsDialog', () => {
   describe('the comparison', () => {
     it('is a skeleton while it loads, and the list stays usable', async () => {
       const {detailRequests} = mount({details: (n) => (n === 9 ? (new Promise<Response>(() => undefined) as never) : undefined)});
-      expect(await within(dialog()).findByLabelText('Loading version')).toBeInTheDocument();
+      expect((await within(dialog()).findByText('Loading version')).closest('[role="status"]')).not.toBeNull();
       await userEvent.click(await within(list()).findByRole('button', {name: /^v4/}));
       expect(await within(dialog()).findByText('After v4')).toBeInTheDocument();
       expect(detailRequests).toContain(4);
@@ -289,7 +289,7 @@ describe('VersionsDialog', () => {
     it('does not offer to restore until the version has loaded', async () => {
       // loading
       mount({values: {review_title: 'Current'}, details: () => new Promise<Response>(() => undefined) as never});
-      await within(dialog()).findByLabelText('Loading version');
+      expect((await within(dialog()).findByText('Loading version')).closest('[role="status"]')).not.toBeNull();
       expect(within(dialog()).queryByRole('button', {name: /^Restore/})).toBeNull();
     });
 
@@ -462,6 +462,137 @@ describe('VersionsDialog', () => {
       expect(within(dialog()).getByRole('list', {name: 'Versions'})).toBeInTheDocument();
       await waitFor(() => expect(requests.length).toBeGreaterThan(before));
       expect(fake.versions()).toBe(5); // the other person's save; nothing was restored
+    });
+  });
+
+  describe('review round 1', () => {
+    const refetchWith = async (h: ReturnType<typeof mount>, history: ProtocolVersionRead[], extra: ProtocolVersionRead) => {
+      history.unshift(extra);
+      await act(async () => {
+        await h.queryClient.invalidateQueries({queryKey: protocolKeys.versions('p1')});
+      });
+      await within(list()).findByRole('button', {name: /^v10\b/});
+    };
+
+    it('keeps the version shown when a newer one arrives: the list only gains a row', async () => {
+      const history = [...HISTORY];
+      const h = mount({history});
+      await loaded();
+      await within(dialog()).findByText('After v9');
+      await refetchWith(h, history, version(10, {created_at: at(12, 0)}));
+      expect(row(/^v9\b/)).toHaveAttribute('aria-current', 'true');
+      expect(row(/^v10\b/)).not.toHaveAttribute('aria-current');
+      expect(within(dialog()).getByText('After v9')).toBeInTheDocument();
+    });
+
+    it('keeps the restore target through the whole restore view, and sends that number', async () => {
+      const history = [...HISTORY];
+      const h = mount({history, beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await loaded();
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v9'}));
+      expect(screen.getByRole('heading', {name: 'Restore v9'})).toBeInTheDocument();
+      history.unshift(version(10, {created_at: at(12, 0)}));
+      await act(async () => {
+        await h.queryClient.invalidateQueries({queryKey: protocolKeys.versions('p1')});
+      });
+      await waitFor(() => expect(h.requests.length).toBeGreaterThan(1));
+      expect(screen.getByRole('heading', {name: 'Restore v9'})).toBeInTheDocument();
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v9'}));
+      await waitFor(() => expect(h.fake.requests.some((r) => r.path === 'restore/9')).toBe(true));
+      expect(h.fake.requests.some((r) => r.path === 'restore/10')).toBe(false);
+    });
+
+    it('shows what a collapsed group changed and when, so an eligibility change is not hidden', async () => {
+      mount();
+      await loaded();
+      const group = row(/3 writes/);
+      expect(within(group).getByText(/Changed: Condition, Rationale, Keywords and 1 more/)).toBeInTheDocument();
+      expect(within(group).getByText(/Dec 1, 2026, 10:00 AM UTC to Dec 1, 2026, 10:10 AM UTC/)).toBeInTheDocument();
+    });
+
+    it('moves focus into the restore view, and back to the Restore button on Cancel', async () => {
+      await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      expect(screen.getByRole('heading', {name: 'Restore v3'})).toHaveFocus();
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}));
+      await waitFor(() => expect(within(dialog()).getByRole('button', {name: 'Restore v3'})).toHaveFocus());
+    });
+
+    it('returns focus to the message when the restore was refused, and to the button on a failure', async () => {
+      const {fake} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      server.use(http.post('*/api/v1/projects/p1/protocol/versions/3/restore', () => HttpResponse.error()));
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      await waitFor(() => expect(within(dialog()).getByRole('button', {name: 'Restore v3'})).toHaveFocus());
+      server.use(...fake.handlers);
+      fake.duringSave(() => {
+        fake.duringSave(null);
+        fake.externalWrite({review_title: 'Someone else'});
+      });
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      const alert = await within(dialog()).findByRole('alert');
+      await waitFor(() => expect(alert).toHaveFocus());
+    });
+
+    it('tells a screen reader what is now shown without taking focus from the list', async () => {
+      await open();
+      await userEvent.click(row(/^v4\b/));
+      expect(within(dialog()).getByText('Showing v4: Edited').closest('[role="status"]')).not.toBeNull();
+      expect(row(/^v4\b/)).toHaveFocus();
+    });
+
+    it('puts names into the copy as they are, in one pass', async () => {
+      const tricky = version(5, {
+        origin: 'agent',
+        agent_connection_id: 'c9',
+        agent_name: '$& {{author}}',
+        author_name: '{{agent}} $1',
+      });
+      mount({history: [tricky]});
+      await loaded();
+      expect(within(row(/^v5\b/)).getByText(/\$& \{\{author\}\} for \{\{agent\}\} \$1/)).toBeInTheDocument();
+    });
+
+    it('reads author, membership and agent from the list row once it is loaded', async () => {
+      mount({
+        details: (n) =>
+          n === 9
+            ? HttpResponse.json({
+                ok: true,
+                data: {version: {...HISTORY[0], author_name: 'Detail Name'}, document: doc('Title of v9'), changes: []},
+              })
+            : undefined,
+      });
+      const pane = await loaded();
+      await within(pane).findByText(/Ana Souza/);
+      expect(within(pane).queryByText(/Detail Name/)).toBeNull();
+    });
+
+    it('does not flash an empty change list after a restore', async () => {
+      const {onOpenChange} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      const counts: number[] = [];
+      const watch = new MutationObserver(() => {
+        const found = document.querySelector('ul[aria-label="Changes the restore would make"]');
+        if (found) counts.push(found.querySelectorAll('li').length);
+      });
+      watch.observe(document.body, {childList: true, subtree: true, characterData: true});
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      watch.disconnect();
+      expect(counts.every((n) => n > 0)).toBe(true);
+    });
+
+    it('marks the chosen version with the neutral selection style and a mark that is not a colour', async () => {
+      await open();
+      const chosen = row(/^v9\b/);
+      expect(chosen.className).not.toMatch(/success/);
+      expect(chosen.querySelector('svg')).not.toBeNull();
+      expect(row(/^v8\b/).querySelector('svg')).toBeNull();
     });
   });
 });

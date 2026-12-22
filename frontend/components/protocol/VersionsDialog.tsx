@@ -1,5 +1,5 @@
 import {Check, ChevronRight} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type RefObject} from 'react';
 import {toast} from 'sonner';
 
 import {ChangeList} from '@/components/protocol/ChangeList';
@@ -11,7 +11,7 @@ import {useProtocolVersion, useProtocolVersions} from '@/hooks/protocol/useProto
 import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
-import {formatCalendarDate, formatTimestamp} from '@/lib/format-date';
+import {formatTimestamp} from '@/lib/format-date';
 import {diffDocuments, removesExclusion, type FieldChange} from '@/lib/protocol/changes';
 import {fieldLabel, isFieldKey, readValue, type ProtocolVersionRead} from '@/lib/protocol/fields';
 import {versionEntries} from '@/lib/protocol/versionGroups';
@@ -23,10 +23,15 @@ const FIELDS_SHOWN = 3;
 
 const ROW =
   'flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-[13px] outline-hidden hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring';
-/** The recorded-choice look (frontend-ux 4.5): the chosen version, never only a shade. */
-const CHOSEN = 'bg-success/10 ring-1 ring-success hover:bg-success/10';
+/** The app's neutral selection (frontend-ux 4.6): a tint, plus a check mark so it is not only a shade. Green means "added text" here. */
+const CHOSEN = 'bg-muted';
 
-const versionNumber = (number: number): string => t('protocol', 'versionNumber').replace('{{n}}', String(number));
+/** One pass over the template: a name that holds `{{x}}` or `$&` is put in as it is, never read again. */
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => values[name] ?? '');
+}
+
+const versionNumber = (number: number): string => fill(t('protocol', 'versionNumber'), {n: String(number)});
 
 function originOf(version: ProtocolVersionRead): string {
   switch (version.origin) {
@@ -39,7 +44,7 @@ function originOf(version: ProtocolVersionRead): string {
     case 'restore':
       return version.restored_from === null
         ? t('protocol', 'originRestoreUnknown')
-        : t('protocol', 'originRestore').replace('{{n}}', String(version.restored_from));
+        : fill(t('protocol', 'originRestore'), {n: String(version.restored_from)});
     case 'baseline':
       return t('protocol', 'originBaseline');
     case 'external':
@@ -50,7 +55,7 @@ function originOf(version: ProtocolVersionRead): string {
 /** A person by name, also when they left; a person the record cannot name is unknown. */
 function personOf(version: ProtocolVersionRead): string {
   if (!version.author_name) return t('protocol', 'authorUnknown');
-  return version.author_is_member ? version.author_name : t('protocol', 'authorLeft').replace('{{name}}', version.author_name);
+  return version.author_is_member ? version.author_name : fill(t('protocol', 'authorLeft'), {name: version.author_name});
 }
 
 /** Who made it. The starting point and an outside change have nobody to name. */
@@ -62,7 +67,7 @@ function whoOf(version: ProtocolVersionRead): string | null {
     case 'agent': {
       // What an agent calls itself is untrusted text: shown as text, never as markup.
       const person = version.author_name ? personOf(version) : null;
-      if (version.agent_name && person) return t('protocol', 'agentFor').replace('{{agent}}', version.agent_name).replace('{{author}}', person);
+      if (version.agent_name && person) return fill(t('protocol', 'agentFor'), {agent: version.agent_name, author: person});
       return version.agent_name ?? person;
     }
     default:
@@ -71,12 +76,12 @@ function whoOf(version: ProtocolVersionRead): string | null {
 }
 
 /** What changed, in the page's words: the first few fields, then how many more. */
-function fieldsOf(version: ProtocolVersionRead, labels: Record<string, string>): string | null {
-  const names = [...new Set(version.changed_fields.filter(isFieldKey).map((key) => fieldLabel(key, labels)))];
+function fieldsOf(versions: ProtocolVersionRead[], labels: Record<string, string>): string | null {
+  const names = [...new Set(versions.flatMap((version) => version.changed_fields).filter(isFieldKey).map((key) => fieldLabel(key, labels)))];
   if (names.length === 0) return null;
   const shown = names.slice(0, FIELDS_SHOWN).join(', ');
-  const fields = names.length > FIELDS_SHOWN ? t('protocol', 'versionChangedMore').replace('{{fields}}', shown).replace('{{n}}', String(names.length - FIELDS_SHOWN)) : shown;
-  return t('protocol', 'versionChanged').replace('{{fields}}', fields);
+  const fields = names.length > FIELDS_SHOWN ? fill(t('protocol', 'versionChangedMore'), {fields: shown, n: String(names.length - FIELDS_SHOWN)}) : shown;
+  return fill(t('protocol', 'versionChanged'), {fields});
 }
 
 const whoAndWhen = (version: ProtocolVersionRead): string =>
@@ -90,7 +95,7 @@ interface RowProps {
 }
 
 function VersionRow({version, labels, chosen, onChoose}: RowProps) {
-  const fields = fieldsOf(version, labels);
+  const fields = fieldsOf([version], labels);
   return (
     <button type="button" aria-current={chosen ? 'true' : undefined} onClick={() => onChoose(version.number)} className={cn(ROW, chosen && CHOSEN)}>
       <span className="min-w-0 flex-1 space-y-0.5">
@@ -102,7 +107,7 @@ function VersionRow({version, labels, chosen, onChoose}: RowProps) {
         {version.note && <span className="block whitespace-pre-wrap break-words text-foreground">{version.note}</span>}
         {fields && <span className="block break-words text-muted-foreground">{fields}</span>}
       </span>
-      {chosen && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" />}
+      {chosen && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" strokeWidth={1.5} aria-hidden="true" />}
     </button>
   );
 }
@@ -117,6 +122,8 @@ interface GroupProps extends Omit<RowProps, 'version' | 'chosen'> {
 /** Writes of one agent that followed each other: one entry, opened to its single writes. */
 function GroupRow({versions, labels, chosenNumber, onChoose, expanded, onToggle}: GroupProps) {
   const [newest] = versions;
+  const oldest = versions[versions.length - 1];
+  const fields = fieldsOf(versions, labels);
   const holdsChosen = !expanded && versions.some((version) => version.number === chosenNumber);
   return (
     <li>
@@ -129,11 +136,14 @@ function GroupRow({versions, labels, chosenNumber, onChoose, expanded, onToggle}
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="block">
             <span className="font-medium text-foreground">{originOf(newest)}</span>{' '}
-            <span className="text-muted-foreground">{t('protocol', 'groupWrites').replace('{{n}}', String(versions.length))}</span>
+            <span className="text-muted-foreground">{fill(t('protocol', 'groupWrites'), {n: String(versions.length)})}</span>
           </span>
-          <span className="block break-words text-muted-foreground">{whoAndWhen(newest)}</span>
+          <span className="block break-words text-muted-foreground">
+            {[whoOf(newest), fill(t('protocol', 'timeRange'), {from: formatTimestamp(oldest.created_at), to: formatTimestamp(newest.created_at)})].filter(Boolean).join(' \u00b7 ')}
+          </span>
+          {fields && <span className="block break-words text-muted-foreground">{fields}</span>}
         </span>
-        {holdsChosen && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" />}
+        {holdsChosen && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" strokeWidth={1.5} aria-hidden="true" />}
       </button>
       {expanded && (
         <ul aria-label={t('protocol', 'groupLabel')} className="ml-4 mt-0.5 space-y-0.5">
@@ -172,6 +182,9 @@ function Changes({detail, labels}: {detail: ProtocolVersionDetail; labels: Recor
 interface PaneProps {
   doc: ProtocolDocumentApi;
   detail: ReturnType<typeof useProtocolVersion>;
+  /** The row of the list for this version, when the list has it: who made it is read from there. */
+  listed: ProtocolVersionRead | undefined;
+  restoreRef: RefObject<HTMLButtonElement | null>;
   onRestore: () => void;
 }
 
@@ -188,13 +201,14 @@ function restoreDiff(doc: ProtocolDocumentApi, detail: ProtocolVersionDetail) {
   };
 }
 
-function Pane({doc, detail, onRestore}: PaneProps) {
+function Pane({doc, detail, listed, restoreRef, onRestore}: PaneProps) {
   const dirty = useProtocolFact(doc, isDirty);
   const {labels, can_edit: canEdit} = doc.ledger.read;
   const notFound = isNotFound(detail.error);
   if (detail.isPending && detail.fetchStatus !== 'idle') {
     return (
-      <div aria-label={t('protocol', 'versionLoading')} aria-busy="true" className="space-y-2">
+      <div role="status" className="space-y-2">
+        <span className="sr-only">{t('protocol', 'versionLoading')}</span>
         <Skeleton className="h-4 w-1/3" />
         <Skeleton className="h-3 w-2/3" />
         <Skeleton className="h-16 w-full" />
@@ -211,11 +225,12 @@ function Pane({doc, detail, onRestore}: PaneProps) {
     );
   }
   if (!detail.data) return null;
-  const {version} = detail.data;
+  // Names and membership change after a version is cut; the text and its changes never do.
+  const version = listed ?? detail.data.version;
   const note = version.note;
   const {changes} = restoreDiff(doc, detail.data);
   const reasonId = 'protocol-restore-reason';
-  const label = t('protocol', 'restoreOpen').replace('{{n}}', String(version.number));
+  const label = fill(t('protocol', 'restoreOpen'), {n: String(version.number)});
   const reason = !canEdit ? t('protocol', 'restoreManagersOnly') : changes.length === 0 ? t('protocol', 'restoreCurrent') : dirty ? t('protocol', 'restoreEdits') : null;
   return (
     <div className="space-y-3">
@@ -231,7 +246,7 @@ function Pane({doc, detail, onRestore}: PaneProps) {
       <div className="space-y-1.5 pt-1">
         {/* Managers only, and never what is already current. With unsaved edits it waits, and says why. */}
         {canEdit && changes.length > 0 && (
-          <Button type="button" variant="outline" size="sm" disabled={dirty} aria-describedby={dirty ? reasonId : undefined} onClick={onRestore}>
+          <Button ref={restoreRef} type="button" variant="outline" size="sm" disabled={dirty} aria-describedby={dirty ? reasonId : undefined} onClick={onRestore}>
             {label}
           </Button>
         )}
@@ -256,21 +271,40 @@ interface SummaryProps {
 /** The second view: what restoring would change, then the restore itself. */
 function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
   const number = detail.version.number;
-  const {changes, ai, exclusion} = restoreDiff(doc, detail);
+  // What was shown when the view opened: a restore moves the page to the version, and the list of
+  // changes must not empty while the dialog closes.
+  const [{changes, ai, exclusion}] = useState(() => restoreDiff(doc, detail));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => heading.current?.focus(), []);
+  // A disabled button loses focus while the restore runs: it gets it back when the restore failed.
+  useEffect(() => {
+    if (!doc.saving && refocus.current) {
+      refocus.current = false;
+      confirm.current?.focus();
+    }
+  }, [doc.saving]);
   const restore = async () => {
+    refocus.current = true;
     const outcome = await doc.restore(number);
     if (outcome === 'restored') {
-      toast.success(t('protocol', 'restored').replace('{{n}}', String(number)));
+      toast.success(fill(t('protocol', 'restored'), {n: String(number)}));
       onClose();
     }
     // The reason is shown by the hook for a failure; a refusal sends the person back to the list.
-    if (outcome === 'stale') onStale();
+    if (outcome === 'stale') {
+      refocus.current = false;
+      onStale();
+    }
   };
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t('protocol', 'restoreTitle').replace('{{n}}', String(number))}</DialogTitle>
-        <DialogDescription>{t('protocol', 'restoreDescription').replaceAll('{{n}}', String(number))}</DialogDescription>
+        <DialogTitle ref={heading} tabIndex={-1} className="outline-hidden">
+          {fill(t('protocol', 'restoreTitle'), {n: String(number)})}
+        </DialogTitle>
+        <DialogDescription>{fill(t('protocol', 'restoreDescription'), {n: String(number)})}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
         {ai !== null && <p className="text-[13px] text-muted-foreground">{t('protocol', ai ? 'restoreAiOn' : 'restoreAiOff')}</p>}
@@ -281,8 +315,8 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
         <Button type="button" variant="outline" size="sm" onClick={onBack}>
           {t('common', 'cancel')}
         </Button>
-        <Button type="button" size="sm" disabled={doc.saving} onClick={() => void restore()}>
-          {t('protocol', 'restoreOpen').replace('{{n}}', String(number))}
+        <Button ref={confirm} type="button" size="sm" disabled={doc.saving} onClick={() => void restore()}>
+          {fill(t('protocol', 'restoreOpen'), {n: String(number)})}
         </Button>
       </DialogFooter>
     </>
@@ -304,12 +338,25 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
   const [opened, setOpened] = useState<number[]>([]);
   const [summary, setSummary] = useState(false);
   const [stale, setStale] = useState(false);
-  // The newest version is chosen on open.
+  // The newest version is chosen on open and then stays: a version that arrives later only adds a
+  // row, so what is on screen, and what a restore would bring back, never changes under the reader.
+  if (picked === null && items.length > 0) setPicked(items[0].number);
   const chosen = picked ?? items[0]?.number ?? null;
   const detail = useProtocolVersion(doc.projectId, chosen);
   const missing = isNotFound(detail.error);
   const {refetch} = versions;
   const pane = useRef<HTMLElement>(null);
+  const restoreButton = useRef<HTMLButtonElement>(null);
+  const message = useRef<HTMLParagraphElement>(null);
+  // Where focus goes when the list comes back from the restore view.
+  const returnTo = useRef<'restore' | 'message' | null>(null);
+  const listed = items.find((item) => item.number === chosen);
+
+  useEffect(() => {
+    if (summary || returnTo.current === null) return;
+    (returnTo.current === 'message' ? message : restoreButton).current?.focus();
+    returnTo.current = null;
+  }, [summary]);
 
   // A version the list names but the server does not know: the list is out of date.
   useEffect(() => {
@@ -321,8 +368,12 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
       <RestoreSummary
         doc={doc}
         detail={detail.data}
-        onBack={() => setSummary(false)}
+        onBack={() => {
+          returnTo.current = 'restore';
+          setSummary(false);
+        }}
         onStale={() => {
+          returnTo.current = 'message';
           setSummary(false);
           setStale(true);
           void refetch();
@@ -345,15 +396,21 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
         <DialogDescription>{t('protocol', 'versionsDescription')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="min-h-[50dvh] @container">
+        {listed && (
+          <p role="status" className="sr-only">
+            {fill(t('protocol', 'versionShowing'), {n: versionNumber(listed.number), origin: originOf(listed)})}
+          </p>
+        )}
         {stale && (
-          <p role="alert" className="mb-3 text-[13px] text-destructive">
+          <p ref={message} tabIndex={-1} role="alert" className="mb-3 text-[13px] text-destructive outline-hidden">
             {t('protocol', 'restoreStale')}
           </p>
         )}
         <div className="grid gap-5 @[40rem]:grid-cols-[15rem_minmax(0,1fr)]">
           <div className="min-w-0 space-y-2">
             {versions.isPending && (
-              <div aria-label={t('protocol', 'versionsLoading')} aria-busy="true" className="space-y-2">
+              <div role="status" className="space-y-2">
+                <span className="sr-only">{t('protocol', 'versionsLoading')}</span>
                 {[0, 1, 2].map((at) => (
                   <Skeleton key={at} className="h-12 w-full" />
                 ))}
@@ -370,7 +427,7 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
                     return (
                       <li key="screening" className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
                         <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                        {t('protocol', 'screeningBegan').replace('{{date}}', formatCalendarDate(entry.at))}
+                        {fill(t('protocol', 'screeningBegan'), {date: formatTimestamp(entry.at)})}
                         <span aria-hidden="true" className="h-px flex-1 bg-border" />
                       </li>
                     );
@@ -411,7 +468,7 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
             aria-label={t('protocol', 'versionPane')}
             className="min-w-0 @[40rem]:sticky @[40rem]:top-0 @[40rem]:max-h-[60dvh] @[40rem]:self-start @[40rem]:overflow-y-auto"
           >
-            {chosen !== null && <Pane doc={doc} detail={detail} onRestore={() => setSummary(true)} />}
+            {chosen !== null && <Pane doc={doc} detail={detail} listed={listed} restoreRef={restoreButton} onRestore={() => setSummary(true)} />}
           </section>
         </div>
       </DialogBody>

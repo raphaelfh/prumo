@@ -64,6 +64,8 @@ export const protocol = {
     authorLeft: '{{name}} (left the project)',
     agentFor: '{{agent}} for {{author}}',
     groupWrites: '{{n}} writes',
+    timeRange: '{{from}} to {{to}}',
+    versionShowing: 'Showing {{n}}: {{origin}}',
     groupLabel: 'Writes in this group',
     versionChanged: 'Changed: {{fields}}',
     versionChangedMore: '{{fields}} and {{n}} more',
