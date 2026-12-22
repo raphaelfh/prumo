@@ -284,9 +284,12 @@ interface SummaryProps {
 /** The second view: what restoring would change, then the restore itself. */
 function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
   const number = detail.version.number;
-  // What was shown when the view opened: a restore moves the page to the version, and the list of
-  // changes must not empty while the dialog closes.
-  const [{changes, ai, exclusion}] = useState(() => restoreDiff(doc, detail));
+  // The summary follows the page until the restore starts, then stays as it was: a restore moves the
+  // page to the version, and the list of changes must not empty while the dialog closes.
+  const [frozen, freeze] = useState<ReturnType<typeof restoreDiff> | null>(null);
+  const {changes, ai, exclusion} = frozen ?? restoreDiff(doc, detail);
+  const [openedAt] = useState(doc.ledger.read.base_version);
+  const shownBase = doc.ledger.read.base_version;
   const heading = useRef<HTMLHeadingElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
@@ -300,7 +303,10 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
   }, [doc.saving]);
   const restore = async () => {
     refocus.current = true;
-    const outcome = await doc.restore(number);
+    freeze({changes, ai, exclusion});
+    // The base of the summary on screen: a read the page took meanwhile makes the server answer stale.
+    const outcome = await doc.restore(number, shownBase);
+    if (outcome !== 'restored') freeze(null);
     if (outcome === 'restored') {
       toast.success(fill(t('protocol', 'restored'), {n: String(number)}));
       onClose();
@@ -320,6 +326,11 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
         <DialogDescription>{fill(t('protocol', 'restoreDescription'), {n: String(number)})}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
+        {shownBase !== openedAt && frozen === null && (
+          <p role="status" className="text-[13px] text-foreground">
+            {t('protocol', 'restoreChanged')}
+          </p>
+        )}
         {ai !== null && <p className="text-[13px] text-muted-foreground">{t('protocol', ai ? 'restoreAiOn' : 'restoreAiOff')}</p>}
         {exclusion && <p className="text-[13px] text-muted-foreground">{t('protocol', 'exclusionNotice')}</p>}
         <ChangeList changes={changes} labels={doc.ledger.read.labels} label={t('protocol', 'restoreChangesLabel')} />

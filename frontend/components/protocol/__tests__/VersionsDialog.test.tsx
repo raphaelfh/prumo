@@ -612,4 +612,55 @@ describe('VersionsDialog', () => {
       expect(row(/^v8\b/).querySelector('svg')).toBeNull();
     });
   });
+
+  describe('review round 2: the summary on screen is what is restored', () => {
+    const restoreBodies = (fake: ReturnType<typeof createProtocolServer>) =>
+      fake.requests.filter((r) => r.path === 'restore/3').map((r) => r.body);
+
+    it('follows the page while it is open, says so, and restores from the base it shows', async () => {
+      const {fake, queryClient} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      expect(within(dialog()).queryByText(/The protocol changed while this was open/)).toBeNull();
+      // a colleague saves and the page takes the newer read
+      await act(async () => {
+        fake.externalWrite({review_title: 'Third title'});
+        queryClient.setQueryData(protocolKeys.document('p1'), fake.read());
+      });
+      const status = await within(dialog()).findByText(/The protocol changed while this was open, and the summary was updated/);
+      expect(status.closest('[role="status"]')).not.toBeNull();
+      const changes = within(dialog()).getByRole('list', {name: 'Changes the restore would make'});
+      expect(within(changes).getByText('Third title').tagName).toBe('DEL');
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      await waitFor(() => expect(fake.stored('review_title')).toBe('Old title'));
+      expect(restoreBodies(fake)).toEqual([{base_version: 5}]);
+    });
+
+    it('is refused, and restores nothing, when the server is ahead of the summary on screen', async () => {
+      const {fake} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      fake.externalWrite({review_title: 'Third title'}); // the page has not heard of it
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(/Someone saved changes while you were looking/);
+      expect(restoreBodies(fake)).toEqual([{base_version: 4}]); // the base of the summary the person saw
+      expect(fake.stored('review_title')).toBe('Third title');
+      expect(fake.versions()).toBe(5);
+    });
+
+    it('is refused when the read moves between the click and the request', async () => {
+      const {fake, queryClient} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      fake.duringSave(() => {
+        fake.duringSave(null);
+        fake.externalWrite({review_title: 'Third title'});
+        queryClient.setQueryData(protocolKeys.document('p1'), fake.read());
+      });
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Restore v3'}));
+      expect(await within(dialog()).findByRole('alert')).toBeInTheDocument();
+      expect(restoreBodies(fake)).toEqual([{base_version: 4}]);
+      expect(fake.stored('review_title')).toBe('Third title');
+    });
+  });
 });

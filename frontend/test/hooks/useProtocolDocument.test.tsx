@@ -432,7 +432,7 @@ describe('useProtocolDocument', () => {
     expect(keys()).not.toContainEqual(projectKeys.all);
     h.invalidate.mockClear();
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('restored');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('restored');
     });
     for (const key of expected) expect(keys()).toContainEqual(key);
     expect(keys()).not.toContainEqual(projectKeys.all);
@@ -443,7 +443,7 @@ describe('useProtocolDocument', () => {
     const h = setup();
     h.fake.externalWrite({[TITLE]: 'by an agent'});
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('stale');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('stale');
     });
     expect(h.result.current.doc.ledger.read.base_version).toBe(4);
     expect(h.result.current.title.value).toBe('by an agent');
@@ -458,7 +458,7 @@ describe('useProtocolDocument', () => {
     });
     h.fake.duringSave(() => h.result.current.doc.form.setValue(TITLE, 'typed'));
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('restored');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('restored');
     });
     h.fake.duringSave(null);
     expect(h.result.current.title.value).toBe('typed');

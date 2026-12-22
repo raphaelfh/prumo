@@ -154,7 +154,7 @@ describe('useProtocolDocument, fix round', () => {
     expect(h.result.current.doc.saving).toBe(true);
     await act(async () => {
       expect(await h.result.current.doc.keepMine()).toBe('busy');
-      expect(await h.result.current.doc.restore(3)).toBe('busy');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('busy');
       expect(await h.result.current.doc.loadLatest()).toBe(false);
     });
     expect(h.fake.saves()).toHaveLength(1);
@@ -267,7 +267,7 @@ describe('useProtocolDocument, fix round', () => {
     h.fake.externalWrite({[TITLE]: 'by an agent'});
     server.use(http.get(ROUTE, () => HttpResponse.error()));
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('stale');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('stale');
     });
     expect(toast.error).toHaveBeenCalledWith('The protocol changed and could not be reloaded');
     expect(h.result.current.doc.ledger.read.base_version).toBe(3);
@@ -336,7 +336,7 @@ describe('useProtocolDocument, fix round', () => {
   it('10. a restore that changes nothing cuts no version', async () => {
     const h = setup();
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('restored');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('restored');
     });
     expect(h.fake.versions()).toBe(3);
     expect(h.result.current.doc.ledger.read.base_version).toBe(3);
@@ -415,7 +415,7 @@ describe('useProtocolDocument, fix round', () => {
       }),
     );
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('failed');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('failed');
     });
     expect(toast.error).toHaveBeenCalledWith('Could not restore this version');
     await waitFor(() => expect(h.result.current.title.value).toBe('agent'));
@@ -452,7 +452,7 @@ describe('useProtocolDocument, fix round', () => {
     const same = protocolRead({labels: {population: 'Who'}});
     server.use(http.post('*/api/v1/projects/p1/protocol/versions/3/restore', () => HttpResponse.json({ok: true, data: same})));
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('restored');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('restored');
     });
     expect(h.queryClient.getQueryData(protocolKeys.document('p1'))).toEqual(same);
   });
@@ -472,7 +472,7 @@ describe('useProtocolDocument, fix round', () => {
     const h = setup();
     server.use(http.post('*/api/v1/projects/p1/protocol/versions/3/restore', () => HttpResponse.json({ok: true, data: null})));
     await act(async () => {
-      expect(await h.result.current.doc.restore(3)).toBe('failed');
+      expect(await h.result.current.doc.restore(3, h.result.current.doc.ledger.read.base_version)).toBe('failed');
     });
     expect(toast.error).toHaveBeenCalledWith('Could not restore this version');
     expect(toast.error).not.toHaveBeenCalledWith('Could not save the protocol');

@@ -84,6 +84,7 @@ export const protocol = {
     restoreChangesLabel: 'Changes the restore would make',
     restoreAiOn: 'Sending to the AI will be turned on.',
     restoreAiOff: 'Sending to the AI will be turned off.',
+    restoreChanged: 'The protocol changed while this was open, and the summary was updated.',
     restoreCurrent: 'This is the protocol as it is now.',
     restoreManagersOnly: 'Only project managers can restore a version.',
     restoreEdits: 'Save or discard your edits first. A restore replaces the whole protocol.',

@@ -60,7 +60,8 @@ export interface ProtocolDocumentApi {
   loadLatest(): Promise<boolean>;
   discard(): void;
   start(question: string): void;
-  restore(number: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
+  /** `shownBase`: the `base_version` of the read the person saw when asking; the server refuses if anything is newer. */
+  restore(number: number, shownBase: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
 }
 
 /**
@@ -239,10 +240,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   const loadLatest = () => exclusive(false, false, 'loadLatestFailed', () => reload(edits()));
 
-  const restore = (number: number) =>
+  const restore = (number: number, shownBase: number) =>
     exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', 'restoreFailed', async () => {
       const asked = edits();
-      const result = await restoreProtocolVersion(projectId, number, latest.current.read.base_version);
+      const result = await restoreProtocolVersion(projectId, number, shownBase);
       if (result.ok) {
         await land(result.data, {});
         return 'restored';
