@@ -205,7 +205,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // auth-js reports a failure as `{error}`, it does not throw: say it, so a
     // failed sign-out neither navigates away nor reads as a success.
     const {error} = await supabase.auth.signOut();
-    if (error) throw error;
+    if (error) {
+      // auth-js removes the local session before the server call: when it is gone the person is
+      // signed out here, and only the server's own record is left behind.
+      const {data} = await supabase.auth.getSession();
+      if (data.session) throw error;
+    }
     navigate("/auth");
   };
 

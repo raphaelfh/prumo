@@ -396,7 +396,10 @@ describe('ProtocolDocument', () => {
     expect(screen.getByLabelText('Title')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('Review question')).toHaveAttribute('readonly');
     expect(screen.getByDisplayValue('Adults')).toHaveAttribute('readonly');
-    expect(screen.getByText('kw')).toBeInTheDocument();
+    // a read-only list of chips has no input: its label names the list
+    const keywords = screen.getByRole('list', {name: 'Keywords'});
+    expect(within(keywords).getByText('kw')).toBeInTheDocument();
+    expect(document.querySelector('label[for="review_keywords"]')).toBeNull();
     for (const select of screen.getAllByRole('combobox')) expect(select).toBeDisabled();
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled();
     expect(screen.queryByRole('button', {name: /^(Remove|Add)/})).toBeNull();

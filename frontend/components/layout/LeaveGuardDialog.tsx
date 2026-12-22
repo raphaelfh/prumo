@@ -31,6 +31,8 @@ export const LeaveGuardDialog: React.FC = () => {
             event.preventDefault();
             asker.focus();
           }
+          // Not kept: the store must not hold a page element once focus is back.
+          useLeaveGuardStore.setState({asker: null});
         }}
       >
         <AlertDialogHeader>

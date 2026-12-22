@@ -142,6 +142,22 @@ describe('SaveDialog', () => {
     expect(await screen.findByLabelText(/What changed/)).toHaveValue('my reason');
   });
 
+  it('opens empty again once Keep mine has stored the save the note belonged to', async () => {
+    const {show, edit, fake, probe, onOpenChange} = mount({review_title: 'Old'});
+    edit('review_title', 'Mine' as never);
+    fake.externalWrite({review_title: 'Theirs'});
+    show();
+    await userEvent.type(screen.getByLabelText(/What changed/), 'my reason');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await act(async () => {
+      expect(await (probe.doc as ProtocolDocumentApi).keepMine()).toBe('saved');
+    });
+    edit('review_title', 'Mine again' as never);
+    show();
+    expect(await screen.findByLabelText(/What changed/)).toHaveValue('');
+  });
+
   it('closes on a refused field, so the page can show it', async () => {
     const {show, edit, onOpenChange} = mount();
     edit('review_title', 'x'.repeat(5000) as never);

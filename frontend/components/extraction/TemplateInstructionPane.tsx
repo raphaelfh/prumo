@@ -82,7 +82,7 @@ export function TemplateInstructionPane({
         onChange={(e) => onDraftChange(e.target.value)}
         placeholder={t("extraction", "instructionPlaceholder")}
         maxLength={4000}
-        className="min-h-40 resize-y text-[13px]"
+        className="min-h-40 text-[13px]"
       />
       {slotCount > 0 && (
         // The bar's amber chip warns from outside; once you are IN the editor

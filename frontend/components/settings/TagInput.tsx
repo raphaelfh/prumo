@@ -32,6 +32,8 @@ export interface TagInputProps {
     addLabel: string;
     /** Renders items read-only: hides the draft input and remove buttons. */
     disabled?: boolean;
+    /** The id of the element that names the chip list when it is read-only (there is no input to label). */
+    labelledBy?: string;
 }
 
 const LIST_ITEM_TINT = {
@@ -52,6 +54,7 @@ export function TagInput({
     'aria-describedby': ariaDescribedBy,
     addLabel,
     disabled = false,
+    labelledBy,
 }: TagInputProps) {
     const [value, setValue] = React.useState('');
 
@@ -98,9 +101,9 @@ export function TagInput({
             <div className={cn('space-y-2', className)}>
                 {draft}
                 {items.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
+                    <ul aria-labelledby={disabled ? labelledBy : undefined} className="flex flex-wrap gap-2">
                         {items.map((item, index) => (
-                            <span
+                            <li
                                 key={`${item}-${index}`}
                                 className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 py-1 pl-2.5 pr-1.5 text-[13px] text-foreground"
                             >
@@ -113,9 +116,9 @@ export function TagInput({
                                         icon={<X strokeWidth={1.5}/>}
                                     />
                                 )}
-                            </span>
+                            </li>
                         ))}
-                    </div>
+                    </ul>
                 )}
             </div>
         );

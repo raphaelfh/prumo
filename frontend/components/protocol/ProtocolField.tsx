@@ -61,7 +61,13 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
     'aria-describedby': describedBy(id, aiDraft, error),
     onBlur,
   };
-  const heading = spec.slot && spec.control === 'prose' ? (
+  // A read-only list of chips has no input for a label to point at: the label names the list.
+  const labelId = `${id}-label`;
+  const heading = spec.control === 'tags' && !canEdit ? (
+    <span id={labelId} className="text-[13px] font-medium text-foreground">
+      {label}
+    </span>
+  ) : spec.slot && spec.control === 'prose' ? (
     <ElementLabel slot={spec.slot} label={label} htmlFor={id} />
   ) : fieldKey === 'study_design.types' ? (
     <ElementLabel label={label} htmlFor={id} />
@@ -95,6 +101,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
           {head}
           <TagInput
             id={id}
+            labelledBy={labelId}
             aria-describedby={describedBy(id, aiDraft, error)}
             placeholder={ask}
             addLabel={t('protocol', 'addCriterion').replace('{{label}}', label)}

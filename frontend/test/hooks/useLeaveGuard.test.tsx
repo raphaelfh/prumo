@@ -27,6 +27,7 @@ import {modifierKey} from '@/lib/platform';
 import {layout} from '@/lib/copy/layout';
 import {project as projectCopy} from '@/lib/copy/project';
 import {createProject} from '@/services/projectsService';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 
 const signOut = vi.fn().mockResolvedValue(undefined);
 
@@ -281,6 +282,18 @@ describe('leave guard: sign-out', () => {
 });
 
 describe('leave guard: focus and the phone drawer', () => {
+  it('lets go of the element that asked once focus is back on it', async () => {
+    render(<Tree dirty />);
+    const item = screen.getByRole('button', {name: 'Articles'});
+
+    await userEvent.click(item);
+    expect(useLeaveGuardStore.getState().asker).toBe(item);
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: layout.leaveStay}));
+
+    await waitFor(() => expect(item).toHaveFocus());
+    expect(useLeaveGuardStore.getState().asker).toBeNull();
+  });
+
   it('returns focus to the rail item that asked after Keep editing', async () => {
     render(<Tree dirty />);
     const item = screen.getByRole('button', {name: 'Articles'});

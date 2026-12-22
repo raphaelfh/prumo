@@ -636,6 +636,19 @@ describe('VersionsDialog', () => {
       expect(restoreBodies(fake)).toEqual([{base_version: 5}]);
     });
 
+    it('says there is nothing left to change, and offers no Restore, when the page now equals the version', async () => {
+      const {fake, queryClient} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
+      await userEvent.click(row(/^v3\b/));
+      await userEvent.click(await within(dialog()).findByRole('button', {name: 'Restore v3'}));
+      await act(async () => {
+        fake.externalWrite({review_title: 'Old title'});
+        queryClient.setQueryData(protocolKeys.document('p1'), fake.read());
+      });
+      expect(await within(dialog()).findByText('This is the protocol as it is now.')).toBeInTheDocument();
+      expect(within(dialog()).queryByRole('button', {name: 'Restore v3'})).toBeNull();
+      expect(within(dialog()).getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+    });
+
     it('is refused, and restores nothing, when the server is ahead of the summary on screen', async () => {
       const {fake} = await open({beforeRead: (f) => f.externalWrite({review_title: 'New title'})});
       await userEvent.click(row(/^v3\b/));

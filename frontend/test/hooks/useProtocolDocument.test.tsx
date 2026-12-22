@@ -96,6 +96,35 @@ describe('useProtocolDocument', () => {
     expect(h.fake.stored(FUNDING)).toBe('my funding');
   });
 
+  it('the save note lives in the hook: kept through a refusal, cleared by Keep mine storing it', async () => {
+    const h = setup();
+    h.fake.externalWrite({[TITLE]: 'theirs'});
+    await type(h, 'title', 'mine');
+    act(() => h.result.current.doc.setNote('typed'));
+    expect(h.result.current.doc.note).toBe('typed');
+    await act(async () => {
+      expect(await h.result.current.doc.save('typed')).toBe('clash');
+    });
+    expect(h.result.current.doc.note).toBe('typed');
+    await act(async () => {
+      expect(await h.result.current.doc.keepMine()).toBe('saved');
+    });
+    expect(h.result.current.doc.note).toBe('');
+  });
+
+  it('the save note is cleared by Discard and kept when a save fails', async () => {
+    const h = setup();
+    await type(h, 'title', 'mine');
+    server.use(http.patch(ROUTE, () => HttpResponse.json({detail: 'boom'}, {status: 500})));
+    act(() => h.result.current.doc.setNote('why'));
+    await act(async () => {
+      expect(await h.result.current.doc.save('why')).toBe('failed');
+    });
+    expect(h.result.current.doc.note).toBe('why');
+    act(() => h.result.current.doc.discard());
+    expect(h.result.current.doc.note).toBe('');
+  });
+
   it('a second clash keeps the first answer', async () => {
     const h = setup();
     h.fake.externalWrite({[TITLE]: 'theirs'});

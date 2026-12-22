@@ -333,15 +333,21 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
         )}
         {ai !== null && <p className="text-[13px] text-muted-foreground">{t('protocol', ai ? 'restoreAiOn' : 'restoreAiOff')}</p>}
         {exclusion && <p className="text-[13px] text-muted-foreground">{t('protocol', 'exclusionNotice')}</p>}
-        <ChangeList changes={changes} labels={doc.ledger.read.labels} label={t('protocol', 'restoreChangesLabel')} />
+        {changes.length === 0 ? (
+          <p className="text-[13px] text-muted-foreground">{t('protocol', 'restoreCurrent')}</p>
+        ) : (
+          <ChangeList changes={changes} labels={doc.ledger.read.labels} label={t('protocol', 'restoreChangesLabel')} />
+        )}
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" size="sm" onClick={onBack}>
           {t('common', 'cancel')}
         </Button>
-        <Button ref={confirm} type="button" size="sm" disabled={doc.saving} onClick={() => void restore()}>
-          {fill(t('protocol', 'restoreOpen'), {n: String(number)})}
-        </Button>
+        {changes.length > 0 && (
+          <Button ref={confirm} type="button" size="sm" disabled={doc.saving} onClick={() => void restore()}>
+            {fill(t('protocol', 'restoreOpen'), {n: String(number)})}
+          </Button>
+        )}
       </DialogFooter>
     </>
   );

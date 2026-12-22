@@ -54,6 +54,9 @@ export interface ProtocolDocumentApi {
   ledger: Ledger;
   /** A save, Keep mine, Load latest or restore is in flight; the page disables its buttons on it. */
   saving: boolean;
+  /** The save note: it lives here, one place, for the life of the project's page. The save dialog reads and writes it. */
+  note: string;
+  setNote(note: string): void;
   validate(): Promise<boolean>;
   save(note: string): Promise<SaveOutcome>;
   keepMine(): Promise<SaveOutcome | 'kept'>;
@@ -79,6 +82,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const userId = user?.id;
   const [ledger, setLedger] = useState<Ledger>(() => newLedger(initial));
   const [saving, setSaving] = useState(false);
+  // Cleared by any stored save (Keep mine included) and by Discard; a refusal or a failure keeps it.
+  const [note, setNote] = useState('');
   // The ledger a handler sees is always the latest one, also right after it set a new one.
   const latest = useRef(ledger);
   const busy = useRef(false);
@@ -207,6 +212,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     const ledgerSent = latest.current;
     const result = await saveProtocol(projectId, saveBody(ledgerSent, sent, note));
     if (result.ok) {
+      setNote('');
       await land(result.data, sent);
       return 'saved';
     }
@@ -258,6 +264,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   const discard = () => {
     if (busy.current) return;
+    setNote('');
     const cleared: Ledger = {...latest.current, clashes: [], kept: [], refused: null};
     const newest = queryClient.getQueryData<ProtocolRead>(documentKey);
     const next = newest ? adopt(cleared, newest, {}) : cleared;
@@ -275,6 +282,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     form,
     ledger,
     saving,
+    note,
+    setNote,
     validate: () => form.trigger(),
     save,
     keepMine,

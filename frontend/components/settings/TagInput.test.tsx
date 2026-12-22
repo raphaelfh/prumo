@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -67,7 +67,7 @@ describe('TagInput', () => {
   it('draws badge chips with no border', () => {
     render(<TagInput variant="badge" addLabel="Add" items={['cardiology']} onAdd={noop} onRemove={noop} />);
     const chip = screen.getByText('cardiology');
-    expect(chip.tagName).toBe('SPAN');
+    expect(chip.tagName).toBe('LI');
     expect(chip.className).not.toMatch(BORDER);
   });
 
@@ -81,6 +81,19 @@ describe('TagInput', () => {
     expect(item).toHaveClass(tint);
     expect(item.className).not.toMatch(BORDER);
     expect(item.className).not.toMatch(/green-500|red-500/);
+  });
+
+  it('names a read-only list of chips by the element it is labelled by, and has no input', () => {
+    render(
+      <>
+        <span id="funding-label">Databases</span>
+        <TagInput disabled labelledBy="funding-label" addLabel="Add" items={['PubMed', 'Embase']} onAdd={noop} onRemove={noop} />
+      </>,
+    );
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    const list = screen.getByRole('list', {name: 'Databases'});
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('text left in the add row is added when the field is left', async () => {
