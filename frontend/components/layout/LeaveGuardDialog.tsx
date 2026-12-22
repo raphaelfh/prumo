@@ -23,7 +23,16 @@ export const LeaveGuardDialog: React.FC = () => {
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && keepEditing()}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          // No trigger owns this dialog: give focus back to whoever asked.
+          const {asker} = useLeaveGuardStore.getState();
+          if (asker?.isConnected) {
+            event.preventDefault();
+            asker.focus();
+          }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{t('layout', 'leaveTitle')}</AlertDialogTitle>
         </AlertDialogHeader>

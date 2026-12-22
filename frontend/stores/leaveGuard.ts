@@ -14,6 +14,8 @@ interface LeaveGuardState {
   stays: ((to: string) => boolean) | null;
   /** What waits for an answer; the dialog is open while it is set. */
   pending: (() => void) | null;
+  /** The element that asked: it gets focus back after "Keep editing". */
+  asker: HTMLElement | null;
 }
 
-export const useLeaveGuardStore = create<LeaveGuardState>(() => ({stays: null, pending: null}));
+export const useLeaveGuardStore = create<LeaveGuardState>(() => ({stays: null, pending: null, asker: null}));

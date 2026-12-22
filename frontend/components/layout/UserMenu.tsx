@@ -4,8 +4,8 @@
  */
 import React from 'react';
 import {ChevronDown, Folder, HelpCircle, LogOut, Settings, UserPlus, User as UserIcon} from 'lucide-react';
-import {useNavigate} from 'react-router';
-import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useSignOut} from '@/hooks/useSignOut';
 import {toast} from 'sonner';
 import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -17,7 +17,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {useAuth} from '@/contexts/AuthContext';
 import {useUserProfile} from '@/hooks/useNavigation';
 import {t} from '@/lib/copy';
 
@@ -26,22 +25,11 @@ interface UserMenuProps {
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
-  const {signOut} = useAuth();
   const {user} = useUserProfile();
   const navigate = useGuardedNavigate();
-  const plainNavigate = useNavigate();
-  const guardedAction = useGuardedAction();
+  const handleSignOut = useSignOut();
 
   if (!user) return null;
-
-  // The whole action waits for the answer: the session must not end before it.
-  const handleSignOut = () =>
-    guardedAction(() => {
-      void (async () => {
-        await signOut();
-        plainNavigate('/auth');
-      })();
-    });
 
   const showPlaceholder = (label: string) => toast.info(`${label}: ${t('layout', 'comingSoonTitle').toLowerCase()}`);
 

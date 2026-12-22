@@ -11,6 +11,8 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, useLocation} from 'react-router';
+import {useState} from 'react';
+import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -76,11 +78,22 @@ interface TreeProps {
   switcherOpen?: boolean;
 }
 
+/** The drawer with its real open state, readable from the test. */
+function Drawer() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <MobileSidebar open={open} onOpenChange={setOpen} projectId="p1" activeTab="protocol" projectName="Alpha" />
+      <output data-testid="drawer">{open ? 'open' : 'closed'}</output>
+    </>
+  );
+}
+
 function Chrome({drawer, switcherOpen}: Pick<TreeProps, 'drawer' | 'switcherOpen'>) {
   useNavigationShortcuts({projectId: 'p1', onToggleSidebar: vi.fn(), onOpenProjectSwitcher: vi.fn()});
   useGlobalShortcuts();
   return drawer ? (
-    <MobileSidebar open onOpenChange={vi.fn()} projectId="p1" activeTab="protocol" projectName="Alpha" />
+    <Drawer />
   ) : (
     <ProjectSidebar projectId="p1" activeTab="protocol" projectName="Alpha" switcherOpen={switcherOpen} />
   );
@@ -225,8 +238,9 @@ describe('leave guard: sign-out', () => {
 
     await answerLeave();
 
+    // AuthContext.signOut navigates to /auth itself; nothing here does it twice.
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(url()).toBe('/auth'));
+    expect(url()).toBe(START);
   });
 
   it.each(signOuts)('$name never signs out after Keep editing', async ({go}) => {
@@ -240,6 +254,21 @@ describe('leave guard: sign-out', () => {
     expect(url()).toBe(START);
   });
 
+  it.each(signOuts)('$name: a failed sign-out says so and the next exit still asks', async ({go}) => {
+    signOut.mockRejectedValueOnce(new Error('network'));
+    render(<Tree dirty />);
+
+    await go();
+    await answerLeave();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(layout.signOutFailed));
+    expect(url()).toBe(START);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(url()).toBe(START);
+  });
+
   it('signs out at once when nothing is unsaved', async () => {
     render(<Tree dirty={false} />);
 
@@ -248,6 +277,65 @@ describe('leave guard: sign-out', () => {
 
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
     expect(question()).toBeNull();
+  });
+});
+
+describe('leave guard: focus and the phone drawer', () => {
+  it('returns focus to the rail item that asked after Keep editing', async () => {
+    render(<Tree dirty />);
+    const item = screen.getByRole('button', {name: 'Articles'});
+
+    await userEvent.click(item);
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: layout.leaveStay}));
+
+    await waitFor(() => expect(question()).toBeNull());
+    expect(item).toHaveFocus();
+  });
+
+  it('keeps the drawer open, and focus on its item, after Keep editing', async () => {
+    render(<Tree dirty drawer />);
+    const item = screen.getByRole('button', {name: 'Articles'});
+
+    await userEvent.click(item);
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer')).toHaveTextContent('open');
+
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: layout.leaveStay}));
+
+    await waitFor(() => expect(question()).toBeNull());
+    expect(screen.getByTestId('drawer')).toHaveTextContent('open');
+    expect(item).toHaveFocus();
+  });
+
+  it('Escape answers only the question, not the drawer under it', async () => {
+    render(<Tree dirty drawer />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(question()).toBeNull());
+    expect(screen.getByTestId('drawer')).toHaveTextContent('open');
+    expect(url()).toBe(START);
+  });
+
+  it('closes the drawer only when the navigation runs', async () => {
+    render(<Tree dirty drawer />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+    await answerLeave();
+
+    await waitFor(() => expect(url()).toBe('/projects/p1?tab=articles'));
+    expect(screen.getByTestId('drawer')).toHaveTextContent('closed');
+  });
+
+  it('closes the drawer at once when nothing is unsaved', async () => {
+    render(<Tree dirty={false} drawer />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+
+    expect(url()).toBe('/projects/p1?tab=articles');
+    expect(screen.getByTestId('drawer')).toHaveTextContent('closed');
   });
 });
 
@@ -304,5 +392,27 @@ describe('leave guard: behaviour', () => {
     // Nothing is guarded any more: the next exit goes straight through.
     await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
     expect(url()).toBe('/projects/p1?tab=articles');
+  });
+
+  it('runs the waiting navigation when the edits are saved meanwhile', async () => {
+    const {rerender} = render(<Tree dirty />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+
+    rerender(<Tree dirty={false} />);
+
+    await waitFor(() => expect(url()).toBe('/projects/p1?tab=articles'));
+    expect(question()).toBeNull();
+  });
+
+  it('is not dropped by a new stays function on every render', async () => {
+    const {rerender} = render(<Tree dirty stays={() => false} />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Articles'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    rerender(<Tree dirty stays={() => false} />);
+
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });

@@ -33,10 +33,9 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
   const {pathname} = useLocation();
   const groups = deriveSidebarNav({projectId, activeTab, pathname});
 
-  const go = (path: string) => {
-    navigate(path);
-    onOpenChange(false);
-  };
+  // The drawer closes when the navigation runs, not when it is asked for: a
+  // question about unsaved edits leaves it open, with focus on the item.
+  const go = (path: string) => navigate(path, undefined, () => onOpenChange(false));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

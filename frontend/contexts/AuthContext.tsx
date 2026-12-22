@@ -202,7 +202,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // auth-js reports a failure as `{error}`, it does not throw: say it, so a
+    // failed sign-out neither navigates away nor reads as a success.
+    const {error} = await supabase.auth.signOut();
+    if (error) throw error;
     navigate("/auth");
   };
 

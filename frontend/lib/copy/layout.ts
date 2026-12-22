@@ -7,6 +7,7 @@ export const layout = {
     dashboard: 'Dashboard',
     settings: 'Settings',
     signOut: 'Sign out',
+    signOutFailed: 'Could not sign out. Try again.',
     profile: 'Profile',
     inviteMembers: 'Invite members',
     helpAndSupport: 'Help & support',
