@@ -1,5 +1,5 @@
 /**
- * Hook to load, update and persist project settings.
+ * Hook to load, update and persist project settings (name and description).
  * Extracts data logic from ProjectSettings to keep the component focused on layout.
  *
  * The save is `PATCH /projects/{id}/details` with an optimistic precondition:
@@ -15,44 +15,25 @@ import {useEffect, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
-import {projectKeys} from '@/lib/query-keys';
 import {useAuth} from '@/contexts/AuthContext';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
-import {runsKeys} from '@/hooks/runs/types';
 import type {Project} from '@/types/project';
 import {
     loadProjectForSettings,
     saveProjectSettings,
     staleValuesOf,
-    toDetailsFields,
     type ProjectDetailsExpected,
 } from '@/services/projectSettingsService';
 
-/** The 11 columns PATCH /projects/{id}/details writes (backend ProjectDetailsFields). */
-const DETAIL_KEYS = [
-    'name',
-    'description',
-    'review_type',
-    'review_title',
-    'condition_studied',
-    'review_rationale',
-    'search_strategy',
-    'eligibility_criteria',
-    'study_design',
-    'protocol_metadata',
-    'review_keywords',
-    'review_context',
-] as const;
+/** The columns Configuration edits; the protocol page has its own save (`PATCH /projects/{id}/protocol`). */
+const DETAIL_KEYS = ['name', 'description'] as const;
 type DetailKey = (typeof DETAIL_KEYS)[number];
 
-const readKey = (row: Project, key: DetailKey) =>
-    key === 'protocol_metadata' ? (row.protocol_metadata ?? {}) : row[key];
-
 const changedKeys = (edited: Project, loaded: Project): DetailKey[] =>
-    DETAIL_KEYS.filter((key) => JSON.stringify(readKey(edited, key)) !== JSON.stringify(readKey(loaded, key)));
+    DETAIL_KEYS.filter((key) => JSON.stringify(edited[key]) !== JSON.stringify(loaded[key]));
 
-const pick = (row: Project, keys: readonly DetailKey[]): Partial<Project> =>
-    Object.fromEntries(keys.map((key) => [key, readKey(row, key)]));
+const pick = (row: Project, keys: readonly DetailKey[]): Partial<Pick<Project, DetailKey>> =>
+    Object.fromEntries(keys.map((key) => [key, row[key]]));
 
 export function useProjectSettings(projectId: string) {
     const queryClient = useQueryClient();
@@ -108,15 +89,8 @@ export function useProjectSettings(projectId: string) {
             setHasUnsavedChanges(false);
             return;
         }
-        // `fields` is narrowed to the contract (unknown eligibility/study-design
-        // keys dropped: the server refuses them with 422). `expected` stays the raw
-        // snapshot, so the server's canonical-JSON compare matches a legacy row.
-        const fields = toDetailsFields(pick(edited, keys));
+        const fields = pick(edited, keys);
         const expected = pick(snapshot, keys) as ProjectDetailsExpected;
-        if (!fields) {
-            toast.error(t('project', 'settingsSaveError'));
-            return;
-        }
 
         setLoading(true);
         const result = await saveProjectSettings(projectId, {fields, expected});
@@ -133,9 +107,6 @@ export function useProjectSettings(projectId: string) {
             return;
         }
         toast.success(t('project', 'settingsSaveSuccess'));
-        void queryClient.invalidateQueries({queryKey: projectKeys.aiContext(projectId)});
-        // Eligibility and study design are protocol: the run drift chip reads them.
-        void queryClient.invalidateQueries({queryKey: runsKeys.all});
         if (user?.id) void queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
         await loadProject();
     };

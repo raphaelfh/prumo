@@ -21,7 +21,6 @@ import {runs} from './runs';
 import {parsing} from './parsing';
 import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
-import {aiContext} from './aiContext';
 import {aiBatch} from './aiBatch';
 import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
@@ -47,7 +46,6 @@ export {
     consensus,
     templateConfig,
     llmConnections,
-    aiContext,
 };
 
 const copy = {
@@ -70,7 +68,6 @@ const copy = {
     parsing,
     templateConfig,
     llmConnections,
-    aiContext,
     aiBatch,
     scope,
     personalAccessTokens,

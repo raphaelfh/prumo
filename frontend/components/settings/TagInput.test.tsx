@@ -37,17 +37,9 @@ describe('TagInput', () => {
     expect(input).toHaveClass('pr-8');
   });
 
-  it('tints list rows by kind but keeps their text foreground, with a 24px remove target', () => {
-    render(<TagInput variant="list" listVariant="red" addLabel="Add" items={['no kids']} onAdd={noop} onRemove={noop} />);
-    const row = screen.getByText('no kids').closest('li') as HTMLElement;
-    expect(row).toHaveClass('bg-destructive/10', 'text-foreground');
-    expect(screen.getByText('no kids')).toHaveClass('text-foreground');
-    expect(screen.getByRole('button', {name: /remove/i})).toHaveClass('h-6', 'w-6');
-  });
-
-  it.each(['badge', 'list'] as const)('names the %s add control by addLabel and adds the trimmed draft', async (variant) => {
+  it('names the add control by addLabel and adds the trimmed draft', async () => {
     const onAdd = vi.fn();
-    render(<TagInput variant={variant} addLabel="Add to Inclusion criteria" items={[]} onAdd={onAdd} onRemove={noop} />);
+    render(<TagInput addLabel="Add to Inclusion criteria" items={[]} onAdd={onAdd} onRemove={noop} />);
     await userEvent.type(screen.getByRole('textbox'), '  adults  ');
     await userEvent.click(screen.getByRole('button', {name: 'Add to Inclusion criteria'}));
     expect(onAdd).toHaveBeenCalledWith('adults');
@@ -65,22 +57,10 @@ describe('TagInput', () => {
   });
 
   it('draws badge chips with no border', () => {
-    render(<TagInput variant="badge" addLabel="Add" items={['cardiology']} onAdd={noop} onRemove={noop} />);
+    render(<TagInput addLabel="Add" items={['cardiology']} onAdd={noop} onRemove={noop} />);
     const chip = screen.getByText('cardiology');
     expect(chip.tagName).toBe('LI');
     expect(chip.className).not.toMatch(BORDER);
-  });
-
-  it.each([
-    ['neutral', 'bg-muted/50'],
-    ['green', 'bg-success/10'],
-    ['red', 'bg-destructive/10'],
-  ] as const)('tints a %s list item with %s tokens and no border', (listVariant, tint) => {
-    render(<TagInput variant="list" listVariant={listVariant} addLabel="Add" items={['NYHA II-IV']} onAdd={noop} onRemove={noop} />);
-    const item = screen.getByRole('listitem');
-    expect(item).toHaveClass(tint);
-    expect(item.className).not.toMatch(BORDER);
-    expect(item.className).not.toMatch(/green-500|red-500/);
   });
 
   it('names a read-only list of chips by the element it is labelled by, and has no input', () => {
