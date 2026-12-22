@@ -7,7 +7,6 @@ import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
 import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 import {useProtocolDocument, useProtocolRead} from '@/hooks/protocol/useProtocolDocument';
 import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
-import {useStartText} from '@/stores/protocolStartText';
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {resolveProjectSection} from '@/lib/projectSection';
@@ -22,12 +21,9 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
   const doc = useProtocolDocument(projectId, initial);
   const location = useLocation();
   // Another view of this page (a section, a version dialog) keeps the edits; anything else asks first.
-  // Text in the start box is kept in a store, so moving inside the app loses nothing and asks nothing.
-  // It would be lost by a closing or reloading tab and by signing out: those ask, through the same guard.
-  const typedStart = useStartText(projectId) !== '';
+  // Text in the start box is not guarded here: it outlives this page, so the shell guards it.
   const dirty = useProtocolFact(doc, isDirty);
-  useLeaveGuard(dirty || typedStart, (to) => {
-    if (!dirty) return true;
+  useLeaveGuard(dirty, (to) => {
     const target = new URL(to, window.location.origin);
     return target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'protocol';
   });

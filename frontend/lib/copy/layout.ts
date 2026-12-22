@@ -36,7 +36,7 @@ export const layout = {
 
     // Leaving a page that holds unsaved edits
     leaveTitle: 'Leave without saving?',
-    leaveBody: 'Your unsaved edits will be lost.',
+    leaveBody: 'Unsaved edits, and text you started for a protocol, are not saved and will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
 

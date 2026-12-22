@@ -16,6 +16,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
+import {StartTextGuard} from '@/components/layout/StartTextGuard';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
@@ -87,6 +88,7 @@ function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?:
       <MemoryRouter initialEntries={[options.path ?? '/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
           <Slot />
+          <StartTextGuard />
           <ProtocolPage key="p1" projectId="p1" projectName="Heart study" />
           <LeaveGuardDialog />
           <Leave />
@@ -449,16 +451,16 @@ describe('ProtocolPage: text typed in the start box', () => {
     expect(closing()).toBe(false);
   });
 
-  it('starts with what was kept for this project, and with nothing from another project', async () => {
+  it('starts with what was kept for this project, and with nothing from another; any project\'s text still guards signing out', async () => {
     keepStartText('p2', 'Typed in another project');
     keepStartText('p1', 'Typed here before');
     mount({read: empty()});
     expect(await box()).toHaveValue('Typed here before');
     clearStartText('p1');
-    // The other project's text never asks anything of this page.
+    // The other project's text is not this page's to move, but signing out would lose it.
     await userEvent.clear(await box());
     await act(async () => userEvent.click(screen.getByRole('button', {name: 'sign out'})));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(startTextOf('p2')).toBe('Typed in another project');
   });
 

@@ -36,3 +36,7 @@ export const startTextOf = (projectId: string): string => useStartTextStore.getS
 export const keepStartText = (projectId: string, text: string): void => useStartTextStore.getState().set(projectId, text);
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => useStartTextStore.setState({texts: {}});
+
+/** Whether any project of this account holds text (blank text is never stored). */
+export const anyStartText = (): boolean => Object.keys(useStartTextStore.getState().texts).length > 0;
+export const useAnyStartText = (): boolean => useStartTextStore((state) => Object.keys(state.texts).length > 0);

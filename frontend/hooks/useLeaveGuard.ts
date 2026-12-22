@@ -15,6 +15,7 @@
 import {useCallback, useEffect, useRef} from 'react';
 import {useNavigate, type NavigateOptions} from 'react-router';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
+import {anyStartText} from '@/stores/protocolStartText';
 
 /**
  * `stays(to)` says whether going to `to` keeps this page, as another view of
@@ -59,7 +60,10 @@ export function useLeaveGuard(active: boolean, stays: (to: string) => boolean): 
 /** Ask first when the page in front would lose unsaved edits; `run` is the exit. */
 function guard(to: string | null, run: () => void): void {
   const {stays} = useLeaveGuardStore.getState();
-  if (stays === null || (to !== null && stays(to))) {
+  // Text typed in a protocol start box is kept in a store, so a move inside the app loses nothing;
+  // an exit that always leaves (`to` null) would lose it, from whatever page it is asked.
+  const textLost = to === null && anyStartText();
+  if (!textLost && (stays === null || (to !== null && stays(to)))) {
     run();
     return;
   }
