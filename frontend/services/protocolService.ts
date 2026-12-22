@@ -1,0 +1,95 @@
+/**
+ * The protocol page's calls. Each returns `ErrorResult<T>`: no toast, no throw.
+ * A refusal keeps its `ApiError`; `clashesOf` and `fieldErrorsOf` read it.
+ */
+import {ApiError, apiClient} from '@/integrations/api/client';
+import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {
+  isFieldKey,
+  type ProtocolClash,
+  type ProtocolFieldKey,
+  type ProtocolRead,
+  type ProtocolSave,
+} from '@/lib/protocol/fields';
+import type {components} from '@/types/api/schema';
+
+export type ProtocolVersionPage = components['schemas']['ProtocolVersionPage'];
+export type ProtocolVersionDetail = components['schemas']['ProtocolVersionDetail'];
+
+const base = (projectId: string): string => `/api/v1/projects/${projectId}/protocol`;
+
+export function fetchProtocol(projectId: string): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(() => apiClient<ProtocolRead>(base(projectId)), 'protocolService.fetchProtocol');
+}
+
+export function saveProtocol(projectId: string, body: ProtocolSave): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(base(projectId), {method: 'PATCH', body}),
+    'protocolService.saveProtocol',
+  );
+}
+
+export function listProtocolVersions(
+  projectId: string,
+  before?: number,
+): Promise<ErrorResult<ProtocolVersionPage>> {
+  const query = before === undefined ? '' : `?before=${before}`;
+  return toResult(
+    () => apiClient<ProtocolVersionPage>(`${base(projectId)}/versions${query}`),
+    'protocolService.listProtocolVersions',
+  );
+}
+
+export function fetchProtocolVersion(projectId: string, number: number): Promise<ErrorResult<ProtocolVersionDetail>> {
+  return toResult(
+    () => apiClient<ProtocolVersionDetail>(`${base(projectId)}/versions/${number}`),
+    'protocolService.fetchProtocolVersion',
+  );
+}
+
+/** `baseVersion` is the `base_version` of the read the page shows. */
+export function restoreProtocolVersion(
+  projectId: string,
+  number: number,
+  baseVersion: number,
+): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/versions/${number}/restore`, {method: 'POST', body: {base_version: baseVersion}}),
+    'protocolService.restoreProtocolVersion',
+  );
+}
+
+/** The clashes of a save refused with 409 `FIELD_CLASH`, or null for any other outcome. */
+export function clashesOf(error: Error): ProtocolClash[] | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'FIELD_CLASH') return null;
+  const clashes = error.details?.clashes;
+  return Array.isArray(clashes) ? (clashes as ProtocolClash[]).filter((clash) => isFieldKey(clash.key)) : [];
+}
+
+/** A restore refused because the protocol changed since the page read it. */
+export function isStale(error: Error): boolean {
+  return error instanceof ApiError && error.status === 409 && error.code === 'STALE_VERSION';
+}
+
+export interface FieldError {
+  /** The longest known field the error's location starts with; null when it names none. */
+  key: ProtocolFieldKey | null;
+  message: string;
+}
+
+/** The per-field errors of a 422, or null for any other outcome. A list index lands on its list. */
+export function fieldErrorsOf(error: Error): FieldError[] | null {
+  if (!(error instanceof ApiError) || error.status !== 422) return null;
+  const errors = error.details?.errors;
+  if (!Array.isArray(errors)) return [];
+  return errors.map((entry: {loc?: unknown[]; msg?: string}) => {
+    const parts = (entry.loc ?? []).map(String);
+    const path = parts[0] === 'body' && parts[1] === 'fields' ? parts.slice(2) : [];
+    let key: ProtocolFieldKey | null = null;
+    for (let length = path.length; length > 0 && !key; length -= 1) {
+      const candidate = path.slice(0, length).join('.');
+      if (isFieldKey(candidate)) key = candidate;
+    }
+    return {key, message: entry.msg ?? ''};
+  });
+}

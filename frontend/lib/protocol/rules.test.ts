@@ -1,0 +1,82 @@
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+import type {ResolverOptions} from 'react-hook-form';
+import {describe, expect, it} from 'vitest';
+
+import {protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {applyEdits, PROTOCOL_FIELDS, type ProtocolDocument, type ProtocolFieldKey, type ProtocolRead} from './fields';
+import {PROTOCOL_RULES, protocolResolver, UNBOUNDED_TEXT} from './rules';
+
+type Node = {
+  $ref?: string;
+  properties?: Record<string, Node>;
+  anyOf?: Node[];
+  maxLength?: number;
+  maxItems?: number;
+  items?: Node;
+};
+const schemas = (
+  JSON.parse(readFileSync(path.resolve(process.cwd(), 'frontend/types/api/openapi.json'), 'utf8')) as {
+    components: {schemas: Record<string, Node>};
+  }
+).components.schemas;
+
+const deref = (node: Node): Node => (node.$ref ? deref(schemas[node.$ref.split('/').pop() as string]) : node);
+
+function declared(key: ProtocolFieldKey): Node {
+  let node = deref(schemas.ProtocolFieldsWrite);
+  for (const part of key.split('.')) node = deref((node.properties as Record<string, Node>)[part]);
+  return node;
+}
+
+const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
+const options = {fields: {}, names: [], shouldUseNativeValidation: false} as unknown as ResolverOptions<ProtocolDocument>;
+
+describe('protocol rules', () => {
+  it('declares for every field exactly the bounds the API declares', () => {
+    const lists = KEYS.filter((key) => ['tags', 'criteria'].includes(PROTOCOL_FIELDS[key].control));
+    const texts = KEYS.filter(
+      (key) => !['tags', 'criteria', 'switch', 'stage', 'reviewType'].includes(PROTOCOL_FIELDS[key].control),
+    );
+    expect(lists.length + texts.length).toBe(63);
+    for (const key of texts) {
+      const max = declared(key).maxLength ?? UNBOUNDED_TEXT;
+      expect(PROTOCOL_RULES[key].safeParse('x'.repeat(max)).success, key).toBe(true);
+      expect(PROTOCOL_RULES[key].safeParse('x'.repeat(max + 1)).success, key).toBe(false);
+      expect(PROTOCOL_RULES[key].safeParse(`a\u0000b`).success, key).toBe(false);
+    }
+    for (const key of lists) {
+      const node = declared(key);
+      const item = node.items?.maxLength ?? UNBOUNDED_TEXT;
+      const rule = PROTOCOL_RULES[key];
+      expect(rule.safeParse(['x'.repeat(item)]).success, key).toBe(true);
+      expect(rule.safeParse(['x'.repeat(item + 1)]).success, key).toBe(false);
+      if (node.maxItems) {
+        expect(rule.safeParse(Array.from({length: node.maxItems}, () => 'a')).success, key).toBe(true);
+        expect(rule.safeParse(Array.from({length: node.maxItems + 1}, () => 'a')).success, key).toBe(false);
+      } else {
+        expect(rule.safeParse(Array.from({length: 500}, () => 'a')).success, key).toBe(true);
+      }
+    }
+  });
+
+  it('checks only edited fields', async () => {
+    const read: ProtocolRead = protocolReadWith({'protocol_metadata.funding': 'x'.repeat(3000)});
+    const untouched = applyEdits(read.document, {review_title: 'New'});
+    expect((await protocolResolver(untouched, {read}, options)).errors).toEqual({});
+
+    const touched = applyEdits(read.document, {'protocol_metadata.funding': 'x'.repeat(3001)});
+    const result = await protocolResolver(touched, {read}, options);
+    expect(result.errors).toMatchObject({protocol_metadata: {funding: {message: 'At most 2000 characters'}}});
+  });
+
+  it('puts a list bound on the list, not on an item', async () => {
+    const read = protocolReadWith({});
+    const values = applyEdits(read.document, {'eligibility_criteria.inclusion': ['a', 'x'.repeat(501)]});
+    const result = await protocolResolver(values, {read}, options);
+    expect(result.errors).toMatchObject({
+      eligibility_criteria: {inclusion: {message: 'Each item holds at most 500 characters'}},
+    });
+  });
+});
