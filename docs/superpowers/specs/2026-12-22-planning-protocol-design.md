@@ -113,9 +113,10 @@ The rail gains a nested group, **Planning & Protocol** **[owner]**, holding
 (`?tab=protocol`, and `&protocolTab=board` through the `sectionViews.ts`
 registry). The group is always open, not an accordion **[call]**; the child whose
 view is shown is the active one. Stage 2 adds **Preliminary search** there;
-nothing is listed before it works. `G P` still opens Protocol. This supersedes
-"no accordion" and "Protocol keeps its six views" in the 2026-12-20 roadmap
-design, §4.
+nothing is listed before it works. `G P` still opens Protocol. This supersedes,
+in the 2026-12-20 roadmap design, "No accordion sidebar and no new top-level
+rail entry" (§2, for this always-open group only), "gains no accordion" (§4) and
+the Protocol row of the §4 table. "Protocol keeps `?section=`" stays true.
 
 `?section=` stays and scrolls to a heading, so today's links keep working:
 `overview`, `details` → Research question; `question` → Eligibility, as today;
@@ -247,10 +248,12 @@ name, and is the same in the document and the board **[call]**.
   version it loaded, the current one and its own edits. Only a field changed on
   both sides clashes; the page names it and offers the current **Load latest** and
   **Keep mine**. Everything else is merged. A list (one slot's Include, keywords,
-  databases) is one field **[call]**.
+  databases) is one field **[call]**. The same holds when the page takes a newer
+  text while edits remain: a field changed on both sides is shown as a clash.
 - Leaving with unsaved edits asks first: closing or reloading the browser tab, and
-  moving to another project section from the rail, the phone menu or a shortcut.
-  This is new; today only switching tabs inside Protocol asks.
+  moving away through the rail, the phone menu, a shortcut, the project switcher,
+  the user menu or sign-out. The browser's Back button is not covered. This is
+  new; today only switching tabs inside Protocol asks.
 
 Everyone on the project reads versions. Managers save and restore.
 
@@ -277,10 +280,10 @@ a version.
 
 | Where | States that must exist |
 |---|---|
-| Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (today's warning) |
+| Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (a warning; today there is only a counter) |
 | Board | a column with no criteria; a move that fails to save behaves as any unsaved edit |
 | Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill |
-| Versions | loading; error; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
+| Versions | loading; error; one version: loading, error, not found; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
 | Connect | checking; check failed; none, read-only, editing |
 | Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
 
@@ -319,7 +322,7 @@ Save and the missing total stay.
   values stay on `projects`, which every reader keeps using. One function cuts the
   version, once per transaction, after the writers have flushed and under the row
   lock they hold; the page, both existing endpoints and both MCP tools go through
-  it. A page save that touches both halves makes one version and moves the counter
+  it (slice `document` then removes the `/ai-context` endpoint). A page save that touches both halves makes one version and moves the counter
   at most once. An unchanged save makes no version.
 - **Nothing can slip past.** Under the lock, if the live row differs from the
   latest version (seed, a data migration, a manual fix), that state is first kept
@@ -356,7 +359,8 @@ Save and the missing total stay.
 - New ADR: versions, their separation from the counter, and no approval step.
 - Docs that change with it: `docs/ROADMAP.md` (split "import and revision diff"),
   the 2026-12-20 roadmap design, `sidebar-and-panels.md`,
-  `docs/how-to/connect-an-ai-agent.md`, `frontend-ux`, `backend/AGENTS.md`.
+  `docs/how-to/connect-an-ai-agent.md`, `frontend-ux`,
+  `frontend-development`, `backend/AGENTS.md`.
 - Replaced screens, saves, copy keys and tests are deleted in the same PR.
 
 ## 8. Order of delivery
