@@ -1,4 +1,6 @@
 import {Check, ClipboardList, FileQuestion, FlaskConical, ListChecks, Search} from 'lucide-react';
+import {useEffect, useRef} from 'react';
+import {useSearchParams} from 'react-router';
 
 import {ProtocolSection, SECTION_TITLES} from '@/components/protocol/ProtocolSection';
 import {SectionLayout} from '@/components/settings/SectionLayout';
@@ -7,6 +9,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {openNeeds, type ProtocolSectionId} from '@/lib/protocol/fields';
+import {PARAM_OF_SECTION, sectionOfParam} from '@/lib/protocol/sectionParam';
 
 const SECTIONS = [
   {id: 'question', icon: FileQuestion},
@@ -39,6 +42,33 @@ function OutlineStatus({doc, section}: {doc: ProtocolDocumentApi; section: Proto
 export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
   const {activeId, registerSection, scrollToSection} = useActiveSection(IDS);
   const current = SECTIONS.find((section) => section.id === activeId)?.id ?? SECTIONS[0].id;
+  const [params, setParams] = useSearchParams();
+  const wanted = sectionOfParam(params.get('section'));
+  // The section the outline just wrote into the URL: it was scrolled to by the click already.
+  const written = useRef<ProtocolSectionId | null>(null);
+  // Once the document is on screen, and again whenever the link changes: scroll to its section.
+  useEffect(() => {
+    if (wanted === null) return;
+    if (written.current === wanted) {
+      written.current = null;
+      return;
+    }
+    scrollToSection(wanted);
+  }, [wanted, scrollToSection]);
+  const select = (id: string) => {
+    scrollToSection(id);
+    const section = SECTIONS.find((item) => item.id === id)?.id;
+    if (!section) return;
+    written.current = section;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('section', PARAM_OF_SECTION[section]);
+        return next;
+      },
+      {replace: true},
+    );
+  };
   return (
     <SectionLayout
       items={SECTIONS.map(({id, icon}) => ({
@@ -48,7 +78,7 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
         status: <OutlineStatus doc={doc} section={id} />,
       }))}
       activeId={current}
-      onSelect={scrollToSection}
+      onSelect={select}
       ariaLabel={t('protocol', 'outlineLabel')}
       current="location"
     >

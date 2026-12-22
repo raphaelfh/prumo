@@ -25,9 +25,11 @@ interface SaveDialogProps {
   doc: ProtocolDocumentApi;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A field was refused: the dialog has closed, the page goes to it. */
+  onInvalid?: () => void;
 }
 
-function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
+function SaveForm({doc, onOpenChange, onInvalid}: Omit<SaveDialogProps, 'open'>) {
   // What is listed is what a save would carry when the dialog opened, by the hook's own rule (clashes
   // and kept fields included); the page is behind a modal until it closes, and a newer read waits.
   const [{changes, notice}] = useState(() => {
@@ -46,6 +48,7 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
     const outcome = await doc.save(values.note);
     // A clash or a refused field is shown by the page; a failure or a busy page keeps this open.
     if (outcome === 'saved' || outcome === 'clash' || outcome === 'invalid') onOpenChange(false);
+    if (outcome === 'invalid') onInvalid?.();
   });
   const error = form.formState.errors.note?.message;
 
@@ -114,11 +117,11 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
 }
 
 /** Save with a summary: what changed, an optional note, and the way out for edits nobody wants. */
-export function SaveDialog({doc, open, onOpenChange}: SaveDialogProps) {
+export function SaveDialog({doc, open, onOpenChange, onInvalid}: SaveDialogProps) {
   // The note lives in `doc` (one place): Cancel, X, Esc, a refused save or a failure never lose it.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">{open && <SaveForm doc={doc} onOpenChange={onOpenChange} />}</DialogContent>
+      <DialogContent size="md">{open && <SaveForm doc={doc} onOpenChange={onOpenChange} onInvalid={onInvalid} />}</DialogContent>
     </Dialog>
   );
 }

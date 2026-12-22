@@ -8,7 +8,7 @@ import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
 import {PageSkeleton} from "@/components/layout/RouteSkeleton";
 import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
 import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
-import {ProjectProtocol} from "@/components/project/ProjectProtocol";
+import {ProtocolPage} from "@/components/protocol/ProtocolPage";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
 import {ExtractionInterface} from "@/components/extraction/ExtractionInterface";
 import {QualityAssessmentInterface} from "@/components/quality/QualityAssessmentInterface";
@@ -297,7 +297,7 @@ export default function ProjectView() {
         return <QualityAssessmentInterface projectId={projectId || ''} />;
 
       case 'protocol':
-        return <ProjectProtocol projectId={projectId || ''} />;
+        return <ProtocolPage key={projectId} projectId={projectId || ''} projectName={project.name} />;
 
       case 'settings':
         return <ProjectSettings projectId={projectId || ''} />;

@@ -6,6 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {Profiler, type ReactNode} from 'react';
+import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -83,7 +84,9 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
   }
   render(
     <QueryClientProvider client={queryClient}>
-      <Harness />
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);

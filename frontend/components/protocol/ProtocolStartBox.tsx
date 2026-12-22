@@ -1,0 +1,76 @@
+import {zodResolver} from '@hookform/resolvers/zod';
+import {useForm} from 'react-hook-form';
+import {z} from 'zod';
+
+import {Button} from '@/components/ui/button';
+import {Label} from '@/components/ui/label';
+import {Textarea} from '@/components/ui/textarea';
+import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {t} from '@/lib/copy';
+
+/** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
+const LIMIT = 4000;
+
+const schema = z.object({
+  question: z.string().superRefine((value, ctx) => {
+    if (value.length > LIMIT) ctx.addIssue({code: 'custom', message: t('protocolStart', 'limit').replace('{{n}}', value.length.toLocaleString('en-US'))});
+  }),
+});
+type StartForm = z.infer<typeof schema>;
+
+const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
+
+/** What a manager sees while nothing is written: one question, then the document. */
+export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
+  const form = useForm<StartForm>({resolver: zodResolver(schema), defaultValues: {question: ''}, mode: 'onChange'});
+  const error = form.formState.errors.question?.message;
+  const submit = form.handleSubmit(({question}) => doc.start(question));
+
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-16">
+      <div className="space-y-1.5">
+        <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
+        <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'hint')}</p>
+      </div>
+      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="protocol-start-question" className="sr-only">
+            {t('protocolStart', 'label')}
+          </Label>
+          <Textarea
+            id="protocol-start-question"
+            className="min-h-32"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'protocol-start-error' : undefined}
+            {...form.register('question')}
+          />
+          {error && (
+            <p id="protocol-start-error" role="alert" className="text-[13px] text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'examplesLabel')}</p>
+          <div className="flex flex-col items-start gap-1">
+            {EXAMPLES.map((example) => (
+              <Button
+                key={example}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto justify-start whitespace-normal py-1.5 text-left font-normal"
+                onClick={() => form.setValue('question', t('protocolStart', example), {shouldValidate: true})}
+              >
+                {t('protocolStart', example)}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <Button type="submit" size="sm" disabled={error !== undefined}>
+          {t('protocolStart', 'fillMyself')}
+        </Button>
+      </form>
+    </div>
+  );
+}

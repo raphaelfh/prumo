@@ -244,7 +244,12 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       return refused ? transmit(refused.note) : 'kept';
     });
 
-  const loadLatest = () => exclusive(false, false, 'loadLatestFailed', () => reload(edits()));
+  const loadLatest = () =>
+    exclusive(false, false, 'loadLatestFailed', async () => {
+      const loaded = await reload(edits());
+      if (!loaded) toast.error(t('protocolFields', 'loadLatestFailed'));
+      return loaded;
+    });
 
   const restore = (number: number, shownBase: number) =>
     exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', 'restoreFailed', async () => {

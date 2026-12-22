@@ -43,6 +43,18 @@ export const protocol = {
     changeStage: '{{phase}}: {{from}} to {{to}}',
     exclusionNotice: 'Decisions already made keep the reason as it was worded.',
 
+    // The page
+    readOnlyNote: 'Only project managers can edit the protocol. You can read it, copy it and export it.',
+    loadFailed: 'Could not load the protocol.',
+    clashLead: 'Someone else changed these fields since you opened the page:',
+    clashLoadLatest: 'Load latest',
+    clashKeepMine: 'Keep mine',
+    refusedLead: 'These fields were refused. Fix them and save again:',
+    headerNothingMissing: 'Nothing missing',
+    headerMore: 'More actions',
+    versionsButton: 'Versions',
+    versionsButtonAt: 'Versions, v{{n}}',
+
     // Versions
     versionsTitle: 'Versions',
     versionsDescription: 'Every saved change is kept. Restoring makes a new version, so nothing is lost.',

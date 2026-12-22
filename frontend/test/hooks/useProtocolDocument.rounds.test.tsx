@@ -463,7 +463,7 @@ describe('useProtocolDocument, fix round', () => {
     await act(async () => {
       expect(await h.result.current.doc.loadLatest()).toBe(false);
     });
-    expect(toast.error).toHaveBeenCalledWith('Could not load the latest protocol');
+    expect(toast.error).toHaveBeenCalledWith('Could not load the latest text. Your edits are kept.');
     expect(toast.error).not.toHaveBeenCalledWith('Could not save the protocol');
     expect(h.result.current.doc.saving).toBe(false);
   });
