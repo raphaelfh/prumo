@@ -13,7 +13,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {formatTimestamp} from '@/lib/format-date';
 import {diffDocuments, removesExclusion, type FieldChange} from '@/lib/protocol/changes';
-import {fieldLabel, isFieldKey, readValue, type ProtocolVersionRead} from '@/lib/protocol/fields';
+import {fieldLabel, isFieldKey, PROTOCOL_FIELDS, readValue, type ProtocolFieldKey, type ProtocolVersionRead} from '@/lib/protocol/fields';
 import {versionEntries} from '@/lib/protocol/versionGroups';
 import {cn} from '@/lib/utils';
 import type {ProtocolVersionDetail} from '@/services/protocolService';
@@ -75,12 +75,25 @@ function whoOf(version: ProtocolVersionRead): string | null {
   }
 }
 
-/** What changed, in the page's words: the first few fields, then how many more. */
+const PAGE_ORDER = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
+
+/**
+ * What changed, in the page's words. What decides who is included, the eligibility section, is named
+ * first and is never folded into "and n more"; the other fields follow in page order, and only they fold.
+ */
 function fieldsOf(versions: ProtocolVersionRead[], labels: Record<string, string>): string | null {
-  const names = [...new Set(versions.flatMap((version) => version.changed_fields).filter(isFieldKey).map((key) => fieldLabel(key, labels)))];
-  if (names.length === 0) return null;
-  const shown = names.slice(0, FIELDS_SHOWN).join(', ');
-  const fields = names.length > FIELDS_SHOWN ? fill(t('protocol', 'versionChangedMore'), {fields: shown, n: String(names.length - FIELDS_SHOWN)}) : shown;
+  const keys = new Set(versions.flatMap((version) => version.changed_fields).filter(isFieldKey));
+  const changed = PAGE_ORDER.filter((key) => keys.has(key));
+  const eligibility = changed.filter((key) => PROTOCOL_FIELDS[key].section === 'eligibility');
+  const rest = changed.filter((key) => PROTOCOL_FIELDS[key].section !== 'eligibility');
+  const named = (list: ProtocolFieldKey[]) => [...new Set(list.map((key) => fieldLabel(key, labels)))];
+  const first = named(eligibility);
+  const others = named(rest);
+  if (first.length + others.length === 0) return null;
+  const room = Math.max(0, FIELDS_SHOWN - first.length);
+  const shown = [...first, ...others.slice(0, room)].join(', ');
+  const hidden = others.length - room;
+  const fields = hidden > 0 ? fill(t('protocol', 'versionChangedMore'), {fields: shown, n: String(hidden)}) : shown;
   return fill(t('protocol', 'versionChanged'), {fields});
 }
 

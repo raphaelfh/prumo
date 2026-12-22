@@ -506,8 +506,25 @@ describe('VersionsDialog', () => {
       mount();
       await loaded();
       const group = row(/3 writes/);
-      expect(within(group).getByText(/Changed: Condition, Rationale, Keywords and 1 more/)).toBeInTheDocument();
+      expect(within(group).getByText(/Changed: Title, Condition, Rationale and 1 more/)).toBeInTheDocument();
       expect(within(group).getByText(/Dec 1, 2026, 10:00 AM UTC to Dec 1, 2026, 10:10 AM UTC/)).toBeInTheDocument();
+    });
+
+    it('names eligibility fields first and never folds one into "and n more"', async () => {
+      const eligibility = ['picots.population.description', 'picots.outcomes.inclusion', 'study_design.types', 'eligibility_criteria.exclusion'];
+      const mixed = version(6, {changed_fields: ['review_title', 'condition_studied', 'review_rationale', 'review_keywords', ...eligibility]});
+      const only = version(5, {changed_fields: [...eligibility, 'picots.timing.description']});
+      const g2 = version(4, {origin: 'agent', agent_connection_id: 'c9', changed_fields: ['review_title', 'condition_studied', 'review_rationale']});
+      const g1 = version(3, {origin: 'agent', agent_connection_id: 'c9', created_at: at(9, 4), changed_fields: ['picots.index_models.description', 'review_keywords']});
+      mount({history: [mixed, only, g2, g1]});
+      await loaded();
+      const text = within(row(/^v6\b/)).getByText(/^Changed:/).textContent as string;
+      const shown = text.replace(/ and \d+ more$/, '');
+      for (const label of ['Population', 'Out: Include', 'Study designs', 'Exclude']) expect(shown).toContain(label);
+      expect(shown).not.toContain('Title'); // the others fold, the eligibility fields do not
+      expect(text).toMatch(/ and 4 more$/); // the four that are not eligibility
+      // all eligibility fields: nothing to fold
+      expect(within(row(/^v5\b/)).getByText(/^Changed:/).textContent).not.toMatch(/more/);
     });
 
     it('moves focus into the restore view, and back to the Restore button on Cancel', async () => {
