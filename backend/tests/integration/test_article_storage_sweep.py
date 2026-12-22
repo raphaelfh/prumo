@@ -18,6 +18,7 @@ from structlog.testing import capture_logs
 
 from app.infrastructure.storage.base import StorageError, StorageObjectInfo
 from app.services.article_storage_sweep_service import (
+    cleanup_deleted_articles_objects,
     is_app_generated_name,
     sweep_unregistered_objects,
 )
@@ -206,17 +207,33 @@ async def test_only_this_articles_prefix_is_listed(db_session: AsyncSession) -> 
     assert storage.deleted == []
 
 
-async def test_a_row_of_another_article_does_not_protect_this_articles_object(
-    db_session: AsyncSession,
-) -> None:
-    """The registered-key read is scoped to the article: it is not a bucket-wide lookup."""
+async def test_a_row_of_another_article_protects_the_object(db_session: AsyncSession) -> None:
+    """ANY row keeps an object: a legacy row of another article may point into this folder.
+
+    The read is unscoped on purpose; it can only keep files.
+    """
     pid, aid = await _article(db_session)
     _, other = await _article(db_session)
     prefix = f"{pid}/{aid}/"
     await _register(db_session, pid, other, prefix + OLD_NAME)
-    storage = FakeStorage({prefix: [_obj(OLD_NAME)]})
+    storage = FakeStorage({prefix: [_obj(OLD_NAME), _obj(UUID_NAME)]})
     await _sweep(db_session, storage, pid, aid)
-    assert storage.deleted == [prefix + OLD_NAME]
+    assert storage.deleted == [prefix + UUID_NAME]
+
+
+async def test_the_sweep_stops_when_the_article_is_not_in_that_project(
+    db_session: AsyncSession,
+) -> None:
+    pid, aid = await _article(db_session)
+    storage = FakeStorage(
+        {f"{pid}/{aid}/": [_obj(OLD_NAME)], f"{SEED.secondary_project}/{aid}/": [_obj(OLD_NAME)]}
+    )
+    with capture_logs() as logs:
+        await _sweep(db_session, storage, SEED.secondary_project, aid)
+        await _sweep(db_session, storage, pid, uuid4())
+    assert storage.listed == []
+    assert storage.deleted == []
+    assert [e["event"] for e in logs] == ["article_storage_sweep_skipped"] * 2
 
 
 async def test_a_storage_listing_error_is_logged_and_never_raised(db_session: AsyncSession) -> None:
@@ -258,3 +275,66 @@ async def test_a_failed_removal_is_reported_not_raised(db_session: AsyncSession)
     result = await _sweep(db_session, storage, pid, aid)
     assert result.removed == ()
     assert result.failed == (prefix + OLD_NAME,)
+
+
+# --- the cleanup that follows an article delete: no age rule, but the article must be gone ---
+
+
+async def _cleanup(db: AsyncSession, storage: FakeStorage, pid: UUID, ids: list[UUID]):
+    return await cleanup_deleted_articles_objects(
+        db,
+        storage,
+        project_id=pid,
+        article_ids=ids,  # type: ignore[arg-type]
+    )
+
+
+async def test_cleanup_removes_generated_leftovers_of_a_gone_article_whatever_their_age(
+    db_session: AsyncSession,
+) -> None:
+    pid, gone = SEED.primary_project, uuid4()
+    prefix = f"{pid}/{gone}/"
+    storage = FakeStorage(
+        {prefix: [_obj(OLD_NAME, YOUNG), _obj(UUID_NAME, None), _obj("Smith 2020.pdf")]}
+    )
+    await _cleanup(db_session, storage, pid, [gone])
+    assert storage.deleted == [prefix + OLD_NAME, prefix + UUID_NAME]
+
+
+async def test_cleanup_keeps_a_key_that_still_has_a_row_anywhere(db_session: AsyncSession) -> None:
+    pid, gone = SEED.primary_project, uuid4()
+    _, holder = await _article(db_session)
+    prefix = f"{pid}/{gone}/"
+    await _register(db_session, pid, holder, prefix + OLD_NAME)
+    storage = FakeStorage({prefix: [_obj(OLD_NAME), _obj(UUID_NAME)]})
+    await _cleanup(db_session, storage, pid, [gone])
+    assert storage.deleted == [prefix + UUID_NAME]
+
+
+async def test_cleanup_skips_an_article_whose_row_still_exists(db_session: AsyncSession) -> None:
+    pid, alive = await _article(db_session)
+    storage = FakeStorage({f"{pid}/{alive}/": [_obj(OLD_NAME)]})
+    with capture_logs() as logs:
+        await _cleanup(db_session, storage, pid, [alive])
+    assert storage.listed == []
+    assert storage.deleted == []
+    assert [e["event"] for e in logs] == ["article_storage_cleanup_skipped"]
+
+
+async def test_cleanup_swallows_a_storage_error_and_goes_on_with_the_next_article(
+    db_session: AsyncSession,
+) -> None:
+    pid, first, second = SEED.primary_project, uuid4(), uuid4()
+    storage = FakeStorage({f"{pid}/{second}/": [_obj(OLD_NAME)]})
+    real = storage.list_objects
+
+    async def flaky(bucket: str, prefix: str, **kw: object) -> list[StorageObjectInfo]:
+        if prefix.endswith(f"{first}/"):
+            raise StorageError("down", bucket, prefix)
+        return await real(bucket, prefix, **kw)
+
+    storage.list_objects = flaky  # type: ignore[method-assign]
+    with capture_logs() as logs:
+        await _cleanup(db_session, storage, pid, [first, second])
+    assert storage.deleted == [f"{pid}/{second}/{OLD_NAME}"]
+    assert "article_storage_cleanup_failed" in [e["event"] for e in logs]

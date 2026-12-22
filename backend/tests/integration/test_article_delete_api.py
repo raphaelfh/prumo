@@ -10,7 +10,7 @@ the rows are gone and committed.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -44,7 +44,6 @@ def supabase(request: pytest.FixtureRequest) -> Iterator[MagicMock]:
         if name.startswith("client_as_"):
             request.getfixturevalue(name)
     mock = MagicMock()
-    mock.storage.from_.return_value.list.return_value = []  # no leftovers in any folder
     app.dependency_overrides[get_supabase] = lambda: mock
     yield mock
     app.dependency_overrides.pop(get_supabase, None)
@@ -282,50 +281,43 @@ async def test_schema_bounds(client_as_manager: AsyncClient, ids: list[str]) -> 
     assert res.status_code == 422, res.text
 
 
-async def test_unregistered_generated_objects_in_the_folder_are_removed_too(
-    db_session: AsyncSession, client_as_manager: AsyncClient, supabase: MagicMock
+@pytest.fixture(autouse=True)
+def cleanup_enqueue() -> Iterator[MagicMock]:
+    with patch("app.api.v1.endpoints.article_delete.enqueue_deleted_article_cleanup") as enqueue:
+        yield enqueue
+
+
+async def test_leftovers_are_queued_after_the_commit_and_no_folder_is_listed_in_the_request(
+    db_session: AsyncSession,
+    client_as_manager: AsyncClient,
+    supabase: MagicMock,
+    cleanup_enqueue: MagicMock,
 ) -> None:
-    """No age rule: the article is gone. Human-named objects stay (shape rule)."""
-    article_id = uuid4()
-    prefix = f"{SEED.primary_project}/{article_id}/"
-    registered = f"{prefix}1700000000000-reg123456.pdf"
-    leftover = f"{prefix}1700000000001-lost12345.pdf"
-    young = f"{prefix}{'ab' * 16}.pdf"
-    await _insert_article_with_id(db_session, article_id, registered)
-    supabase.storage.from_.return_value.list.return_value = [
-        {"name": "1700000000000-reg123456.pdf", "id": "1", "created_at": "2099-01-01T00:00:00Z"},
-        {"name": "1700000000001-lost12345.pdf", "id": "2", "created_at": None},
-        {"name": f"{'ab' * 16}.pdf", "id": "3", "created_at": "2099-01-01T00:00:00Z"},
-        {"name": "Smith 2020.pdf", "id": "4", "created_at": None},
-        {"name": "sub", "id": None},
-    ]
+    first = await _insert_article(db_session)
+    second = await _insert_article(db_session)
 
     res = await client_as_manager.post(
-        _URL.format(pid=SEED.primary_project), json=_body(article_id)
+        _URL.format(pid=SEED.primary_project), json=_body(first, second)
     )
 
     assert res.status_code == 200, res.text
-    assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
-    assert supabase.storage.from_.return_value.list.call_args.args[0] == prefix.rstrip("/")
-    removed = [c.args[0] for c in _remove(supabase).call_args_list]
-    assert removed[0] == [registered]
-    assert sorted(removed[1]) == sorted([registered, leftover, young])
+    supabase.storage.from_.return_value.list.assert_not_called()
+    cleanup_enqueue.assert_called_once()
+    kwargs = cleanup_enqueue.call_args.kwargs
+    assert kwargs["project_id"] == SEED.primary_project
+    assert sorted(kwargs["article_ids"]) == sorted([first, second])
 
 
-async def test_a_leftover_listing_failure_keeps_the_delete_successful(
-    db_session: AsyncSession, client_as_manager: AsyncClient, supabase: MagicMock
+async def test_a_refused_delete_queues_no_cleanup(
+    db_session: AsyncSession,
+    client_as_manager: AsyncClient,
+    supabase: MagicMock,
+    cleanup_enqueue: MagicMock,
 ) -> None:
-    article_id = await _insert_article(db_session)
-    supabase.storage.from_.return_value.list.side_effect = RuntimeError("storage down")
-
-    with capture_logs() as logs:
-        res = await client_as_manager.post(
-            _URL.format(pid=SEED.primary_project), json=_body(article_id)
-        )
-
-    assert res.status_code == 200, res.text
-    assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
-    assert [e["event"] for e in logs if e["event"].startswith("article_storage")] == [
-        "article_storage_leftover_failed"
-    ]
-    assert await _count(db_session, "articles", "id", article_id) == 0
+    del supabase  # installed for its dependency override
+    own = await _insert_article(db_session)
+    res = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(own, uuid4())
+    )
+    assert res.status_code == 404, res.text
+    cleanup_enqueue.assert_not_called()

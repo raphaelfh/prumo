@@ -10,18 +10,22 @@ chooses keeping over removing:
 - An object goes only if its name has a shape this app generates (``APP_NAME_SHAPES``).
   Anything else, such as a legacy Zotero key made from a human filename, stays:
   Unicode normalisation could make a registered key of that kind look unregistered.
-- The registered keys are read AFTER the listing, so a registration that landed in
-  between is seen.
+- ANY ``article_files`` row holding the exact key protects it, whichever article or
+  project the row belongs to (a legacy row can point into this folder). The keys are
+  read AFTER the listing, so a registration that landed in between is seen.
 - :func:`sweep_unregistered_objects` also needs the object to be older than
   ``MIN_AGE`` by storage's own ``created_at``; a missing or unreadable timestamp
   keeps it. :func:`remove_generated_objects` (an article that no longer exists)
   has no age rule.
+- The sweep stops unless the article exists in that project. The leftover cleanup
+  after a delete runs only for an article whose row is gone at that moment.
 - Any storage or database error is logged and ends the sweep; nothing is raised.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -32,13 +36,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.infrastructure.storage import StorageAdapter
 from app.infrastructure.storage.base import StorageObjectInfo
-from app.models.article import ArticleFile
+from app.models.article import Article, ArticleFile
 
 logger = get_logger(__name__)
 
 ARTICLES_BUCKET = "articles"
 MIN_AGE = timedelta(hours=24)
 _LOG_KEYS_PER_EVENT = 1000
+# Articles per cleanup task after a bulk delete. Each costs one folder listing, one
+# registered-key read and one removal: budgeted at 1.5 s, 100 articles are 150 s, inside
+# the task's 240 s soft limit (storage_sweep_tasks). 10,000 deleted articles = 100 tasks.
+CLEANUP_BATCH = 100
 
 # The file names this app writes under ``{project}/{article}/``, all ASCII on purpose.
 #  - browser, current: ``generateStorageKey`` (frontend/lib/file-validation.ts):
@@ -62,6 +70,16 @@ class SweepResult:
     candidates: int = 0
     removed: tuple[str, ...] = ()
     failed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CleanupResult:
+    """What a cleanup batch did, in counts."""
+
+    articles: int
+    skipped: int
+    removed: int
+    failed: int
 
 
 def is_app_generated_name(name: str) -> bool:
@@ -92,16 +110,15 @@ def _generated_keys(
     ]
 
 
-async def _registered_among(
-    db: AsyncSession, *, project_id: UUID, article_id: UUID, keys: list[str]
-) -> set[str]:
-    """The ``keys`` an ``article_files`` row of this article holds right now (exact match)."""
+async def _registered_among(db: AsyncSession, *, keys: list[str]) -> set[str]:
+    """The ``keys`` any ``article_files`` row holds right now (exact match).
+
+    Deliberately NOT scoped to an article or project (the one read here that is not):
+    it only ever KEEPS objects and hands nothing to a client, and a legacy row of
+    another article can point into this folder, so any row at all protects the object.
+    """
     rows = await db.execute(
-        select(ArticleFile.storage_key).where(
-            ArticleFile.article_id == article_id,
-            ArticleFile.project_id == project_id,
-            ArticleFile.storage_key.in_(keys),
-        )
+        select(ArticleFile.storage_key).where(ArticleFile.storage_key.in_(keys))
     )
     return set(rows.scalars())
 
@@ -138,15 +155,24 @@ async def sweep_unregistered_objects(
     prefix = f"{project_id}/{article_id}/"
     cutoff = (now or datetime.now(UTC)) - MIN_AGE
     try:
+        in_project = await db.execute(
+            select(Article.id).where(Article.id == article_id, Article.project_id == project_id)
+        )
+        if in_project.scalar_one_or_none() is None:
+            logger.warning(
+                "article_storage_sweep_skipped",
+                reason="article_not_in_project",
+                project_id=str(project_id),
+                article_id=str(article_id),
+            )
+            return SweepResult()
         objects = await storage.list_objects(ARTICLES_BUCKET, prefix)
         candidates = _generated_keys(prefix, objects, cutoff=cutoff)
         if not candidates:
             result = SweepResult(listed=len(objects))
         else:
             # Read AFTER the listing: a registration that landed in between is seen here.
-            registered = await _registered_among(
-                db, project_id=project_id, article_id=article_id, keys=candidates
-            )
+            registered = await _registered_among(db, keys=candidates)
             doomed = [key for key in candidates if key not in registered]
             failed = await storage.delete_many(ARTICLES_BUCKET, doomed) if doomed else []
             result = SweepResult(
@@ -170,45 +196,93 @@ async def sweep_unregistered_objects(
     return result
 
 
-async def remove_generated_objects(
-    storage: StorageAdapter, *, project_id: UUID, article_id: UUID
-) -> SweepResult:
-    """Remove every app-generated object left in a DELETED article's folder.
+async def cleanup_deleted_articles_objects(
+    db: AsyncSession, storage: StorageAdapter, *, project_id: UUID, article_ids: Sequence[UUID]
+) -> CleanupResult:
+    """Remove the app-generated leftovers in the folders of articles that were deleted.
 
-    No age rule and no row check: the article and its rows are gone, so nothing can
-    register these objects any more. The name shape rule still applies. Never raises.
+    No age rule, because the article is gone; but an article whose row exists at this
+    moment is skipped (it may have been restored or never deleted), and any key a row
+    still holds anywhere is kept. A failure on one folder is logged and the next one
+    goes on. Never raises.
     """
-    prefix = f"{project_id}/{article_id}/"
-    try:
-        objects = await storage.list_objects(ARTICLES_BUCKET, prefix)
-        doomed = _generated_keys(prefix, objects, cutoff=None)
-        failed = await storage.delete_many(ARTICLES_BUCKET, doomed) if doomed else []
-        result = SweepResult(
-            listed=len(objects),
-            candidates=len(doomed),
-            removed=tuple(key for key in doomed if key not in set(failed)),
-            failed=tuple(failed),
-        )
-    except Exception as exc:
-        logger.warning(
-            "article_storage_leftover_failed",
-            project_id=str(project_id),
-            article_id=str(article_id),
-            error=str(exc),
-        )
-        return SweepResult()
-    if result.removed or result.failed:
-        _log_sweep(
-            "article_storage_leftover",
-            project_id=project_id,
-            article_id=article_id,
-            result=result,
-        )
-    return result
+    skipped = removed = failed = 0
+    for article_id in article_ids:
+        prefix = f"{project_id}/{article_id}/"
+        try:
+            exists = await db.execute(select(Article.id).where(Article.id == article_id))
+            if exists.scalar_one_or_none() is not None:
+                skipped += 1
+                logger.warning(
+                    "article_storage_cleanup_skipped",
+                    reason="article_exists",
+                    project_id=str(project_id),
+                    article_id=str(article_id),
+                )
+                continue
+            objects = await storage.list_objects(ARTICLES_BUCKET, prefix)
+            candidates = _generated_keys(prefix, objects, cutoff=None)
+            held = await _registered_among(db, keys=candidates) if candidates else set()
+            doomed = [key for key in candidates if key not in held]
+            not_removed = await storage.delete_many(ARTICLES_BUCKET, doomed) if doomed else []
+            result = SweepResult(
+                listed=len(objects),
+                candidates=len(candidates),
+                removed=tuple(key for key in doomed if key not in set(not_removed)),
+                failed=tuple(not_removed),
+            )
+        except Exception as exc:
+            failed += 1
+            logger.warning(
+                "article_storage_cleanup_failed",
+                project_id=str(project_id),
+                article_id=str(article_id),
+                error=str(exc),
+            )
+            continue
+        removed += len(result.removed)
+        failed += len(result.failed)
+        if result.removed or result.failed:
+            _log_sweep(
+                "article_storage_cleanup",
+                project_id=project_id,
+                article_id=article_id,
+                result=result,
+            )
+    return CleanupResult(articles=len(article_ids), skipped=skipped, removed=removed, failed=failed)
 
 
 def enqueue_storage_sweep(*, project_id: UUID, article_id: UUID) -> None:
-    """Queue the sweep of one article's folder; raises whatever the broker raises."""
+    """Queue the sweep of one article's folder; raises whatever the broker raises.
+
+    ``retry=False``: kombu's default publish retry would hold the request for seconds
+    when the broker is down, and the caller drops the failure anyway.
+    """
     from app.worker.tasks.storage_sweep_tasks import sweep_unregistered_objects_task
 
-    sweep_unregistered_objects_task.delay(str(project_id), str(article_id))
+    sweep_unregistered_objects_task.apply_async(
+        args=(str(project_id), str(article_id)), retry=False
+    )
+
+
+def enqueue_deleted_article_cleanup(*, project_id: UUID, article_ids: Sequence[UUID]) -> None:
+    """Queue the leftover cleanup of deleted articles, ``CLEANUP_BATCH`` per task.
+
+    Best effort and never raises: the first failed publish (a broker outage) is logged
+    and ends the queuing, the objects that were not queued stay in storage.
+    """
+    from app.worker.tasks.storage_sweep_tasks import cleanup_deleted_articles_task
+
+    for start in range(0, len(article_ids), CLEANUP_BATCH):
+        batch = [str(a) for a in article_ids[start : start + CLEANUP_BATCH]]
+        try:
+            cleanup_deleted_articles_task.apply_async(args=(str(project_id), batch), retry=False)
+        except Exception as exc:
+            logger.warning(
+                "article_storage_cleanup_enqueue_failed",
+                project_id=str(project_id),
+                queued=start,
+                total=len(article_ids),
+                error=str(exc),
+            )
+            return
