@@ -157,8 +157,8 @@ export function ListDetailSplitShell({
         key="list"
         id={`${idPrefix}-list`}
         elementRef={listEl}
-        defaultSize={panelOpen ? '55%' : '100%'}
-        minSize={isMaximized ? '0%' : '35%'}
+        defaultSize={panelOpen ? (belowDesktop ? '40%' : '55%') : '100%'}
+        minSize={isMaximized ? '0%' : belowDesktop ? '20%' : '35%'}
         hidden={isMaximized || undefined}
       >
         {/* The tab is full-bleed (no page gutter), so the list owns a minimal
@@ -173,9 +173,11 @@ export function ListDetailSplitShell({
           id={`${idPrefix}-panel`}
           elementRef={panelElRef}
           tabIndex={-1}
-          defaultSize="45%"
+          // Stacked (phone / tablet) the panel is the work surface: record, PDF and the decision
+          // bar share it, so it opens taller and may take most of the screen.
+          defaultSize={belowDesktop ? '60%' : '45%'}
           minSize={isMaximized ? '100%' : '30%'}
-          maxSize={isMaximized ? '100%' : '65%'}
+          maxSize={isMaximized ? '100%' : belowDesktop ? '80%' : '65%'}
           data-maximized={isMaximized || undefined}
         >
           {panel}

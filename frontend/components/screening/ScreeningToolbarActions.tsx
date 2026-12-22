@@ -37,6 +37,7 @@ interface EnrollAllButtonProps {
   label: string;
   disabled?: boolean;
   size?: 'sm' | 'default';
+  variant?: 'default' | 'outline';
   className?: string;
 }
 
@@ -45,7 +46,7 @@ interface EnrollAllButtonProps {
  * outcome. Open duplicate pairs get one "Enroll anyway?" prompt first; the
  * check is advisory, so a failed duplicates read enrolls directly.
  */
-export function EnrollAllButton({projectId, label, disabled = false, size, className}: EnrollAllButtonProps) {
+export function EnrollAllButton({projectId, label, disabled = false, size, variant, className}: EnrollAllButtonProps) {
   const enroll = useEnrollArticles(projectId);
   const queryClient = useQueryClient();
   const [, setSearchParams] = useSearchParams();
@@ -93,6 +94,7 @@ export function EnrollAllButton({projectId, label, disabled = false, size, class
     <>
       <Button
         size={size}
+        variant={variant}
         className={className}
         onClick={onClick}
         disabled={disabled || checking || enroll.isPending}

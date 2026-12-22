@@ -67,7 +67,7 @@ function RowCheckbox({row, checked, onToggleRow}: {
         onToggleRow(row, {shiftKey: event.shiftKey});
       }}
       aria-label={t('screening', 'selectRecord').replace('{{title}}', row.title)}
-      className="h-3.5 w-3.5 rounded-sm"
+      className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-[15px]"
     />
   );
 }
@@ -117,7 +117,7 @@ export function ScreeningRecordTable({
               checked={allChecked ? true : checkedVisible > 0 ? 'indeterminate' : false}
               onCheckedChange={toggleAll}
               aria-label={t('screening', 'selectAllRecords')}
-              className="h-3.5 w-3.5 rounded-sm"
+              className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-[15px]"
             />
           </TableHead>
           <TableHead className={HEAD_CLASS}>{t('screening', 'columnTitle')}</TableHead>

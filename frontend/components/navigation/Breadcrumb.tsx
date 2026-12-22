@@ -20,6 +20,7 @@
  */
 import React from 'react';
 import {ChevronRight, Info} from 'lucide-react';
+import {cn} from '@/lib/utils';
 import {useLocation} from 'react-router';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {TruncatedText} from '@/components/runs/header/TruncatedText';
@@ -77,14 +78,19 @@ export const AppBreadcrumb: React.FC = () => {
       ) : (
         // The ancestor gives way first: capped on a narrow bar so the current page keeps its name.
         <TruncatedText
-          className="max-w-[7rem] text-header-title font-medium text-foreground @[34rem]/headerbar:max-w-none"
+          className={cn(
+            'max-w-[7rem] text-header-title font-medium text-foreground @[34rem]/headerbar:max-w-none',
+            // With a section crumb beside it, the project folds to sr-only on a compact bar: a
+            // 2-letter stub is no name, and the current section is what the bar is for.
+            projectId !== null && activeSection !== null && 'sr-only @[34rem]/headerbar:not-sr-only',
+          )}
           text={root.text}
         />
       )}
 
       {projectId !== null && activeSection !== null && (
         <>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" aria-hidden="true" />
+          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/50 @[34rem]/headerbar:block" aria-hidden="true" />
           <TruncatedText
             className="shrink-0 text-header-title text-muted-foreground"
             text={tabIdToLabel[activeSection] ?? ''}

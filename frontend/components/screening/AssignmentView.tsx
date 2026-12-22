@@ -303,7 +303,7 @@ export function AssignmentView({
         </div>
       </div>
       {canDecide && (
-        <div className="shrink-0 border-t border-border/40 bg-background px-4 py-3">
+        <div className="shrink-0 border-t border-border/40 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className={cn('mx-auto flex w-full flex-col gap-2', columnWidth)}>
             <DecisionNote form={noteForm} disabled={busy} />
             <DecisionButtons
