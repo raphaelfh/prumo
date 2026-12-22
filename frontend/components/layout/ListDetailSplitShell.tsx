@@ -26,7 +26,7 @@ import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
 import {Button} from '@/components/ui/button';
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useIsBelowDesktop, useIsNarrow} from '@/hooks/use-mobile';
+import {useIsBelowDesktop, useIsPhone} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import {type Binding, isDialogOpen, isTypingTarget, useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
@@ -74,7 +74,7 @@ export function ListDetailSplitShell({
   onClearChecked,
 }: ListDetailSplitShellProps) {
   const belowDesktop = useIsBelowDesktop();
-  const narrow = useIsNarrow();
+  const phone = useIsPhone();
   const controlled = controlledMaximized !== undefined;
   const [localMaximized, setLocalMaximized] = useState(false);
   // Uncontrolled: a closed panel is never maximized, whichever path closed it
@@ -157,13 +157,13 @@ export function ListDetailSplitShell({
     const closed = wasOpen.current && !panelOpen;
     const opened = !wasOpen.current && panelOpen;
     wasOpen.current = panelOpen;
-    if (!narrow) return;
+    if (!phone) return;
     if (opened) panelElRef.current?.focus();
     if (!closed) return;
     const cursorRow = listEl.current?.querySelector<HTMLElement>('[data-cursor] button:not([role="checkbox"])');
     const target = cursorRow ?? (lastListFocus.current?.isConnected ? lastListFocus.current : null);
     target?.focus();
-  }, [panelOpen, narrow]);
+  }, [panelOpen, phone]);
 
   useSetHeaderActions(
     <PanelToggleButton
@@ -179,7 +179,7 @@ export function ListDetailSplitShell({
   // remounts (list state survives). The list and handle are hidden with the
   // `hidden` attribute: Tailwind's preflight makes it `display: none
   // !important`, which beats the panel's inline `display: flex`.
-  if (narrow) {
+  if (phone) {
     return (
       <div className="relative h-full min-h-0">
         <div

@@ -29,6 +29,15 @@ export function useIsNarrow() {
   return useMediaQuery(`(max-width: ${NARROW_BREAKPOINT - 1}px)`);
 }
 
+/**
+ * True on a phone in EITHER orientation: narrow, or touch with a short viewport
+ * (a phone on its side). A layout that mounts a different tree on a phone keys on
+ * this, so turning the phone does not remount it and drop an unsaved edit.
+ */
+export function useIsPhone() {
+  return useMediaQuery(`(max-width: ${NARROW_BREAKPOINT - 1}px), (max-height: 500px) and (pointer: coarse)`);
+}
+
 /** Tailwind lg (1024px). Below it the docked split is not viable and the
  *  articles panel falls back to an overlay sheet. */
 const DESKTOP_BREAKPOINT = 1024;

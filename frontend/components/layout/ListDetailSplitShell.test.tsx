@@ -7,7 +7,7 @@
  * matchMedia: frontend/test/setup.ts stubs `matches: false` for every query,
  * so each test picks desktop or narrow explicitly.
  */
-import {createEvent, fireEvent, render, screen} from '@testing-library/react';
+import {act, createEvent, fireEvent, render, screen} from '@testing-library/react';
 import {type ReactNode, useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -426,6 +426,38 @@ describe('ListDetailSplitShell one pane on a phone', () => {
         expect(document.querySelector('[role="separator"]')).toBeNull();
         expect(list()).toHaveAttribute('inert');
         expect(list()).toHaveClass('invisible');
+    });
+
+    it('turning the phone on its side keeps the same pane mounted, so an unsaved edit survives', () => {
+        let landscape = false;
+        const listeners = new Set<() => void>();
+        // Evaluates the real query: 390x844 upright, 844x390 on its side, coarse pointer.
+        const evaluate = (query: string) => {
+            const [w, h] = landscape ? [844, 390] : [390, 844];
+            return query.split(',').some((part) => part.split(' and ').every((term) => {
+                const m = /\((max|min)-(width|height): (\d+)px\)/.exec(term);
+                if (!m) return term.includes('pointer: coarse');
+                const value = m[2] === 'width' ? w : h;
+                return m[1] === 'max' ? value <= Number(m[3]) : value >= Number(m[3]);
+            }));
+        };
+        Object.defineProperty(window, 'matchMedia', {
+            writable: true,
+            value: (query: string) => ({
+                get matches() { return evaluate(query); },
+                media: query,
+                addEventListener: (_: string, cb: () => void) => listeners.add(cb),
+                removeEventListener: (_: string, cb: () => void) => listeners.delete(cb),
+            }),
+        });
+        render(<Harness initialOpen/>);
+        const before = panelEl();
+        expect(before).not.toBeNull();
+
+        act(() => { landscape = true; listeners.forEach((cb) => cb()); });
+
+        expect(panelEl()).toBe(before);
+        expect(screen.getByRole('button', {name: 'Back to list'})).toBeInTheDocument();
     });
 
     it('shows only the list while no record is open', () => {
