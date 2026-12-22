@@ -1,8 +1,10 @@
 /**
- * The question asked before unsaved edits are lost. Mounted once in AppShell;
- * open while an exit waits in the leave guard store.
+ * What stands between unsaved work and an exit: the question, and the browser's own one for a
+ * closing or reloading tab. Mounted once, above every route, so a question is visible wherever it is
+ * asked (the full-screen run pages have no AppShell).
  */
-import React from 'react';
+import React, {useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,15 +16,50 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {confirmLeave, keepEditing} from '@/hooks/useLeaveGuard';
+import {confirmLeave, forgetExit} from '@/hooks/useLeaveGuard';
+import {useShellLocation} from '@/hooks/useShellLocation';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
+import {useAnyStartText} from '@/stores/protocolStartText';
 import {t} from '@/lib/copy';
 
+/** What the waiting exit would lose, in words; null when it would lose nothing. */
+function lossText(edits: boolean, text: boolean): string | null {
+  if (edits && text) return t('layout', 'leaveLosesBoth');
+  if (edits) return t('layout', 'leaveLosesEdits');
+  return text ? t('layout', 'leaveLosesText') : null;
+}
+
 export const LeaveGuardDialog: React.FC = () => {
-  const open = useLeaveGuardStore((state) => state.pending !== null);
+  const {pathname} = useLocation();
+  const {activeSection} = useShellLocation();
+  const holdsEdits = useLeaveGuardStore((state) => state.page !== null);
+  const holdsText = useAnyStartText();
+  const waiting = useLeaveGuardStore((state) => state.waiting);
+
+  const loss = waiting && lossText(waiting.page !== null, waiting.endsSession && holdsText);
+  // The last words stay while the dialog closes.
+  const [words, setWords] = useState(loss);
+  if (loss !== null && loss !== words) setWords(loss);
+
+  // The page the question was asked on is gone (start-box text has no page of its own to say so).
+  useEffect(() => forgetExit, [pathname, activeSection]);
+
+  // The text went with its account while the question was open: there is nothing left to ask.
+  const moot = waiting !== null && loss === null;
+  useEffect(() => {
+    if (moot) forgetExit();
+  }, [moot]);
+
+  const armed = holdsEdits || holdsText;
+  useEffect(() => {
+    if (!armed) return undefined;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [armed]);
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && keepEditing()}>
+    <AlertDialog open={loss !== null} onOpenChange={(next) => !next && forgetExit()}>
       <AlertDialogContent
         onCloseAutoFocus={(event) => {
           // No trigger owns this dialog: give focus back to whoever asked.
@@ -39,7 +76,7 @@ export const LeaveGuardDialog: React.FC = () => {
           <AlertDialogTitle>{t('layout', 'leaveTitle')}</AlertDialogTitle>
         </AlertDialogHeader>
         <AlertDialogBody>
-          <AlertDialogDescription>{t('layout', 'leaveBody')}</AlertDialogDescription>
+          <AlertDialogDescription>{words}</AlertDialogDescription>
         </AlertDialogBody>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>

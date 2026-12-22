@@ -16,7 +16,6 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
-import {StartTextGuard} from '@/components/layout/StartTextGuard';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
@@ -88,7 +87,6 @@ function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?:
       <MemoryRouter initialEntries={[options.path ?? '/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
           <Slot />
-          <StartTextGuard />
           <ProtocolPage key="p1" projectId="p1" projectName="Heart study" />
           <LeaveGuardDialog />
           <Leave />
@@ -428,13 +426,6 @@ describe('ProtocolPage: text typed in the start box', () => {
     await userEvent.click(screen.getByRole('button', {name: 'leave'}));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(startTextOf('p1')).toBe('Do statins help?');
-  });
-
-  it('signing out asks, because that is where the text would be lost', async () => {
-    mount({read: empty()});
-    await userEvent.type(await box(), 'Do statins help?');
-    await userEvent.click(screen.getByRole('button', {name: 'sign out'}));
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('arms the browser warning for a closing or reloading tab only while text is there', async () => {

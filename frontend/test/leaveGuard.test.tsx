@@ -1,0 +1,421 @@
+/**
+ * The leave guard as one table: every exit the shells offer, by what would be lost, from each kind
+ * of route. The real App is mounted (its routes, AppShell, RunWorkspaceShell, AuthProvider); only the
+ * page bodies and the network are stand-ins.
+ *
+ * Unsaved edits belong to a page: leaving it asks. Start-box text is kept in memory per project:
+ * only signing out and closing the tab lose it, from any route.
+ */
+import {act, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {toast} from 'sonner';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+const auth = vi.hoisted(() => ({
+  session: null as null | {user: {id: string}},
+  error: null as null | Error,
+  signOuts: 0,
+  emit: (_event: string, _session: unknown): void => undefined,
+}));
+/** The stand-in Protocol page: `edit(true)` holds unsaved edits, `edit(false)` is a finished save. */
+const page = vi.hoisted(() => ({edit: (_dirty: boolean): void => undefined}));
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    auth: {
+      onAuthStateChange: (callback: typeof auth.emit) => {
+        auth.emit = callback;
+        return {data: {subscription: {unsubscribe: () => undefined}}};
+      },
+      getSession: async () => ({data: {session: auth.session}, error: null}),
+      signOut: async () => {
+        auth.signOuts += 1;
+        if (auth.error) return {error: auth.error};
+        auth.session = null;
+        auth.emit('SIGNED_OUT', null);
+        return {error: null};
+      },
+    },
+  },
+}));
+vi.mock('@/pages/ProjectView', async () => {
+  const {useState} = await import('react');
+  const {useLeaveGuard} = await import('@/hooks/useLeaveGuard');
+  const {useShellLocation} = await import('@/hooks/useShellLocation');
+  function Protocol() {
+    'use no memo'; // hands its setter to the test
+    const [dirty, setDirty] = useState(false);
+    page.edit = setDirty;
+    useLeaveGuard(dirty, (to) => to.startsWith('/projects/p1?tab=protocol'));
+    return <button type="button">on protocol</button>;
+  }
+  function ProjectView() {
+    const {activeSection} = useShellLocation();
+    return activeSection === 'protocol' ? <Protocol /> : <button type="button">{`on ${activeSection}`}</button>;
+  }
+  return {default: ProjectView};
+});
+vi.mock('@/pages/ExtractionFullScreen', () => ({default: () => <button type="button">on run</button>}));
+vi.mock('@/pages/Dashboard', () => ({default: () => <p>on hub</p>}));
+vi.mock('@/pages/UserSettings', () => ({default: () => <p>on settings page</p>}));
+vi.mock('@/pages/Auth', () => ({default: () => <p>on auth</p>}));
+vi.mock('@/hooks/useNavigation', () => ({
+  useUserProfile: () => ({user: {name: 'Raphael', email: 'r@x.dev', initials: 'R'}, isLoading: false}),
+}));
+vi.mock('@/components/navigation/NotificationCenter', () => ({NotificationCenter: () => null}));
+vi.mock('@/components/feedback/FeedbackButton', () => ({FeedbackButton: () => null}));
+vi.mock('@/hooks/useProjectsQuery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useProjectsQuery')>()),
+  useProjectsQuery: () => ({
+    data: [
+      {id: 'p1', name: 'Alpha', is_active: true},
+      {id: 'p2', name: 'Beta', is_active: true},
+    ],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
+}));
+vi.mock('@/services/projectsService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/projectsService')>()),
+  createProject: vi.fn(async () => ({ok: true, data: {projectId: 'new-1'}})),
+}));
+
+import App from '@/App';
+import {layout} from '@/lib/copy/layout';
+import {project as projectCopy} from '@/lib/copy/project';
+import {modifierKey} from '@/lib/platform';
+import {createProject} from '@/services/projectsService';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
+import {clearAllStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+
+const MOD = modifierKey() === 'metaKey' ? 'Meta' : 'Control';
+const TEXT = 'Do statins help?';
+
+const PLACES = {
+  protocol: {path: '/projects/p1?tab=protocol', body: 'on protocol'},
+  overview: {path: '/projects/p1?tab=overview', body: 'on overview'},
+  run: {path: '/projects/p1/extraction/a1', body: 'on run'},
+};
+type Place = keyof typeof PLACES;
+type Held = 'nothing' | 'edits' | 'text' | 'edits and text';
+type Loss = 'edits' | 'text' | 'edits and text' | null;
+
+const WORDING: Record<Exclude<Loss, null>, string> = {
+  edits: 'Your unsaved edits on this page will be lost.',
+  text: 'The text you started for a protocol is not saved and will be lost.',
+  'edits and text': 'Your unsaved edits on this page, and the text you started for a protocol, will be lost.',
+};
+
+const url = () => window.location.pathname + window.location.search;
+const questions = () => screen.queryAllByRole('alertdialog');
+const answer = async (name: string) =>
+  userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name}));
+const body = (place: Place) => screen.getByText(PLACES[place].body);
+const userMenu = () => screen.getByRole('button', {name: /Raphael/});
+const switcher = () => screen.getAllByRole('button').find((button) => button.getAttribute('aria-keyshortcuts') === 'G S')!;
+
+/** Whether the browser would ask about a closing or reloading tab. */
+const closingAsks = () => {
+  const event = new Event('beforeunload', {cancelable: true});
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+async function mount(place: Place, held: Held) {
+  window.history.pushState({}, '', PLACES[place].path);
+  render(<App />);
+  await screen.findByText(PLACES[place].body);
+  // The run shell starts with its sidebar folded: open it, as a person who wants to leave does.
+  if (place === 'run') await userEvent.keyboard(`{${MOD}>}b{/${MOD}}`);
+  act(() => {
+    if (held.includes('text')) keepStartText('p1', TEXT);
+    if (held.includes('edits')) page.edit(true);
+  });
+}
+
+interface Exit {
+  name: string;
+  go: (place: Place) => Promise<unknown>;
+  /** Where focus belongs after "Keep editing". */
+  asker: ((place: Place) => HTMLElement) | null;
+  lands: string;
+}
+
+const fromKeys = (name: string, keys: string, lands: string): Exit => ({
+  name,
+  go: (place) => {
+    body(place).focus();
+    return userEvent.keyboard(keys);
+  },
+  asker: body,
+  lands,
+});
+const fromMenu = (name: string, trigger: () => HTMLElement, item: string | RegExp, lands: string): Exit => ({
+  name,
+  go: async () => {
+    await userEvent.click(trigger());
+    await userEvent.click(await screen.findByRole('menuitem', {name: item}));
+  },
+  asker: trigger,
+  lands,
+});
+const rail = () => screen.getByRole('button', {name: 'Articles'});
+
+const CREATE: Exit = {
+  name: 'switcher: a project just created',
+  go: async () => {
+    await userEvent.click(switcher());
+    await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    await userEvent.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'New');
+    await userEvent.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+  },
+  asker: null, // the form that asked is gone: the project exists
+  lands: '/projects/new-1',
+};
+
+const SHARED_MOVES: Exit[] = [
+  {name: 'rail item', go: () => userEvent.click(rail()), asker: rail, lands: '/projects/p1?tab=articles'},
+  fromKeys('mod+,', `{${MOD}>},{/${MOD}}`, '/settings'),
+  fromMenu('switcher: another project', switcher, /Beta/, '/projects/p2'),
+  fromMenu('switcher: back to projects', switcher, layout.backToProjects, '/'),
+  CREATE,
+  fromMenu('user menu: Settings', userMenu, /Settings/, '/settings'),
+  fromMenu('user menu: Projects', userMenu, layout.backToProjects, '/'),
+];
+const MOVES: Record<Place, Exit[]> = {
+  protocol: [
+    ...SHARED_MOVES,
+    fromKeys('G A', 'ga', '/projects/p1?tab=articles'),
+    fromKeys('G H', 'gh', '/'),
+  ],
+  overview: SHARED_MOVES,
+  run: SHARED_MOVES,
+};
+const SIGN_OUTS: Exit[] = [
+  fromMenu('user menu: Sign out', userMenu, /Sign out/, '/auth'),
+  fromKeys('mod+shift+Q', `{${MOD}>}{Shift>}q{/Shift}{/${MOD}}`, '/auth'),
+];
+
+const STATES: Array<{place: Place; held: Held; moving: Loss; signingOut: Loss}> = [
+  {place: 'protocol', held: 'nothing', moving: null, signingOut: null},
+  {place: 'protocol', held: 'edits', moving: 'edits', signingOut: 'edits'},
+  {place: 'protocol', held: 'text', moving: null, signingOut: 'text'},
+  {place: 'protocol', held: 'edits and text', moving: 'edits', signingOut: 'edits and text'},
+  {place: 'overview', held: 'nothing', moving: null, signingOut: null},
+  {place: 'overview', held: 'text', moving: null, signingOut: 'text'},
+  {place: 'run', held: 'nothing', moving: null, signingOut: null},
+  {place: 'run', held: 'text', moving: null, signingOut: 'text'},
+];
+
+const CASES = STATES.flatMap(({place, held, moving, signingOut}) => [
+  ...MOVES[place].map((exit) => ({exit, place, held, loses: moving})),
+  ...SIGN_OUTS.map((exit) => ({exit, place, held, loses: signingOut})),
+]).map((row) => ({...row, title: `${row.place} holding ${row.held}, ${row.exit.name}: ${row.loses ? `asks about ${row.loses}` : 'does not ask'}`}));
+
+beforeEach(() => {
+  localStorage.clear();
+  clearAllStartText();
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
+  auth.session = {user: {id: 'u1'}};
+  auth.error = null;
+  auth.signOuts = 0;
+});
+
+describe('leave guard: exits by what would be lost', () => {
+  it.each(CASES)('$title', async ({exit, place, held, loses}) => {
+    await mount(place, held);
+    const start = url();
+
+    await exit.go(place);
+    if (loses !== null) {
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(WORDING[loses]);
+      expect(questions()).toHaveLength(1);
+      expect([url(), auth.signOuts]).toEqual([start, 0]);
+
+      await answer(layout.leaveStay);
+      await waitFor(() => expect(questions()).toHaveLength(0));
+      const {asker} = exit;
+      if (asker) await waitFor(() => expect(asker(place)).toHaveFocus());
+      expect([url(), auth.signOuts]).toEqual([start, 0]);
+
+      await exit.go(place);
+      await answer(layout.leaveConfirm);
+    }
+
+    await waitFor(() => expect(url()).toBe(exit.lands));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    const signedOut = exit.lands === '/auth';
+    expect(auth.signOuts).toBe(signedOut ? 1 : 0);
+    // Moving keeps the text, signing out empties the store; nothing else is left guarded.
+    expect(startTextOf('p1')).toBe(held.includes('text') && !signedOut ? TEXT : '');
+    expect(closingAsks()).toBe(held.includes('text') && !signedOut);
+  });
+
+  it.each(STATES)('$place holding $held: closing the tab', async ({place, held}) => {
+    await mount(place, held);
+    expect(closingAsks()).toBe(held !== 'nothing');
+  });
+
+  it('another view of the same page never asks', async () => {
+    await mount('protocol', 'edits and text');
+    body('protocol').focus();
+    await userEvent.keyboard('gp');
+    expect(questions()).toHaveLength(0);
+    expect(closingAsks()).toBe(true);
+  });
+});
+
+describe('leave guard: while the question is open', () => {
+  const [, signOut] = SIGN_OUTS;
+  const move = SHARED_MOVES[0];
+  const ask = async (exit: Exit, place: Place) => {
+    await exit.go(place);
+    return screen.findByRole('alertdialog');
+  };
+  const back = async () => {
+    await act(async () => window.history.back());
+  };
+  /** Long enough for anything still waiting to run. */
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it.each([
+    {exit: move, held: 'edits' as const},
+    {exit: move, held: 'edits and text' as const},
+    {exit: signOut, held: 'edits' as const},
+  ])('$exit.name holding $held runs once the page saved its edits', async ({exit, held}) => {
+    await mount('protocol', held);
+    await ask(exit, 'protocol');
+    act(() => page.edit(false));
+    await waitFor(() => expect(url()).toBe(exit.lands));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(auth.signOuts).toBe(exit === signOut ? 1 : 0);
+  });
+
+  it('a save does not sign out while start text would still be lost: the question says what is left', async () => {
+    await mount('protocol', 'edits and text');
+    await ask(signOut, 'protocol');
+    act(() => page.edit(false));
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(WORDING.text);
+
+    await answer(layout.leaveConfirm);
+    await waitFor(() => expect(url()).toBe('/auth'));
+    expect(startTextOf('p1')).toBe('');
+  });
+
+  it.each([
+    {from: 'protocol' as const, held: 'edits' as const, to: 'overview' as const},
+    {from: 'overview' as const, held: 'text' as const, to: 'protocol' as const},
+    {from: 'run' as const, held: 'text' as const, to: 'protocol' as const},
+  ])('is forgotten when Back leaves $from for $to, whatever mounts there', async ({from, held, to}) => {
+    window.history.pushState({}, '', PLACES[to].path);
+    await mount(from, held);
+    await ask(signOut, from);
+    await back();
+    await screen.findByText(PLACES[to].body);
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    if (to === 'protocol') {
+      act(() => page.edit(true));
+      act(() => page.edit(false));
+    }
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(startTextOf('p1')).toBe(held === 'text' ? TEXT : '');
+    // Not stuck either: the next exit works.
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(move.lands));
+  });
+
+  it('is forgotten when the session ends by itself', async () => {
+    await mount('overview', 'text');
+    await ask(signOut, 'overview');
+    await act(async () => auth.emit('SIGNED_OUT', null));
+    await screen.findByText('on auth');
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    await settle();
+    expect(auth.signOuts).toBe(0);
+  });
+
+  it.each([
+    {place: 'overview' as const, held: 'text' as const},
+    {place: 'protocol' as const, held: 'edits' as const},
+  ])('is forgotten when another account takes over $place, holding $held', async ({place, held}) => {
+    await mount(place, held);
+    await ask(signOut, place);
+    await act(async () => auth.emit('SIGNED_IN', {user: {id: 'u2'}}));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    await signOut.go(place);
+    await waitFor(() => expect(auth.signOuts).toBe(1));
+  });
+
+  it('a second exit, a project created meanwhile, does not take over the question', async () => {
+    let finish = (_result: Awaited<ReturnType<typeof createProject>>): void => undefined;
+    vi.mocked(createProject).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await mount('protocol', 'edits');
+    await CREATE.go('protocol');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await ask(move, 'protocol');
+    await act(async () => finish({ok: true, data: {projectId: 'new-1'}}));
+    await settle();
+    await answer(layout.leaveStay);
+    await waitFor(() => expect(rail()).toHaveFocus());
+
+    await ask(move, 'protocol');
+    await answer(layout.leaveConfirm);
+    await waitFor(() => expect(url()).toBe(move.lands));
+  });
+
+  it.each(['protocol', 'run'] as const)('a failed sign-out from %s says so and leaves everything guarded', async (place) => {
+    const failed = vi.spyOn(toast, 'error').mockClear();
+    auth.error = new Error('network');
+    await mount(place, place === 'protocol' ? 'edits and text' : 'text');
+    const start = url();
+    await ask(signOut, place);
+    await answer(layout.leaveConfirm);
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(layout.signOutFailed));
+    expect(url()).toBe(start);
+    expect(startTextOf('p1')).toBe(TEXT);
+    expect(closingAsks()).toBe(true);
+    await ask(signOut, place);
+    if (place === 'run') return;
+    await answer(layout.leaveStay);
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(await ask(move, place)).toHaveTextContent(WORDING.edits);
+  });
+});
+
+describe('leave guard: the phone drawer', () => {
+  const item = () => within(screen.getByRole('dialog')).getByRole('button', {name: 'Articles'});
+  const openDrawer = async (held: Held) => {
+    await mount('protocol', held);
+    await userEvent.click(screen.getByRole('button', {name: 'Open menu'}));
+    await userEvent.click(item());
+  };
+
+  it.each([
+    {how: 'Keep editing', stay: () => answer(layout.leaveStay)},
+    {how: 'Escape', stay: () => userEvent.keyboard('{Escape}')},
+  ])('$how leaves the drawer open with focus on its item', async ({stay}) => {
+    await openDrawer('edits');
+    await screen.findByRole('alertdialog');
+    await stay();
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(item()).toHaveFocus();
+    expect(url()).toBe(PLACES.protocol.path);
+  });
+
+  it.each(['edits', 'nothing'] as const)('holding %s, it closes when the navigation runs', async (held) => {
+    await openDrawer(held);
+    if (held === 'edits') await answer(layout.leaveConfirm);
+    await waitFor(() => expect(url()).toBe('/projects/p1?tab=articles'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});

@@ -11,7 +11,7 @@ import {ThemeProvider} from "./contexts/ThemeContext";
 import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
-import {StartTextGuard} from "./components/layout/StartTextGuard";
+import {LeaveGuardDialog} from "./components/layout/LeaveGuardDialog";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
 import {ShellSkeleton} from "@/components/layout/RouteSkeleton";
 import {t} from "@/lib/copy";
@@ -76,7 +76,7 @@ const App = () => {
                 <AuthProvider>
                   <Suspense fallback={<PageLoader />}>
                     <GlobalShortcuts>
-                    <StartTextGuard />
+                    <LeaveGuardDialog />
                     <SidebarProvider>
                     <Routes>
                   <Route path="/auth" element={<Auth />} />

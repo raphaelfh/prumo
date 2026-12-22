@@ -21,7 +21,7 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
   const doc = useProtocolDocument(projectId, initial);
   const location = useLocation();
   // Another view of this page (a section, a version dialog) keeps the edits; anything else asks first.
-  // Text in the start box is not guarded here: it outlives this page, so the shell guards it.
+  // Text in the start box is not guarded here: it outlives this page, so the guard reads its store.
   const dirty = useProtocolFact(doc, isDirty);
   useLeaveGuard(dirty, (to) => {
     const target = new URL(to, window.location.origin);
