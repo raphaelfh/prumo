@@ -170,3 +170,68 @@ def test_document_accepts_text_over_the_write_bound() -> None:
 def test_write_model_refuses(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         ProtocolFieldsWrite.model_validate(body)
+
+
+_SIX = dict.fromkeys(
+    ("pilot", "searching", "screening", "extraction", "rob", "synthesis"), "started"
+)
+
+
+def test_partial_review_stage_is_refused() -> None:
+    body = {"protocol_metadata": {"review_stage": {"pilot": "started"}}}
+    with pytest.raises(ValidationError, match="Send all six review stages."):
+        ProtocolFieldsWrite.model_validate(body)
+
+
+def test_full_review_stage_and_metadata_without_it_are_accepted() -> None:
+    full = ProtocolFieldsWrite.model_validate({"protocol_metadata": {"review_stage": _SIX}})
+    assert submitted_values(full)["protocol_metadata.review_stage"] == _SIX
+    other = ProtocolFieldsWrite.model_validate({"protocol_metadata": {"funding": "x"}})
+    assert "protocol_metadata.review_stage" not in submitted_values(other)
+
+
+@pytest.mark.parametrize(
+    ("column", "key", "edit"),
+    [
+        ("protocol_metadata", "protocol_metadata.funding", "CNPq"),
+        ("eligibility_criteria", "eligibility_criteria.notes", "n"),
+        ("study_design", "study_design.notes", "n"),
+    ],
+)
+def test_unknown_stored_keys_survive_an_edit(column: str, key: str, edit: str) -> None:
+    snapshot = _snap(**{column: {"legacy_key": "keep"}})
+    merged = merged_columns(snapshot, {key: edit})[column]
+    assert merged["legacy_key"] == "keep"
+    assert merged[key.split(".", 1)[1]] == edit
+
+
+@pytest.mark.parametrize(
+    ("column", "key"),
+    [
+        ("protocol_metadata", "protocol_metadata.funding"),
+        ("eligibility_criteria", "eligibility_criteria.notes"),
+        ("study_design", "study_design.notes"),
+    ],
+)
+def test_a_non_mapping_column_becomes_a_clean_mapping(column: str, key: str) -> None:
+    merged = merged_columns(_snap(**{column: "junk"}), {key: "v"})[column]
+    assert isinstance(merged, dict)
+    assert merged[key.split(".", 1)[1]] == "v"
+
+
+def test_explicit_null_review_type_counts_as_submitted() -> None:
+    fields = ProtocolFieldsWrite.model_validate({"review_type": None})
+    assert submitted_values(fields) == {"review_type": None}
+
+
+def test_editing_a_leaf_of_a_legacy_timing_keeps_the_other_text() -> None:
+    legacy = {"prediction_moment": "admission", "prediction_horizon": "30 days"}
+    snapshot = _snap(picots_config_ai_review={"timing": legacy})
+    column = merged_columns(snapshot, {"picots.timing.inclusion": ["ICU"]})[
+        "picots_config_ai_review"
+    ]
+    assert column["timing"] == {
+        "description": "admission; 30 days",
+        "inclusion": ["ICU"],
+        "exclusion": [],
+    }

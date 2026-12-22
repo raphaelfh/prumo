@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
@@ -108,3 +108,11 @@ class ProtocolFieldsWrite(BaseModel):
     study_design: StudyDesign = Field(default_factory=StudyDesign)
     protocol_metadata: ProtocolMetadata = Field(default_factory=ProtocolMetadata)
     picots_enabled: bool = True
+
+    @model_validator(mode="after")
+    def _stage_is_whole(self) -> ProtocolFieldsWrite:
+        if "review_stage" in self.protocol_metadata.model_fields_set and (
+            self.protocol_metadata.review_stage.model_fields_set != set(REVIEW_STAGE_PHASES)
+        ):
+            raise ValueError("Send all six review stages.")
+        return self

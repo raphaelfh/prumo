@@ -193,11 +193,11 @@ SNAPSHOT_COLUMNS: tuple[str, ...] = (
 
 #: Changes to these keys move what the eligibility screen is judged against.
 ELIGIBILITY_CHANGE_KEYS: frozenset[str] = frozenset(
-    key
-    for key in (f.key for f in PROTOCOL_FIELDS)
-    if key.startswith("picots.")
-    and key.rsplit(".", 1)[1] in ("description", "inclusion", "exclusion")
-) | {"eligibility_criteria.inclusion", "eligibility_criteria.exclusion"}
+    field.key
+    for field in PROTOCOL_FIELDS
+    if field.column == _PICOTS
+    or (field.column == "eligibility_criteria" and field.path[0] in ("inclusion", "exclusion"))
+)
 
 
 def snapshot_of(project: Project) -> dict[str, Any]:
@@ -298,9 +298,7 @@ def merged_columns(
             columns[column] = copy.deepcopy(edits[fields[0].key])
             continue
         stored = snapshot.get(column)
-        result: dict[str, Any] = (
-            copy.deepcopy(dict(stored)) if column == _PICOTS and isinstance(stored, Mapping) else {}
-        )
+        result: dict[str, Any] = copy.deepcopy(dict(stored)) if isinstance(stored, Mapping) else {}
         slots = {f.path[0] for f in touched if f.column == column}
         if column == _PICOTS:
             result.update({slot: {} for slot in slots})  # a stored bare string or legacy pair
