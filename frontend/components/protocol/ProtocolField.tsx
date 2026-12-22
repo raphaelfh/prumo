@@ -16,19 +16,12 @@ import {
   fieldLabel,
   PROTOCOL_FIELDS,
   readValue,
+  REVIEW_STATUSES,
   type FieldValue,
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {cn} from '@/lib/utils';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
-
-const STATUSES = [
-  ['ongoing', 'statusOngoing'],
-  ['completed_not_published', 'statusCompletedNotPublished'],
-  ['completed_published', 'statusCompletedPublished'],
-  ['completed_published_being_updated', 'statusCompletedUpdating'],
-  ['discontinued', 'statusDiscontinued'],
-] as const;
 
 /** A date the native control can show: ISO-shaped and on the calendar ("2026-02-30" is not). */
 function isRealDate(text: string): boolean {
@@ -118,7 +111,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
       const options: (readonly [string, string])[] =
         spec.control === 'reviewType'
           ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [type, REVIEW_TYPES[type].label])
-          : STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
+          : REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
       const current = typeof value === 'string' ? value : '';
       return (
         <div className="space-y-1.5">

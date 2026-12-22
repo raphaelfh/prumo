@@ -64,6 +64,29 @@ export type Edits = Partial<Record<ProtocolFieldKey, FieldValue>>;
 export const REVIEW_PHASES = ['pilot', 'searching', 'screening', 'extraction', 'rob', 'synthesis'] as const;
 const NOT_STARTED = 'not_started';
 
+export const PHASE_LABELS = {
+  pilot: 'stagePilot',
+  searching: 'stageSearching',
+  screening: 'stageScreening',
+  extraction: 'stageExtraction',
+  rob: 'stageRob',
+  synthesis: 'stageSynthesis',
+} as const;
+
+export const STAGE_STATES = [
+  ['not_started', 'stageNotStarted'],
+  ['started', 'stageStarted'],
+  ['completed', 'stageCompleted'],
+] as const;
+
+export const REVIEW_STATUSES = [
+  ['ongoing', 'statusOngoing'],
+  ['completed_not_published', 'statusCompletedNotPublished'],
+  ['completed_published', 'statusCompletedPublished'],
+  ['completed_published_being_updated', 'statusCompletedUpdating'],
+  ['discontinued', 'statusDiscontinued'],
+] as const;
+
 const field = (
   section: ProtocolSectionId,
   control: FieldControl,

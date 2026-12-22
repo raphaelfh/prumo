@@ -4,22 +4,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
-import {fieldId, REVIEW_PHASES, type ProtocolFieldKey} from '@/lib/protocol/fields';
-
-const PHASE_LABELS = {
-  pilot: 'stagePilot',
-  searching: 'stageSearching',
-  screening: 'stageScreening',
-  extraction: 'stageExtraction',
-  rob: 'stageRob',
-  synthesis: 'stageSynthesis',
-} as const;
-
-const STATES = [
-  ['not_started', 'stageNotStarted'],
-  ['started', 'stageStarted'],
-  ['completed', 'stageCompleted'],
-] as const;
+import {fieldId, PHASE_LABELS, REVIEW_PHASES, STAGE_STATES, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
 /** The review stage: six phases, each Not started, Started or Completed. The whole record is one value. */
 export function StageField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey}) {
@@ -35,7 +20,7 @@ export function StageField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey:
       <div className="space-y-1.5">
         {REVIEW_PHASES.map((phase, index) => {
           const state = value[phase] ?? 'not_started';
-          const known = STATES.some(([option]) => option === state);
+          const known = STAGE_STATES.some(([option]) => option === state);
           const selectId = index === 0 ? id : `${id}-${phase}`;
           return (
             <div key={phase} className="grid items-center gap-1.5 @[32rem]/section:grid-cols-[1fr_10rem] @[32rem]/section:gap-3">
@@ -47,7 +32,7 @@ export function StageField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey:
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {STATES.map(([option, copy]) => (
+                  {STAGE_STATES.map(([option, copy]) => (
                     <SelectItem key={option} value={option}>
                       {t('protocol', copy)}
                     </SelectItem>
