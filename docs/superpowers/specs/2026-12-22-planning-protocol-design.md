@@ -1,12 +1,14 @@
 ---
-status: draft
+status: approved
 last_reviewed: 2026-12-22
 owner: '@raphaelfh'
 ---
 
 # Planning & Protocol, stage 1: the protocol as a living document — design
 
-> **Status:** Draft, awaiting the owner's approval · Owner: @raphaelfh
+> **Status:** Approved 2026-12-22 (owner), ceiling prod; spec gate reconciled the
+> same day (technical corrections only) · Owner: @raphaelfh
+>
 > Builds on [ADR 0023](../../adr/0023-review-protocol.md) (what the AI reads),
 > [ADR 0025](../../adr/0025-fields-show-their-boundary-at-rest.md),
 > [ADR 0026](../../adr/0026-sectioned-pages-are-one-column-on-a-phone.md) and
@@ -108,14 +110,21 @@ fields drift apart, and each new extraction overwrites human edits.
 
 The rail gains a nested group, **Planning & Protocol** **[owner]**, holding
 **Protocol** and **Criteria board**. Both open the same tab
-(`?tab=protocol`, `&view=board`). The group is always open, not an accordion
-**[call]**. Stage 2 adds **Preliminary search** there; nothing is listed before
-it works. `G P` still opens Protocol. Old `?section=` links open the page at the
-matching heading.
+(`?tab=protocol`, and `&protocolTab=board` through the `sectionViews.ts`
+registry). The group is always open, not an accordion **[call]**; the child whose
+view is shown is the active one. Stage 2 adds **Preliminary search** there;
+nothing is listed before it works. `G P` still opens Protocol. This supersedes
+"no accordion" and "Protocol keeps its six views" in the 2026-12-20 roadmap
+design, §4.
+
+`?section=` stays and scrolls to a heading, so today's links keep working:
+`overview`, `details`, `question` → Research question; `eligibility`, `searches`,
+`methods` → their own; `timeline`, `admin` → Registration. The `review` and
+`review-question` redirects from Configuration stay.
 
 ### 6.2 Starting
 
-Shown to a manager while the protocol has no content (every field below empty).
+Shown to a manager while the protocol is empty (one server rule, section 7).
 Everyone else sees the empty document.
 
 ```
@@ -126,8 +135,10 @@ Fill it in myself                            [Draft my protocol]
 ```
 
 Two example questions sit under it. **Fill it in myself** opens the document
-with whatever was typed as the review question. The new-project landing and the
-Overview next action link here while the protocol is empty.
+with whatever was typed as the review question. Today's
+links to the protocol (Overview next action, "Plan eligibility first") open this
+tab, so they reach the box while the protocol is empty; when they appear does not
+change.
 
 ### 6.3 The draft
 
@@ -166,18 +177,19 @@ Outline              Machine-learning models versus LACE…        v3
                         Exclude  Paediatric heart disease     ×
 ```
 
-Every passage is its own field, edited where it is read, with the boundary rules
-of ADR 0025: plain text at rest would break them, so a field shows a quiet
-boundary and an empty one shows its question and a clear boundary **[call]**.
-An empty field reads as a question ("Who is studied?").
+Every passage is its own field, edited where it is read. Fields use the standard
+`Input` and `Textarea` with the one boundary ADR 0025 allows, so where to type is
+always visible **[call]**. An empty field shows its question ("Who is studied?")
+as the placeholder. Each has a real label. The outline is `SectionLayout`,
+extended with a status slot and scroll-to-heading.
 
 | Section | Fields |
 |---|---|
 | Research question | title, review question, review type, condition, rationale, keywords, similar reviews, original-language title, living review |
-| Eligibility | the six PICOTS slots with criteria, general criteria, study designs, context, date restrictions, additional outcomes, notes |
-| Searches | databases, dates, languages, other sources, unpublished studies, strategy, link |
+| Eligibility | the six PICOTS slots with criteria, general criteria and its notes, study designs and its notes, context, date restrictions, additional outcomes |
+| Searches | databases, dates, languages, other sources, unpublished studies, strategy, link to it |
 | Methods | selection, extraction, risk of bias, synthesis, subgroups, reporting bias, certainty |
-| Registration | stage and dates, status, publication plans, contact, affiliation, funding, conflicts, country, registration id, protocol link, other details |
+| Registration | stage and dates, status, publication plans, contact name, contact email, affiliation, funding, conflicts, country, registration id, protocol link, other registration details, existing review by the same authors, additional information |
 
 Nothing stored today loses its place. Rarely used fields sit behind "More
 details" at the end of each section when empty **[call]**. The "send to AI"
@@ -209,8 +221,7 @@ column has **Include** and **Exclude**.
 
 Population, Index, Comparator and Outcomes each have a quiet colour; Timing,
 Setting and General stay grey. The colour marks the label only, always with its
-name, and is the same in the document, the board and the screening criteria list
-**[call]**.
+name, and is the same in the document and the board **[call]**.
 
 ### 6.7 Saving and versions
 
@@ -220,9 +231,10 @@ name, and is the same in the document, the board and the screening criteria list
   date, origin, optional note, full content.
 - **Versions** lists them, newest first, shows what each changed, and restores
   one. A restore is a new version; nothing is ever deleted.
-- Origin is worded as what happened: "Drafted with AI", "Written by an AI agent
-  (Claude)", "Edited". Never "approved".
-- Consecutive writes by one agent within ten minutes are shown as one entry that
+- Origin is worded as what happened: "Edited", "Drafted with AI", "Written by an
+  AI agent" with the connection's name, "Restored from v3", "Starting point",
+  "Changed outside prumo's editor". Never "approved".
+- Consecutive writes by one connection within ten minutes are shown as one entry that
   opens to the individual ones **[call]**.
 - Once screening has begun, the list shows where, and Reporting → Methods says
   how many times eligibility changed after that and when. When screening has
@@ -234,7 +246,9 @@ name, and is the same in the document, the board and the screening criteria list
   both sides clashes; the page names it and offers the current **Load latest** and
   **Keep mine**. Everything else is merged. A list (one slot's Include, keywords,
   databases) is one field **[call]**.
-- Leaving with unsaved edits asks first, as today.
+- Leaving with unsaved edits asks first: closing or reloading the browser tab, and
+  moving to another project section from the rail, the phone menu or a shortcut.
+  This is new; today only switching tabs inside Protocol asks.
 
 Everyone on the project reads versions. Managers save and restore.
 
@@ -246,13 +260,29 @@ A button in the protocol header opens a dialog:
 2. Add it in Claude: Settings, Connectors, Add custom connector. Sign in to
    prumo and tick **Edit project setup**. On a Team or Enterprise plan an owner
    adds it first.
-3. **Check the connection.** It reads the user's own connections: connected with
-   editing, connected read-only (says how to fix it), or not found yet.
+3. **Check the connection.** It reads the user's own sign-in connections: one with
+   editing, one read-only (says how to fix it), or none active yet. It shows the
+   connection's own name and does not claim which product it is.
 4. A ready first request naming this project, with a copy button.
 
-Other clients link to Settings → Integrations. Once connected with editing the
-button reads "Claude connected". The dialog says that what Claude writes becomes
+Managers see the button; others do not, since only a manager's connection can
+write. The consent page's text on editing is corrected: protocol edits apply at
+once. Other clients link to Settings → Integrations. Once connected with editing the
+button reads "Connected". The dialog says that what Claude writes becomes
 a version.
+
+### 6.9 States
+
+| Where | States that must exist |
+|---|---|
+| Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (today's warning) |
+| Board | a column with no criteria; a move that fails to save behaves as any unsaved edit |
+| Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill |
+| Versions | loading; error; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
+| Connect | checking; check failed; none, read-only, editing |
+
+On a phone the header folds Copy, Export, Versions and Connect into one menu;
+Save and the missing total stay.
 
 ## 7. Rules for the build
 
@@ -266,27 +296,52 @@ a version.
   because AI runs treat equal numbers as equal text. Restoring brings back the
   switch too, and the summary shown before restoring says so when it changes.
 - **"Screening has begun"** is one server rule: the project has had a record
-  enrolled for screening. "Eligibility changed after that" counts the versions
+  enrolled for screening (the earliest enrolment that still exists). "Eligibility changed after that" counts the versions
   since, restores included, whose criteria or slot descriptions differ from the
   version before. An agent's grouped writes count once each: the Methods line
   reports facts, the grouping is only for reading.
-- **Configuration** keeps only name, description and its non-protocol settings.
-  Any protocol field still editable there moves to the document.
+- **Configuration** already edits only name and description, which are not
+  protocol: such a save makes no version, wherever it comes from.
+- **Agent identity** on a version is a copy of the connection's id and name taken
+  at the time, since connections can be deleted. The name is untrusted text.
+- **Missing list.** `missing_registration_fields` becomes one function over the
+  whole protocol that also returns the section of each field; the Overview read,
+  its copy and the outline use it.
+- **Cache.** Save, restore and draft refresh every view that shows the protocol:
+  AI context, runs, Overview, project list and screening settings.
 - **Creation and seed** write no version of their own; the starting-point rule
   below covers them.
 
 - **Version storage.** One insert-only table of protocol versions. The current
-  values stay on `projects`, which every reader keeps using; the version is
-  written in the same transaction and under the same row lock as the change, by
-  the existing writers, so no path (page, Configuration, MCP) can skip it. An
-  unchanged save makes no version.
+  values stay on `projects`, which every reader keeps using. One function cuts the
+  version, once per transaction, after the writers have flushed and under the row
+  lock they hold; the page, both existing endpoints and both MCP tools go through
+  it. A page save that touches both halves makes one version and moves the counter
+  at most once. An unchanged save makes no version.
+- **Nothing can slip past.** Under the lock, if the live row differs from the
+  latest version (seed, a data migration, a manual fix), that state is first kept
+  as "Changed outside prumo's editor".
+- **Old shapes.** A version keeps the columns as stored. "Unchanged", "empty" and
+  the comparison read them through today's tolerant readers, so a legacy row does
+  not look changed.
+- **"The protocol is empty"** is one server rule, used by the start box and the
+  draft: no field of 6.4 has content. Review type, yes/no, stage and status fields
+  hold defaults from creation, so they count only when a version by a person or an
+  AI set them.
+- **Tables.** Two new ones: protocol versions (insert-only, enforced in the
+  database) and protocol drafts (the run's state and its AI trace). Both follow
+  the house rules for new tables: row-level security with no client access,
+  privilege manifest, a named row-in-project guard.
+- **The draft runs as a background task** through the existing manager AI gate and
+  engine rules, metered like every AI call, one at a time per project.
 - **Numbering is separate from `protocol_revision`.** Only today's fields move
   that counter. Moving it for a funding edit would restart AI calibration. Each
   version records the counter's value.
 - **Existing projects** get their stored protocol as the first version at their
   next change, marked as the starting point, author unknown.
-- **The draft mark is derived** from versions (the field still equals what the
-  last AI version put there), not stored as a flag.
+- **The draft mark is derived**, not stored: the field's current value was put
+  there by a version of AI origin (draft or agent) and no person's version has
+  changed it since. A restore brings back the marks of the version it restores.
 - **AI trace (constitution §IX).** Each draft records its input text, prompt,
   provider, model, usage and result. Input text is untrusted: it can only produce
   schema-valid field values inside the existing length bounds. It is not logged.
@@ -296,40 +351,45 @@ a version.
   drafts are bound to their project in the query. No direct PostgREST writes.
 - **Prompts stay byte-identical** for a project whose protocol did not change.
 - New ADR: versions, their separation from the counter, and no approval step.
-- `docs/ROADMAP.md` and the 2026-12-20 roadmap design note that the rail now has
-  a nested group and that revision history is no longer deferred.
+- Docs that change with it: `docs/ROADMAP.md` (split "import and revision diff"),
+  the 2026-12-20 roadmap design, `sidebar-and-panels.md`,
+  `docs/how-to/connect-an-ai-agent.md`, `frontend-ux`, `backend/AGENTS.md`.
 - Replaced screens, saves, copy keys and tests are deleted in the same PR.
 
 ## 8. Order of delivery
 
-Each is its own PR and leaves the app whole.
+Each is its own PR and leaves the app whole. The three of the last wave touch
+separate files and can be built side by side.
 
-1. **Versions** on the server, for every writer, and the MCP results carry the
-   new version number.
-2. **The document**: page, one save, missing list, versions dialog, navigation.
-3. **The board** and PICO colours.
-4. **Start box and AI draft.**
-5. **Connect my Claude**, and the Methods line on changes after screening began.
+1. **`versions`** — versions on the server for every writer; the read, save, list
+   and restore endpoints; the "changed after screening began" facts in the
+   Methods read; MCP results carry `version` (`revision` keeps its meaning).
+2. **`document`** — page, one save, missing list, versions dialog, navigation,
+   leave guard, and the start box with **Fill it in myself** only.
+3. **`board`** (board, PICO colours, its rail entry), **`draft`** (AI draft in the
+   start box) and **`connect`** (the dialog, and the Methods sentence).
 
 ## 9. How we know it works
 
-- Editing on the page, in Configuration and through MCP each leave exactly one
-  version, and restoring one gives back every protocol field.
-- A funding edit makes a version and does not move `protocol_revision`; a
-  criterion edit does both.
-- Two managers saving at once lose nothing silently.
-- The draft never changes a field that has text; the mark goes on edit.
-- A pasted protocol holding instructions to the AI yields field values only.
-- No drag, menu or key moves a criterion between Include and Exclude.
-- Overview and the outline always agree on what is missing.
-- A viewer and a reviewer read everything and can change nothing.
-- At 360 px there is no sideways page scroll and targets are 44 px; light and dark
-  pass the contrast tests; the board works by keyboard alone.
-- Old `?section=` links land in the right place.
+| Slice | Must be shown by a test |
+|---|---|
+| versions | One version per page save touching both halves, per MCP write and per REST write; none for an unchanged, name-only or description-only save; none lost for a legacy-shaped row |
+| versions | A change made outside is kept before the next version; the first version of an existing project is its stored protocol |
+| versions | A funding edit makes a version and leaves `protocol_revision`; a criterion edit moves it once; restore moves it forward, never back, and restores every field and the switch |
+| versions | Two managers saving at once: different fields merge, the same field answers a clash; versions cannot be updated or deleted; another project's version is not found |
+| versions | Manager writes; reviewer, consensus and viewer read; an outsider gets nothing; the prompt text of an unchanged protocol is byte-identical |
+| versions | Changes after screening began count criteria and slot changes only, restores included |
+| document | Every field of 6.4 loads, saves and exports; outline and Overview agree on what is missing; three-keyword rule |
+| document | Every `?section=` value of 6.1 lands on its heading; rail active state; leave guard on each exit; each state of 6.9 |
+| document | Clash names the field and keeps other edits; versions compare and restore; agent grouping; no origin says "approved"; the exclusion notice carries no number |
+| board | Drag, menu and keyboard move a criterion between elements; none can change Include into Exclude; same data as the document |
+| draft | Only empty fields change, also when one is filled meanwhile; no rationale, method or fact from a bare question; pasted text with instructions yields field values only; over the limit is refused with the text kept |
+| draft | No engine, running, failed and nothing-to-fill states; one at a time; trace recorded and input not logged; mark appears and goes on edit |
+| connect | None, read-only, editing and failed check; hidden for non-managers; Methods sentence with zero, one and several changes |
+| every UI slice | 360 px with no sideways page scroll, 44 px targets, keyboard alone, contrast in light and dark, axe clean |
 
 ## 10. Left to the builder
 
-Table and endpoint shapes, how the draft runs in the background, how the diff is
-computed (by field, and criteria by text; a reworded criterion may show as one
+Table and endpoint shapes, how the diff is computed (by field, and criteria by text; a reworded criterion may show as one
 removed and one added), exact colours within the contrast rules, final copy, and
 how the new page is split into files.
