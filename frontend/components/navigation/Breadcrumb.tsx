@@ -82,7 +82,7 @@ export const AppBreadcrumb: React.FC = () => {
             'max-w-[7rem] text-header-title font-medium text-foreground @[34rem]/headerbar:max-w-none',
             // With a section crumb beside it, the project folds to sr-only on a compact bar: a
             // 2-letter stub is no name, and the current section is what the bar is for.
-            projectId !== null && activeSection !== null && 'sr-only @[34rem]/headerbar:not-sr-only',
+            projectId !== null && activeSection !== null && 'sr-only @[34rem]/headerbar:not-sr-only @[34rem]/headerbar:overflow-hidden @[34rem]/headerbar:whitespace-nowrap',
           )}
           text={root.text}
         />
