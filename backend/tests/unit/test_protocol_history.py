@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.repositories.protocol_version_repository import VersionFacts
 from app.services.protocol_fields import field_values
-from app.services.protocol_history import ai_marked_fields, field_origins, protocol_is_empty
+from app.services.protocol_history import (
+    ai_marked_fields,
+    eligibility_changes_since,
+    field_origins,
+    protocol_is_empty,
+)
 
 
 def _v(
@@ -133,3 +139,32 @@ def test_the_switch_never_carries_a_mark():
 def test_protocol_is_empty(over, history, empty):
     values = field_values({"picots_enabled": True, **over})
     assert protocol_is_empty(values, history) is empty
+
+
+def test_only_criteria_and_slot_changes_after_the_start_count():
+    began = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+
+    def at(number: int, origin: str, changed: list[str], minutes: int, **kw) -> VersionFacts:
+        version = _v(number, origin, changed, **kw)
+        return replace(version, created_at=began + timedelta(minutes=minutes))
+
+    history = [
+        at(1, "baseline", [], -60),
+        at(2, "edit", ["eligibility_criteria.inclusion"], -30),
+        at(3, "edit", ["picots.population.description"], 1),
+        at(4, "edit", ["eligibility_criteria.exclusion"], 2),
+        at(5, "edit", ["study_design.types"], 3),
+        at(6, "edit", ["eligibility_criteria.notes"], 4),
+        at(7, "edit", ["review_type"], 5),
+        at(8, "edit", ["protocol_metadata.funding"], 6),
+        at(9, "restore", ["picots.timing.inclusion", "review_title"], 7, restored_from=1),
+        at(10, "agent", ["picots.outcomes.exclusion"], 8),
+        at(11, "agent", ["eligibility_criteria.inclusion"], 8),
+    ]
+
+    found = eligibility_changes_since(history, began)
+
+    assert len(found) == 5
+    assert found == sorted(found)
+    assert found[0] == began + timedelta(minutes=1)
+    assert eligibility_changes_since(history, began + timedelta(hours=1)) == []

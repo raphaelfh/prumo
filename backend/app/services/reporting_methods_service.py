@@ -24,9 +24,17 @@ from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.protocol_version_repository import ProtocolVersionRepository
+from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.prisma import PrismaSourceCount
-from app.schemas.reporting_methods import MethodsDedupBasis, MethodsFactsRead, MethodsSource
+from app.schemas.reporting_methods import (
+    MethodsDedupBasis,
+    MethodsEligibilityChanges,
+    MethodsFactsRead,
+    MethodsSource,
+)
 from app.services.prisma_service import prisma_counts
+from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_settings import reviewer_count_of
 
 MATCHED_AT_IMPORT = "matched_at_import"
@@ -115,6 +123,20 @@ async def _arbitrators(db: AsyncSession, project_id: UUID) -> int:
     return int((await db.execute(stmt)).scalar_one())
 
 
+async def _eligibility_changes(
+    db: AsyncSession, project_id: UUID
+) -> MethodsEligibilityChanges | None:
+    """Criteria and PICOTS changes since screening began; ``None`` while it has not."""
+    began = await ScreeningRepository(db).first_enrolled_at(project_id=project_id)
+    if began is None:
+        return None
+    history = await ProtocolVersionRepository(db).facts(project_id)
+    dates = eligibility_changes_since(history, began)
+    return MethodsEligibilityChanges(
+        count=len(dates), dates=dates, recorded_from=history[0].created_at if history else None
+    )
+
+
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
     project = await ProjectRepository(db).get_by_id(project_id)
@@ -128,5 +150,6 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
         external_groups=counts.externally_selected_groups,
+        eligibility_changes_after_screening=await _eligibility_changes(db, project_id),
         counts=counts,
     )

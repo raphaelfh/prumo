@@ -8,11 +8,12 @@ from one a person left blank on purpose.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
 from typing import Literal
 
 from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
-from app.services.protocol_fields import PROTOCOL_FIELDS, ProtocolField
+from app.services.protocol_fields import ELIGIBILITY_CHANGE_KEYS, PROTOCOL_FIELDS, ProtocolField
 
 Writer = Literal["person", "ai"]
 
@@ -70,4 +71,18 @@ def protocol_is_empty(
     return all(
         field_is_empty(field, values[field.key], was_set=field.key in origins)
         for field in PROTOCOL_FIELDS
+    )
+
+
+def eligibility_changes_since(history: Sequence[VersionFacts], began: datetime) -> list[datetime]:
+    """When the criteria or a PICOTS slot changed after ``began``, oldest first.
+
+    A restore counts by the fields it changed, like any other version; funding, review
+    type and the rest of the protocol do not move what articles are judged against.
+    """
+    return sorted(
+        version.created_at
+        for version in history
+        if version.created_at > began
+        and ELIGIBILITY_CHANGE_KEYS.intersection(version.changed_fields)
     )

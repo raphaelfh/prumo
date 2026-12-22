@@ -8,13 +8,15 @@ most once and the switch comes back with the text.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.screening import FULL_TEXT
@@ -337,6 +339,7 @@ async def test_restore_brings_back_every_field_and_the_switch(db_session: AsyncS
     assert restored["document"] == second["document"]
     assert restored["document"]["picots_enabled"] is False
     assert restored["version"] == 4
+    assert restored["revision"] == third["revision"] + 1
     assert restored["can_edit"] is True
     last = (await versions_of(db_session, pid))[-1]
     assert (last["number"], last["origin"], last["restored_from"]) == (4, "restore", 2)
@@ -584,3 +587,41 @@ async def test_two_restores_at_once_the_second_is_refused(
         versions = await versions_of(db, project_id)
     assert [v["number"] for v in versions] == [1, 2, 3, 4]
     assert (versions[-1]["origin"], versions[-1]["restored_from"]) == ("restore", 1)
+
+
+@contextmanager
+def _recorded(db: AsyncSession) -> Iterator[list[str]]:
+    seen: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        seen.append(statement)
+
+    engine = db.bind.sync_engine  # type: ignore[union-attr]
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+async def _list_statements(db: AsyncSession, pid: UUID) -> list[str]:
+    with _recorded(db) as seen:
+        assert (await _list(db, pid)).status_code == 200
+    return list(seen)
+
+
+@pytest.mark.asyncio
+async def test_listing_versions_issues_the_same_statements_for_any_number_of_authors(
+    db_session: AsyncSession,
+) -> None:
+    few = await make_project(db_session)
+    await _versions(db_session, few, 2)
+    many = await make_project(db_session)
+    for index in range(5):
+        author = await add_member(db_session, many, "manager")
+        await _edit(db_session, many, {"review_title": f"T{index}"}, profile=author)
+
+    small, large = await _list_statements(db_session, few), await _list_statements(db_session, many)
+
+    assert len(small) == len(large)
+    assert not [s for s in small + large if "protocol_versions.snapshot" in s]

@@ -7248,6 +7248,24 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** MethodsEligibilityChanges */
+        MethodsEligibilityChanges: {
+            /**
+             * Count
+             * @description Versions after screening began that changed the criteria or a PICOTS slot.
+             */
+            count: number;
+            /**
+             * Dates
+             * @description When each one was made, oldest first.
+             */
+            dates: string[];
+            /**
+             * Recorded From
+             * @description When version 1 was made, the earliest change on record; null when the protocol has no versions, so no change before now was recorded.
+             */
+            recorded_from: string | null;
+        };
         /** MethodsFactsRead */
         MethodsFactsRead: {
             /**
@@ -7261,6 +7279,8 @@ export interface components {
              * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
              */
             dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
+            eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */

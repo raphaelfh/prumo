@@ -11188,6 +11188,44 @@
         "title": "MethodsDedupBasis",
         "type": "object"
       },
+      "MethodsEligibilityChanges": {
+        "properties": {
+          "count": {
+            "description": "Versions after screening began that changed the criteria or a PICOTS slot.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "dates": {
+            "description": "When each one was made, oldest first.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "recorded_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When version 1 was made, the earliest change on record; null when the protocol has no versions, so no change before now was recorded.",
+            "title": "Recorded From"
+          }
+        },
+        "required": [
+          "count",
+          "dates",
+          "recorded_from"
+        ],
+        "title": "MethodsEligibilityChanges",
+        "type": "object"
+      },
       "MethodsFactsRead": {
         "properties": {
           "arbitrators": {
@@ -11205,6 +11243,17 @@
             },
             "title": "Dedup Bases",
             "type": "array"
+          },
+          "eligibility_changes_after_screening": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsEligibilityChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded."
           },
           "external_groups": {
             "items": {
@@ -11276,6 +11325,7 @@
           "full_text_in_progress",
           "reports_not_retrieved",
           "external_groups",
+          "eligibility_changes_after_screening",
           "counts"
         ],
         "title": "MethodsFactsRead",
