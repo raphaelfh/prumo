@@ -136,6 +136,37 @@ async def test_confirm_reports_a_saved_file_whose_parse_was_not_queued(
 
 
 @pytest.mark.asyncio
+async def test_confirm_queues_a_sweep_of_the_articles_folder(
+    db_client: AsyncClient, member_article, _no_storage_sweep_enqueue
+) -> None:
+    project_id, _, article_id = member_article
+    with patch(_EXISTS, AsyncMock(return_value=1234)), patch(_ENQUEUE, return_value="t"):
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 201, res.text
+    _no_storage_sweep_enqueue.assert_called_once_with(project_id=project_id, article_id=article_id)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_sweep_enqueue_leaves_the_201_and_the_row_intact(
+    db_client: AsyncClient, db_session: AsyncSession, member_article, _no_storage_sweep_enqueue
+) -> None:
+    project_id, _, article_id = member_article
+    _no_storage_sweep_enqueue.side_effect = RuntimeError("broker down")
+    with patch(_EXISTS, AsyncMock(return_value=1234)), patch(_ENQUEUE, return_value="t"):
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 201, res.text
+    assert res.json()["data"]["extractionStatus"] == "pending"
+    row = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).scalar_one()
+    assert row.storage_key == f"{project_id}/{article_id}/doc.pdf"
+
+
+@pytest.mark.asyncio
 async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
     db_client: AsyncClient, db_session: AsyncSession, member_article
 ) -> None:

@@ -7,6 +7,19 @@ Allows swapping the implementation (Supabase, S3, local) without affecting servi
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class StorageObjectInfo:
+    """One object in a folder listing: its name there and the creation time storage reports.
+
+    ``created_at`` is storage's own string, unparsed (``None`` when it sent none):
+    a caller that acts on the age decides what an unreadable value means.
+    """
+
+    name: str
+    created_at: str | None
 
 
 class StorageAdapter(ABC):
@@ -121,6 +134,25 @@ class StorageAdapter(ABC):
 
         Raises:
             StorageError: If storage could not answer (never read as "missing").
+        """
+        raise NotImplementedError
+
+    async def list_objects(
+        self, bucket: str, prefix: str, *, page_size: int | None = None
+    ) -> list[StorageObjectInfo]:
+        """
+        Every object directly under ``prefix`` (one folder level, sub-folders ignored).
+
+        Not abstract: only adapters that can list implement it.
+
+        Args:
+            bucket: Bucket name.
+            prefix: Folder path, with or without the trailing slash.
+            page_size: Objects asked per storage call (the adapter's default when omitted).
+
+        Raises:
+            StorageError: If the prefix is not a plain folder path, storage could not
+                answer, or the listing never ends.
         """
         raise NotImplementedError
 

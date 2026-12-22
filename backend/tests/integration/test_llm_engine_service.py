@@ -14,7 +14,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.llm.catalog import find_entry
 from app.llm.registry import llm_provider_ids
 from app.services.llm_engine_service import (
     EngineRetiredError,
@@ -24,15 +23,6 @@ from app.services.llm_engine_service import (
 from app.services.parser_settings_service import ParserSettingsService, ProjectNotFoundError
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
-
-
-def _retire_pair(monkeypatch: pytest.MonkeyPatch, provider: str, model: str) -> None:
-    """Simulate the roster dropping one pair: the service's catalogue lookup
-    misses for it and answers normally for every other pair."""
-    monkeypatch.setattr(
-        "app.services.llm_engine_service.find_entry",
-        lambda p, m: None if (p, m) == (provider, model) else find_entry(p, m),
-    )
 
 
 async def _raw_settings(db: AsyncSession, project_id) -> dict:

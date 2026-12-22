@@ -10,7 +10,7 @@ the rows are gone and committed.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -80,6 +80,24 @@ async def _insert_article(
     return article_id
 
 
+async def _insert_article_with_id(db: AsyncSession, article_id: UUID, key: str) -> None:
+    await db.execute(
+        text(
+            "INSERT INTO public.articles (id, project_id, title, row_version) "
+            "VALUES (:id, :pid, 'delete-probe', 1)"
+        ),
+        {"id": str(article_id), "pid": str(SEED.primary_project)},
+    )
+    await db.execute(
+        text(
+            "INSERT INTO public.article_files "
+            "(project_id, article_id, file_type, storage_key, file_role) "
+            "VALUES (:pid, :aid, 'application/pdf', :key, 'MAIN')"
+        ),
+        {"pid": str(SEED.primary_project), "aid": str(article_id), "key": key},
+    )
+
+
 async def _count(db: AsyncSession, table: str, column: str, value: UUID) -> int:
     return (
         await db.execute(
@@ -128,7 +146,7 @@ async def test_manager_deletes_rows_then_storage(
     assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
     assert await _count(db_session, "articles", "id", article_id) == 0
     assert await _count(db_session, "article_files", "article_id", article_id) == 0
-    supabase.storage.from_.assert_called_once_with("articles")
+    assert {c.args for c in supabase.storage.from_.call_args_list} == {("articles",)}
     _remove(supabase).assert_called_once_with([key])
 
 
@@ -261,3 +279,45 @@ async def test_schema_bounds(client_as_manager: AsyncClient, ids: list[str]) -> 
     )
 
     assert res.status_code == 422, res.text
+
+
+@pytest.fixture(autouse=True)
+def cleanup_enqueue() -> Iterator[MagicMock]:
+    with patch("app.api.v1.endpoints.article_delete.enqueue_deleted_article_cleanup") as enqueue:
+        yield enqueue
+
+
+async def test_leftovers_are_queued_after_the_commit_and_no_folder_is_listed_in_the_request(
+    db_session: AsyncSession,
+    client_as_manager: AsyncClient,
+    supabase: MagicMock,
+    cleanup_enqueue: MagicMock,
+) -> None:
+    first = await _insert_article(db_session)
+    second = await _insert_article(db_session)
+
+    res = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(first, second)
+    )
+
+    assert res.status_code == 200, res.text
+    supabase.storage.from_.return_value.list.assert_not_called()
+    cleanup_enqueue.assert_called_once()
+    kwargs = cleanup_enqueue.call_args.kwargs
+    assert kwargs["project_id"] == SEED.primary_project
+    assert sorted(kwargs["article_ids"]) == sorted([first, second])
+
+
+async def test_a_refused_delete_queues_no_cleanup(
+    db_session: AsyncSession,
+    client_as_manager: AsyncClient,
+    supabase: MagicMock,
+    cleanup_enqueue: MagicMock,
+) -> None:
+    del supabase  # installed for its dependency override
+    own = await _insert_article(db_session)
+    res = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(own, uuid4())
+    )
+    assert res.status_code == 404, res.text
+    cleanup_enqueue.assert_not_called()

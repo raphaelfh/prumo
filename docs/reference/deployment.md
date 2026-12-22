@@ -86,6 +86,33 @@ def my_task(self, ...):
 scope; `get_supabase_client()` returns a new instance per call, so the
 httpx connection pool stays bound to the current loop.
 
+## Worker — unregistered upload sweep
+
+The browser stores a PDF in the `articles` bucket and then registers it; if the
+registration never happens the object stays, and the client cannot delete it
+(the storage DELETE policy needs an `article_files` row). Both cleanups run on
+the existing `celery` queue (no new queue, no scheduler), never inside a request,
+and publish with `retry=False` so a broker outage cannot stall the request.
+
+- **After a registration:** `sweep_unregistered_objects_task` lists only
+  `{project}/{article}/` and removes an object when the article exists in that
+  project, no `article_files` row anywhere holds that exact key (read after the
+  listing), storage's `created_at` is over 24 h old (missing or unreadable keeps
+  it), and the name has a shape the app generates (browser
+  `<13 digits>-<base36>.<ext>`, server `<32 hex>.<ext>`). Human-named keys, such
+  as legacy Zotero ones, are never touched.
+- **After an article delete:** the request removes only the registered keys, then
+  queues `cleanup_deleted_articles_task` in batches of 100 articles (100 x at most
+  1.5 s = 150 s, inside the 240 s soft limit; 10,000 deleted articles = 100 tasks
+  at 30/min). For each folder it removes the generated-name leftovers with no age
+  rule, but only if the article row is really gone at that moment and no row
+  anywhere still holds the key.
+
+Errors are logged (`article_storage_sweep_failed`, `article_storage_cleanup_failed`)
+and never reach the request; a removal logs `article_storage_sweep` or
+`article_storage_cleanup` with counts and keys. A failed enqueue only skips that
+cleanup.
+
 ## Observability — task-registry alerts
 
 `LoggedTask.on_failure` emits two distinct structlog events:
