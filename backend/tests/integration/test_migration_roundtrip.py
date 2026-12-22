@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0104_article_write_reviewer_rls"
+    expected_head = "0105_protocol_versions"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3331,3 +3331,36 @@ async def test_0104_article_write_reviewer_rls_roundtrip(
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await policies("is_project_reviewer") == reviewer
     assert await shape() == head_shape
+
+
+_PROTOCOL_VERSIONS_STATE = text(
+    "SELECT to_regclass('public.protocol_versions') IS NOT NULL, "
+    "coalesce((SELECT relrowsecurity FROM pg_class "
+    "WHERE oid = to_regclass('public.protocol_versions')), false), "
+    "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
+    "WHERE polrelid = to_regclass('public.protocol_versions')), "
+    "to_regprocedure('public.refuse_protocol_version_change()') IS NOT NULL"
+)
+
+
+@pytest.mark.asyncio
+async def test_0105_protocol_versions_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the table is closed by RLS (one ``deny_all`` policy) and its trigger function
+    exists; 0104 has neither; re-upgrade restores the same state."""
+    session = migration_session
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_PROTOCOL_VERSIONS_STATE)).one())
+        await session.rollback()
+        return row
+
+    head = await state()
+    assert head == (True, True, ["deny_all"], True)
+    try:
+        _run_alembic("downgrade", "0104_article_write_reviewer_rls", database_url=migration_db_url)
+        assert await state() == (False, False, None, False)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == head

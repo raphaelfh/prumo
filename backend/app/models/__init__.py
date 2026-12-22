@@ -64,6 +64,7 @@ from app.models.llm_connection import LlmConnection, UserProjectEngine
 from app.models.mcp_oauth import McpOAuthClient, McpOAuthRequest, McpOAuthToken
 from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
+from app.models.protocol_version import ProtocolVersion
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.study import Study, StudyOverlapFlag, StudyReport
@@ -121,6 +122,7 @@ __all__ = [
     "AiUsageLedger",
     "ArticleDuplicateVerdict",
     "ExternalSelection",
+    "ProtocolVersion",
     "ScreeningAiRun",
     "ScreeningAiSuggestion",
     "ScreeningArbitration",
