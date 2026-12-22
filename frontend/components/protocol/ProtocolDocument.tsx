@@ -52,7 +52,7 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
       ariaLabel={t('protocol', 'outlineLabel')}
       current="location"
     >
-      <article className="mx-auto max-w-3xl space-y-12 px-4 py-8 @[42rem]/section:px-8">
+      <article className="mx-auto max-w-3xl divide-y divide-border/40 px-4 py-8 @[42rem]/section:px-8">
         {SECTIONS.map(({id}) => (
           <ProtocolSection key={id} doc={doc} section={id} registerSection={registerSection} />
         ))}

@@ -1,17 +1,22 @@
 import {Label} from '@/components/ui/label';
 import type {SlotKey} from '@/lib/protocol/fields';
 
-const LETTER: Record<SlotKey, string> = {
+/** The six PICOTS elements, and the two blocks that carry the same weight: general criteria and study designs. */
+type ElementKey = SlotKey | 'general' | 'designs';
+
+const LETTER: Record<ElementKey, string> = {
   population: 'P',
   index_models: 'I',
   comparator_models: 'C',
   outcomes: 'O',
   timing: 'T',
   setting_and_intended_use: 'S',
+  general: 'G',
+  designs: 'D',
 };
 
-/** The name of one PICOTS element, led by its letter in a neutral chip. The server's label is the name. */
-export function ElementLabel({slot, label, htmlFor}: {slot: SlotKey; label: string; htmlFor: string}) {
+/** The name of one element, led by its letter in a neutral chip. Without `htmlFor` it names a block, not a control. */
+export function ElementLabel({slot, label, htmlFor}: {slot: ElementKey; label: string; htmlFor?: string}) {
   return (
     <span className="inline-flex items-center gap-2">
       <span
@@ -20,7 +25,7 @@ export function ElementLabel({slot, label, htmlFor}: {slot: SlotKey; label: stri
       >
         {LETTER[slot]}
       </span>
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {htmlFor ? <Label htmlFor={htmlFor}>{label}</Label> : <span className="text-[13px] font-medium text-foreground">{label}</span>}
     </span>
   );
 }

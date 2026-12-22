@@ -30,7 +30,15 @@ const STATUSES = [
   ['discontinued', 'statusDiscontinued'],
 ] as const;
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A date the native control can show: ISO-shaped and on the calendar ("2026-02-30" is not). */
+function isRealDate(text: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 const READ_ONLY = 'read-only:bg-muted';
 
 /** One field of the page, by what kind of value it holds. */
@@ -49,6 +57,9 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
   const label = fieldLabel(fieldKey, labels);
   const ask = spec.ask ? t('protocolFields', spec.ask) : undefined;
   const text = typeof value === 'string' ? value : '';
+  // What was read decides the shape of the control, so typing never changes it.
+  const loaded = readValue(document, fieldKey);
+  const loadedBreaks = typeof loaded === 'string' && /[\r\n]/.test(loaded);
   const common = {
     id,
     placeholder: ask,
@@ -59,6 +70,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
   };
   const heading = spec.slot && spec.control === 'prose' ? (
     <ElementLabel slot={spec.slot} label={label} htmlFor={id} />
+  ) : fieldKey === 'study_design.types' ? (
+    <ElementLabel slot="designs" label={label} htmlFor={id} />
   ) : (
     <Label htmlFor={id}>{label}</Label>
   );
@@ -142,9 +155,9 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             {...common}
             size="sm"
             value={text}
-            className={cn(READ_ONLY, 'text-base font-medium md:text-base')}
-            onChange={(event) => setValue(event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
-            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+            className={cn(READ_ONLY, 'text-2xl font-semibold leading-snug md:text-2xl')}
+            onChange={(event) => setValue(loadedBreaks ? event.target.value : event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+            onKeyDown={(event) => !loadedBreaks && event.key === 'Enter' && event.preventDefault()}
           />
           <FieldError id={id} message={error} />
         </div>
@@ -157,7 +170,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             {...common}
             size="sm"
             value={text}
-            className={cn(READ_ONLY, !spec.slot && 'min-h-16')}
+            className={READ_ONLY}
             onChange={(event) => setValue(event.target.value)}
           />
           <FieldError id={id} message={error} />
@@ -165,8 +178,17 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
       );
     default: {
       // A date is a native date only while what was read is one: an agent may have stored "January 2015".
-      const loaded = readValue(document, fieldKey);
-      const native = spec.control === 'date' && typeof loaded === 'string' && (loaded === '' || ISO_DATE.test(loaded));
+      const native = spec.control === 'date' && typeof loaded === 'string' && (loaded === '' || isRealDate(loaded));
+      // An input would drop a stored line break from view and join the words on the next edit.
+      if (loadedBreaks) {
+        return (
+          <div className="space-y-1.5">
+            {head}
+            <Textarea {...common} size="sm" value={text} className={READ_ONLY} onChange={(event) => setValue(event.target.value)} />
+            <FieldError id={id} message={error} />
+          </div>
+        );
+      }
       return (
         <div className="space-y-1.5">
           {head}

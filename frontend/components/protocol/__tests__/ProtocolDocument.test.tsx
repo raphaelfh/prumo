@@ -14,6 +14,28 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
+const outline = vi.hoisted(() => ({renders: 0}));
+vi.mock('@/components/settings/SectionLayout', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/components/settings/SectionLayout')>();
+  // The outline counts every commit of a status, and of the rail itself.
+  const Counting: typeof original.SectionLayout = (props) => (
+    <Profiler id="rail" onRender={() => undefined}>
+      <original.SectionLayout
+        {...props}
+        items={props.items.map((item) => ({
+          ...item,
+          status: (
+            <Profiler id={`status-${item.id}`} onRender={() => (outline.renders += 1)}>
+              {item.status}
+            </Profiler>
+          ),
+        }))}
+      />
+    </Profiler>
+  );
+  return {...original, SectionLayout: Counting};
+});
+
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
 import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolSection} from '@/components/protocol/ProtocolSection';
@@ -85,7 +107,8 @@ describe('ProtocolDocument', () => {
       await userEvent.type(el, 'added{Enter}');
     } else if (control === 'criteria') {
       for (const item of value as string[]) expect(screen.getByDisplayValue(item)).toBeInTheDocument();
-      await userEvent.type(el, 'added{Enter}');
+      await userEvent.click(el);
+      await userEvent.keyboard('added{Enter}');
     } else if (control === 'switch') {
       expect(el).toHaveAttribute('aria-checked', String(value));
       await userEvent.click(el);
@@ -108,7 +131,7 @@ describe('ProtocolDocument', () => {
     mount();
     const population = screen.getByLabelText('Population');
     expect(population).toHaveAttribute('placeholder', 'Who is studied?');
-    expect(screen.getByLabelText('Population: Include')).toHaveAttribute('placeholder', 'Include studies that…');
+    expect(screen.queryByLabelText('Population: Include')).toBeNull();
     expect(screen.getByLabelText('Review question')).toHaveAttribute('placeholder', 'What do you want to find out?');
     expect(screen.getByLabelText('Funding')).toBeInTheDocument();
   });
@@ -142,12 +165,16 @@ describe('ProtocolDocument', () => {
     expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('paused by the team');
   });
 
-  it('criteria are added, edited in place and removed; an emptied one goes on blur', async () => {
+  it('criteria are added, edited in place and removed', async () => {
     const {edits} = mount({'picots.population.inclusion': ['Adults', 'Children']});
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
     const add = screen.getByLabelText('Population: Include');
-    await userEvent.type(add, 'Elderly{Enter}');
+    expect(add).toHaveFocus();
+    expect(add).toHaveAttribute('placeholder', 'Include studies that…');
+    await userEvent.keyboard('Elderly{Enter}');
     expect(screen.getByDisplayValue('Elderly')).toBeInTheDocument();
     expect(add).toHaveValue('');
+    expect(add).toHaveFocus();
     expect(edits()['picots.population.inclusion']).toEqual(['Adults', 'Children', 'Elderly']);
 
     const adults = screen.getByDisplayValue('Adults');
@@ -155,19 +182,132 @@ describe('ProtocolDocument', () => {
     await userEvent.type(adults, 'Young adults');
     expect(edits()['picots.population.inclusion']).toEqual(['Young adults', 'Children', 'Elderly']);
 
-    await userEvent.clear(screen.getByDisplayValue('Children'));
-    await userEvent.tab();
-    expect(edits()['picots.population.inclusion']).toEqual(['Young adults', 'Elderly']);
-
     await userEvent.click(screen.getByRole('button', {name: 'Remove item 2 from Population: Include'}));
-    expect(edits()['picots.population.inclusion']).toEqual(['Young adults']);
+    expect(edits()['picots.population.inclusion']).toEqual(['Young adults', 'Elderly']);
   });
 
-  it('a criterion half typed is added when the field is left', async () => {
+  it('an empty side shows no box, one button per side, side by side', () => {
+    mount();
+    const population = screen.getAllByRole('button', {name: /^Add (include|exclude) criterion to Population$/});
+    expect(population).toHaveLength(2);
+    expect(screen.queryByLabelText('Population: Include')).toBeNull();
+    expect(screen.queryByLabelText('Population: Exclude')).toBeNull();
+    expect(population[0].parentElement).toBe(population[1].parentElement);
+  });
+
+  it('a filled criterion says Include or Exclude in words and in its tint', () => {
+    mount({'picots.population.inclusion': ['Adults'], 'picots.population.exclusion': ['Children']});
+    const adults = screen.getByDisplayValue('Adults');
+    const children = screen.getByDisplayValue('Children');
+    expect(adults).toHaveClass('bg-success/10', 'border-input');
+    expect(children).toHaveClass('bg-destructive/10', 'border-input');
+    expect(adults.parentElement?.parentElement).toHaveTextContent('Include');
+    expect(children.parentElement?.parentElement).toHaveTextContent('Exclude');
+  });
+
+  it('leaving the add row empty closes it; leaving it with text keeps the text', async () => {
     const {edits} = mount();
-    await userEvent.type(screen.getByLabelText('Population: Exclude'), 'Pregnant');
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
+    await userEvent.tab();
+    expect(screen.queryByLabelText('Population: Include')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Add include criterion to Population'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add exclude criterion to Population'}));
+    await userEvent.keyboard('Pregnant');
     await userEvent.tab();
     expect(edits()['picots.population.exclusion']).toEqual(['Pregnant']);
+    expect(screen.queryByLabelText('Population: Exclude')).toBeNull();
+  });
+
+  it('a cleared criterion stays until its own X: a click never acts on another row', async () => {
+    const {edits} = mount({'picots.population.inclusion': ['One', 'Two', 'Three']});
+    await userEvent.clear(screen.getByDisplayValue('One'));
+    await userEvent.click(screen.getByRole('button', {name: 'Remove item 1 from Population: Include'}));
+    expect(edits()['picots.population.inclusion']).toEqual(['Two', 'Three']);
+  });
+
+  it('a cleared criterion and a click on another row removes that row only', async () => {
+    const {edits} = mount({'picots.population.inclusion': ['One', 'Two', 'Three']});
+    await userEvent.clear(screen.getByDisplayValue('One'));
+    await userEvent.click(screen.getByRole('button', {name: 'Remove item 3 from Population: Include'}));
+    expect(edits()['picots.population.inclusion']).toEqual(['', 'Two']);
+  });
+
+  it('a cleared criterion does not move anything when another control is clicked', async () => {
+    mount({'picots.population.inclusion': ['One', 'Two']});
+    await userEvent.clear(screen.getByDisplayValue('One'));
+    const two = screen.getByDisplayValue('Two');
+    await userEvent.click(screen.getByLabelText('Condition'));
+    expect(screen.getByDisplayValue('Two')).toBe(two);
+    expect(screen.getAllByRole('textbox', {name: /^Population: Include \d$/})).toHaveLength(2);
+  });
+
+  it('every criterion row is linked to the list error', async () => {
+    mount({'picots.population.inclusion': ['Adults', 'Children']});
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
+    await userEvent.keyboard(`${'x'.repeat(501)}`);
+    await userEvent.tab();
+    for (const row of [screen.getByDisplayValue('Adults'), screen.getByDisplayValue('Children'), screen.getByDisplayValue('x'.repeat(501))]) {
+      expect(row).toHaveAttribute('aria-invalid', 'true');
+      expect(row).toHaveAccessibleDescription('Each item holds at most 500 characters');
+    }
+  });
+
+  it('General criteria and Study designs carry the same chip as an element', () => {
+    mount();
+    const eligibility = within(region('Eligibility'));
+    for (const letter of ['P', 'G', 'D']) expect(eligibility.getAllByText(letter)[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(eligibility.getByText('General criteria')).toBeInTheDocument();
+    expect(eligibility.getByLabelText('Study designs')).toBeInTheDocument();
+  });
+
+  it('shows chapters and the title by size, and no grip or minimum height on short answers', () => {
+    mount();
+    expect(screen.getByRole('heading', {level: 2, name: 'Methods'})).toHaveClass('text-xl', 'font-semibold');
+    expect(screen.getByLabelText('Title')).toHaveClass('text-2xl', 'font-semibold');
+    expect(region('Methods')).toHaveClass('py-10');
+    const shortAnswer = screen.getByLabelText('Study selection');
+    expect(shortAnswer).toHaveClass('min-h-8');
+    expect(shortAnswer.className).not.toMatch(/min-h-(?!8\b)/);
+    expect(screen.getByLabelText('Rationale').className).not.toMatch(/min-h-(?!8\b)/);
+  });
+
+  it('a rare field typed behind More details does not move or remount, also after a save', async () => {
+    const {probe} = mount();
+    const registration = within(region('Registration'));
+    await userEvent.click(registration.getByRole('button', {name: 'More details'}));
+    const plans = registration.getByLabelText('Publication plans');
+    await userEvent.type(plans, 'A journal');
+    await act(async () => {
+      await (probe.doc as ProtocolDocumentApi).save('note');
+    });
+    expect(screen.getByLabelText('Publication plans')).toBe(plans);
+    expect(plans).toHaveValue('A journal');
+    expect(registration.getByRole('button', {name: 'More details'})).toBeInTheDocument();
+  });
+
+  it('shows an impossible date as the text it is', () => {
+    mount({'protocol_metadata.search_date_from': '2026-02-30', 'protocol_metadata.search_date_to': '2026-13-45'});
+    for (const label of ['Search from', 'Search to']) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Search from')).toHaveValue('2026-02-30');
+    expect(screen.getByLabelText('Search to')).toHaveValue('2026-13-45');
+  });
+
+  it('shows a one-line field with a stored line break whole and keeps the break on edit', () => {
+    mount({'protocol_metadata.language_restrictions': 'English\nPortuguese'});
+    const languages = screen.getByLabelText('Languages');
+    expect(languages.tagName).toBe('TEXTAREA');
+    expect(languages).toHaveValue('English\nPortuguese');
+    fireEvent.change(languages, {target: {value: 'English\nPortuguese\nSpanish'}});
+    expect(languages).toHaveValue('English\nPortuguese\nSpanish');
+  });
+
+  it('keeps the line breaks of a stored title as they are', () => {
+    mount({review_title: 'One\nTwo'});
+    const title = screen.getByLabelText('Title');
+    expect(title).toHaveValue('One\nTwo');
+    fireEvent.change(title, {target: {value: 'One\nTwo!'}});
+    expect(title).toHaveValue('One\nTwo!');
   });
 
   it('the title keeps no line break', async () => {
@@ -243,7 +383,8 @@ describe('ProtocolDocument', () => {
     for (const select of screen.getAllByRole('combobox')) expect(select).toBeDisabled();
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled();
     expect(screen.queryByRole('button', {name: /^(Remove|Add)/})).toBeNull();
-    expect(screen.queryByLabelText('Population: Include')).toBeNull();
+    expect(screen.getByRole('group', {name: 'Population: Include'})).toContainElement(screen.getByDisplayValue('Adults'));
+    expect(screen.queryByRole('button', {name: /criterion/})).toBeNull();
   });
 
   it('typing renders only the field typed in', async () => {
@@ -262,6 +403,16 @@ describe('ProtocolDocument', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('twenty characters!!!');
     expect(onRender).not.toHaveBeenCalled();
     expect(probe.pageRenders).toBe(renders);
+  });
+
+  it('typing renders no part of the outline until a count changes', async () => {
+    mount({review_title: 'T'});
+    outline.renders = 0;
+    await userEvent.type(screen.getByLabelText('Languages'), 'twenty characters!!!');
+    await userEvent.type(screen.getByLabelText('Title'), 'more');
+    expect(outline.renders).toBe(0);
+    fireEvent.change(screen.getByLabelText('Title'), {target: {value: ''}});
+    expect(outline.renders).toBeGreaterThan(0);
   });
 
   it('goes to a field and focuses it', () => {

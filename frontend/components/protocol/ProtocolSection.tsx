@@ -2,9 +2,10 @@ import {ChevronRight} from 'lucide-react';
 import {useId, useState} from 'react';
 
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
+import {CriteriaPair} from '@/components/protocol/CriteriaField';
+import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {SECTION_HEADING} from '@/components/ui/typography';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {
@@ -67,14 +68,10 @@ function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]
         const lists = own.filter((key) => key !== head);
         return (
           <div key={block.kind === 'slot' ? block.slot : 'general'} className="space-y-3">
-            {block.kind === 'general' && (
-              <h3 className="text-[13px] font-medium text-foreground">{t('protocol', 'generalCriteria')}</h3>
-            )}
+            {block.kind === 'general' && <ElementLabel slot="general" label={t('protocol', 'generalCriteria')} />}
             {head && <ProtocolField doc={doc} fieldKey={head} />}
-            <div className="space-y-3 border-l border-border/40 pl-4">
-              {lists.map((key) => (
-                <ProtocolField key={key} doc={doc} fieldKey={key} />
-              ))}
+            <div className="border-l border-border/40 pl-4">
+              <CriteriaPair doc={doc} includeKey={lists[0]} excludeKey={lists[1]} />
             </div>
           </div>
         );
@@ -86,7 +83,7 @@ function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]
 /**
  * One section of the document. It reads the loaded protocol alone: only the fields follow what is
  * typed, so a keystroke renders one field. Rarely used fields wait behind "More details" while they
- * are empty; one that has held text since the page was loaded stays in the page.
+ * are empty on load; one that was filled on load sits in the page.
  */
 export function ProtocolSection({
   doc,
@@ -100,10 +97,9 @@ export function ProtocolSection({
   const {read} = doc.ledger;
   const headingId = useId();
   const keys = keysOf(section);
-  // A field that held text once stays in the page, so saving what was typed behind "More details" never moves it.
-  const [inPage, setInPage] = useState(() => new Set(filledRare(read, keys)));
-  const filled = filledRare(read, keys);
-  if (filled.some((key) => !inPage.has(key))) setInPage(new Set([...inPage, ...filled]));
+  // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
+  // the page is open, a save included. It moves on the next visit.
+  const [inPage] = useState(() => new Set(filledRare(read, keys)));
   const shown = keys.filter((key) => !PROTOCOL_FIELDS[key].rare || inPage.has(key));
   const hidden = keys.filter((key) => PROTOCOL_FIELDS[key].rare && !inPage.has(key));
 
@@ -112,9 +108,9 @@ export function ProtocolSection({
       ref={(el) => registerSection(section, el)}
       aria-labelledby={headingId}
       tabIndex={-1}
-      className="scroll-mt-4 space-y-6 outline-hidden"
+      className="scroll-mt-4 space-y-6 py-10 outline-hidden first:pt-0"
     >
-      <h2 id={headingId} className={`${SECTION_HEADING} text-base`}>
+      <h2 id={headingId} className="text-xl font-semibold text-foreground">
         {t('protocol', TITLES[section])}
       </h2>
       {section === 'eligibility' && (
