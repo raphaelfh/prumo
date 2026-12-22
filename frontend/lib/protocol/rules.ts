@@ -12,10 +12,18 @@ import {
   editsOf,
   listItems,
   PROTOCOL_FIELDS,
+  PROTOCOL_KEYS,
   type ProtocolDocument,
   type ProtocolFieldKey,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
+
+/** The most a save note holds. */
+export const NOTE_LIMIT = 500;
+
+/** What reaches the AI of the review question: where the backend's renderer cuts it (`MAX_REVIEW_CONTEXT_CHARS`). */
+export const AI_CONTEXT_LIMIT = 4000;
 
 interface ListBound {
   /** Most items; none when the API declares none. */
@@ -80,7 +88,7 @@ for (const slot of ['population', 'index_models', 'comparator_models', 'outcomes
 }
 
 const fill = (key: 'limitCharacters' | 'limitItems' | 'limitItemCharacters', n: number): string =>
-  t('protocolFields', key).replace('{{n}}', String(n));
+  fillCopy(t('protocolFields', key), {n});
 
 const hasNul = (value: string): boolean => value.includes('\u0000');
 
@@ -118,7 +126,7 @@ function ruleOf(key: ProtocolFieldKey): z.ZodType {
 }
 
 export const PROTOCOL_RULES = Object.fromEntries(
-  (Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[]).map((key) => [key, ruleOf(key)]),
+  PROTOCOL_KEYS.map((key) => [key, ruleOf(key)]),
 ) as Record<ProtocolFieldKey, z.ZodType>;
 
 type Shape = {[name: string]: z.ZodType | Shape};

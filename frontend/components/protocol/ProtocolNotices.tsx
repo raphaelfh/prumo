@@ -9,10 +9,10 @@ import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
-import {fieldLabel, PROTOCOL_FIELDS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {clearStartText, useStartText} from '@/stores/protocolStartText';
 
-const ALL = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
 /** A flat line above the document, never a card: what the page must say before anything else. */
@@ -87,7 +87,7 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const goTo = useGoToField();
   const leadId = useId();
   const {errors} = useFormState({control: doc.form.control});
-  const refused = ALL.filter((key) => (get(errors, key) as {type?: string} | undefined)?.type === 'server');
+  const refused = PROTOCOL_KEYS.filter((key) => (get(errors, key) as {type?: string} | undefined)?.type === 'server');
 
   const keepMine = async () => {
     const outcome = await doc.keepMine();
@@ -95,8 +95,8 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
     if (outcome === 'saved' || outcome === 'kept') focusVersionsControl();
     if (outcome !== 'invalid') return;
     // Nothing was stored: another field of the page is refused. Say so, and go to it.
-    const broken = ALL.filter((key) => doc.form.getFieldState(key).error);
-    toast.error(t('protocol', 'keepMineInvalid').replace('{{fields}}', broken.map((key) => fieldLabel(key, labels)).join(', ')));
+    const broken = PROTOCOL_KEYS.filter((key) => doc.form.getFieldState(key).error);
+    toast.error(fillCopy(t('protocol', 'keepMineInvalid'), {fields: broken.map((key) => fieldLabel(key, labels)).join(', ')}));
     const first = firstErrorKey(doc);
     if (first) goTo(first);
   };

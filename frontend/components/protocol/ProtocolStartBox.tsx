@@ -8,6 +8,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
 
 /** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
@@ -15,7 +16,7 @@ const LIMIT = 4000;
 
 const schema = z.object({
   question: z.string().superRefine((value, ctx) => {
-    if (value.length > LIMIT) ctx.addIssue({code: 'custom', message: t('protocolStart', 'limit').replace('{{n}}', value.length.toLocaleString('en-US'))});
+    if (value.length > LIMIT) ctx.addIssue({code: 'custom', message: fillCopy(t('protocolStart', 'limit'), {n: value.length.toLocaleString('en-US')})});
   }),
 });
 type StartForm = z.infer<typeof schema>;

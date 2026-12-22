@@ -15,6 +15,7 @@ import {
   type ProtocolFieldKey,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
 import {protocolResolver} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -214,7 +215,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     if (result.ok) {
       setNote('');
       await land(result.data, sent);
-      if (result.data.version !== null) toast.success(t('protocol', 'savedAs').replace('{{n}}', String(result.data.version)));
+      if (result.data.version !== null) toast.success(fillCopy(t('protocol', 'savedAs'), {n: result.data.version}));
       return 'saved';
     }
     const clashes = clashesOf(result.error);

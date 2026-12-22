@@ -14,7 +14,8 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {formatTimestamp} from '@/lib/format-date';
 import {diffDocuments, removesExclusion, type FieldChange} from '@/lib/protocol/changes';
-import {fieldLabel, isFieldKey, PROTOCOL_FIELDS, readValue, type ProtocolFieldKey, type ProtocolVersionRead} from '@/lib/protocol/fields';
+import {fieldLabel, isFieldKey, PROTOCOL_FIELDS, PROTOCOL_KEYS, readValue, type ProtocolFieldKey, type ProtocolVersionRead} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {versionEntries} from '@/lib/protocol/versionGroups';
 import {cn} from '@/lib/utils';
 import type {ProtocolVersionDetail} from '@/services/protocolService';
@@ -27,12 +28,7 @@ const ROW =
 /** The app's neutral selection (frontend-ux 4.6): a tint, plus a check mark so it is not only a shade. Green means "added text" here. */
 const CHOSEN = 'bg-muted';
 
-/** One pass over the template: a name that holds `{{x}}` or `$&` is put in as it is, never read again. */
-function fill(template: string, values: Record<string, string>): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => values[name] ?? '');
-}
-
-const versionNumber = (number: number): string => fill(t('protocol', 'versionNumber'), {n: String(number)});
+const versionNumber = (number: number): string => fillCopy(t('protocol', 'versionNumber'), {n: String(number)});
 
 function originOf(version: ProtocolVersionRead): string {
   switch (version.origin) {
@@ -45,7 +41,7 @@ function originOf(version: ProtocolVersionRead): string {
     case 'restore':
       return version.restored_from === null
         ? t('protocol', 'originRestoreUnknown')
-        : fill(t('protocol', 'originRestore'), {n: String(version.restored_from)});
+        : fillCopy(t('protocol', 'originRestore'), {n: String(version.restored_from)});
     case 'baseline':
       return t('protocol', 'originBaseline');
     case 'external':
@@ -56,7 +52,7 @@ function originOf(version: ProtocolVersionRead): string {
 /** A person by name, also when they left; a person the record cannot name is unknown. */
 function personOf(version: ProtocolVersionRead): string {
   if (!version.author_name) return t('protocol', 'authorUnknown');
-  return version.author_is_member ? version.author_name : fill(t('protocol', 'authorLeft'), {name: version.author_name});
+  return version.author_is_member ? version.author_name : fillCopy(t('protocol', 'authorLeft'), {name: version.author_name});
 }
 
 /** Who made it. The starting point and an outside change have nobody to name. */
@@ -68,7 +64,7 @@ function whoOf(version: ProtocolVersionRead): string | null {
     case 'agent': {
       // What an agent calls itself is untrusted text: shown as text, never as markup.
       const person = version.author_name ? personOf(version) : null;
-      if (version.agent_name && person) return fill(t('protocol', 'agentFor'), {agent: version.agent_name, author: person});
+      if (version.agent_name && person) return fillCopy(t('protocol', 'agentFor'), {agent: version.agent_name, author: person});
       return version.agent_name ?? person;
     }
     default:
@@ -76,15 +72,13 @@ function whoOf(version: ProtocolVersionRead): string | null {
   }
 }
 
-const PAGE_ORDER = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
-
 /**
  * What changed, in the page's words. What decides who is included, the eligibility section, is named
  * first and is never folded into "and n more"; the other fields follow in page order, and only they fold.
  */
 function fieldsOf(versions: ProtocolVersionRead[], labels: Record<string, string>): string | null {
   const keys = new Set(versions.flatMap((version) => version.changed_fields).filter(isFieldKey));
-  const changed = PAGE_ORDER.filter((key) => keys.has(key));
+  const changed = PROTOCOL_KEYS.filter((key) => keys.has(key));
   const eligibility = changed.filter((key) => PROTOCOL_FIELDS[key].section === 'eligibility');
   const rest = changed.filter((key) => PROTOCOL_FIELDS[key].section !== 'eligibility');
   const named = (list: ProtocolFieldKey[]) => [...new Set(list.map((key) => fieldLabel(key, labels)))];
@@ -94,8 +88,8 @@ function fieldsOf(versions: ProtocolVersionRead[], labels: Record<string, string
   const room = Math.max(0, FIELDS_SHOWN - first.length);
   const shown = [...first, ...others.slice(0, room)].join(', ');
   const hidden = others.length - room;
-  const fields = hidden > 0 ? fill(t('protocol', 'versionChangedMore'), {fields: shown, n: String(hidden)}) : shown;
-  return fill(t('protocol', 'versionChanged'), {fields});
+  const fields = hidden > 0 ? fillCopy(t('protocol', 'versionChangedMore'), {fields: shown, n: String(hidden)}) : shown;
+  return fillCopy(t('protocol', 'versionChanged'), {fields});
 }
 
 const whoAndWhen = (version: ProtocolVersionRead): string =>
@@ -150,10 +144,10 @@ function GroupRow({versions, labels, chosenNumber, onChoose, expanded, onToggle}
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="block">
             <span className="font-medium text-foreground">{originOf(newest)}</span>{' '}
-            <span className="text-muted-foreground">{fill(t('protocol', 'groupWrites'), {n: String(versions.length)})}</span>
+            <span className="text-muted-foreground">{fillCopy(t('protocol', 'groupWrites'), {n: String(versions.length)})}</span>
           </span>
           <span className="block break-words text-muted-foreground">
-            {[whoOf(newest), fill(t('protocol', 'timeRange'), {from: formatTimestamp(oldest.created_at), to: formatTimestamp(newest.created_at)})].filter(Boolean).join(' \u00b7 ')}
+            {[whoOf(newest), fillCopy(t('protocol', 'timeRange'), {from: formatTimestamp(oldest.created_at), to: formatTimestamp(newest.created_at)})].filter(Boolean).join(' \u00b7 ')}
           </span>
           {fields && <span className="block break-words text-muted-foreground">{fields}</span>}
         </span>
@@ -244,7 +238,7 @@ function Pane({doc, detail, listed, restoreRef, onRestore}: PaneProps) {
   const note = version.note;
   const {changes} = restoreDiff(doc, detail.data);
   const reasonId = 'protocol-restore-reason';
-  const label = fill(t('protocol', 'restoreOpen'), {n: String(version.number)});
+  const label = fillCopy(t('protocol', 'restoreOpen'), {n: String(version.number)});
   const reason = !canEdit ? t('protocol', 'restoreManagersOnly') : changes.length === 0 ? t('protocol', 'restoreCurrent') : dirty ? t('protocol', 'restoreEdits') : null;
   return (
     <div className="space-y-3">
@@ -309,7 +303,7 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
     const outcome = await doc.restore(number, shownBase);
     if (outcome !== 'restored') freeze(null);
     if (outcome === 'restored') {
-      toast.success(fill(t('protocol', 'restored'), {n: String(number)}));
+      toast.success(fillCopy(t('protocol', 'restored'), {n: String(number)}));
       onClose();
     }
     // The reason is shown by the hook for a failure; a refusal sends the person back to the list.
@@ -322,9 +316,9 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
     <>
       <DialogHeader>
         <DialogTitle ref={heading} tabIndex={-1} className="outline-hidden">
-          {fill(t('protocol', 'restoreTitle'), {n: String(number)})}
+          {fillCopy(t('protocol', 'restoreTitle'), {n: String(number)})}
         </DialogTitle>
-        <DialogDescription>{fill(t('protocol', 'restoreDescription'), {n: String(number)})}</DialogDescription>
+        <DialogDescription>{fillCopy(t('protocol', 'restoreDescription'), {n: String(number)})}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
         {shownBase !== openedAt && frozen === null && (
@@ -346,7 +340,7 @@ function RestoreSummary({doc, detail, onBack, onStale, onClose}: SummaryProps) {
         </Button>
         {changes.length > 0 && (
           <Button ref={confirm} type="button" size="sm" disabled={doc.saving} onClick={() => void restore()}>
-            {fill(t('protocol', 'restoreOpen'), {n: String(number)})}
+            {fillCopy(t('protocol', 'restoreOpen'), {n: String(number)})}
           </Button>
         )}
       </DialogFooter>
@@ -429,7 +423,7 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
       <DialogBody className="min-h-[50dvh] @container">
         {listed && (
           <p role="status" className="sr-only">
-            {fill(t('protocol', 'versionShowing'), {n: versionNumber(listed.number), origin: originOf(listed)})}
+            {fillCopy(t('protocol', 'versionShowing'), {n: versionNumber(listed.number), origin: originOf(listed)})}
           </p>
         )}
         {stale && (
@@ -458,7 +452,7 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
                     return (
                       <li key="screening" className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
                         <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                        {fill(t('protocol', 'screeningBegan'), {date: formatTimestamp(entry.at)})}
+                        {fillCopy(t('protocol', 'screeningBegan'), {date: formatTimestamp(entry.at)})}
                         <span aria-hidden="true" className="h-px flex-1 bg-border" />
                       </li>
                     );

@@ -22,6 +22,7 @@ import {
   type FieldValue,
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
@@ -53,7 +54,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
   const {labels, can_edit: canEdit, document} = doc.ledger.read;
   const id = fieldId(fieldKey);
   const label = fieldLabel(fieldKey, labels);
-  const ask = spec.ask ? t('protocolFields', spec.ask) : undefined;
+  // A question invites an answer: a reader, who cannot give one, reads that the field is empty.
+  const ask = !canEdit ? t('protocol', 'notSpecified') : spec.ask ? t('protocolFields', spec.ask) : undefined;
   const text = typeof value === 'string' ? value : '';
   // What was read decides the shape of the control, so typing never changes it.
   const loaded = readValue(document, fieldKey);
@@ -119,7 +121,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             labelledBy={labelId}
             aria-describedby={describedBy(id, aiDraft, error)}
             placeholder={ask}
-            addLabel={t('protocol', 'addCriterion').replace('{{label}}', label)}
+            addLabel={fillCopy(t('protocol', 'addCriterion'), {label})}
             items={tags.rows}
             disabled={!canEdit}
             emptyText={t('protocol', 'notSpecified')}
@@ -198,7 +200,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
       );
     default: {
       // A date is a native date only while what was read is one: an agent may have stored "January 2015".
-      const native = spec.control === 'date' && typeof loaded === 'string' && (loaded === '' || isRealDate(loaded));
+      const native = spec.control === 'date' && typeof loaded === 'string' && (loaded === '' ? canEdit : isRealDate(loaded));
       // An input would drop a stored line break from view and join the words on the next edit.
       if (loadedBreaks) {
         return (

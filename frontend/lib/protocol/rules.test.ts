@@ -6,7 +6,7 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, PROTOCOL_FIELDS, type ProtocolDocument, type ProtocolFieldKey, type ProtocolRead} from './fields';
-import {PROTOCOL_RULES, protocolResolver} from './rules';
+import {AI_CONTEXT_LIMIT, NOTE_LIMIT, PROTOCOL_RULES, protocolResolver} from './rules';
 
 type Node = {
   $ref?: string;
@@ -61,6 +61,17 @@ describe('protocol rules', () => {
         expect(rule.safeParse(Array.from({length: 500}, () => 'a')).success, key).toBe(true);
       }
     }
+  });
+
+  it('holds a save note to what the API declares', () => {
+    const note = schemas.ProtocolSave.properties?.note;
+    expect(note?.anyOf?.find((node) => node.maxLength !== undefined)?.maxLength).toBe(NOTE_LIMIT);
+  });
+
+  it('says of the AI text the limit the renderer cuts it at', () => {
+    // No schema declares it: the one source is the constant the renderer applies to the prompt.
+    const renderer = readFileSync(path.resolve(process.cwd(), 'backend/app/services/project_ai_context.py'), 'utf8');
+    expect(Number(/^MAX_REVIEW_CONTEXT_CHARS = (\d+)$/m.exec(renderer)?.[1])).toBe(AI_CONTEXT_LIMIT);
   });
 
   it('checks only edited fields', async () => {

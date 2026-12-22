@@ -12,12 +12,12 @@ import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtoco
 import {t} from '@/lib/copy';
 import {changesOf, removesExclusion} from '@/lib/protocol/changes';
 import {applyEdits} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
-
-const NOTE_LIMIT = 500;
+import {NOTE_LIMIT} from '@/lib/protocol/rules';
 
 const noteSchema = z.object({
-  note: z.string().max(NOTE_LIMIT, t('protocol', 'saveNoteLimit').replace('{{n}}', String(NOTE_LIMIT))),
+  note: z.string().max(NOTE_LIMIT, fillCopy(t('protocol', 'saveNoteLimit'), {n: NOTE_LIMIT})),
 });
 type NoteForm = z.infer<typeof noteSchema>;
 

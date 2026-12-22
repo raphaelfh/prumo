@@ -10,6 +10,7 @@ import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
 import {fieldId, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 
 const isInclude = (key: ProtocolFieldKey): boolean => PROTOCOL_FIELDS[key].label === 'inclusionLabel';
@@ -49,8 +50,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
   const own = t('protocolFields', spec.label);
   const name = `${ownerOf(doc, fieldKey)}: ${own}`;
   const note = describedBy(id, aiDraft, error);
-  const fill = (template: string, n: number) => template.replace('{{n}}', String(n)).replace('{{label}}', name);
-
+  
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
@@ -66,7 +66,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
           className={cn('pr-8', TINT[side])}
           value={criterion}
           readOnly={!canEdit}
-          aria-label={fill(t('protocol', 'criterionName'), index + 1)}
+          aria-label={fillCopy(t('protocol', 'criterionName'), {n: index + 1, label: name})}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={note}
           onChange={(event) => setRows(criteria.map((item, at) => (at === index ? event.target.value : item)))}
@@ -75,7 +75,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
         />
         {canEdit && (
           <IconButton
-            label={fill(t('protocol', 'removeCriterion'), index + 1)}
+            label={fillCopy(t('protocol', 'removeCriterion'), {n: index + 1, label: name})}
             size="icon-xs"
             icon={<X strokeWidth={1.5} />}
             onClick={() => setRows(criteria.filter((_, at) => at !== index))}
@@ -144,7 +144,7 @@ export function CriteriaPair({
 }) {
   const [adding, setAdding] = useState<'include' | 'exclude' | null>(null);
   const canEdit = doc.ledger.read.can_edit;
-  const owner = t('protocol', 'criterionOwner').replace('{{label}}', ownerOf(doc, includeKey));
+  const owner = fillCopy(t('protocol', 'criterionOwner'), {label: ownerOf(doc, includeKey)});
   const button = (side: 'include' | 'exclude', key: ProtocolFieldKey) =>
     adding === side ? null : (
       <Button

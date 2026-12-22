@@ -14,14 +14,17 @@ import {t} from '@/lib/copy';
 import {
   contentCount,
   PROTOCOL_FIELDS,
+  PROTOCOL_KEYS,
   readValue,
+  type FieldValue,
   type ProtocolFieldKey,
   type ProtocolRead,
   type ProtocolSectionId,
   type SlotKey,
 } from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 
-const TITLES = {
+export const SECTION_TITLES = {
   question: 'sectionQuestion',
   eligibility: 'sectionEligibility',
   searches: 'sectionSearches',
@@ -29,10 +32,7 @@ const TITLES = {
   registration: 'sectionRegistration',
 } as const satisfies Record<ProtocolSectionId, string>;
 
-export const SECTION_TITLES = TITLES;
-
-const ALL = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
-const keysOf = (section: ProtocolSectionId) => ALL.filter((key) => PROTOCOL_FIELDS[key].section === section);
+const keysOf = (section: ProtocolSectionId) => PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section);
 const GENERAL: ProtocolFieldKey[] = ['eligibility_criteria.inclusion', 'eligibility_criteria.exclusion'];
 const SWITCH_TO_AI: ProtocolFieldKey = 'picots_enabled';
 
@@ -66,6 +66,15 @@ function EligibilityIntro({doc}: {doc: ProtocolDocumentApi}) {
 
 const filledRare = (read: ProtocolRead, keys: ProtocolFieldKey[]): ProtocolFieldKey[] =>
   keys.filter((key) => PROTOCOL_FIELDS[key].rare && contentCount(readValue(read.document, key)) > 0);
+
+/** "More details", and how many fields behind it hold something: one filled while the page is open stays there. */
+function MoreDetails({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]}) {
+  const filled = useProtocolFact(
+    doc,
+    (edits, ledger) => keys.filter((key) => contentCount(key in edits ? (edits[key] as FieldValue) : readValue(ledger.read.document, key)) > 0).length,
+  );
+  return filled === 0 ? t('protocol', 'moreDetails') : fillCopy(t('protocol', 'moreDetailsFilled'), {n: filled});
+}
 
 function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]}) {
   return (
@@ -129,7 +138,7 @@ export function ProtocolSection({
       className="scroll-mt-4 space-y-6 py-10 outline-hidden first:pt-0"
     >
       <h2 id={headingId} className="text-xl font-semibold text-foreground">
-        {t('protocol', TITLES[section])}
+        {t('protocol', SECTION_TITLES[section])}
       </h2>
       {section === 'eligibility' && <EligibilityIntro doc={doc} />}
       {section === 'registration' && (
@@ -140,7 +149,7 @@ export function ProtocolSection({
         <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">
           <CollapsibleTrigger className={`group relative flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}>
             <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
-            {t('protocol', 'moreDetails')}
+            <MoreDetails doc={doc} keys={hidden} />
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-6">
             <Fields doc={doc} keys={hidden} />

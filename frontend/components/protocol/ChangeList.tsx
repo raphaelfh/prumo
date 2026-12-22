@@ -15,6 +15,7 @@ import {
   type FieldValue,
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** A value as the page words it: a yes/no as Yes or No, a type or status by its label. */
@@ -117,7 +118,7 @@ function Change({change}: {change: FieldChange}) {
   const control = PROTOCOL_FIELDS[change.key].control;
   if (control === 'stage') {
     const moves = stageDifferences(change.before, change.after).map(({phase, from, to}) =>
-      t('protocol', 'changeStage').replace('{{phase}}', phase).replace('{{from}}', from).replace('{{to}}', to),
+      fillCopy(t('protocol', 'changeStage'), {phase, from, to}),
     );
     if (moves.length === 0) return <Kept />;
     return (
@@ -208,7 +209,7 @@ function sidesOf(key: ProtocolFieldKey, theirs: FieldValue, mine: FieldValue): S
     return {
       theirs: rest(left, onlyLeft),
       mine: rest(right, onlyRight),
-      common: shared > 0 ? t('protocol', 'clashShared').replace('{{n}}', String(shared)) : undefined,
+      common: shared > 0 ? fillCopy(t('protocol', 'clashShared'), {n: shared}) : undefined,
     };
   }
   const text = (value: FieldValue) => [wording(key, value)].filter((words) => words.trim() !== '');

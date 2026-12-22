@@ -303,7 +303,7 @@ describe('ProtocolDocument', () => {
     });
     expect(screen.getByLabelText('Publication plans')).toBe(plans);
     expect(plans).toHaveValue('A journal');
-    expect(registration.getByRole('button', {name: 'More details'})).toBeInTheDocument();
+    expect(registration.getByRole('button', {name: 'More details (1 filled)'})).toBeInTheDocument();
   });
 
   it('shows an impossible date as the text it is', () => {

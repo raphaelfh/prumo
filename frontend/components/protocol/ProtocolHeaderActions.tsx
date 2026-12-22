@@ -13,6 +13,7 @@ import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtoco
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
 
@@ -29,8 +30,7 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
  * in full, so these widths are repeated below: change them together.
  */
 
-
-/** One action, drawn twice: as a button beside the total, and as an item of the phone menu. */
+/** One action of the bar: a menu item, or a button and a menu item in turn (Versions). */
 export interface HeaderAction {
   id: string;
   label: string;
@@ -40,8 +40,8 @@ export interface HeaderAction {
 
 /**
  * The page's actions in the top bar slot, and the two dialogs they open. Left to right: what is
- * missing, Copy for PROSPERO, Export, Versions, Save. Below the header's 48rem the middle three fold
- * into one menu; only one of the two forms is displayed.
+ * missing, Versions, the More actions menu (Copy for PROSPERO, Export, and Versions where the bar has
+ * no room for its button), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
   const {can_edit: canEdit, version} = doc.ledger.read;
@@ -49,6 +49,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
   const starting = useProtocolFact(doc, isStarting) && canEdit;
   const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).length);
+  const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
   const goTo = useGoToField();
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -98,7 +99,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
       ? null
       : {
           id: 'versions',
-          label: version === null ? t('protocol', 'versionsButton') : t('protocol', 'versionsButtonAt').replace('{{n}}', String(version)),
+          label: version === null ? t('protocol', 'versionsButton') : fillCopy(t('protocol', 'versionsButtonAt'), {n: version}),
           icon: History,
           onSelect: () => setVersionsOpen(true),
         };
@@ -112,12 +113,12 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   useSetHeaderActions(
     <div className="flex items-center gap-1.5">
       {!starting &&
-        (left > 0 ? (
+        (left > 0 && canEdit ? (
           <Button variant="ghost" size="sm" onClick={goToFirstMissing}>
-            {t('protocol', 'outlineLeft').replace('{{n}}', String(left))}
+            {total}
           </Button>
         ) : (
-          <span className="px-2 text-[13px] text-muted-foreground">{t('protocol', 'headerNothingMissing')}</span>
+          <span className="whitespace-nowrap px-2 text-[13px] text-muted-foreground">{total}</span>
         ))}
       {versions && (
         <Button id={VERSIONS_BUTTON_ID} variant="ghost" size="sm" className="hidden @[68rem]/headerbar:inline-flex" onClick={versions.onSelect}>

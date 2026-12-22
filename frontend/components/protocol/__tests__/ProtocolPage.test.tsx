@@ -339,8 +339,8 @@ describe('ProtocolPage: a clash', () => {
     expect(within(notice()).getByText(/Keep mine keeps yours: it is stored when you save\./)).toBeInTheDocument();
     expect(within(notice()).queryByText(/saves yours over it/)).toBeNull();
     await userEvent.click(within(notice()).getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Save'})).toBeEnabled());
     expect(view.fake.stored('review_title')).toBe('Their title');
-    expect(slot().getByRole('button', {name: 'Save'})).toBeEnabled();
   });
 });
 
@@ -553,7 +553,7 @@ describe('ProtocolPage: a field behind More details', () => {
     const methods = within(await screen.findByRole('region', {name: 'Methods'}));
     await userEvent.click(methods.getByRole('button', {name: 'More details'}));
     await edit('Certainty of evidence', 'x'.repeat(2001));
-    await userEvent.click(methods.getByRole('button', {name: 'More details'}));
+    await userEvent.click(methods.getByRole('button', {name: 'More details (1 filled)'}));
     expect(screen.queryByLabelText('Certainty of evidence')).toBeNull();
     await userEvent.click(slot().getByRole('button', {name: 'Save'}));
     await waitFor(() => expect(screen.getByLabelText('Certainty of evidence')).toHaveFocus());
@@ -578,6 +578,21 @@ describe('ProtocolPage: a field behind More details', () => {
   });
 });
 
+describe('ProtocolPage: a rare field filled while the page is open', () => {
+  it('stays behind More details, which says how many of its fields are filled', async () => {
+    const {fake, queryClient} = mount();
+    const methods = within(await screen.findByRole('region', {name: 'Methods'}));
+    const more = methods.getByRole('button', {name: 'More details'});
+    fake.externalWrite({'protocol_metadata.certainty': 'GRADE', 'protocol_metadata.subgroups': 'By age'});
+    act(() => queryClient.setQueryData(protocolKeys.document('p1'), fake.read()));
+    await waitFor(() => expect(more).toHaveAccessibleName('More details (2 filled)'));
+    expect(methods.queryByLabelText('Certainty of evidence')).toBeNull();
+    await userEvent.click(more);
+    await edit('Certainty of evidence', '');
+    expect(more).toHaveAccessibleName('More details (1 filled)');
+  });
+});
+
 describe('ProtocolPage: a reader', () => {
   /** Everything needed is written except the keywords (three are needed). */
   const readerRead = (keywords: string[] = []): ProtocolRead => {
@@ -585,18 +600,34 @@ describe('ProtocolPage: a reader', () => {
     return protocolReadWith({...values, review_keywords: keywords}, {can_edit: false});
   };
 
-  it('"1 left" lands on the empty keyword list, which says Not specified', async () => {
+  it('is told how many are missing in plain text: there is nothing to go and do', async () => {
     mount({read: readerRead()});
-    await userEvent.click(await slot().findByRole('button', {name: '1 left'}));
-    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId('review_keywords')));
-    expect(document.activeElement).toHaveTextContent('Not specified');
+    expect(await slot().findByText('1 left')).toBeInTheDocument();
+    expect(slot().queryByRole('button', {name: /left/})).toBeNull();
   });
 
-  it('"N left" lands on a keyword list that has chips', async () => {
-    mount({read: readerRead(['one', 'two'])});
-    await userEvent.click(await slot().findByRole('button', {name: '1 left'}));
-    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId('review_keywords')));
-    expect(within(document.activeElement as HTMLElement).getAllByRole('listitem')).toHaveLength(2);
+  it('reads "Not specified" in an empty field, never a question', async () => {
+    mount({read: protocolReadWith({}, {can_edit: false})});
+    await title();
+    for (const button of screen.getAllByRole('button', {name: /^More details/})) await userEvent.click(button);
+    const fields = [...document.querySelectorAll<HTMLInputElement>('section input, section textarea')];
+    expect(fields.length).toBeGreaterThan(20);
+    for (const field of fields) {
+      expect(field, field.id).toHaveAttribute('placeholder', 'Not specified');
+      // An empty native date would draw its own "mm/dd/yyyy" instead.
+      expect(field.type, field.id).not.toBe('date');
+    }
+    expect(screen.getByRole('combobox', {name: 'Review type'})).toHaveTextContent('Not specified');
+    expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('Not specified');
+  });
+});
+
+describe('ProtocolPage: the outline', () => {
+  it('separates the section from its status in the name a screen reader says', async () => {
+    mount();
+    await title();
+    const outline = within(screen.getByRole('navigation', {name: 'Protocol outline'}));
+    expect(outline.getByRole('button', {name: /^Research question/}).textContent).toBe('Research question, 5 left');
   });
 });
 

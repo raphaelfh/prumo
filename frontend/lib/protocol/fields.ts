@@ -179,7 +179,8 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   'protocol_metadata.additional_info': field('registration', 'prose', 'additionalInfoLabel', 'additionalInfoAsk', rare),
 };
 
-const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
+/** Every field in page order: the one place the order is read from. */
+export const PROTOCOL_KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 
 export function isFieldKey(key: string): key is ProtocolFieldKey {
   return Object.hasOwn(PROTOCOL_FIELDS, key);
@@ -269,7 +270,7 @@ const copyOf = (value: FieldValue): FieldValue =>
 /** The document with the edits laid over it. The document given is not touched. */
 export function applyEdits(document: ProtocolDocument, edits: Edits): ProtocolDocument {
   const result = structuredClone(document) as unknown as Record<string, unknown>;
-  for (const key of KEYS) {
+  for (const key of PROTOCOL_KEYS) {
     const value = edits[key];
     if (value !== undefined) setPath(result, key, copyOf(value));
   }
@@ -279,7 +280,7 @@ export function applyEdits(document: ProtocolDocument, edits: Edits): ProtocolDo
 /** The leaves of the form that differ from what was read. */
 export function editsOf(values: ProtocolDocument, read: ProtocolRead): Edits {
   const edits: Edits = {};
-  for (const key of KEYS) {
+  for (const key of PROTOCOL_KEYS) {
     const mine = readValue(values, key);
     if (!sameValue(mine, readValue(read.document, key), key)) edits[key] = mine;
   }
@@ -289,7 +290,7 @@ export function editsOf(values: ProtocolDocument, read: ProtocolRead): Edits {
 /** The nested body of a save: edited leaves only, lists as they are stored, the stage whole. */
 export function fieldsOf(edits: Edits): ProtocolFieldsWrite {
   const body: Record<string, unknown> = {};
-  for (const key of KEYS) {
+  for (const key of PROTOCOL_KEYS) {
     const value = edits[key];
     if (value === undefined) continue;
     setPath(body, key, Array.isArray(value) ? listItems(value) : copyOf(value));

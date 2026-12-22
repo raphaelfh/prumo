@@ -9,6 +9,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {openNeeds, type ProtocolSectionId} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {PARAM_OF_SECTION, sectionOfParam} from '@/lib/protocol/sectionParam';
 
 const SECTIONS = [
@@ -28,11 +29,19 @@ function OutlineStatus({doc, section}: {doc: ProtocolDocumentApi; section: Proto
     return (
       <>
         <Check className="ml-auto h-3.5 w-3.5 text-success" strokeWidth={1.5} aria-hidden="true" />
-        <span className="sr-only">{t('protocol', 'outlineDone')}</span>
+        <span className="sr-only">, {t('protocol', 'outlineDone')}</span>
       </>
     );
   }
-  return <span className="ml-auto text-[11px] font-normal text-muted-foreground in-data-[active=true]:text-foreground">{t('protocol', 'outlineLeft').replace('{{n}}', String(left))}</span>;
+  return (
+    <>
+      {/* The label and the status are two spans of one button: without this its name runs them together. */}
+      <span className="sr-only">, </span>
+      <span className="ml-auto text-[11px] font-normal text-muted-foreground in-data-[active=true]:text-foreground">
+        {fillCopy(t('protocol', 'outlineLeft'), {n: left})}
+      </span>
+    </>
+  );
 }
 
 /**

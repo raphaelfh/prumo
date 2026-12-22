@@ -3,15 +3,13 @@ import {ChevronRight} from 'lucide-react';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {t} from '@/lib/copy';
-
-/** What reaches the AI of the review question: the server's limit, as the prompt applies it. */
-const AI_CONTEXT_LIMIT = 4000;
+import {fillCopy} from '@/lib/protocol/fillCopy';
+import {AI_CONTEXT_LIMIT} from '@/lib/protocol/rules';
 
 /** The text the AI is sent, as the last save left it: the server owns it, the form does not change it. */
 export function AiContextPreview({preview}: {preview: string | null}) {
-  const counter = t('protocol', 'previewCounter')
-    .replace('{{n}}', (preview?.length ?? 0).toLocaleString('en-US'))
-    .replace('{{max}}', AI_CONTEXT_LIMIT.toLocaleString('en-US'));
+  const max = AI_CONTEXT_LIMIT.toLocaleString('en-US');
+  const counter = fillCopy(t('protocol', 'previewCounter'), {n: (preview?.length ?? 0).toLocaleString('en-US'), max});
   return (
     <Collapsible className="space-y-1.5">
       <div className="flex items-center justify-between gap-3 text-[13px]">
@@ -23,7 +21,7 @@ export function AiContextPreview({preview}: {preview: string | null}) {
       </div>
       {preview !== null && preview.length >= AI_CONTEXT_LIMIT && (
         <p role="alert" className="text-[13px] text-warning">
-          {t('protocol', 'previewLimit')}
+          {fillCopy(t('protocol', 'previewLimit'), {max})}
         </p>
       )}
       <CollapsibleContent>
