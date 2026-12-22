@@ -79,6 +79,8 @@ def eligibility_changes_since(history: Sequence[VersionFacts], began: datetime) 
 
     A restore counts by the fields it changed, like any other version; funding, review
     type and the rest of the protocol do not move what articles are judged against.
+    An ``external`` version is dated when prumo noticed the change, so one made outside
+    before ``began`` may be counted after it.
     """
     return sorted(
         version.created_at

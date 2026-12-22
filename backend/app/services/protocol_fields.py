@@ -323,14 +323,15 @@ def restored_columns(current: Mapping[str, Any], target: Mapping[str, Any]) -> d
     """The raw ``target`` value of each column that holds a field that differs from ``current``.
 
     Raw, not canonical: a legacy shape comes back as it was stored. The switch is
-    not a column and is never here.
+    not a column and is never here. A column the target snapshot lacks (taken before
+    the column existed) is left alone: that version says nothing about it.
     """
     columns = dict.fromkeys(
         _BY_KEY[key].column
         for key in changed_keys(current, target)
         if _BY_KEY[key].column != "settings"
     )
-    return {column: copy.deepcopy(target[column]) for column in columns}
+    return {column: copy.deepcopy(target[column]) for column in columns if column in target}
 
 
 def _nest(values: Mapping[str, ProtocolFieldValue]) -> dict[str, Any]:

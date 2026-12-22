@@ -159,12 +159,14 @@ def test_only_criteria_and_slot_changes_after_the_start_count():
         at(8, "edit", ["protocol_metadata.funding"], 6),
         at(9, "restore", ["picots.timing.inclusion", "review_title"], 7, restored_from=1),
         at(10, "agent", ["picots.outcomes.exclusion"], 8),
-        at(11, "agent", ["eligibility_criteria.inclusion"], 8),
+        at(11, "agent", ["eligibility_criteria.inclusion"], 9),
+        at(12, "external", ["picots.population.exclusion"], 10),
     ]
 
     found = eligibility_changes_since(history, began)
 
-    assert len(found) == 5
+    assert len(found) == 6
     assert found == sorted(found)
     assert found[0] == began + timedelta(minutes=1)
+    assert found[-1] == began + timedelta(minutes=10)
     assert eligibility_changes_since(history, began + timedelta(hours=1)) == []

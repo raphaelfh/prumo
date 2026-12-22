@@ -291,3 +291,12 @@ def test_restored_columns_are_detached_from_the_target() -> None:
     columns["review_keywords"].append("x")
 
     assert target["review_keywords"] == ["k"]
+
+
+def test_restored_columns_leave_a_column_an_old_snapshot_does_not_have() -> None:
+    target = _snap(review_title="A")
+    del target["review_keywords"]
+
+    columns = restored_columns(_snap(review_title="B", review_keywords=["k"]), target)
+
+    assert columns == {"review_title": "A"}

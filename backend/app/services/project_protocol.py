@@ -1,9 +1,9 @@
 """The one write of the protocol columns, and the one rule that moves ``protocol_revision``.
 
-The counter tracks changes to the review protocol. Its two writers
-(``project_details_service.update_details`` and ``project_ai_context.set_ai_context``)
-hand their tail to :func:`write_project_columns` inside the row lock they already
-hold, once per call. The counter moves only when a :data:`COUNTER_COLUMNS` value or
+The counter tracks changes to the review protocol. Its three callers
+(``project_details_service.update_details``, ``project_ai_context.set_ai_context`` and
+``protocol_page_service``, for a page save and a restore) hand their tail to
+:func:`write_project_columns` inside the row lock they already hold, once per call. The counter moves only when a :data:`COUNTER_COLUMNS` value or
 the "send to AI" switch really changed.
 """
 

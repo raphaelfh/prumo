@@ -1,7 +1,8 @@
 """Create the insert-only ``protocol_versions`` table.
 
-One row per saved state of a project's protocol (PICOTS, eligibility, study design,
-review type, the "send to AI" switch): who changed it, how, and the full state after.
+One row per saved state of a project's protocol: who changed it, how, and the full state
+after. The snapshot holds the whole protocol (every protocol column of the project, funding
+and the rest of the page included, plus the "send to AI" switch), not only the counted part.
 
 Insert-only is enforced by a trigger of its own, not by ``refuse_append_only_change``
 (0081): that function exempts the table's owner, which is the role the backend connects

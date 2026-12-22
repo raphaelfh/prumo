@@ -39,7 +39,8 @@ Chosen option: **D**. `protocol_versions` holds the whole protocol (the raw colu
 - **The starting point is made at the next change.** A project with no versions gets none when this ships. The first change keeps the stored protocol as version 1 (`baseline`) and the change as version 2, so nothing has to be backfilled and no old row is rewritten.
 - **An outside change is kept under its own origin.** If the live row differs from the latest snapshot (a change made by SQL or by older code), the next write first records that state as `external`, then its own version. A legacy-shaped value that is the same protocol in canonical form is not a change.
 - **The marks are derived.** Which text an AI wrote and nobody has touched since is folded from the versions' origins and changed fields (an `external` change forgets the mark; a restore brings back the marks of the version it copies). Nothing stores it.
-- **One save for the page, merged by field.** The page sends `base_version` and only the fields it edited. Different fields from two people both win; the same field answers 409 `STALE_VERSION` with the current value. "Keep mine" sends again with the original `base_version` plus `keep`, the clashes the user saw, and a kept key applies only while its live value still equals what the user saw; otherwise it clashes again. Sending again with the 409's base would silently drop what was merged, which the design forbids.
+- **One save for the page, merged by field.** The page sends `base_version` and only the fields it edited. Different fields from two people both win; the same field answers 409 `FIELD_CLASH` with the current value. `STALE_VERSION` is for restore only, which is refused when anyone saved since the page was read. "Keep mine" sends again with the original `base_version` plus `keep`, the clashes the user saw, and a kept key applies only while its live value still equals what the user saw; otherwise it clashes again. Sending again with the 409's base would silently drop what was merged, which the design forbids.
+- **The counter on the page.** The `revision` the page read returns is the latest version's `protocol_revision`, the counter as that version left it.
 - **Eligibility changes after screening.** Methods reads the versions' `changed_fields`: criteria and PICOTS slot changes made after the first enrolment count, a restore counts by the fields it changed, funding does not. It also tells when version 1 was made, because earlier changes were not recorded.
 
 ### Consequences
@@ -50,6 +51,8 @@ Chosen option: **D**. `protocol_versions` holds the whole protocol (the raw colu
 - Bad — Storage grows by one snapshot per save, and a protocol's first change writes two rows.
 - Bad — History cannot be edited by anyone, the owner role included, and a profile that authored a version cannot be deleted; erasure needs a decision of its own.
 - Bad — The versions of projects that predate this have no history before their first change, so Methods must say since when changes are recorded.
+- Bad — An `external` version is dated when prumo noticed the change, so a change made outside before screening began may be counted after it.
+- Bad — Rolling the release back needs a downgrade of 0105, which drops the table and with it every version.
 - Neutral — The replica role and `TRUNCATE` bypass the trigger, as they do for the tables guarded by migration 0081.
 
 ## Pros and Cons of the Options
