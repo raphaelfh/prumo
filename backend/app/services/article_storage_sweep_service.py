@@ -15,7 +15,7 @@ chooses keeping over removing:
   read AFTER the listing, so a registration that landed in between is seen.
 - :func:`sweep_unregistered_objects` also needs the object to be older than
   ``MIN_AGE`` by storage's own ``created_at``; a missing or unreadable timestamp
-  keeps it. :func:`remove_generated_objects` (an article that no longer exists)
+  keeps it. :func:`cleanup_deleted_articles_objects` (an article that no longer exists)
   has no age rule.
 - The sweep stops unless the article exists in that project. The leftover cleanup
   after a delete runs only for an article whose row is gone at that moment.
