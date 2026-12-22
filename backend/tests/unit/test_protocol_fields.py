@@ -14,6 +14,7 @@ from app.services.protocol_fields import (
     ELIGIBILITY_CHANGE_KEYS,
     PROTOCOL_FIELDS,
     SNAPSHOT_COLUMNS,
+    canonical_value,
     changed_keys,
     document_of,
     field_values,
@@ -235,3 +236,13 @@ def test_editing_a_leaf_of_a_legacy_timing_keeps_the_other_text() -> None:
         "inclusion": ["ICU"],
         "exclusion": [],
     }
+
+
+def test_a_callers_copy_of_a_value_reads_in_canonical_form() -> None:
+    assert canonical_value("picots.population.inclusion", ["adults"]) == ["adults"]
+    assert canonical_value("review_title", None) == ""
+    assert canonical_value("picots_enabled", False) is False
+    assert (
+        canonical_value("protocol_metadata.review_stage", {"pilot": "started"})["searching"]
+        == "not_started"
+    )

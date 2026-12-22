@@ -139,6 +139,13 @@ class ProtocolRead(BaseModel):
     preview: str | None = Field(description="The review question the AI is given, or null.")
 
 
+class ProtocolClash(BaseModel):
+    """A field changed by somebody else since the caller read it, with its stored value."""
+
+    key: str
+    current: ProtocolFieldValue
+
+
 class ProtocolSave(BaseModel):
     """One save of the page: the fields it sets, checked against the version it was read at."""
 
@@ -151,6 +158,14 @@ class ProtocolSave(BaseModel):
     note: str | None = Field(
         default=None, max_length=500, description="Said in the history; blank is no note."
     )
+    keep: list[ProtocolClash] = Field(
+        default_factory=list,
+        max_length=67,
+        description='"Keep mine": the clashes a refusal showed, sent with the same fields and '
+        "the same ``base_version``. A kept field is written only while its stored value is still "
+        "the ``current`` shown; otherwise it clashes again. An entry for a field that does not "
+        "clash does nothing.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -160,6 +175,13 @@ class ProtocolSave(BaseModel):
             where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
             raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
         return data
+
+    @model_validator(mode="after")
+    def _keep_once(self) -> ProtocolSave:
+        keys = [clash.key for clash in self.keep]
+        if len(set(keys)) != len(keys):
+            raise ValueError("keep names a field more than once.")
+        return self
 
 
 class ProtocolRefusalCode(StrEnum):
@@ -172,15 +194,12 @@ class ProtocolRefusalCode(StrEnum):
     STALE_VERSION = "STALE_VERSION"
 
 
-class ProtocolClash(BaseModel):
-    """A field changed by somebody else since the caller read it, with its stored value."""
-
-    key: str
-    current: ProtocolFieldValue
-
-
 class ProtocolRefusalDetails(BaseModel):
-    base_version: int = Field(description="The ``base_version`` to send to keep your values.")
+    base_version: int = Field(
+        description="The number the stored protocol has now. It tells the client its view is "
+        "old, and a restore is sent with it. Never resend a refused save with it: that would "
+        "overwrite what others saved; use ``keep`` instead."
+    )
     clashes: list[ProtocolClash]
 
 

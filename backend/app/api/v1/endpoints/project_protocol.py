@@ -59,7 +59,7 @@ async def read_project_protocol(
             "description": "Refused: a field changed since the caller read it",
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "Unknown or invalid field, or a NUL character in a text"
+            "description": "Unknown or invalid field, a repeated or unknown keep, or a NUL character"
         },
     },
 )
@@ -79,6 +79,7 @@ async def save_project_protocol(
         base_version=body.base_version,
         fields=body.fields,
         note=body.note,
+        keep=body.keep,
     )
     await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))

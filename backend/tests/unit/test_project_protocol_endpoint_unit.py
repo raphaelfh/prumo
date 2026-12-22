@@ -79,7 +79,10 @@ async def test_can_edit_follows_the_manager_role(
 async def test_a_save_passes_the_caller_and_commits_once(collaborators: SimpleNamespace) -> None:
     project_id, user = uuid4(), uuid4()
     body = ProtocolSave(
-        base_version=3, fields=ProtocolFieldsWrite(review_title="A"), note="  first  "
+        base_version=3,
+        fields=ProtocolFieldsWrite(review_title="A"),
+        note="  first  ",
+        keep=[ProtocolClash(key="review_title", current="X")],
     )
     request = SimpleNamespace(state=SimpleNamespace(trace_id="t2"))
 
@@ -92,6 +95,7 @@ async def test_a_save_passes_the_caller_and_commits_once(collaborators: SimpleNa
         base_version=3,
         fields=body.fields,
         note=body.note,
+        keep=body.keep,
     )
     collaborators.db.commit.assert_awaited_once()
     assert response.ok is True

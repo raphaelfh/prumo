@@ -233,6 +233,11 @@ def _read(field: ProtocolField, raw: Any) -> ProtocolFieldValue:
     return _text(raw)
 
 
+def canonical_value(key: str, raw: Any) -> ProtocolFieldValue:
+    """``raw`` as the field ``key`` reads it: how a caller's copy of a value is compared."""
+    return _read(_BY_KEY[key], raw)
+
+
 def field_values(snapshot: Mapping[str, Any]) -> dict[str, ProtocolFieldValue]:
     """Every field of the snapshot in canonical form, keyed in registry order."""
     payloads: dict[str, Mapping[str, Any]] = {

@@ -52,10 +52,13 @@ async def _save(
     fields: dict[str, Any],
     note: str | None = None,
     profile: UUID = SEED.primary_profile,
+    keep: list[dict[str, Any]] | None = None,
 ) -> Response:
     body: dict[str, Any] = {"base_version": base, "fields": fields}
     if note is not None:
         body["note"] = note
+    if keep is not None:
+        body["keep"] = keep
     try:
         async with engine_setup.client_as(str(profile), db) as client:
             return await client.patch(_URL.format(pid=pid), json=body)
@@ -186,24 +189,126 @@ async def test_the_same_field_answers_a_clash_with_the_current_value(
     assert await _origins(db_session, pid) == ["baseline", "edit"]
 
 
+async def _whole_document_clash(
+    db: AsyncSession,
+) -> tuple[UUID, UUID, dict[str, Any], dict[str, Any], Response]:
+    """A saves a title and a rationale; B, who read before, sends the whole old document."""
+    pid = await make_project(db)
+    other = await add_member(db, pid, "manager")
+    loaded = await _get(db, pid)
+    await _save(
+        db, pid, loaded["base_version"], {"review_title": "A", "review_rationale": "Because"}
+    )
+    whole = {**loaded["document"], "review_title": "B"}
+    clash = await _save(db, pid, loaded["base_version"], whole, profile=other)
+    return pid, other, loaded, whole, clash
+
+
 @pytest.mark.asyncio
-async def test_keep_mine_is_a_resend_with_the_returned_base(db_session: AsyncSession) -> None:
-    pid = await make_project(db_session)
-    other = await add_member(db_session, pid, "manager")
-    base = (await _get(db_session, pid))["base_version"]
-    await _save(db_session, pid, base, {"review_title": "A"})
-    clash = await _save(db_session, pid, base, {"review_title": "B"}, profile=other)
+async def test_a_whole_document_clashes_on_its_own_edit_only(db_session: AsyncSession) -> None:
+    _, _, _, _, clash = await _whole_document_clash(db_session)
+
+    assert clash.status_code == 409
+    assert clash.json()["error"]["details"]["clashes"] == [{"key": "review_title", "current": "A"}]
+
+
+@pytest.mark.asyncio
+async def test_keep_mine_resends_with_the_original_base_and_the_clashes_seen(
+    db_session: AsyncSession,
+) -> None:
+    pid, other, loaded, whole, clash = await _whole_document_clash(db_session)
 
     resent = await _save(
         db_session,
         pid,
-        clash.json()["error"]["details"]["base_version"],
-        {"review_title": "B"},
+        loaded["base_version"],
+        whole,
         profile=other,
+        keep=clash.json()["error"]["details"]["clashes"],
     )
 
     assert resent.status_code == 200, resent.text
-    assert (await _get(db_session, pid))["document"]["review_title"] == "B"
+    document = (await _get(db_session, pid))["document"]
+    assert document["review_title"] == "B"
+    assert document["review_rationale"] == "Because"
+
+
+@pytest.mark.asyncio
+async def test_a_kept_field_clashes_again_when_it_changed_after_the_refusal(
+    db_session: AsyncSession,
+) -> None:
+    pid, other, loaded, whole, clash = await _whole_document_clash(db_session)
+    shown = clash.json()["error"]["details"]["clashes"]
+    third = await _save(db_session, pid, 2, {"review_title": "C"})
+    assert third.status_code == 200, third.text
+
+    resent = await _save(db_session, pid, loaded["base_version"], whole, profile=other, keep=shown)
+
+    assert resent.status_code == 409
+    assert resent.json()["error"]["details"]["clashes"] == [{"key": "review_title", "current": "C"}]
+    assert await _column(db_session, pid, "review_title") == "C"
+
+
+@pytest.mark.asyncio
+async def test_a_keep_for_a_key_that_does_not_clash_changes_nothing(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+
+    response = await _save(
+        db_session,
+        pid,
+        1,
+        {"review_title": "Mine"},
+        keep=[
+            {"key": "condition_studied", "current": "Anything"},
+            {"key": "review_title", "current": "Not what is stored"},
+        ],
+    )
+
+    assert response.status_code == 200, response.text
+    assert await _column(db_session, pid, "review_title") == "Mine"
+    assert await _column(db_session, pid, "condition_studied") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "keep",
+    [
+        [{"key": "review_title", "current": "A"}, {"key": "review_title", "current": "B"}],
+        [{"key": "no.such.field", "current": "A"}],
+        [{"key": f"k{i}", "current": "A"} for i in range(68)],
+    ],
+    ids=["repeated", "unknown", "too many"],
+)
+async def test_a_bad_keep_is_422(keep: list[dict[str, Any]], db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+
+    response = await _save(db_session, pid, 1, {"review_title": "X"}, keep=keep)
+
+    assert response.status_code == 422
+    assert await versions_of(db_session, pid) == []
+    assert await _column(db_session, pid, "review_title") is None
+
+
+@pytest.mark.asyncio
+async def test_a_clash_beside_an_uncaptured_outside_change_makes_no_version(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await _save(db_session, pid, 1, {"review_title": "A"})
+    await db_session.execute(
+        text("UPDATE public.projects SET review_title = 'Outside' WHERE id = :pid"),
+        {"pid": str(pid)},
+    )
+    await db_session.flush()
+
+    response = await _save(db_session, pid, 2, {"review_title": "Mine"})
+
+    assert response.status_code == 409
+    assert response.json()["error"]["details"]["base_version"] == 3
+    assert await _origins(db_session, pid) == ["baseline", "edit"]
+    assert await _column(db_session, pid, "review_title") == "Outside"
 
 
 @pytest.mark.asyncio
@@ -319,29 +424,41 @@ async def test_an_unknown_base_never_overwrites(db_session: AsyncSession) -> Non
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("fields", "note", "path"),
+    ("fields", "note", "keep", "path"),
     [
-        ({"review_title": "a\x00b"}, None, "fields.review_title"),
+        ({"review_title": "a\x00b"}, None, None, "fields.review_title"),
         (
             {"picots": {"population": {"inclusion": ["ok", "a\x00b"]}}},
             None,
+            None,
             "fields.picots.population.inclusion.1",
         ),
-        ({"review_title": "fine"}, "a\x00b", "note"),
+        ({"review_title": "fine"}, "a\x00b", None, "note"),
+        ({"bad\x00key": "x"}, None, None, "fields.bad\\u0000key"),
+        (
+            {"review_title": "fine"},
+            None,
+            [{"key": "review_title", "current": ["x", "a\x00b"]}],
+            "keep.0.current.1",
+        ),
     ],
 )
 async def test_a_nul_character_is_refused(
-    fields: dict[str, Any], note: str | None, path: str, db_session: AsyncSession
+    fields: dict[str, Any],
+    note: str | None,
+    keep: list[dict[str, Any]] | None,
+    path: str,
+    db_session: AsyncSession,
 ) -> None:
     pid = await make_project(db_session)
 
-    response = await _save(db_session, pid, 1, fields, note=note)
+    response = await _save(db_session, pid, 1, fields, note=note, keep=keep)
 
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "VALIDATION_ERROR"
     assert path in error["message"]
-    assert "\x00" not in response.text
+    assert "\x00" not in error["message"]
     assert await versions_of(db_session, pid) == []
     assert await _column(db_session, pid, "review_title") is None
 
@@ -400,7 +517,7 @@ def _fields(**values: Any) -> ProtocolFieldsWrite:
 
 async def _save_in(db: AsyncSession, pid: UUID, base: int, fields: ProtocolFieldsWrite) -> None:
     await save_protocol(
-        db, pid, user_id=SEED.primary_profile, base_version=base, fields=fields, note=None
+        db, pid, user_id=SEED.primary_profile, base_version=base, fields=fields, note=None, keep=[]
     )
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.error_handler import AppError, NotFoundError
+from app.core.error_handler import AppError, NotFoundError, ValidationError
 from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
@@ -26,6 +26,8 @@ from app.schemas.protocol import (
 from app.services.project_ai_context import labels_for, review_question_of
 from app.services.project_protocol import write_project_columns
 from app.services.protocol_fields import (
+    PROTOCOL_FIELDS,
+    canonical_value,
     changed_keys,
     document_of,
     field_values,
@@ -132,8 +134,13 @@ def _merge(
     mine: Mapping[str, ProtocolFieldValue],
     base: Mapping[str, ProtocolFieldValue] | None,
     current: Mapping[str, ProtocolFieldValue],
+    kept: Mapping[str, ProtocolFieldValue],
 ) -> tuple[dict[str, ProtocolFieldValue], list[ProtocolClash]]:
-    """Three-way merge, field by field: what to write, and what both sides changed."""
+    """Three-way merge, field by field: what to write, and what both sides changed.
+
+    ``kept`` is the caller's choice to keep its value over the stored one it was
+    shown: it applies only while the stored value is still that one.
+    """
     edits: dict[str, ProtocolFieldValue] = {}
     clashes: list[ProtocolClash] = []
     for key, value in mine.items():
@@ -141,7 +148,8 @@ def _merge(
             continue  # the caller did not change it
         if value == current[key]:
             continue  # already so
-        if base is not None and current[key] == base[key]:
+        untouched_since = base is not None and current[key] == base[key]
+        if untouched_since or (key in kept and kept[key] == current[key]):
             edits[key] = value
         else:
             clashes.append(ProtocolClash(key=key, current=current[key]))
@@ -156,13 +164,20 @@ async def save_protocol(
     base_version: int,
     fields: ProtocolFieldsWrite,
     note: str | None,
+    keep: Sequence[ProtocolClash],
 ) -> ProtocolRead:
     """Write the fields the caller changed, unless somebody else changed one of them too.
+
+    ``keep`` lists the clashes the caller was shown and chose to overwrite.
 
     The merge runs under the project row lock, against the stored row. Any clash
     refuses the whole save and writes nothing.
     """
+    known = {field.key for field in PROTOCOL_FIELDS}
+    if unknown := [clash.key for clash in keep if clash.key not in known]:
+        raise ValidationError(f"keep names unknown fields: {', '.join(unknown)}", field="keep")
     mine = submitted_values(fields)
+    kept = {clash.key: canonical_value(clash.key, clash.current) for clash in keep}
 
     async def write() -> None:
         state = await live_state(db, project_id)
@@ -170,6 +185,7 @@ async def save_protocol(
             mine,
             await _base_values(db, project_id, state, base_version),
             field_values(state.snapshot),
+            kept,
         )
         if clashes:
             raise ProtocolConflictError(

@@ -9013,7 +9013,7 @@ export interface components {
         ProtocolRefusalDetails: {
             /**
              * Base Version
-             * @description The ``base_version`` to send to keep your values.
+             * @description The number the stored protocol has now. It tells the client its view is old, and a restore is sent with it. Never resend a refused save with it: that would overwrite what others saved; use ``keep`` instead.
              */
             base_version: number;
             /** Clashes */
@@ -9051,6 +9051,11 @@ export interface components {
              */
             base_version: number;
             fields: components["schemas"]["ProtocolFieldsWrite"];
+            /**
+             * Keep
+             * @description "Keep mine": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.
+             */
+            keep?: components["schemas"]["ProtocolClash"][];
             /**
              * Note
              * @description Said in the history; blank is no note.
@@ -14940,7 +14945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProtocolRefusalResponse"];
                 };
             };
-            /** @description Unknown or invalid field, or a NUL character in a text */
+            /** @description Unknown or invalid field, a repeated or unknown keep, or a NUL character */
             422: {
                 headers: {
                     [name: string]: unknown;

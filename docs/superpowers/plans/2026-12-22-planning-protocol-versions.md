@@ -483,7 +483,7 @@ async def test_a_save_landing_during_the_read_never_pairs_old_text_with_its_numb
   - `protocol_version_service.owned_protocol_version(db: AsyncSession, *, project_id: UUID, number: int) -> ProtocolVersion`: THE version-in-project guard; both columns in the WHERE clause; raises `NotFoundError("Protocol version")` (404), the same for missing and foreign
   - `protocol_page_service.ProtocolConflictError(AppError)`: `__init__(self, *, code: ProtocolRefusalCode, base_version: int, clashes: list[ProtocolClash])`, status 409
   - `protocol_page_service.save_protocol(db, project_id: UUID, *, user_id: UUID, base_version: int, fields: ProtocolFieldsWrite, note: str | None) -> ProtocolRead`
-  - Schemas: `ProtocolSave(base_version: int = Field(ge=1), fields: ProtocolFieldsWrite, note: str | None = Field(default=None, max_length=500))`; `ProtocolRefusalCode(StrEnum)`: `FIELD_CLASH`, `STALE_VERSION`; `ProtocolClash(key: str, current: ProtocolFieldValue)`; `ProtocolRefusalDetails(base_version: int, clashes: list[ProtocolClash])`; `ProtocolRefusalError(code, message, details)`; `ProtocolRefusalResponse(ok: bool = False, error, trace_id: str | None = None)` (the shape of `ProjectDetailsRefusalResponse`)
+  - Schemas: `ProtocolSave(base_version: int = Field(ge=1), fields: ProtocolFieldsWrite, note: str | None = Field(default=None, max_length=500), keep: list[ProtocolClash] = Field(default_factory=list, max_length=67))` (no repeated key in `keep`; the NUL check covers it); `ProtocolRefusalCode(StrEnum)`: `FIELD_CLASH`, `STALE_VERSION`; `ProtocolClash(key: str, current: ProtocolFieldValue)`; `ProtocolRefusalDetails(base_version: int, clashes: list[ProtocolClash])`; `ProtocolRefusalError(code, message, details)`; `ProtocolRefusalResponse(ok: bool = False, error, trace_id: str | None = None)` (the shape of `ProjectDetailsRefusalResponse`)
   - Route: `PATCH /api/v1/projects/{project_id}/protocol` → 200 `ApiResponse[ProtocolRead]` (as stored, also when nothing changed); 403 not a manager, outsider or missing project; 409 `ProtocolRefusalResponse`; 422. Handler `save_project_protocol`.
 
 **What `base_version` means.** The read returns the number the shown state has: 1 when no version exists yet, the latest number when the live row equals it, latest + 1 when the row was changed outside and not captured yet. The client echoes it.
@@ -497,7 +497,7 @@ async def test_a_save_landing_during_the_read_never_pairs_old_text_with_its_numb
 | base known and current equals base | apply |
 | otherwise | clash |
 
-Any clash raises `FIELD_CLASH` with every clashing key, its current value and the current `base_version`; nothing is written. "Keep mine" is the same request sent again with that `base_version`. Accepted edits become `merged_columns(...)`, plus `picots_enabled` when that key is among them, in ONE `write_project_columns` call.
+Any clash raises `FIELD_CLASH` with every clashing key, its current value and the current `base_version`; nothing is written. "Keep mine" is the same fields sent again with the ORIGINAL `base_version` and `keep` = the clashes shown (key and the current value seen): a kept key that would clash is applied while its live value still equals the canonical form of `keep.current`, otherwise it clashes again with the newer value; a `keep` entry for a key that does not clash does nothing. The `base_version` in the 409 only tells the client its view is old (restore uses it); a refused save is never resent with it, because every field would then be compared with the newer state and a whole-document client would overwrite a colleague's other fields. Accepted edits become `merged_columns(...)`, plus `picots_enabled` when that key is among them, in ONE `write_project_columns` call.
 
 - [ ] **Step 1: Write the failing tests** in `test_protocol_page_save.py` (helpers `_get(client, pid)`, `_save(client, pid, base, fields, note=None)`).
 
@@ -515,7 +515,14 @@ async def test_two_managers_changing_different_fields_both_win(...): ...
 async def test_the_same_field_answers_a_clash_with_the_current_value(...): ...
     # B gets 409; error.code == "FIELD_CLASH"; details.clashes == [{"key": "review_title", "current": "A"}];
     # details.base_version == 2; the other field of B's request was not written; no new version
-async def test_keep_mine_is_a_resend_with_the_returned_base(...): ...   # -> 200, "B" stored
+async def test_keep_mine_resends_with_the_original_base_and_the_clashes_seen(...): ...
+    # A changes title and rationale; B sends the whole old document with its own title -> 409 on the
+    # title only; B resends with keep=[that clash] and the original base -> 200, B's title AND A's rationale
+async def test_a_kept_field_clashes_again_when_it_changed_after_the_refusal(...): ...
+async def test_a_keep_for_a_key_that_does_not_clash_changes_nothing(...): ...
+async def test_a_bad_keep_is_422(...): ...                               # repeated, unknown, more than 67
+async def test_a_clash_beside_an_uncaptured_outside_change_makes_no_version(...): ...
+    # no version row; the body's base_version is latest + 1
 async def test_a_list_is_one_field(...): ...
     # both add a different population inclusion -> clash on "picots.population.inclusion"
 async def test_inclusion_and_exclusion_of_one_slot_merge(...): ...
