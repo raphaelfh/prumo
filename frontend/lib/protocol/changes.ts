@@ -6,6 +6,7 @@ import {
   PROTOCOL_FIELDS,
   readValue,
   sameValue,
+  type Edits,
   type FieldValue,
   type ProtocolDocument,
   type ProtocolFieldKey,
@@ -36,6 +37,15 @@ export function diffDocuments(before: ProtocolDocument, after: ProtocolDocument)
     if (!sameValue(was, will, key)) changes.push({key, before: stored(key, was), after: stored(key, will)});
   }
   return changes;
+}
+
+/** The edited fields, in page order: what a save carries, also a field chosen over a stored text. */
+export function changesOf(edits: Edits, document: ProtocolDocument): FieldChange[] {
+  return KEYS.filter((key) => key in edits).map((key) => ({
+    key,
+    before: stored(key, readValue(document, key)),
+    after: stored(key, edits[key] as FieldValue),
+  }));
 }
 
 const EXCLUSIONS = KEYS.filter((key) => PROTOCOL_FIELDS[key].control === 'criteria' && key.endsWith('.exclusion'));

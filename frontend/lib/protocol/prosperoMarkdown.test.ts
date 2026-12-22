@@ -70,6 +70,16 @@ describe('prosperoMarkdown', () => {
   });
 });
 
+describe('prosperoMarkdown setext lines', () => {
+  it('escapes a body line of only = or - characters, of any length', () => {
+    const read = protocolReadWith({'protocol_metadata.funding': 'Grant\n=\nmore\n-\nend\n====\n- - -\n--'});
+    const text = prosperoMarkdown(read.document, LABELS, 'P');
+    const body = text.split('\n').filter((row) => /^\\?[-=]/.test(row) || /^\\?- - -/.test(row));
+    expect(body.length).toBeGreaterThan(0);
+    for (const row of body) expect(row.startsWith('\\'), row).toBe(true);
+  });
+});
+
 describe('protocolFilename', () => {
   it('slugs the project name', () => {
     expect(protocolFilename('My Project / 2026')).toBe('my-project-2026-prospero-protocol.md');

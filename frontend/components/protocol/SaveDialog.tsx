@@ -10,7 +10,9 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
-import {diffDocuments, removesExclusion} from '@/lib/protocol/changes';
+import {changesOf, removesExclusion} from '@/lib/protocol/changes';
+import {applyEdits} from '@/lib/protocol/fields';
+import {editsIn} from '@/lib/protocol/ledger';
 
 const NOTE_LIMIT = 500;
 
@@ -25,25 +27,30 @@ interface SaveDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
-  // What is listed is what was asked when the dialog opened; the page is behind a modal until it closes.
+interface SaveFormProps extends Omit<SaveDialogProps, 'open'> {
+  note: string;
+  onNote: (note: string) => void;
+}
+
+function SaveForm({doc, note, onNote, onOpenChange}: SaveFormProps) {
+  // What is listed is what a save would carry when the dialog opened, by the hook's own rule (clashes
+  // and kept fields included); the page is behind a modal until it closes, and a newer read waits.
   const [{changes, notice}] = useState(() => {
     const {document, screening_began_at} = doc.ledger.read;
-    const values = doc.form.getValues();
+    const edits = editsIn(doc.form.getValues(), doc.ledger);
     return {
-      changes: diffDocuments(document, values),
-      notice: screening_began_at !== null && removesExclusion(document, values),
+      changes: changesOf(edits, document),
+      notice: screening_began_at !== null && removesExclusion(document, applyEdits(document, edits)),
     };
   });
-  // A save the server refused kept its note: it is not typed twice.
-  const form = useForm<NoteForm>({
-    resolver: zodResolver(noteSchema),
-    defaultValues: {note: doc.ledger.refused?.note ?? ''},
-  });
+  const canSave = changes.length > 0 && !doc.saving;
+  const form = useForm<NoteForm>({resolver: zodResolver(noteSchema), defaultValues: {note}});
 
-  const submit = form.handleSubmit(async ({note}) => {
-    const outcome = await doc.save(note);
+  const submit = form.handleSubmit(async (values) => {
+    if (!canSave) return;
+    const outcome = await doc.save(values.note);
     // A clash or a refused field is shown by the page; a failure or a busy page keeps this open.
+    if (outcome === 'saved') onNote('');
     if (outcome === 'saved' || outcome === 'clash' || outcome === 'invalid') onOpenChange(false);
   });
   const error = form.formState.errors.note?.message;
@@ -73,7 +80,7 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
           size="sm"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'protocol-save-note-error' : undefined}
-          {...form.register('note')}
+          {...form.register('note', {onChange: (event: {target: {value: string}}) => onNote(event.target.value)})}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -92,10 +99,11 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
           type="button"
           variant="ghost"
           size="sm"
-          className="sm:mr-auto"
+          className="text-muted-foreground hover:text-destructive sm:mr-auto"
           disabled={doc.saving}
           onClick={() => {
             doc.discard();
+            onNote('');
             onOpenChange(false);
           }}
         >
@@ -104,7 +112,7 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
           {t('common', 'cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={doc.saving || changes.length === 0}>
+        <Button type="submit" size="sm" disabled={!canSave}>
           {t('common', 'save')}
         </Button>
       </DialogFooter>
@@ -114,9 +122,12 @@ function SaveForm({doc, onOpenChange}: Omit<SaveDialogProps, 'open'>) {
 
 /** Save with a summary: what changed, an optional note, and the way out for edits nobody wants. */
 export function SaveDialog({doc, open, onOpenChange}: SaveDialogProps) {
+  // The one place a typed note lives: it outlives the form, so Cancel, X, Esc, a refused save or a
+  // failure never lose it. Only a stored save or Discard clears it. Mount this dialog once, not per open.
+  const [note, setNote] = useState('');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">{open && <SaveForm doc={doc} onOpenChange={onOpenChange} />}</DialogContent>
+      <DialogContent size="md">{open && <SaveForm doc={doc} note={note} onNote={setNote} onOpenChange={onOpenChange} />}</DialogContent>
     </Dialog>
   );
 }

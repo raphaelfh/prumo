@@ -36,6 +36,8 @@ export const protocol = {
     changesLabel: 'Changes to save',
     changeRemoved: 'Removed',
     changeAdded: 'Added',
+    changeKept: 'Kept as it is',
+    changeOrder: 'Order changed',
     changeYes: 'Yes',
     changeNo: 'No',
     changeStage: '{{phase}}: {{from}} to {{to}}',

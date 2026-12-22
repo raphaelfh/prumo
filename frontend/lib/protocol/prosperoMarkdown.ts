@@ -31,7 +31,7 @@ function bodyText(text: string): string {
   return text
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((row) => (/^\s{0,3}(#{1,6}(\s|$)|([-=_*])\3{2,}\s*$|```|~~~)/.test(row) ? row.replace(/\S/, '\\$&') : row))
+    .map((row) => (/^\s{0,3}(#{1,6}(\s|$)|[-=]+\s*$|([-_*])(\s*\3){2,}\s*$|```|~~~)/.test(row) ? row.replace(/\S/, '\\$&') : row))
     .join('\n')
     .trim();
 }

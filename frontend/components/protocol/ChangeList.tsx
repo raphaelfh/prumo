@@ -24,50 +24,79 @@ function wording(change: FieldChange, value: FieldValue): string {
   return value;
 }
 
-/** Removed and added text say so in words too, so the colour is never the only cue. */
-function Removed({children}: {children: string}) {
+/** Removed and added text say so in words and in a sign, so the tint is never the only cue. */
+function Mark({sign, word, tone, children}: {sign: string; word: string; tone: 'removed' | 'added'; children: string}) {
+  const Tag = tone === 'removed' ? 'del' : 'ins';
   return (
     <div className="flex gap-1.5">
-      <span className="sr-only">{t('protocol', 'changeRemoved')}</span>
-      <del className="min-w-0 whitespace-pre-wrap break-words rounded-sm bg-destructive/10 px-1 text-foreground decoration-destructive">
+      <span aria-hidden="true" className="w-3 shrink-0 text-center text-muted-foreground">
+        {sign}
+      </span>
+      <span className="sr-only">{word}</span>
+      <Tag
+        className={
+          tone === 'removed'
+            ? 'min-w-0 whitespace-pre-wrap break-words rounded-sm bg-destructive/10 px-1 text-foreground line-through decoration-destructive'
+            : 'min-w-0 whitespace-pre-wrap break-words rounded-sm bg-success/10 px-1 text-foreground no-underline'
+        }
+      >
         {children}
-      </del>
+      </Tag>
     </div>
   );
 }
 
-function Added({children}: {children: string}) {
-  return (
-    <div className="flex gap-1.5">
-      <span className="sr-only">{t('protocol', 'changeAdded')}</span>
-      <ins className="min-w-0 whitespace-pre-wrap break-words rounded-sm bg-success/10 px-1 text-foreground decoration-success">
-        {children}
-      </ins>
-    </div>
-  );
+const Removed = ({children}: {children: string}) => (
+  <Mark sign={'\u2212'} word={t('protocol', 'changeRemoved')} tone="removed">
+    {children}
+  </Mark>
+);
+const Added = ({children}: {children: string}) => (
+  <Mark sign="+" word={t('protocol', 'changeAdded')} tone="added">
+    {children}
+  </Mark>
+);
+
+/** Items of `from` that `against` does not hold, counting repeats. */
+function without(from: string[], against: string[]): string[] {
+  const rest = [...against];
+  return from.filter((item) => {
+    const at = rest.indexOf(item);
+    if (at < 0) return true;
+    rest.splice(at, 1);
+    return false;
+  });
 }
 
 function stageMoves(change: FieldChange): string[] {
   const was = (change.before ?? {}) as Record<string, string>;
   const will = (change.after ?? {}) as Record<string, string>;
+  const known: readonly string[] = REVIEW_PHASES;
+  const phases = [...known, ...[...new Set([...Object.keys(was), ...Object.keys(will)])].filter((name) => !known.includes(name)).sort()];
   const stateName = (state: string): string => {
     const copy = STAGE_STATES.find(([stored]) => stored === state)?.[1];
     return copy ? t('protocol', copy) : state;
   };
-  return REVIEW_PHASES.filter((phase) => (was[phase] ?? 'not_started') !== (will[phase] ?? 'not_started')).map((phase) =>
-    t('protocol', 'changeStage')
-      .replace('{{phase}}', t('protocol', PHASE_LABELS[phase]))
-      .replace('{{from}}', stateName(was[phase] ?? 'not_started'))
-      .replace('{{to}}', stateName(will[phase] ?? 'not_started')),
-  );
+  return phases
+    .filter((phase) => (was[phase] ?? 'not_started') !== (will[phase] ?? 'not_started'))
+    .map((phase) =>
+      t('protocol', 'changeStage')
+        .replace('{{phase}}', phase in PHASE_LABELS ? t('protocol', PHASE_LABELS[phase as keyof typeof PHASE_LABELS]) : phase)
+        .replace('{{from}}', stateName(was[phase] ?? 'not_started'))
+        .replace('{{to}}', stateName(will[phase] ?? 'not_started')),
+    );
 }
+
+const Kept = () => <p className="text-muted-foreground">{t('protocol', 'changeKept')}</p>;
 
 function Change({change}: {change: FieldChange}) {
   const control = PROTOCOL_FIELDS[change.key].control;
   if (control === 'stage') {
+    const moves = stageMoves(change);
+    if (moves.length === 0) return <Kept />;
     return (
       <>
-        {stageMoves(change).map((move) => (
+        {moves.map((move) => (
           <p key={move}>{move}</p>
         ))}
       </>
@@ -76,23 +105,27 @@ function Change({change}: {change: FieldChange}) {
   if (Array.isArray(change.before) && Array.isArray(change.after)) {
     const before = change.before;
     const after = change.after;
+    const gone = without(before, after);
+    const added = without(after, before);
+    if (before.length === 0 && after.length === 0) return <Kept />;
+    const reordered = gone.length === 0 && added.length === 0 && before.some((item, at) => item !== after[at]);
     return (
       <>
-        {before
-          .filter((item) => !after.includes(item))
-          .map((item) => (
-            <Removed key={`-${item}`}>{item}</Removed>
-          ))}
-        {after
-          .filter((item) => !before.includes(item))
-          .map((item) => (
-            <Added key={`+${item}`}>{item}</Added>
-          ))}
+        {gone.map((item, at) => (
+          <Removed key={`-${at}`}>{item}</Removed>
+        ))}
+        {added.map((item, at) => (
+          <Added key={`+${at}`}>{item}</Added>
+        ))}
+        {reordered && <p className="text-muted-foreground">{t('protocol', 'changeOrder')}</p>}
+        {gone.length === 0 && added.length === 0 && !reordered && after.map((item, at) => <p key={at}>{item}</p>)}
       </>
     );
   }
   const was = wording(change, change.before);
   const will = wording(change, change.after);
+  // A field chosen over a stored text can read the same as before: it is shown as it stands.
+  if (was === will) return will === '' ? <Kept /> : <p className="whitespace-pre-wrap break-words">{will}</p>;
   return (
     <>
       {was !== '' && <Removed>{was}</Removed>}

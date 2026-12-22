@@ -59,7 +59,7 @@ function mount(
     act(() => (probe.doc as ProtocolDocumentApi).form.setValue(key, value, {shouldDirty: true}));
   /** Edits come first, then the dialog opens: it lists what was edited when it opened. */
   const show = () => act(() => probe.show());
-  return {fake, probe, edit, show, onOpenChange};
+  return {fake, probe, edit, show, onOpenChange, queryClient};
 }
 const dialog = () => screen.getByRole('dialog', {name: 'Save changes'});
 
@@ -196,5 +196,82 @@ describe('SaveDialog', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled());
     release();
+  });
+
+  it('keeps a typed note through Cancel, X, Esc and reopening, and drops it once saved', async () => {
+    const {show, edit, onOpenChange} = mount();
+    edit('review_title', 'Title' as never);
+    show();
+    await userEvent.type(screen.getByLabelText(/What changed/), 'my reason');
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('my reason');
+    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('my reason');
+    await userEvent.keyboard('{Escape}');
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('my reason');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+    edit('review_title', 'Another' as never);
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('');
+  });
+
+  it('keeps the note after a failed save, and drops it on Discard', async () => {
+    const {show, edit, fake} = mount({review_title: 'Old'});
+    fake.failSaves('network');
+    edit('review_title', 'New' as never);
+    show();
+    await userEvent.type(screen.getByLabelText(/What changed/), 'still here');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('still here');
+    await userEvent.click(screen.getByRole('button', {name: 'Discard edits'}));
+    edit('review_title', 'Again' as never);
+    show();
+    expect(screen.getByLabelText(/What changed/)).toHaveValue('');
+  });
+
+  it('never says nothing changed while a save would carry a field in a clash', async () => {
+    const {show, edit, fake, probe, onOpenChange} = mount({review_title: 'Old'});
+    edit('review_title', 'Mine' as never);
+    fake.externalWrite({review_title: 'Theirs'});
+    await act(() => (probe.doc as ProtocolDocumentApi).save(''));
+    // Put back to the text the page was read with: no difference from the read, yet still in a clash.
+    edit('review_title', 'Old' as never);
+    show();
+    expect(screen.queryByText('Nothing has changed.')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it('sends nothing and does not save with Ctrl+Enter when nothing changed', async () => {
+    const {show, fake} = mount();
+    show();
+    expect(screen.getByText('Nothing has changed.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/What changed/), 'why{Control>}{Enter}{/Control}');
+    expect(fake.saves()).toHaveLength(0);
+  });
+
+  it('is not moved by a newer read landing while it is open; the server then decides', async () => {
+    const {show, edit, fake, queryClient, onOpenChange} = mount({review_title: 'Old'});
+    edit('review_title', 'Mine' as never);
+    show();
+    const before = within(dialog()).getByRole('list').textContent;
+    fake.externalWrite({'protocol_metadata.funding': 'Theirs'});
+    act(() => queryClient.setQueryData(protocolKeys.document('p1'), fake.read()));
+    expect(within(dialog()).getByRole('list').textContent).toBe(before);
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(fake.saves()).toHaveLength(1);
+    expect(fake.saves()[0]).toMatchObject({base_version: 3, fields: {review_title: 'Mine'}});
+    expect(Object.keys(fake.saves()[0].fields as object)).toEqual(['review_title']);
+    expect(fake.stored('review_title')).toBe('Mine');
+    expect(fake.stored('protocol_metadata.funding')).toBe('Theirs');
   });
 });
