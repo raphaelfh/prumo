@@ -82,8 +82,8 @@ what extraction or screening prompts contain.
   are keyed by it**. It keeps no text.
 - `REGISTRATION_FIELDS` (`project_registration.py`) is the server's list of what
   a registration needs; the Overview card counts it.
-- MCP tools `set_review_question` and `update_project_details` already write
-  every protocol field. Sign-in for claude.ai works in production. Edit access is
+- Between them, the MCP tools `set_review_question` (PICOTS, the switch) and
+  `update_project_details` (the rest) already write every protocol field. Sign-in for claude.ai works in production. Edit access is
   a box that is unticked by default on the consent page.
 - Managers edit; every member reads.
 
@@ -131,7 +131,11 @@ Overview next action link here while the protocol is empty.
 
 ### 6.3 The draft
 
-- The AI fills only empty fields, in one go. There is no accept step.
+- The AI fills only empty fields, in one go. There is no accept step. For a
+  PICOTS slot the description, the Include list and the Exclude list are three
+  separate fields; a list holding one item is not empty. Review type counts as
+  empty until a person or an AI has set it in some version. Yes/no fields are
+  never drafted **[call]**.
 - **From a question or an idea** it drafts: title, review question, condition,
   keywords, review type, the PICOTS descriptions and criteria, and study designs.
   It writes no rationale, no method and no fact about the literature or the team,
@@ -139,14 +143,16 @@ Overview next action link here while the protocol is empty.
 - **From a pasted protocol** it moves what the text says into the matching
   fields, as close to the original wording as the field allows, methods and
   registration included. What the text does not say stays empty.
-- A field filled by an AI carries a small **AI draft** mark. It goes when a
-  person changes that field.
+- A field filled by an AI carries a small **AI draft** mark, one per field as
+  defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
   If someone fills a field meanwhile, theirs stays.
 - It runs on the project's AI engine. With none set up, the button is replaced by
   a line that says so, with links to set one up, to connect Claude and to start
   by hand.
 - A failed draft keeps the typed text and offers another try.
+- The box takes up to 60,000 characters, about a 20-page protocol. Longer text is
+  refused with that limit stated, never cut silently **[call]**.
 
 ### 6.4 The document
 
@@ -184,8 +190,9 @@ switch and its preview stay, at the end of Eligibility.
 The outline marks each section done or shows how many needed fields are left;
 the header shows the total. Clicking goes to the first one. "Needed" is one
 server list, extended from `REGISTRATION_FIELDS` with title, condition,
-rationale, three keywords, population, the index slot, outcomes, study designs
-and risk of bias **[call]**. The comparator is asked for, not needed. The
+rationale, at least three keywords, the descriptions of the population, index
+and outcomes slots, study designs (one or more) and the risk-of-bias plan
+**[call]**. The comparator is asked for, not needed. The
 Overview card uses the same list. Missing fields never block anything.
 
 ### 6.6 The board
@@ -222,8 +229,11 @@ name, and is the same in the document, the board and the screening criteria list
   begun and a save changes or removes an exclusion, the summary adds: "Decisions
   already made keep the reason as it was worded." It gives no count, because a
   count would reveal other reviewers' work.
-- If someone else saved first, the page names the fields that clash and offers
-  the current **Load latest** and **Keep mine**; other edits are kept.
+- If someone else saved first, the page compares three things field by field: the
+  version it loaded, the current one and its own edits. Only a field changed on
+  both sides clashes; the page names it and offers the current **Load latest** and
+  **Keep mine**. Everything else is merged. A list (one slot's Include, keywords,
+  databases) is one field **[call]**.
 - Leaving with unsaved edits asks first, as today.
 
 Everyone on the project reads versions. Managers save and restore.
@@ -245,6 +255,25 @@ button reads "Claude connected". The dialog says that what Claude writes becomes
 a version.
 
 ## 7. Rules for the build
+
+- **What a version holds:** every field in the 6.4 table plus the "send to AI"
+  switch. Project name and description are not protocol and are left out.
+- **Preconditions.** The page saves against the version number it loaded. The MCP
+  tools keep their present `expected_revision` and `expected` contracts, so
+  connected agents do not break; their results add the new version number.
+- **Restore** writes the old content as a new version. If it changes a field that
+  moves `protocol_revision`, the counter goes up; an old value is never reused,
+  because AI runs treat equal numbers as equal text. Restoring brings back the
+  switch too, and the summary shown before restoring says so when it changes.
+- **"Screening has begun"** is one server rule: the project has had a record
+  enrolled for screening. "Eligibility changed after that" counts the versions
+  since, restores included, whose criteria or slot descriptions differ from the
+  version before. An agent's grouped writes count once each: the Methods line
+  reports facts, the grouping is only for reading.
+- **Configuration** keeps only name, description and its non-protocol settings.
+  Any protocol field still editable there moves to the document.
+- **Creation and seed** write no version of their own; the starting-point rule
+  below covers them.
 
 - **Version storage.** One insert-only table of protocol versions. The current
   values stay on `projects`, which every reader keeps using; the version is
