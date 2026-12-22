@@ -10,9 +10,9 @@ and no new lock order.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -22,8 +22,16 @@ from app.core.error_handler import NotFoundError
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
-from app.schemas.protocol import ProtocolOrigin
-from app.services.protocol_fields import changed_keys, snapshot_of
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.protocol import (
+    ProtocolFieldChange,
+    ProtocolOrigin,
+    ProtocolVersionDetail,
+    ProtocolVersionPage,
+    ProtocolVersionRead,
+)
+from app.services.profile_names import profile_names
+from app.services.protocol_fields import changed_keys, document_of, field_values, snapshot_of
 
 T = TypeVar("T")
 
@@ -127,3 +135,65 @@ async def versioned_write(
     version.restored_from = restored_from
     await versions.add(version)
     return result
+
+
+async def _reads(
+    db: AsyncSession, project_id: UUID, versions: Sequence[ProtocolVersion]
+) -> list[ProtocolVersionRead]:
+    authors = {v.author_id for v in versions if v.author_id is not None}
+    names = await profile_names(db, authors) if authors else {}
+    members = (
+        await ProtocolVersionRepository(db).authors_in_project(project_id, authors)
+        if authors
+        else set()
+    )
+    return [
+        ProtocolVersionRead(
+            number=v.number,
+            origin=cast("ProtocolOrigin", v.origin),
+            author_id=v.author_id,
+            author_name=names.get(v.author_id) if v.author_id else None,
+            author_is_member=v.author_id in members,
+            agent_connection_id=v.agent_connection_id,
+            agent_name=v.agent_name,
+            note=v.note,
+            restored_from=v.restored_from,
+            protocol_revision=v.protocol_revision,
+            changed_fields=list(v.changed_fields),
+            created_at=v.created_at,
+        )
+        for v in versions
+    ]
+
+
+async def list_versions(
+    db: AsyncSession, project_id: UUID, *, before: int | None, limit: int
+) -> ProtocolVersionPage:
+    """A page of versions, newest first; one extra row says whether another page follows."""
+    rows = await ProtocolVersionRepository(db).page(project_id, before=before, limit=limit + 1)
+    shown = rows[:limit]
+    return ProtocolVersionPage(
+        items=await _reads(db, project_id, shown),
+        next_before=shown[-1].number if len(rows) > limit else None,
+        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
+    )
+
+
+async def version_detail(db: AsyncSession, project_id: UUID, number: int) -> ProtocolVersionDetail:
+    """One version, its text and its changes, both read from snapshots, never the live row.
+
+    Numbers have no gaps, so the version before is ``number - 1``; version 1 changes nothing.
+    """
+    version = await owned_protocol_version(db, project_id=project_id, number=number)
+    changes: list[ProtocolFieldChange] = []
+    if number > 1:
+        previous = await owned_protocol_version(db, project_id=project_id, number=number - 1)
+        before, after = field_values(previous.snapshot), field_values(version.snapshot)
+        changes = [
+            ProtocolFieldChange(key=key, before=before[key], after=after[key])
+            for key in changed_keys(previous.snapshot, version.snapshot)
+        ]
+    (read,) = await _reads(db, project_id, [version])
+    return ProtocolVersionDetail(
+        version=read, document=document_of(version.snapshot), changes=changes
+    )

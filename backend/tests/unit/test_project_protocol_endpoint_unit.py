@@ -6,6 +6,7 @@ end is ``test_protocol_page_read``.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -19,13 +20,20 @@ from app.schemas.protocol import (
     ProtocolFieldsWrite,
     ProtocolRead,
     ProtocolRefusalCode,
+    ProtocolRestore,
     ProtocolSave,
+    ProtocolVersionDetail,
+    ProtocolVersionPage,
+    ProtocolVersionRead,
 )
 from app.services.protocol_page_service import ProtocolConflictError
 
 #: The handlers without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
 _handler = pp.read_project_protocol.__wrapped__
 _save_handler = pp.save_project_protocol.__wrapped__
+_list_handler = pp.list_protocol_versions.__wrapped__
+_detail_handler = pp.read_protocol_version.__wrapped__
+_restore_handler = pp.restore_protocol_version.__wrapped__
 
 
 def _page(can_edit: bool) -> ProtocolRead:
@@ -42,14 +50,42 @@ def _page(can_edit: bool) -> ProtocolRead:
     )
 
 
+_DETAIL = ProtocolVersionDetail(
+    version=ProtocolVersionRead(
+        number=1,
+        origin="baseline",
+        author_id=None,
+        author_name=None,
+        author_is_member=False,
+        agent_connection_id=None,
+        agent_name=None,
+        note=None,
+        restored_from=None,
+        protocol_revision=1,
+        changed_fields=[],
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+    ),
+    document=ProtocolDocument(),
+    changes=[],
+)
+
+
 @pytest.fixture
 def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     ns = SimpleNamespace(
         manager=AsyncMock(return_value=True),
         read=AsyncMock(side_effect=lambda _db, _pid, *, can_edit: _page(can_edit)),
         save=AsyncMock(return_value=_page(True)),
+        versions=AsyncMock(
+            return_value=ProtocolVersionPage(items=[], next_before=None, screening_began_at=None)
+        ),
+        detail=AsyncMock(return_value=_DETAIL),
+        restore=AsyncMock(return_value=_page(True)),
         db=SimpleNamespace(commit=AsyncMock()),
     )
+    monkeypatch.setattr(pp, "list_versions", ns.versions)
+    monkeypatch.setattr(pp, "version_detail", ns.detail)
+    monkeypatch.setattr(pp, "restore_version", ns.restore)
     monkeypatch.setattr(pp, "is_project_manager", ns.manager)
     monkeypatch.setattr(pp, "read_protocol", ns.read)
     monkeypatch.setattr(pp, "save_protocol", ns.save)
@@ -123,4 +159,69 @@ async def test_a_conflict_is_neither_committed_nor_swallowed(
         "base_version": 2,
         "clashes": [{"key": "review_title", "current": "A"}],
     }
+    collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_list_passes_the_paging_and_does_not_commit(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id = uuid4()
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t4"))
+
+    response = await _list_handler(project_id, request, collaborators.db, 7, 5)
+
+    collaborators.versions.assert_awaited_once_with(collaborators.db, project_id, before=7, limit=5)
+    assert response.ok is True
+    assert response.data.items == []
+    assert response.trace_id == "t4"
+    collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_version_detail_passes_the_number_and_does_not_commit(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id = uuid4()
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t5"))
+
+    response = await _detail_handler(project_id, request, collaborators.db, 3)
+
+    collaborators.detail.assert_awaited_once_with(collaborators.db, project_id, 3)
+    assert response.data == _DETAIL
+    assert response.trace_id == "t5"
+    collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_restore_passes_the_caller_and_commits_once(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id, user = uuid4(), uuid4()
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t6"))
+
+    response = await _restore_handler(
+        project_id, request, ProtocolRestore(base_version=4), collaborators.db, 2, user
+    )
+
+    collaborators.restore.assert_awaited_once_with(
+        collaborators.db, project_id, number=2, user_id=user, base_version=4
+    )
+    collaborators.db.commit.assert_awaited_once()
+    assert response.data == _page(True)
+    assert response.trace_id == "t6"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_restore_is_not_committed(collaborators: SimpleNamespace) -> None:
+    collaborators.restore.side_effect = ProtocolConflictError(
+        code=ProtocolRefusalCode.STALE_VERSION, base_version=5, clashes=[]
+    )
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t7"))
+
+    with pytest.raises(ProtocolConflictError):
+        await _restore_handler(
+            uuid4(), request, ProtocolRestore(base_version=4), collaborators.db, 1, uuid4()
+        )
+
     collaborators.db.commit.assert_not_awaited()

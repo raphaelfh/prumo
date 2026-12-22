@@ -3680,6 +3680,102 @@
         "title": "ApiResponse[ProtocolRead]",
         "type": "object"
       },
+      "ApiResponse_ProtocolVersionDetail_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolVersionDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolVersionDetail]",
+        "type": "object"
+      },
+      "ApiResponse_ProtocolVersionPage_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolVersionPage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolVersionPage]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -14315,6 +14411,73 @@
         "title": "ProtocolDocument",
         "type": "object"
       },
+      "ProtocolFieldChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "before",
+          "after"
+        ],
+        "title": "ProtocolFieldChange",
+        "type": "object"
+      },
       "ProtocolFieldsWrite": {
         "additionalProperties": false,
         "description": "The fields a caller may set; an omitted field is left as stored.",
@@ -14981,6 +15144,23 @@
         "title": "ProtocolRefusalResponse",
         "type": "object"
       },
+      "ProtocolRestore": {
+        "additionalProperties": false,
+        "description": "Restore an old version: checked against the version the caller read.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the restore was chosen from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_version"
+        ],
+        "title": "ProtocolRestore",
+        "type": "object"
+      },
       "ProtocolSave": {
         "additionalProperties": false,
         "description": "One save of the page: the fields it sets, checked against the version it was read at.",
@@ -15022,6 +15202,204 @@
           "fields"
         ],
         "title": "ProtocolSave",
+        "type": "object"
+      },
+      "ProtocolVersionDetail": {
+        "description": "One version: its text as it stood, and what it changed from the one before.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolFieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ProtocolDocument"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ProtocolVersionRead"
+          }
+        },
+        "required": [
+          "version",
+          "document",
+          "changes"
+        ],
+        "title": "ProtocolVersionDetail",
+        "type": "object"
+      },
+      "ProtocolVersionPage": {
+        "description": "A page of versions, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolVersionRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as ``before`` for the next page; null on the last.",
+            "title": "Next Before"
+          },
+          "screening_began_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the first record was enrolled in screening, in any phase.",
+            "title": "Screening Began At"
+          }
+        },
+        "required": [
+          "items",
+          "next_before",
+          "screening_began_at"
+        ],
+        "title": "ProtocolVersionPage",
+        "type": "object"
+      },
+      "ProtocolVersionRead": {
+        "description": "What one version says about itself, without its text.",
+        "properties": {
+          "agent_connection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Connection Id"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Untrusted text the agent gave itself.",
+            "title": "Agent Name"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "author_is_member": {
+            "description": "The author is still a member of the project.",
+            "title": "Author Is Member",
+            "type": "boolean"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The author's name; kept after they left.",
+            "title": "Author Name"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "origin": {
+            "enum": [
+              "edit",
+              "ai_draft",
+              "agent",
+              "restore",
+              "baseline",
+              "external"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "protocol_revision": {
+            "description": "The counter as this version left it.",
+            "title": "Protocol Revision",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          }
+        },
+        "required": [
+          "number",
+          "origin",
+          "author_id",
+          "author_name",
+          "author_is_member",
+          "agent_connection_id",
+          "agent_name",
+          "note",
+          "restored_from",
+          "protocol_revision",
+          "changed_fields",
+          "created_at"
+        ],
+        "title": "ProtocolVersionRead",
         "type": "object"
       },
       "ProviderRead": {
@@ -26112,6 +26490,219 @@
           }
         ],
         "summary": "Save Project Protocol",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions": {
+      "get": {
+        "description": "The versions of the protocol, newest first: who, how, what fields, and when.",
+        "operationId": "list_protocol_versions_api_v1_projects__project_id__protocol_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolVersionPage_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "before or limit out of range"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "List Protocol Versions",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions/{number}": {
+      "get": {
+        "description": "One version: its text as it stood and the fields it changed.",
+        "operationId": "read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolVersionDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "404": {
+            "description": "No such version in this project"
+          },
+          "422": {
+            "description": "number out of range"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Protocol Version",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/versions/{number}/restore": {
+      "post": {
+        "description": "Bring a version back as a new one: the text, the AI marks and the switch.",
+        "operationId": "restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "404": {
+            "description": "No such version in this project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the protocol changed since the caller read it"
+          },
+          "422": {
+            "description": "number or base_version invalid"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Restore Protocol Version",
         "tags": [
           "projects"
         ]

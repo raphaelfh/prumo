@@ -5,11 +5,17 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+import annotated_types
 import pytest
 from pydantic import ValidationError
 
 from app.schemas.project_protocol import ProtocolMetadata
-from app.schemas.protocol import ProtocolDocument, ProtocolFieldsWrite, ProtocolMetadataRead
+from app.schemas.protocol import (
+    ProtocolDocument,
+    ProtocolFieldsWrite,
+    ProtocolMetadataRead,
+    ProtocolSave,
+)
 from app.services.protocol_fields import (
     ELIGIBILITY_CHANGE_KEYS,
     PROTOCOL_FIELDS,
@@ -19,6 +25,7 @@ from app.services.protocol_fields import (
     document_of,
     field_values,
     merged_columns,
+    restored_columns,
     submitted_values,
 )
 
@@ -246,3 +253,41 @@ def test_a_callers_copy_of_a_value_reads_in_canonical_form() -> None:
         canonical_value("protocol_metadata.review_stage", {"pilot": "started"})["searching"]
         == "not_started"
     )
+
+
+def test_keep_can_name_every_field() -> None:
+    limits = [
+        meta.max_length
+        for meta in ProtocolSave.model_fields["keep"].metadata
+        if isinstance(meta, annotated_types.MaxLen)
+    ]
+
+    assert limits == [len(PROTOCOL_FIELDS)]
+
+
+def test_restored_columns_are_the_raw_target_of_the_changed_columns() -> None:
+    legacy = {"timing": {"prediction_moment": "admission"}}
+    current = _snap(review_title="B", picots_enabled=False, picots_config_ai_review={})
+    target = _snap(review_title="A", picots_enabled=True, picots_config_ai_review=legacy)
+
+    assert restored_columns(current, target) == {
+        "review_title": "A",
+        "picots_config_ai_review": legacy,
+    }
+
+
+def test_restored_columns_leave_what_did_not_change_and_never_the_switch() -> None:
+    current = _snap(picots_enabled=False)
+    target = _snap(picots_enabled=True)
+
+    assert restored_columns(current, target) == {}
+    assert restored_columns(target, target) == {}
+
+
+def test_restored_columns_are_detached_from_the_target() -> None:
+    target = _snap(review_keywords=["k"])
+
+    columns = restored_columns(_snap(), target)
+    columns["review_keywords"].append("x")
+
+    assert target["review_keywords"] == ["k"]

@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.models.protocol_version import ProtocolVersion
 
@@ -61,6 +62,34 @@ class ProtocolVersionRepository:
             .order_by(ProtocolVersion.number)
         )
         return [VersionFacts(*row) for row in rows]
+
+    async def page(
+        self, project_id: UUID, *, before: int | None, limit: int
+    ) -> list[ProtocolVersion]:
+        """Versions older than ``before``, newest first, without their snapshots."""
+        stmt = (
+            select(ProtocolVersion)
+            .options(defer(ProtocolVersion.snapshot))
+            .where(ProtocolVersion.project_id == project_id)
+            .order_by(ProtocolVersion.number.desc())
+            .limit(limit)
+        )
+        if before is not None:
+            stmt = stmt.where(ProtocolVersion.number < before)
+        return list((await self.db.execute(stmt)).scalars())
+
+    async def authors_in_project(self, project_id: UUID, author_ids: set[UUID]) -> set[UUID]:
+        """Those authors who are members of the project now (the RLS predicate)."""
+        rows = await self.db.execute(
+            select(ProtocolVersion.author_id)
+            .where(
+                ProtocolVersion.project_id == project_id,
+                ProtocolVersion.author_id.in_(author_ids),
+                func.public.is_project_member(project_id, ProtocolVersion.author_id),
+            )
+            .distinct()
+        )
+        return {row for row in rows.scalars() if row is not None}
 
     async def add(self, version: ProtocolVersion) -> None:
         self.db.add(version)

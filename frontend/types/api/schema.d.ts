@@ -1412,6 +1412,66 @@ export interface paths {
         patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Protocol Versions
+         * @description The versions of the protocol, newest first: who, how, what fields, and when.
+         */
+        get: operations["list_protocol_versions_api_v1_projects__project_id__protocol_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Version
+         * @description One version: its text as it stood and the fields it changed.
+         */
+        get: operations["read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Protocol Version
+         * @description Bring a version back as a new one: the text, the AI marks and the switch.
+         */
+        post: operations["restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/quality/summary": {
         parameters: {
             query?: never;
@@ -3996,6 +4056,40 @@ export interface components {
         ApiResponse_ProtocolRead_: {
             /** @description Response data */
             data?: components["schemas"]["ProtocolRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolVersionDetail] */
+        ApiResponse_ProtocolVersionDetail_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolVersionDetail"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolVersionPage] */
+        ApiResponse_ProtocolVersionPage_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolVersionPage"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8549,6 +8643,19 @@ export interface components {
             search_strategy: string;
             study_design?: components["schemas"]["StudyDesignRead"];
         };
+        /** ProtocolFieldChange */
+        ProtocolFieldChange: {
+            /** After */
+            after: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Before */
+            before: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Key */
+            key: string;
+        };
         /**
          * ProtocolFieldsWrite
          * @description The fields a caller may set; an omitted field is left as stored.
@@ -9041,6 +9148,17 @@ export interface components {
             trace_id?: string | null;
         };
         /**
+         * ProtocolRestore
+         * @description Restore an old version: checked against the version the caller read.
+         */
+        ProtocolRestore: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the restore was chosen from.
+             */
+            base_version: number;
+        };
+        /**
          * ProtocolSave
          * @description One save of the page: the fields it sets, checked against the version it was read at.
          */
@@ -9061,6 +9179,82 @@ export interface components {
              * @description Said in the history; blank is no note.
              */
             note?: string | null;
+        };
+        /**
+         * ProtocolVersionDetail
+         * @description One version: its text as it stood, and what it changed from the one before.
+         */
+        ProtocolVersionDetail: {
+            /** Changes */
+            changes: components["schemas"]["ProtocolFieldChange"][];
+            document: components["schemas"]["ProtocolDocument"];
+            version: components["schemas"]["ProtocolVersionRead"];
+        };
+        /**
+         * ProtocolVersionPage
+         * @description A page of versions, newest first.
+         */
+        ProtocolVersionPage: {
+            /** Items */
+            items: components["schemas"]["ProtocolVersionRead"][];
+            /**
+             * Next Before
+             * @description Pass as ``before`` for the next page; null on the last.
+             */
+            next_before: number | null;
+            /**
+             * Screening Began At
+             * @description When the first record was enrolled in screening, in any phase.
+             */
+            screening_began_at: string | null;
+        };
+        /**
+         * ProtocolVersionRead
+         * @description What one version says about itself, without its text.
+         */
+        ProtocolVersionRead: {
+            /** Agent Connection Id */
+            agent_connection_id: string | null;
+            /**
+             * Agent Name
+             * @description Untrusted text the agent gave itself.
+             */
+            agent_name: string | null;
+            /** Author Id */
+            author_id: string | null;
+            /**
+             * Author Is Member
+             * @description The author is still a member of the project.
+             */
+            author_is_member: boolean;
+            /**
+             * Author Name
+             * @description The author's name; kept after they left.
+             */
+            author_name: string | null;
+            /** Changed Fields */
+            changed_fields: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Note */
+            note: string | null;
+            /** Number */
+            number: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "edit" | "ai_draft" | "agent" | "restore" | "baseline" | "external";
+            /**
+             * Protocol Revision
+             * @description The counter as this version left it.
+             */
+            protocol_revision: number;
+            /** Restored From */
+            restored_from: number | null;
         };
         /**
          * ProviderRead
@@ -14946,6 +15140,146 @@ export interface operations {
                 };
             };
             /** @description Unknown or invalid field, a repeated or unknown keep, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_protocol_versions_api_v1_projects__project_id__protocol_versions_get: {
+        parameters: {
+            query?: {
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolVersionPage_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description before or limit out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolVersionDetail_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description number out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol changed since the caller read it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                };
+            };
+            /** @description number or base_version invalid */
             422: {
                 headers: {
                     [name: string]: unknown;

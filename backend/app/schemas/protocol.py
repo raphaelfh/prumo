@@ -7,8 +7,10 @@ is the bounded write: it reuses the bounds of ``project_protocol``.
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -215,3 +217,56 @@ class ProtocolRefusalResponse(BaseModel):
     ok: bool = False
     error: ProtocolRefusalError
     trace_id: str | None = None
+
+
+class ProtocolRestore(BaseModel):
+    """Restore an old version: checked against the version the caller read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_version: int = Field(
+        ge=1, description="The ``base_version`` of the read the restore was chosen from."
+    )
+
+
+class ProtocolVersionRead(BaseModel):
+    """What one version says about itself, without its text."""
+
+    number: int
+    origin: ProtocolOrigin
+    author_id: UUID | None
+    author_name: str | None = Field(description="The author's name; kept after they left.")
+    author_is_member: bool = Field(description="The author is still a member of the project.")
+    agent_connection_id: UUID | None
+    agent_name: str | None = Field(description="Untrusted text the agent gave itself.")
+    note: str | None
+    restored_from: int | None
+    protocol_revision: int = Field(description="The counter as this version left it.")
+    changed_fields: list[str]
+    created_at: datetime
+
+
+class ProtocolVersionPage(BaseModel):
+    """A page of versions, newest first."""
+
+    items: list[ProtocolVersionRead]
+    next_before: int | None = Field(
+        description="Pass as ``before`` for the next page; null on the last."
+    )
+    screening_began_at: datetime | None = Field(
+        description="When the first record was enrolled in screening, in any phase."
+    )
+
+
+class ProtocolFieldChange(BaseModel):
+    key: str
+    before: ProtocolFieldValue
+    after: ProtocolFieldValue
+
+
+class ProtocolVersionDetail(BaseModel):
+    """One version: its text as it stood, and what it changed from the one before."""
+
+    version: ProtocolVersionRead
+    document: ProtocolDocument
+    changes: list[ProtocolFieldChange]

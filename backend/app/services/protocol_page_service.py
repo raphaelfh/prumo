@@ -32,6 +32,7 @@ from app.services.protocol_fields import (
     document_of,
     field_values,
     merged_columns,
+    restored_columns,
     snapshot_of,
     submitted_values,
 )
@@ -205,5 +206,44 @@ async def save_protocol(
 
     await versioned_write(
         db, project_id, actor=VersionActor(user_id=user_id), write=write, note=note
+    )
+    return await read_protocol(db, project_id, can_edit=True)
+
+
+async def restore_version(
+    db: AsyncSession, project_id: UUID, *, number: int, user_id: UUID, base_version: int
+) -> ProtocolRead:
+    """Write the stored columns of version ``number`` back, as a new version.
+
+    The columns are the raw stored ones, so a legacy shape returns as it was; the
+    switch returns with them. Refused (``STALE_VERSION``) unless ``base_version``
+    is what the caller's page read returned, checked under the project row lock.
+    """
+    target = await owned_protocol_version(db, project_id=project_id, number=number)
+
+    async def write() -> None:
+        state = await live_state(db, project_id)
+        if base_version != state.base_version:
+            raise ProtocolConflictError(
+                code=ProtocolRefusalCode.STALE_VERSION,
+                base_version=state.base_version,
+                clashes=[],
+            )
+        switch = field_values(target.snapshot)["picots_enabled"]
+        await write_project_columns(
+            db,
+            state.project,
+            columns=restored_columns(state.snapshot, target.snapshot),
+            picots_enabled=switch
+            if isinstance(switch, bool) and switch != state.snapshot["picots_enabled"]
+            else None,
+        )
+
+    await versioned_write(
+        db,
+        project_id,
+        actor=VersionActor(user_id=user_id, origin="restore"),
+        write=write,
+        restored_from=number,
     )
     return await read_protocol(db, project_id, can_edit=True)

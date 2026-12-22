@@ -319,6 +319,20 @@ def merged_columns(
     return columns
 
 
+def restored_columns(current: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
+    """The raw ``target`` value of each column that holds a field that differs from ``current``.
+
+    Raw, not canonical: a legacy shape comes back as it was stored. The switch is
+    not a column and is never here.
+    """
+    columns = dict.fromkeys(
+        _BY_KEY[key].column
+        for key in changed_keys(current, target)
+        if _BY_KEY[key].column != "settings"
+    )
+    return {column: copy.deepcopy(target[column]) for column in columns}
+
+
 def _nest(values: Mapping[str, ProtocolFieldValue]) -> dict[str, Any]:
     nested: dict[str, Any] = {}
     for key, value in values.items():
