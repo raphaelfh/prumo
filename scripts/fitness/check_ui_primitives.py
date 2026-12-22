@@ -104,7 +104,7 @@ SETTINGS_FRAME_SCOPE = (
     "frontend/components/project/settings/",
     "frontend/components/user/",
     "frontend/components/settings/",
-    "frontend/components/project/PicotsPane.tsx",
+    "frontend/components/protocol/",
 )
 FRAME_IMPORT = re.compile(
     r"""\bfrom\s+(["'])(?:@/components/ui/|(?:\.{1,2}/)+(?:components/)?ui/)(?:card|alert)\1"""

@@ -2,6 +2,28 @@
  * UI copy for the PROSPERO-aligned Project Protocol tab. English only.
  */
 export const protocol = {
+    // The document (the page's own copy; keys of the old screen below stay until it goes)
+    outlineLabel: 'Protocol outline',
+    sectionQuestion: 'Research question',
+    sectionEligibility: 'Eligibility',
+    sectionSearches: 'Searches',
+    sectionMethods: 'Methods',
+    sectionRegistration: 'Registration',
+    outlineDone: 'Done',
+    outlineLeft: '{{n}} left',
+    moreDetails: 'More details',
+    aiDraftMark: 'AI draft',
+    generalCriteria: 'General criteria',
+    eligibilityIntro: 'The elements, the general criteria and the study designs are sent to the AI. The rest of the protocol is not.',
+    registrationIntro: 'Team members are managed in Configuration, Team.',
+    removeCriterion: 'Remove item {{n}} from {{label}}',
+    criterionName: '{{label}} {{n}}',
+    addCriterion: 'Add to {{label}}',
+    previewTitle: 'What the AI is sent, as last saved',
+    previewCounter: '{{n}} / {{max}}',
+    previewLimit: 'Only the first 4,000 characters reach the AI.',
+    previewEmpty: 'Nothing yet.',
+
     // Rail sections (PROSPERO 2025/2026 6-group structure)
     tabOverview: 'Overview',
     tabEligibility: 'Eligibility',

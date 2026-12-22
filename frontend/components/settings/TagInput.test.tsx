@@ -82,4 +82,13 @@ describe('TagInput', () => {
     expect(item.className).not.toMatch(BORDER);
     expect(item.className).not.toMatch(/green-500|red-500/);
   });
+
+  it('text left in the add row is added when the field is left', async () => {
+    const onAdd = vi.fn();
+    render(<TagInput addLabel="Add" items={[]} onAdd={onAdd} onRemove={noop} />);
+    await userEvent.type(screen.getByRole('textbox'), '  cohort ');
+    await userEvent.tab();
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith('cohort');
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
 });

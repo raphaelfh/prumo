@@ -1,5 +1,5 @@
 /**
- * Draft input + add control + the added items, each removable. Shared by
+ * Draft input + add control (text left in it is added when the field is left) + the added items, each removable. Shared by
  * AdvancedSettingsSection and PICOTSItemEditor. One bordered field (the
  * standard compact Input) with the add IconButton INSIDE it at the right;
  * list items and chips keep their theme-token tints with `text-foreground`.
@@ -81,6 +81,7 @@ export function TagInput({
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onBlur={handleAdd}
             />
             <IconButton
                 label={addLabel}
