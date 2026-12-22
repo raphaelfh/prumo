@@ -27,50 +27,52 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const submit = form.handleSubmit(({question}) => doc.start(question));
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-16">
-      <div className="space-y-1.5">
-        <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
-        <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'hint')}</p>
-      </div>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-16">
         <div className="space-y-1.5">
-          <Label htmlFor="protocol-start-question" className="sr-only">
-            {t('protocolStart', 'label')}
-          </Label>
-          <Textarea
-            id="protocol-start-question"
-            className="min-h-32"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'protocol-start-error' : undefined}
-            {...form.register('question')}
-          />
-          {error && (
-            <p id="protocol-start-error" role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          )}
+          <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
+          <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'hint')}</p>
         </div>
-        <div className="space-y-1.5">
-          <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'examplesLabel')}</p>
-          <div className="flex flex-col items-start gap-1">
-            {EXAMPLES.map((example) => (
-              <Button
-                key={example}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-auto justify-start whitespace-normal py-1.5 text-left font-normal"
-                onClick={() => form.setValue('question', t('protocolStart', example), {shouldValidate: true})}
-              >
-                {t('protocolStart', example)}
-              </Button>
-            ))}
+        <form onSubmit={(event) => void submit(event)} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="protocol-start-question" className="sr-only">
+              {t('protocolStart', 'label')}
+            </Label>
+            <Textarea
+              id="protocol-start-question"
+              className="min-h-32"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'protocol-start-error' : undefined}
+              {...form.register('question')}
+            />
+            {error && (
+              <p id="protocol-start-error" role="alert" className="text-[13px] text-destructive">
+                {error}
+              </p>
+            )}
           </div>
-        </div>
-        <Button type="submit" size="sm" disabled={error !== undefined}>
-          {t('protocolStart', 'fillMyself')}
-        </Button>
-      </form>
+          <div className="space-y-1.5">
+            <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'examplesLabel')}</p>
+            <div className="flex flex-col items-start gap-1">
+              {EXAMPLES.map((example) => (
+                <Button
+                  key={example}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto justify-start whitespace-normal py-1.5 text-left font-normal"
+                  onClick={() => form.setValue('question', t('protocolStart', example), {shouldValidate: true})}
+                >
+                  {t('protocolStart', example)}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <Button type="submit" size="sm" disabled={error !== undefined}>
+            {t('protocolStart', 'fillMyself')}
+          </Button>
+        </form>
+      </div>
     </div>
   );
 }

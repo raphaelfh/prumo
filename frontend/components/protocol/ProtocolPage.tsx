@@ -30,7 +30,7 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
     <div className="@container/view flex h-full flex-col bg-background">
       <ProtocolHeaderActions doc={doc} projectName={projectName} />
       <ProtocolNotices doc={doc} />
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
         <ProtocolBody doc={doc} />
       </div>
     </div>
