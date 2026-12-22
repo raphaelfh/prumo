@@ -22,9 +22,12 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
   const doc = useProtocolDocument(projectId, initial);
   const location = useLocation();
   // Another view of this page (a section, a version dialog) keeps the edits; anything else asks first.
-  // Text in the start box is an unsaved edit too: it is asked about, and kept if the protocol fills meanwhile.
+  // Text in the start box is kept in a store, so moving inside the app loses nothing and asks nothing.
+  // It would be lost by a closing or reloading tab and by signing out: those ask, through the same guard.
   const typedStart = useStartText(projectId) !== '';
-  useLeaveGuard(useProtocolFact(doc, isDirty) || typedStart, (to) => {
+  const dirty = useProtocolFact(doc, isDirty);
+  useLeaveGuard(dirty || typedStart, (to) => {
+    if (!dirty) return true;
     const target = new URL(to, window.location.origin);
     return target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'protocol';
   });

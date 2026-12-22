@@ -1,3 +1,4 @@
+import {clearAllStartText} from "@/stores/protocolStartText";
 import {createContext, ReactNode, useContext, useEffect, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {Session, User} from "@supabase/supabase-js";
@@ -129,6 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cachedIdentity.current = userId;
       if (previous === userId) return;
       queryClient.clear();
+      // Typed and never sent: the next person at this browser must not find it.
+      clearAllStartText();
     };
 
     // Set up auth state listener

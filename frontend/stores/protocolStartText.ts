@@ -35,3 +35,4 @@ export const useStartText = (projectId: string): string => useStartTextStore((st
 export const startTextOf = (projectId: string): string => useStartTextStore.getState().texts[projectId] ?? '';
 export const keepStartText = (projectId: string, text: string): void => useStartTextStore.getState().set(projectId, text);
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
+export const clearAllStartText = (): void => useStartTextStore.setState({texts: {}});

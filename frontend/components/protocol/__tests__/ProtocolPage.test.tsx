@@ -19,7 +19,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
 import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -42,8 +42,12 @@ function Where() {
 }
 function Leave() {
   const go = useGuardedNavigate();
+  const guarded = useGuardedAction();
   return (
     <>
+      <button type="button" onClick={() => guarded(() => undefined)}>
+        sign out
+      </button>
       <button type="button" onClick={() => go('/projects/p2?tab=overview')}>
         leave
       </button>
@@ -414,12 +418,35 @@ describe('ProtocolPage: text typed in the start box', () => {
     expect(startTextOf('p1')).toBe('');
   });
 
-  it('is asked about on leaving, and what was typed is still there when the page comes back', async () => {
+  it('moving inside the app asks nothing: the text is kept and is there when the page is back', async () => {
     mount({read: empty()});
     await userEvent.type(await box(), 'Do statins help?');
+    await userEvent.click(screen.getByRole('button', {name: 'go methods'}));
+    await userEvent.click(screen.getByRole('button', {name: 'other tab'}));
     await userEvent.click(screen.getByRole('button', {name: 'leave'}));
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('signing out asks, because that is where the text would be lost', async () => {
+    mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    await userEvent.click(screen.getByRole('button', {name: 'sign out'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('arms the browser warning for a closing or reloading tab only while text is there', async () => {
+    mount({read: empty()});
+    const closing = () => {
+      const event = new Event('beforeunload', {cancelable: true});
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(closing()).toBe(false);
+    await userEvent.type(await box(), 'Do');
+    expect(closing()).toBe(true);
+    await userEvent.clear(await box());
+    expect(closing()).toBe(false);
   });
 
   it('starts with what was kept for this project, and with nothing from another project', async () => {
@@ -430,7 +457,7 @@ describe('ProtocolPage: text typed in the start box', () => {
     clearStartText('p1');
     // The other project's text never asks anything of this page.
     await userEvent.clear(await box());
-    await act(async () => userEvent.click(screen.getByRole('button', {name: 'leave'})));
+    await act(async () => userEvent.click(screen.getByRole('button', {name: 'sign out'})));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(startTextOf('p2')).toBe('Typed in another project');
   });

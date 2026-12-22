@@ -92,7 +92,7 @@ describe('ProjectView protocol tab', () => {
     expect(one.saves()).toHaveLength(0);
   });
 
-  it('a project whose read is already cached starts clean: the page is keyed by project', async () => {
+  it('a project whose read is already cached starts clean', async () => {
     const one = createProtocolServer({review_title: 'First project title'}, 'p1');
     const two = createProtocolServer({review_title: 'Second project title'}, 'p2');
     server.use(...one.handlers, ...two.handlers);
