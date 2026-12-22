@@ -16,7 +16,7 @@ from pydantic import ValidationError, WithJsonSchema
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.mcp.audit import AuditScope, record_applied_write, refuse
+from app.api.mcp.audit import AuditScope, agent_actor, record_applied_write, refuse
 from app.api.mcp.errors import (
     McpErrorCode,
     McpToolError,
@@ -30,6 +30,7 @@ from app.schemas.mcp_project_details import UpdateProjectDetailsResult
 from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.services import project_details_service
 from app.services.project_read_service import project_name
+from app.services.protocol_version_service import latest_version_number, versioned_write
 from app.utils.json_schema import inline_json_schema
 from app.utils.text_caps import cap_text
 
@@ -72,7 +73,7 @@ async def update_project_details(
     # The choke point proved membership; read before any refusal rolls back.
     name = await project_name(db, project_id)
     try:
-        change = await _apply(db, scope, fields, expected)
+        change, version = await _apply(db, scope, fields, expected)
     except McpToolError as error:
         await refuse(db, scope, with_names(error, project_name=name))
     return UpdateProjectDetailsResult(
@@ -80,20 +81,28 @@ async def update_project_details(
         project_name=cap_text(change.after.get("name", name))[0],
         before=change.before,
         after=change.after,
+        version=version,
         note=_REVIEW_TYPE_NOTE if "review_type" in fields else None,
     )
 
 
 async def _apply(
     db: AsyncSession, scope: AuditScope, fields: dict[str, Any], expected: dict[str, Any]
-) -> project_details_service.ProjectDetailsChange:
-    """The write and its applied row; every audited refusal surfaces as McpToolError."""
+) -> tuple[project_details_service.ProjectDetailsChange, int | None]:
+    """The write, its applied row and the latest version number; every audited refusal
+    surfaces as McpToolError."""
     try:
         parsed_fields, parsed_expected = _parse(fields, expected)
-        change = await project_details_service.update_details(
-            db, project_id=scope.project_id, fields=parsed_fields, expected=parsed_expected
+        change = await versioned_write(
+            db,
+            scope.project_id,
+            actor=await agent_actor(db),
+            write=lambda: project_details_service.update_details(
+                db, project_id=scope.project_id, fields=parsed_fields, expected=parsed_expected
+            ),
         )
         await record_applied_write(db, scope, before=change.before, after=change.after)
+        version = await latest_version_number(db, scope.project_id)
         await db.commit()  # inside the try: a deadlock here is an audited RETRY too
     except project_details_service.StaleProjectValueError as exc:
         raise McpToolError(
@@ -109,7 +118,7 @@ async def _apply(
         raise McpToolError(
             McpErrorCode.RETRY, "A concurrent write won; nothing was changed."
         ) from exc
-    return change
+    return change, version
 
 
 def _parse(

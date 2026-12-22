@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from app.api.v1.endpoints import project_details as pd
 from app.schemas.project_details import ProjectDetailsRead, ProjectDetailsUpdate
 from app.services.project_details_service import ProjectDetailsChange, StaleProjectValueError
+from app.services.protocol_version_service import VersionActor
 
 #: The handler without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
 _handler = pd.update_project_details.__wrapped__
@@ -56,12 +57,20 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pd, "is_project_member", ns.member)
     monkeypatch.setattr(pd, "is_project_manager", ns.manager)
     monkeypatch.setattr(pd, "update_details", ns.update)
+
+    async def run(*_args, write, **_kwargs):
+        return await write()
+
+    ns.versioned = AsyncMock(side_effect=run)
+    monkeypatch.setattr(pd, "versioned_write", ns.versioned)
     return ns
 
 
-async def _call(ns: SimpleNamespace, request: object | None = None) -> object:
+async def _call(
+    ns: SimpleNamespace, request: object | None = None, *, project_id=None, user=None
+) -> object:
     request = request or SimpleNamespace(state=SimpleNamespace(trace_id="t1"))
-    return await _handler(uuid4(), _BODY, request, ns.db, uuid4())
+    return await _handler(project_id or uuid4(), _BODY, request, ns.db, user or uuid4())
 
 
 @pytest.mark.asyncio
@@ -99,6 +108,19 @@ async def test_manager_commits_once_and_returns_details(collaborators: SimpleNam
 
     bare = await _call(collaborators, SimpleNamespace(state=SimpleNamespace()))
     assert bare.trace_id is None
+
+
+@pytest.mark.asyncio
+async def test_manager_cuts_the_version_as_themselves(collaborators: SimpleNamespace) -> None:
+    pid, caller = uuid4(), uuid4()
+
+    await _call(collaborators, project_id=pid, user=caller)
+
+    call = collaborators.versioned.await_args
+    assert call.args == (collaborators.db, pid)
+    assert call.kwargs["actor"] == VersionActor(user_id=caller, origin="edit")
+    collaborators.update.assert_awaited_once()
+    collaborators.db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

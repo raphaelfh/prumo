@@ -16,18 +16,18 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError, NotFoundError
 from app.models.project import Project
+from app.repositories.project_repository import ProjectRepository
 from app.schemas.project_details import (
     ProjectDetailsExpected,
     ProjectDetailsFields,
     ProjectDetailsRead,
     ProjectDetailsRefusalCode,
 )
-from app.services.project_protocol import PROTOCOL_DETAIL_KEYS, bump_protocol_revision
+from app.services.project_protocol import write_project_columns
 
 
 class StaleProjectValueError(AppError):
@@ -62,14 +62,7 @@ async def update_details(
     expected: ProjectDetailsExpected,
 ) -> ProjectDetailsChange:
     """Write ``fields`` if every one of their ``expected`` values is still current."""
-    project = (
-        await db.execute(
-            select(Project)
-            .where(Project.id == project_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one_or_none()
+    project = await ProjectRepository(db).lock_for_update(project_id)
     if project is None:
         raise NotFoundError("Project", str(project_id))
     changes = fields.model_dump(mode="json", exclude_unset=True)
@@ -80,13 +73,7 @@ async def update_details(
     }
     if contested:
         raise StaleProjectValueError(current=contested)
-    for key, value in changes.items():
-        # A new object per JSONB column: plain JSONB tracks reassignment only.
-        setattr(project, key, value)
-    changed = {key for key, value in changes.items() if before[key] != value}
-    if changed & PROTOCOL_DETAIL_KEYS:
-        bump_protocol_revision(project)
-    await db.flush()
+    await write_project_columns(db, project, columns=changes)
     await db.refresh(project)
     details = ProjectDetailsRead.model_validate(
         {**_values(project, ProjectDetailsFields.model_fields), "updated_at": project.updated_at}

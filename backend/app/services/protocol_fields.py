@@ -286,8 +286,9 @@ def merged_columns(
 ) -> dict[str, Any]:
     """Whole new values for the columns the edits touch; the switch is not a column here.
 
-    A PICOTS column keeps the stored form of every slot the edits leave alone;
-    the other JSON columns are rewritten whole in canonical form.
+    A column keeps every stored key the registry does not know, and a PICOTS column
+    also the stored form of every slot the edits leave alone. Only the registry's
+    leaves of the touched columns are overwritten, in canonical form.
     """
     current = field_values(snapshot)
     touched = [_BY_KEY[key] for key in edits]

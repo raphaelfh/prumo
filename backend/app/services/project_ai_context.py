@@ -30,13 +30,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.mcp_review_question import (
     McpEligibility,
     McpReviewQuestion,
     McpReviewSlot,
     McpStudyDesign,
 )
-from app.services.project_protocol import bump_protocol_revision, picots_switch_on
+from app.services.project_protocol import picots_switch_on, write_project_columns
 from app.services.project_read_service import project_name
 from app.utils.text_caps import cap_text
 
@@ -409,6 +410,7 @@ async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpRev
         project_id=project_id,
         project_name=cap_text(name)[0],
         revision=model["revision"],
+        version=await ProtocolVersionRepository(db).latest_number(project_id),
         review_type=model["review_type"],
         picots_enabled=model["picots_enabled"],
         slots={
@@ -441,7 +443,8 @@ async def set_ai_context(
     write: a mismatch raises ``StaleProtocolRevisionError`` carrying the current
     read model, and nothing is written.
 
-    The switch goes through ``ProjectRepository.update_settings_key``:
+    The columns, the switch and the counter go through ``write_project_columns``,
+    whose switch write is ``ProjectRepository.update_settings_key``:
     ``projects.settings`` is one JSONB column shared by several writers, and a
     write outside that helper could drop a concurrent sibling key, such as the
     ``managers_see_reviewers`` blind-review control.
@@ -457,36 +460,19 @@ async def set_ai_context(
             current_revision=project.protocol_revision,
             current=await get_ai_context(db, project_id),
         )
-    old_enabled = picots_switch_on(project.settings)
     old_picots = project.picots_config_ai_review
-    old_eligibility = project.eligibility_criteria
-    old_study_design = project.study_design
     if slot_updates is not None:
         # A new dict: plain JSONB tracks reassignment only.
         stored = old_picots if isinstance(old_picots, Mapping) else {}
         picots = {**stored, **slot_updates}
-
-    # Switch first, question second. ``update_settings_key`` re-reads the
-    # locked row with ``populate_existing``, and with ``autoflush=False`` that
-    # re-read would discard a question assigned (unflushed) before it.
-    if picots_enabled is not None:
-        await projects.update_settings_key(
-            project_id, "ai_context", lambda old: {**dict(old or {}), "picots": picots_enabled}
+    columns = {
+        column: value
+        for column, value in (
+            ("picots_config_ai_review", picots),
+            ("eligibility_criteria", eligibility_criteria),
+            ("study_design", study_design),
         )
-    if picots is not None:
-        project.picots_config_ai_review = picots
-    if eligibility_criteria is not None:
-        project.eligibility_criteria = eligibility_criteria
-    if study_design is not None:
-        project.study_design = study_design
-    # After ``update_settings_key`` for the same reason: its re-read would
-    # discard an earlier unflushed bump. One bump per call, real changes only.
-    if (
-        (picots_enabled is not None and picots_enabled != old_enabled)
-        or (picots is not None and picots != old_picots)
-        or (eligibility_criteria is not None and eligibility_criteria != old_eligibility)
-        or (study_design is not None and study_design != old_study_design)
-    ):
-        bump_protocol_revision(project)
-    await db.flush()
+        if value is not None
+    }
+    await write_project_columns(db, project, columns=columns, picots_enabled=picots_enabled)
     return await get_ai_context(db, project_id)

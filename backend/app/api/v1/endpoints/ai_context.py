@@ -31,6 +31,7 @@ from app.services.project_ai_context import (
     get_ai_context,
     set_ai_context,
 )
+from app.services.protocol_version_service import VersionActor, versioned_write
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -68,7 +69,7 @@ async def update_ai_context(
     body: ProjectAiContextUpdate,
     request: Request,
     db: DbSession,
-    _manager: UUID = Depends(require_project_manager),
+    manager: UUID = Depends(require_project_manager),
 ) -> ApiResponse[ProjectAiContextRead]:
     """Persist the review question and/or its switch, and return the new preview.
 
@@ -79,18 +80,25 @@ async def update_ai_context(
     """
     trace_id = getattr(request.state, "trace_id", None)
     try:
-        data = await set_ai_context(
+        data = await versioned_write(
             db,
             project_id,
-            picots=body.picots.model_dump() if body.picots is not None else None,
-            picots_enabled=body.picots_enabled,
-            eligibility_criteria=(
-                body.eligibility_criteria.model_dump()
-                if body.eligibility_criteria is not None
-                else None
+            actor=VersionActor(user_id=manager),
+            write=lambda: set_ai_context(
+                db,
+                project_id,
+                picots=body.picots.model_dump() if body.picots is not None else None,
+                picots_enabled=body.picots_enabled,
+                eligibility_criteria=(
+                    body.eligibility_criteria.model_dump()
+                    if body.eligibility_criteria is not None
+                    else None
+                ),
+                study_design=(
+                    body.study_design.model_dump() if body.study_design is not None else None
+                ),
+                expected_revision=body.expected_revision,
             ),
-            study_design=body.study_design.model_dump() if body.study_design is not None else None,
-            expected_revision=body.expected_revision,
         )
     except ProjectNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
