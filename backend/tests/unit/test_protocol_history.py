@@ -61,6 +61,30 @@ def test_a_restore_of_a_person_version_drops_the_marks_written_since():
     assert field_origins(h) == {"review_title": "person"}
 
 
+def test_a_restore_of_a_restore_follows_the_chain_to_the_marks_it_copies():
+    h = [
+        _v(1, "baseline", []),
+        _v(2, "agent", ["review_title"]),
+        _v(3, "edit", ["review_title"]),
+        _v(4, "restore", ["review_title"], restored_from=2),
+        _v(5, "edit", ["review_title"]),
+        _v(6, "restore", ["review_title"], restored_from=4),
+    ]
+    assert ai_marked_fields(h, stale=()) == ["review_title"]
+    assert field_origins(h) == {"review_title": "ai"}
+
+
+def test_a_restore_to_the_baseline_forgets_every_writer():
+    h = [
+        _v(1, "baseline", []),
+        _v(2, "agent", ["review_title"]),
+        _v(3, "edit", ["review_rationale"]),
+        _v(4, "restore", ["review_title", "review_rationale"], restored_from=1),
+    ]
+    assert field_origins(h) == {}
+    assert ai_marked_fields(h, stale=()) == []
+
+
 def test_a_field_changed_live_has_no_mark():
     h = [_v(1, "baseline", []), _v(2, "agent", ["review_title"])]
     assert ai_marked_fields(h, stale={"review_title"}) == []
@@ -90,6 +114,16 @@ def test_the_switch_never_carries_a_mark():
             {"picots_enabled": False},
             [_v(1, "baseline", []), _v(2, "edit", ["picots_enabled"])],
             True,
+        ),
+        (
+            {"protocol_metadata": {"review_stage": {"pilot": "started"}}},
+            [_v(1, "baseline", []), _v(2, "edit", ["protocol_metadata.review_stage"])],
+            False,
+        ),
+        (
+            {"protocol_metadata": {"is_living_review": True}},
+            [_v(1, "baseline", []), _v(2, "edit", ["protocol_metadata.is_living_review"])],
+            False,
         ),
         ({"review_rationale": "   "}, [], True),
         ({"review_keywords": ["sepsis"]}, [], False),

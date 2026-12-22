@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
@@ -26,15 +26,18 @@ class ProjectRepository(BaseRepository[Project]):
     def __init__(self, db: AsyncSession):
         super().__init__(db, Project)
 
+    @staticmethod
+    def _fresh_select(project_id: UUID) -> Select[tuple[Project]]:
+        """The project row, refreshing a copy already in the identity map."""
+        return (
+            select(Project)
+            .where(Project.id == project_id)
+            .execution_options(populate_existing=True)
+        )
+
     async def get_fresh(self, project_id: UUID) -> Project | None:
         """Unlocked read that refreshes a copy already in the identity map."""
-        return (
-            await self.db.execute(
-                select(Project)
-                .where(Project.id == project_id)
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
+        return (await self.db.execute(self._fresh_select(project_id))).scalar_one_or_none()
 
     async def lock_for_update(self, project_id: UUID) -> Project | None:
         """Row-locked read; populate_existing so a stale identity-map copy is never served.
@@ -43,12 +46,7 @@ class ProjectRepository(BaseRepository[Project]):
         sessions run ``autoflush=False``): flush them before calling this.
         """
         return (
-            await self.db.execute(
-                select(Project)
-                .where(Project.id == project_id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
+            await self.db.execute(self._fresh_select(project_id).with_for_update())
         ).scalar_one_or_none()
 
     async def settings_for_share(self, project_id: UUID) -> dict[str, Any] | None:

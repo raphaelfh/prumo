@@ -21,12 +21,16 @@ from app.services.protocol_history import ai_marked_fields, protocol_is_empty
 
 @dataclass(frozen=True, slots=True)
 class LiveState:
-    """The stored protocol, the latest saved version it is measured against, and its history."""
+    """The stored protocol, the latest saved version it is measured against, and its history.
+
+    ``stale`` is the fields the stored text changed since that version.
+    """
 
     project: Project
     snapshot: dict[str, Any]
     latest: ProtocolVersion | None
     history: list[VersionFacts]
+    stale: list[str]
     base_version: int
 
 
@@ -44,19 +48,19 @@ async def live_state(db: AsyncSession, project_id: UUID) -> LiveState:
     if project is None:
         raise NotFoundError("Project")
     snapshot = snapshot_of(project)
+    stale = changed_keys(latest.snapshot, snapshot) if latest else []
     if latest is None:
         base_version = 1
-    elif changed_keys(latest.snapshot, snapshot):
+    elif stale:
         base_version = latest.number + 1
     else:
         base_version = latest.number
-    return LiveState(project, snapshot, latest, history, base_version)
+    return LiveState(project, snapshot, latest, history, stale, base_version)
 
 
 async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -> ProtocolRead:
     state = await live_state(db, project_id)
     project = state.project
-    stale = changed_keys(state.latest.snapshot, state.snapshot) if state.latest else []
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
@@ -64,7 +68,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         revision=project.protocol_revision,
         can_edit=can_edit,
         is_empty=protocol_is_empty(field_values(state.snapshot), state.history),
-        ai_fields=ai_marked_fields(state.history, stale),
+        ai_fields=ai_marked_fields(state.history, state.stale),
         labels=labels_for(project.review_type),
         preview=review_question_of(project).text,
     )
