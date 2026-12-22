@@ -123,6 +123,7 @@ export const protocolFields = {
     limitItemCharacters: 'Each item holds at most {{n}} characters',
     noNullCharacter: 'Remove the null character (U+0000)',
     saveFailed: 'Could not save the protocol',
+    loadLatestFailed: 'Could not load the latest protocol',
     restoreFailed: 'Could not restore this version',
     restoreReloadFailed: 'The protocol changed and could not be reloaded',
 } as const;

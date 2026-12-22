@@ -119,14 +119,19 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /**
    * One operation at a time. A rejection inside it (a malformed answer, say) is a failure like any
-   * other: the guard is released and the general message shown.
+   * other: the guard is released and the operation's own message shown.
    */
-  const exclusive = async <T,>(busyAs: T, failedAs: T, operation: () => Promise<T>): Promise<T> => {
+  const exclusive = async <T,>(
+    busyAs: T,
+    failedAs: T,
+    failure: 'saveFailed' | 'loadLatestFailed' | 'restoreFailed',
+    operation: () => Promise<T>,
+  ): Promise<T> => {
     if (busy.current) return busyAs;
     busy.current = true;
     setSaving(true);
     const result = await operation().catch(() => {
-      toast.error(t('protocolFields', 'saveFailed'));
+      toast.error(t('protocolFields', failure));
       return failedAs;
     });
     busy.current = false;
@@ -135,14 +140,23 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return result;
   };
 
+  /**
+   * The one rule for what the cache holds: an older read never replaces a newer one; an equal base
+   * does replace (the same version can carry fresher derived parts). Returns the read the cache holds.
+   */
+  const keepNewest = (read: ProtocolRead): ProtocolRead => {
+    const cached = queryClient.getQueryData<ProtocolRead>(documentKey);
+    if (cached && cached.base_version > read.base_version) return cached;
+    queryClient.setQueryData(documentKey, read);
+    return read;
+  };
+
   /** A write answered: the read it returned becomes the base; edits typed meanwhile survive or clash. */
   const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
     await queryClient.cancelQueries({queryKey: documentKey});
     if (read.base_version < latest.current.read.base_version) return;
     // A newer read that reached the cache meanwhile stays: it is adopted when the operation ends.
-    if ((queryClient.getQueryData<ProtocolRead>(documentKey)?.base_version ?? 0) < read.base_version) {
-      queryClient.setQueryData(documentKey, read);
-    }
+    keepNewest(read);
     const settled = settle(latest.current, edits(sent), read, sent);
     form.reset(settled.values);
     commit(settled.ledger);
@@ -154,8 +168,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
     const result = await fetchProtocol(projectId);
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
-    queryClient.setQueryData(documentKey, result.data);
-    return result.data;
+    return keepNewest(result.data);
   };
 
   const reload = async (asked: Edits): Promise<boolean> => {
@@ -214,20 +227,20 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return 'failed';
   };
 
-  const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', () => transmit(note));
+  const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', 'saveFailed', () => transmit(note));
 
   const keepMine = () =>
-    exclusive<SaveOutcome | 'kept'>('busy', 'failed', async () => {
+    exclusive<SaveOutcome | 'kept'>('busy', 'failed', 'saveFailed', async () => {
       const refused = latest.current.refused;
       commit(keep(latest.current));
       // A clash the page found itself only settles the choice: nobody pressed Save for that text.
       return refused ? transmit(refused.note) : 'kept';
     });
 
-  const loadLatest = () => exclusive(false, false, () => reload(edits()));
+  const loadLatest = () => exclusive(false, false, 'loadLatestFailed', () => reload(edits()));
 
   const restore = (number: number) =>
-    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', async () => {
+    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', 'restoreFailed', async () => {
       const asked = edits();
       const result = await restoreProtocolVersion(projectId, number, latest.current.read.base_version);
       if (result.ok) {

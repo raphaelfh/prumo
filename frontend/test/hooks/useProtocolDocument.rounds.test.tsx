@@ -16,6 +16,7 @@ import {toast} from 'sonner';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {saveProtocol} from '@/services/protocolService';
 import {protocolRead} from '@/test/helpers/protocolFixtures';
+import type {ProtocolRead} from '@/lib/protocol/fields';
 import {COND, FUNDING, ROUTE, setup, TITLE, type} from '@/test/helpers/protocolHook';
 
 import {server} from '../mocks/server';
@@ -29,6 +30,7 @@ describe('useProtocolDocument, fix round', () => {
     onlineManager.setOnline(true);
   });
 
+  const queryClientBase = (read: unknown) => (read as ProtocolRead).base_version;
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const focusAgain = () =>
     act(async () => {
@@ -395,5 +397,85 @@ describe('useProtocolDocument, fix round', () => {
     await waitFor(() => expect(h.result.current.funding.value).toBe('by an agent'));
     expect(h.result.current.title.value).toBe('a');
     expect(h.result.current.doc.ledger.read.base_version).toBe(5);
+  });
+
+  // ---- carried from the third review ----
+
+  const cachedBase = (h: ReturnType<typeof setup>) =>
+    queryClientBase(h.queryClient.getQueryData(protocolKeys.document('p1')));
+
+  it('S. a read that arrived while a restore failed is adopted when the operation ends', async () => {
+    const h = setup({[TITLE]: 'old'});
+    server.use(
+      http.post('*/api/v1/projects/p1/protocol/versions/3/restore', async () => {
+        h.fake.externalWrite({[TITLE]: 'agent'});
+        h.queryClient.setQueryData(protocolKeys.document('p1'), h.fake.read());
+        await wait(30);
+        return HttpResponse.error();
+      }),
+    );
+    await act(async () => {
+      expect(await h.result.current.doc.restore(3)).toBe('failed');
+    });
+    expect(toast.error).toHaveBeenCalledWith('Could not restore this version');
+    await waitFor(() => expect(h.result.current.title.value).toBe('agent'));
+    expect(h.result.current.doc.ledger.read.base_version).toBe(4);
+  });
+
+  it('C1. an older answer to Load latest never overwrites a newer read already in the cache', async () => {
+    const h = setup();
+    h.fake.externalWrite({[TITLE]: 'v4'});
+    const release = h.fake.holdGets();
+    let load!: Promise<boolean>;
+    act(() => {
+      load = h.result.current.doc.loadLatest();
+    });
+    await act(() => wait(30));
+    h.fake.externalWrite({[TITLE]: 'v5'});
+    await act(async () => {
+      h.queryClient.setQueryData(protocolKeys.document('p1'), h.fake.read());
+      await wait(10);
+    });
+    server.use(...h.fake.handlers);
+    await act(async () => {
+      release();
+      await load;
+      await wait(30);
+    });
+    expect(cachedBase(h)).toBe(5);
+    expect(h.result.current.title.value).toBe('v5');
+    expect(h.result.current.doc.ledger.read.base_version).toBe(5);
+  });
+
+  it('C2. an answer with the same base as the cache replaces it', async () => {
+    const h = setup();
+    const same = protocolRead({labels: {population: 'Who'}});
+    server.use(http.post('*/api/v1/projects/p1/protocol/versions/3/restore', () => HttpResponse.json({ok: true, data: same})));
+    await act(async () => {
+      expect(await h.result.current.doc.restore(3)).toBe('restored');
+    });
+    expect(h.queryClient.getQueryData(protocolKeys.document('p1'))).toEqual(same);
+  });
+
+  it('C3. a throw inside Load latest says so in its own words', async () => {
+    const h = setup();
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: null})));
+    await act(async () => {
+      expect(await h.result.current.doc.loadLatest()).toBe(false);
+    });
+    expect(toast.error).toHaveBeenCalledWith('Could not load the latest protocol');
+    expect(toast.error).not.toHaveBeenCalledWith('Could not save the protocol');
+    expect(h.result.current.doc.saving).toBe(false);
+  });
+
+  it('C4. a throw inside a restore says so in its own words', async () => {
+    const h = setup();
+    server.use(http.post('*/api/v1/projects/p1/protocol/versions/3/restore', () => HttpResponse.json({ok: true, data: null})));
+    await act(async () => {
+      expect(await h.result.current.doc.restore(3)).toBe('failed');
+    });
+    expect(toast.error).toHaveBeenCalledWith('Could not restore this version');
+    expect(toast.error).not.toHaveBeenCalledWith('Could not save the protocol');
+    expect(h.result.current.doc.saving).toBe(false);
   });
 });
