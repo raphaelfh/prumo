@@ -12,7 +12,7 @@ How prumo's React 19 + TypeScript + Vite frontend is organized and how data flow
 ```
 frontend/
   pages/{PageName}.tsx          # route-level screens
-  components/{domain}/          # domain components; components/patterns/ holds IconButton, AppDialog, PageHeader, ErrorState
+  components/{domain}/          # domain components; components/patterns/ holds IconButton, AppDialog, ErrorState
   hooks/{domain}/use{Name}.ts   # TanStack Query hooks and mutations
   services/{domain}Service.ts   # apiClient calls, returning ErrorResult<T>
   stores/                       # Zustand: useBackgroundJobs.ts (persisted), sectionExtractionJobs.ts

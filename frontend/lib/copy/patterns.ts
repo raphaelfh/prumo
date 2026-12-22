@@ -1,5 +1,5 @@
 /**
- * UI copy for patterns (PageHeader, ErrorState, etc.). English only.
+ * UI copy for patterns (ErrorState, etc.). English only.
  */
 export const patterns = {
     errorDefaultTitle: 'Something went wrong',

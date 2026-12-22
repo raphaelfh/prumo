@@ -6,7 +6,7 @@
  *   /projects/:id   → <project name> › <section>   (section keeps its info tooltip)
  *
  * This replaces three ad-hoc title treatments — the Topbar brand block, the
- * Topbar section title and the `/settings` PageHeader title — with one
+ * Topbar section title and the `/settings` page title — with one
  * (ledger 2026-09-07T14:50Z). Reads the URL, never ProjectContext: the bar now
  * renders above ProjectProvider.
  *

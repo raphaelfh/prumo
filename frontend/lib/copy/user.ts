@@ -8,7 +8,6 @@ export const user = {
     tabSecurity: 'Security',
     tabIntegrations: 'Integrations',
     tabProfileDesc: 'Personal information and avatar',
-    tabSecurityDesc: 'Password and authentication',
     tabIntegrationsDesc: 'External services and APIs',
 
     // Profile

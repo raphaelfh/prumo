@@ -136,15 +136,13 @@ describe('ProjectSettings sections', () => {
 
 describe('ProjectSettings actions', () => {
   it('puts Save in the top bar slot on the first edit and reserves no page bar', async () => {
-    const {container} = renderAt('?tab=settings&section=basic');
+    renderAt('?tab=settings&section=basic');
     const slot = screen.getByTestId('topbar-slot');
-    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
     expect(slot).toBeEmptyDOMElement();
 
     await userEvent.click(screen.getByTestId('section-basic'));
 
     expect(within(slot).getByRole('button', {name: /settingsSaveChanges/})).toBeInTheDocument();
-    expect(container.querySelector('[data-slot="page-header"]')).toBeNull();
   });
 });
 

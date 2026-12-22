@@ -5,12 +5,12 @@
  * the breadcrumb names the page and the sidebar is the way back. The 224px
  * rail is page sub-navigation, not a second sidebar: no panel background, no
  * panel border, and below 42rem of room it becomes a horizontal scrolling tab
- * strip (`SectionLayout`, shared with Protocol and Configuration).
+ * strip (`SectionLayout`, shared with Protocol and Configuration). Each section
+ * renders its own description as the intro line of its body (`SettingsPage`).
  */
 
 import {useState} from 'react';
 import {useSearchParams} from 'react-router';
-import {PageHeader} from '@/components/patterns/PageHeader';
 import {Plug, Shield, User, type LucideIcon} from 'lucide-react';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {ProfileSection} from '@/components/user/ProfileSection';
@@ -24,13 +24,12 @@ interface Tab {
   id: TabId;
   label: string;
   icon: LucideIcon;
-  description: string;
 }
 
 const TABS: Tab[] = [
-  {id: 'profile', label: t('user', 'tabProfile'), icon: User, description: t('user', 'tabProfileDesc')},
-  {id: 'security', label: t('user', 'tabSecurity'), icon: Shield, description: t('user', 'tabSecurityDesc')},
-  {id: 'integrations', label: t('user', 'tabIntegrations'), icon: Plug, description: t('user', 'tabIntegrationsDesc')},
+  {id: 'profile', label: t('user', 'tabProfile'), icon: User},
+  {id: 'security', label: t('user', 'tabSecurity'), icon: Shield},
+  {id: 'integrations', label: t('user', 'tabIntegrations'), icon: Plug},
 ];
 
 const VALID_TAB_IDS: TabId[] = ['profile', 'security', 'integrations'];
@@ -71,12 +70,8 @@ export default function UserSettings() {
     }
   };
 
-  const activeTabMeta = TABS.find((tab) => tab.id === activeTab)!;
-
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
-        <PageHeader description={activeTabMeta.description} className="px-4 lg:px-6" />
-
         <SectionLayout
             items={TABS}
             activeId={activeTab}
