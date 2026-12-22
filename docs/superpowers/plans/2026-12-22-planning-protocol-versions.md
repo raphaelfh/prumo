@@ -18,8 +18,9 @@ owner: '@raphaelfh'
 
 ## Global Constraints
 
+- **Read `$WT/.claude/agents/ship-implementer-backend.md` first and work by it** (you may be a general engineer; that file is your seat). Where it and this plan differ, this plan wins. Load the skills it lists.
 - **Worktree.** `WT=/Users/agent/claude-remote/Apps/prumo/.claude/worktrees/pp-versions`, branch `claude/pp-versions`. Absolute paths; run `pwd` first; never push.
-- **Load** the skills `backend-development` and `web-testing`. English only. Ruff line length 100, Python 3.11 syntax (no PEP 695 generics).
+- **Red first:** every test a task names, unit and MCP assertions included, is written and seen failing before that task's implementation step. English only. Ruff line length 100, Python 3.11 syntax (no PEP 695 generics).
 - **Layers:** endpoint → service → repository → model. Endpoints call no repository. Repositories and services `flush()`; the endpoint or MCP tool commits once.
 - **Shared local DB, head `0104_article_write_reviewer_rls`.** Anything that needs 0105 is ONE command. It refuses to start unless the DB is at 0104 and always downgrades, also after a failure. Below, `CHAIN <args>` means exactly this, with `<args>` after `pytest`:
 
@@ -37,7 +38,7 @@ owner: '@raphaelfh'
 - **Origins, exactly:** `edit`, `ai_draft`, `agent`, `restore`, `baseline`, `external`. Never the word "approved". Notes: at most 500 characters, blank becomes null.
 - **API:** `ApiResponse[T]` with typed models; every `responses=` entry is an inline dict with a literal `"description"`; `@limiter.limit("60/minute")` on reads, `"30/minute"` on writes; reads use `require_project_scope`, writes `require_project_manager` (both 403 for an outsider, as `/ai-context` answers). Request models set `extra="forbid"`.
 - After any route or schema change run `npm run generate:api-types` from `$WT` and commit `frontend/types/api/{openapi.json,schema.d.ts}`.
-- Handler lines get no coverage through the ASGI client: each new endpoint also gets a direct-call unit test (`fn.__wrapped__`), as in `tests/unit/test_project_details_endpoint_unit.py`.
+- Handler lines get no coverage through the ASGI client: each new endpoint also gets a direct-call unit test (`fn.__wrapped__`, collaborators patched in the endpoint module), as in `tests/unit/test_project_details_endpoint_unit.py`. It asserts the envelope and `trace_id`, the arguments passed to the service, and for a write exactly one commit, none when the service raises.
 - Before each commit: `cd "$WT/backend" && uv run ruff check --fix . && uv run ruff format .`, then `python3 scripts/fitness/check_scope_guards.py` and `python3 scripts/fitness/check_layered_arch.py` from `$WT`. Vulture runs in Task 7 (a symbol may wait one task for its caller).
 - Each commit message ends with `Co-Authored-By: Claude Code <noreply@anthropic.com>`.
 
@@ -61,12 +62,13 @@ owner: '@raphaelfh'
 | R6 | Two numbers on the page read: `version` (latest stored, null when none) and `base_version` (the number the shown state has, or will get at the next cut) | A GET cannot insert. Without it, an outside change the user saw would clash forever | Low: `document` slice echoes one more field |
 | R7 | A save or restore whose `base_version` cannot be resolved treats every submitted field that differs from the current value as a clash | Never overwrite what was not seen | A rare extra clash |
 | R8 | Save is `PATCH` with a partial nested document; unset means untouched | Reuses the existing bounds; stays typed | Low |
-| R9 | `missing` is NOT built. The registry carries `needed`, but the three-keyword rule and the Overview swap belong to `document` | Not free | None |
+| R9 | `missing` is NOT built. The needed flag, the label key and a published field catalogue wait for `document` too: the registry holds only key, section, kind, column and path | Nothing in this slice uses them; the three-keyword rule and the Overview swap are not free | `document` adds two attributes |
 | R10 | Choice, yes/no and stage fields count as content only when a person's or an AI's version set them. The switch never counts and never carries a mark | Spec section 7 | Low |
 | R11 | An `external` version sets neither origin: it clears an AI mark and does not make a default count as set | Nobody known wrote it | Low |
 | R12 | The Methods fact also carries `recorded_from`. Versions start with this release, so zero changes on an older project does not mean none happened | Otherwise the Methods text would claim something false | `connect` must word it |
 | R13 | An `external` version that changes criteria counts, dated when it was captured | The real date is unknown | A date may be late |
 | R14 | REST responses of the two old endpoints do not gain `version`; only MCP results do | Spec section 8 | Low |
+| R15 | Recorded, not built: a `base_version` that stands for an uncaptured outside change can hide a SECOND outside change made between the read and the save | Only a seed, a migration or manual SQL can make one; a content fingerprint is not worth it | The save overwrites that second change without a clash; the overwritten state is kept as an `external` version and can be restored |
 
 ## File Structure
 
@@ -74,6 +76,7 @@ owner: '@raphaelfh'
 |---|---|
 | `alembic/versions/0105_protocol_versions.py`, `app/models/protocol_version.py` | the table |
 | `app/schemas/protocol.py` | wire models of the page and of versions |
+| `app/utils/nul.py` | the one NUL finder, shared with the MCP errors |
 | `app/services/protocol_fields.py` | registry; pure: values, diff, merge, document |
 | `app/services/project_protocol.py` | the one writer of protocol columns, the counter and the switch |
 | `app/repositories/protocol_version_repository.py` | queries on versions |
@@ -152,12 +155,12 @@ async def test_policy_floor_denies_a_manager_even_with_select_granted(db_session
     # owner sees >= 1 row, a manager JWT with SELECT re-granted sees 0
 ```
 
-  In `test_migration_roundtrip.py` add `test_0105_protocol_versions_roundtrip`: at head the table exists, `relrowsecurity` is true, there is exactly one policy named `deny_all`, and `to_regprocedure('public.refuse_protocol_version_change()')` is not null; after `downgrade 0104_article_write_reviewer_rls` the table and the function are gone; re-upgrade restores the same state. Follow `test_0102_default_privileges_roundtrip`.
+  In `test_migration_roundtrip.py` set `expected_head = "0105_protocol_versions"` in `test_alembic_head_is_expected_revision`. It is the only pin of the head in the repo; the head line of `docs/reference/extraction-hitl-architecture.md` moves only for a migration that touches `extraction_*`, which this one does not. In the same file add `test_0105_protocol_versions_roundtrip`: at head the table exists, `relrowsecurity` is true, there is exactly one policy named `deny_all`, and `to_regprocedure('public.refuse_protocol_version_change()')` is not null; after `downgrade 0104_article_write_reviewer_rls` the table and the function are gone; re-upgrade restores the same state. Follow `test_0102_default_privileges_roundtrip`.
 
 - [ ] **Step 2: Run them; they must fail**
 
-Run: `cd "$WT/backend" && uv run pytest tests/integration/test_protocol_versions_table.py -q`
-Expected: FAIL, `relation "public.protocol_versions" does not exist` (privilege tests fail with the same error).
+Run: `cd "$WT/backend" && uv run pytest tests/integration/test_protocol_versions_table.py tests/integration/test_migration_roundtrip.py -k "protocol_version or expected_revision" -q` (no migration needed: the round trip uses its own scratch database)
+Expected: FAIL, `relation "public.protocol_versions" does not exist`, and `Expected head revision '0105_protocol_versions'`.
 
 - [ ] **Step 3: Write the model and the migration.** `revision = "0105_protocol_versions"`, `down_revision = "0104_article_write_reviewer_rls"`. Hand-written, docstring with the why: the 0081 `refuse_append_only_change` exempts the table owner, which is the role the backend uses, so it cannot make this table insert-only; a project delete must still cascade; `author_id` is RESTRICT because SET NULL would be an UPDATE, which the trigger refuses. RLS as in 0079: `ENABLE ROW LEVEL SECURITY`, policy `"deny_all" FOR ALL USING (false)`, `REVOKE ALL ... FROM "authenticated", "anon"`. The trigger function decides what the tests cannot show:
 
@@ -212,7 +215,7 @@ Expected: PASS, `No new upgrade operations detected.`, final line `0104_article_
   - `ProtocolDocument`: `review_title`, `condition_studied`, `review_rationale`, `review_context`, `search_strategy`: `str`; `review_type: str | None`; `review_keywords: list[str]`; `picots: PicotsSlots`; `eligibility_criteria: EligibilityCriteriaRead`; `study_design: StudyDesignRead`; `protocol_metadata: ProtocolMetadataRead`; `picots_enabled: bool`
   - `ProtocolFieldsWrite`: the same twelve names, all optional to send, `extra="forbid"`; texts and lists refuse null; `review_type: ReviewTypeValue | None`; nested values use the write bounds
 - Produces, in `app.services.protocol_fields`:
-  - `@dataclass(frozen=True, slots=True) class ProtocolField: key: str; section: ProtocolSection; kind: ProtocolFieldKind; column: str; path: tuple[str, ...] = (); needed: bool = False` and property `label_key -> str`, which is `"protocol_field_" + key.replace(".", "_")`
+  - `@dataclass(frozen=True, slots=True) class ProtocolField: key: str; section: ProtocolSection; kind: ProtocolFieldKind; column: str; path: tuple[str, ...] = ()`. Nothing else: the needed flag and the label key belong to slice `document`
   - `PROTOCOL_FIELDS: tuple[ProtocolField, ...]`, in the order of the table
   - `SNAPSHOT_COLUMNS: tuple[str, ...]` (the 11 `projects` columns)
   - `ELIGIBILITY_CHANGE_KEYS: frozenset[str]`: the 18 slot keys, `eligibility_criteria.inclusion`, `eligibility_criteria.exclusion`
@@ -224,17 +227,17 @@ Expected: PASS, `No new upgrade operations detected.`, final line `0104_article_
   - `document_of(snapshot: Mapping[str, Any]) -> ProtocolDocument`
 - Produces, moved: `picots_switch_on(settings: Any) -> bool` now lives in `app.services.project_protocol` (update both importers). In `project_ai_context` rename `_slots_payload`, `_eligibility_payload`, `_study_design_payload`, `_string_list` to the same names without the underscore.
 
-**The registry.** The key is the path in `ProtocolDocument`. `*` marks `needed`.
+**The registry.** The key is the path in `ProtocolDocument`.
 
 | Section | Keys (kind `text` unless said) |
 |---|---|
-| question | `review_title`*, `protocol_metadata.review_question`*, `review_type` (choice), `condition_studied`*, `review_rationale`*, `review_keywords`* (list), `protocol_metadata.check_similar`, `protocol_metadata.original_language_title`, `protocol_metadata.is_living_review` (bool) |
-| eligibility | `picots.<slot>.description`, `picots.<slot>.inclusion` (list), `picots.<slot>.exclusion` (list) for `population`, `index_models`, `comparator_models`, `outcomes`, `timing`, `setting_and_intended_use` (needed: the descriptions of `population`, `index_models`, `outcomes`); `eligibility_criteria.inclusion` (list), `.exclusion` (list), `.notes`; `study_design.types`* (list), `.notes`; `review_context`; `protocol_metadata.study_date_restrictions`; `protocol_metadata.additional_outcomes`; `picots_enabled` (switch) |
-| searches | `protocol_metadata.` `databases`* (list), `search_date_from`, `search_date_to`, `language_restrictions`, `other_id_methods`, `unpublished_studies`; `search_strategy`; `protocol_metadata.published_search_url` |
-| methods | `protocol_metadata.` `screening_plan`*, `data_extraction_plan`*, `rob_plan`*, `data_synthesis_strategy`*, `subgroups`, `reporting_bias`, `certainty` |
-| registration | `protocol_metadata.` `review_stage` (stage), `start_date`*, `completion_date`, `review_status` (choice), `publication_plans`, `named_contact`*, `named_contact_email`*, `organisational_affiliation`*, `funding`*, `conflicts_of_interest`*, `country`*, `registration_id`, `published_protocol_url`, `other_registration_details`, `same_author_existing_review`, `additional_info` |
+| question | `review_title`, `protocol_metadata.review_question`, `review_type` (choice), `condition_studied`, `review_rationale`, `review_keywords` (list), `protocol_metadata.check_similar`, `protocol_metadata.original_language_title`, `protocol_metadata.is_living_review` (bool) |
+| eligibility | `picots.<slot>.description`, `picots.<slot>.inclusion` (list), `picots.<slot>.exclusion` (list) for `population`, `index_models`, `comparator_models`, `outcomes`, `timing`, `setting_and_intended_use`; `eligibility_criteria.inclusion` (list), `.exclusion` (list), `.notes`; `study_design.types` (list), `.notes`; `review_context`; `protocol_metadata.study_date_restrictions`; `protocol_metadata.additional_outcomes`; `picots_enabled` (switch) |
+| searches | `protocol_metadata.` `databases` (list), `search_date_from`, `search_date_to`, `language_restrictions`, `other_id_methods`, `unpublished_studies`; `search_strategy`; `protocol_metadata.published_search_url` |
+| methods | `protocol_metadata.` `screening_plan`, `data_extraction_plan`, `rob_plan`, `data_synthesis_strategy`, `subgroups`, `reporting_bias`, `certainty` |
+| registration | `protocol_metadata.` `review_stage` (stage), `start_date`, `completion_date`, `review_status` (choice), `publication_plans`, `named_contact`, `named_contact_email`, `organisational_affiliation`, `funding`, `conflicts_of_interest`, `country`, `registration_id`, `published_protocol_url`, `other_registration_details`, `same_author_existing_review`, `additional_info` |
 
-67 fields, 21 needed. Column of `picots.*` is `picots_config_ai_review`; of `picots_enabled`, `"settings"`.
+67 fields: 9, 27, 8, 7 and 16 by section. Column of `picots.*` is `picots_config_ai_review`; of `picots_enabled`, `"settings"`.
 
 **Canonical reading.** PICOTS, eligibility and study design go through the renamed readers. Other text: the stored string, anything else is `""` (so null equals empty). Lists: `string_list`. Bool: only `True` is true. Stage: the six phases, a missing or unknown phase is `"not_started"`. `review_status`: string or `""`. `review_type`: string or `None`.
 
@@ -250,10 +253,9 @@ def test_registry_names_every_leaf_of_the_document_once():
     assert set(ProtocolMetadataRead.model_fields) == set(ProtocolMetadata.model_fields)
     assert set(ProtocolFieldsWrite.model_fields) == set(ProtocolDocument.model_fields)
 
-def test_needed_fields_extend_the_registration_list():
-    needed = {f.key for f in PROTOCOL_FIELDS if f.needed}
-    assert len(needed) == 21
-    assert {f"protocol_metadata.{k}" for k in REGISTRATION_FIELDS} < needed
+def test_sections_hold_the_fields_of_the_spec_table():
+    assert Counter(f.section for f in PROTOCOL_FIELDS) == {
+        "question": 9, "eligibility": 27, "searches": 8, "methods": 7, "registration": 16}
 
 @pytest.mark.parametrize(("before", "after"), [
     ({"review_title": None}, {"review_title": ""}),
@@ -307,7 +309,8 @@ def test_write_model_refuses(body): ...  # ValidationError
 
 **Files:**
 - Create: `backend/app/repositories/protocol_version_repository.py`, `backend/app/services/protocol_version_service.py`
-- Modify: `backend/app/services/project_protocol.py`, `project_ai_context.py`, `project_details_service.py`, `pat_service.py`; `backend/app/api/v1/endpoints/ai_context.py`, `project_details.py`; `backend/app/api/mcp/audit.py`, `tools/review_question.py`, `tools/project_details.py`; `backend/app/schemas/mcp_review_question.py`, `mcp_project_details.py`; `docs/how-to/connect-an-ai-agent.md`
+- Modify: `backend/app/services/project_protocol.py`, `project_ai_context.py`, `project_details_service.py`, `pat_service.py`; `backend/app/models/project.py` (the comment on `protocol_revision` names `bump_protocol_revision`: name `write_project_columns`); `backend/app/api/v1/endpoints/ai_context.py`, `project_details.py`; `backend/app/api/mcp/audit.py`, `tools/review_question.py`, `tools/project_details.py`; `backend/app/schemas/mcp_review_question.py`, `mcp_project_details.py`; `docs/how-to/connect-an-ai-agent.md`
+- Create for tests: `backend/tests/integration/helpers/committed_project.py`: move the fixtures `session_factory` and `project_id` and the helper `_race` (renamed `race`) out of `test_project_settings_writer_concurrency.py`, which then imports them
 - Test: `backend/tests/integration/test_protocol_version_cut.py` (new); the existing `test_project_protocol_revision.py`, `test_ai_context_endpoints.py`, `test_project_details_api.py`, `test_project_settings_writer_concurrency.py`, `mcp/test_mcp_review_question.py`, `mcp/test_mcp_update_project_details.py`, `mcp/test_mcp_result_shape.py`; units `test_ai_context_endpoints_unit.py`, `test_project_details_endpoint_unit.py`
 
 **Interfaces:**
@@ -321,11 +324,11 @@ def test_write_model_refuses(body): ...  # ValidationError
   - `@dataclass(frozen=True, slots=True) class VersionActor: user_id: UUID; origin: ProtocolOrigin = "edit"; agent_connection_id: UUID | None = None; agent_name: str | None = None`
   - `async def versioned_write(db: AsyncSession, project_id: UUID, *, actor: VersionActor, write: Callable[[], Awaitable[T]], note: str | None = None, restored_from: int | None = None) -> T`
   - `async def latest_version_number(db: AsyncSession, project_id: UUID) -> int | None`
-- Produces: `pat_service.credential_name(db: AsyncSession, token_id: UUID) -> str | None`; `app.api.mcp.audit.agent_actor(db: AsyncSession) -> VersionActor` (origin `agent`, from `current_principal()`); `version: int | None` on `McpReviewQuestion` and `UpdateProjectDetailsResult`.
+- Produces: `pat_service.credential_name(db: AsyncSession, token_id: UUID) -> str | None`; `app.api.mcp.audit.agent_actor(db: AsyncSession) -> VersionActor` (origin `agent`, from `current_principal()`); test helpers `session_factory`, `project_id`, `race(session_factory, first, second)` in `tests.integration.helpers.committed_project`; `version: int | None` on `McpReviewQuestion` and `UpdateProjectDetailsResult`.
 
 **The rule of `versioned_write`.** (1) `ProjectRepository.lock_for_update`; a missing project just runs `write()`, which raises its own error. (2) `before = snapshot_of(project)` and its counter. (3) `result = await write()`; the writer has flushed. (4) `after = snapshot_of(project)`; if `changed_keys(before, after)` is empty, return: nothing is inserted, not even a starting point. (5) No version yet: insert number 1, `baseline`, `before`, no author. Else, if `before` differs from the latest snapshot: insert it as `external`, no author. Both carry the counter as it was before. (6) Insert the actor's version with the counter as it is now. It is called once per transaction, by the outermost service or handler; writers never call it.
 
-**The trap in `write_project_columns`.** `update_settings_key` re-reads the locked row and discards unflushed assignments. So: compare old and new first, write the switch first, then assign columns, then add one to the counter if a `COUNTER_COLUMNS` value or the switch really changed, then flush. `set_ai_context` and `update_details` keep their preconditions and return values and hand their tail to it.
+**The trap in `write_project_columns`.** `update_settings_key` re-reads the locked row and discards unflushed assignments. So: compare old and new first, write the switch first, then assign columns, then add one to the counter if a `COUNTER_COLUMNS` value or the switch really changed, then flush. `set_ai_context` and `update_details` keep their preconditions and return values and hand their tail to it. `update_details` also drops its inline `SELECT ... FOR UPDATE` for `ProjectRepository(db).lock_for_update(project_id)`, the same lock.
 
 - [ ] **Step 1: Write the failing tests** in `test_protocol_version_cut.py`. Each uses a fresh `make_project(db_session)` and reads versions with `_versions(db, pid)` (ordered dicts of all columns).
 
@@ -366,16 +369,14 @@ async def test_a_funding_edit_leaves_the_counter_and_the_prompt(db_session): ...
 async def test_a_refused_write_leaves_no_version(db_session): ...  # stale expected_revision -> 409, 0 rows
 
 async def test_two_writers_get_consecutive_numbers(session_factory, project_id): ...
-    # the two-session race of test_project_settings_writer_concurrency (own copies of its fixtures):
-    # numbers == [1, 2, 3]
+    # race(...) from helpers.committed_project, one PATCH-like and one PUT-like write: numbers == [1, 2, 3]
 ```
 
-  In the MCP tests: `set_review_question` and `update_project_details` return `version == 2` on a first change; `get_review_question` returns `version is None` before any and the same number after; a repeated identical `set_review_question` returns the same `version`; a name-only edit on an unversioned project returns `None`. Add `"version": None` to the exact-body assertion of `test_applied_edit_returns_before_after_and_writes_one_row`. A `STALE_VALUE` refusal's `current` has no `version` key (the refusal shape is unchanged).
+- [ ] **Step 2: Write the failing MCP and handler assertions.** `set_review_question` and `update_project_details` return `version == 2` on a first change; `get_review_question` returns `version is None` before any and the same number after; a repeated identical `set_review_question` returns the same `version`; a name-only edit on an unversioned project returns `None`. Add `"version": None` to the exact-body assertion of `test_applied_edit_returns_before_after_and_writes_one_row`. A `STALE_VALUE` refusal's `current` has no `version` key (the refusal shape is unchanged). Output schemas: add `"version"` to the exact property set in `test_update_project_details_is_a_non_destructive_write`; no such set exists for the review question, so in `test_mcp_review_question.py::test_tool_annotations` assert `"version" in tool.output_schema["properties"]` for both of its tools. Handlers: in `test_ai_context_endpoints_unit.py` and `test_project_details_endpoint_unit.py` patch `versioned_write` in the endpoint module with a pass-through that awaits `write()`, and assert the actor's `user_id` is the caller and `origin == "edit"`.
 
-- [ ] **Step 2: Run** `CHAIN tests/integration/test_protocol_version_cut.py -q`. Expected: FAIL, no rows found (0 versions).
-- [ ] **Step 3: Implement the repository, `write_project_columns` and `versioned_write`.** Move `set_ai_context` and `update_details` onto `write_project_columns`. Trim the note; blank is null.
-- [ ] **Step 4: Wire the callers.** Endpoints: `versioned_write(db, project_id, actor=VersionActor(user_id=...), write=lambda: set_ai_context(...))`, inside the existing `try`, before the commit; rename `_manager` to `manager` in `update_ai_context`. MCP tools: same, with `actor=await agent_actor(db)`, inside `_apply`'s `try`, so a refusal rolls the version back; look the writer up at call time (tests monkeypatch it). `get_review_question_view` fills `version` from the repository; `update_project_details` reads `latest_version_number` before its commit. Exclude `version` from the stale `current` dump.
-- [ ] **Step 5: Update the unit tests.** In both endpoint unit files patch `versioned_write` in the endpoint module with a pass-through that awaits `write()`, and assert the actor's `user_id` is the caller and `origin == "edit"`.
+- [ ] **Step 3: Run** `CHAIN tests/integration/test_protocol_version_cut.py tests/integration/mcp/test_mcp_review_question.py tests/integration/mcp/test_mcp_update_project_details.py tests/unit/test_ai_context_endpoints_unit.py tests/unit/test_project_details_endpoint_unit.py -q`. Expected: FAIL for the new tests only: 0 versions found, no `version` key, and the endpoint module has no attribute `versioned_write`.
+- [ ] **Step 4: Implement the repository, `write_project_columns` and `versioned_write`.** Move `set_ai_context` and `update_details` onto `write_project_columns`. Trim the note; blank is null.
+- [ ] **Step 5: Wire the callers.** Endpoints: `versioned_write(db, project_id, actor=VersionActor(user_id=...), write=lambda: set_ai_context(...))`, inside the existing `try`, before the commit; rename `_manager` to `manager` in `update_ai_context`. MCP tools: same, with `actor=await agent_actor(db)`, inside `_apply`'s `try`, so a refusal rolls the version back; look the writer up at call time (tests monkeypatch it). `get_review_question_view` fills `version` from the repository; `update_project_details` reads `latest_version_number` before its commit. Exclude `version` from the stale `current` dump.
 - [ ] **Step 6: Update `docs/how-to/connect-an-ai-agent.md`:** under "What edits look like", say that every applied protocol edit becomes a version a manager can restore, marked as written by an AI agent with the connection's name; that both tools and `get_review_question` return `version` (null while none exists); that `version` is not a precondition and `revision` keeps its meaning. Set `last_reviewed: 2026-12-22`.
 - [ ] **Step 7: Run**
 
@@ -394,12 +395,12 @@ Expected: PASS. `test_project_protocol_revision.py` passes without edits: that p
 - Test: `backend/tests/unit/test_protocol_history.py`, `backend/tests/integration/test_protocol_page_read.py`, `backend/tests/unit/test_project_protocol_endpoint_unit.py`
 
 **Interfaces:**
-- Consumes: `PROTOCOL_FIELDS` (`.key`, `.kind`, `.section`, `.label_key`, `.needed`), `snapshot_of`, `field_values`, `changed_keys`, `document_of` (from `app.services.protocol_fields`); `ProtocolVersionRepository.latest`; `labels_for(review_type)` and `review_question_of(project).text` from `app.services.project_ai_context`; `is_project_manager`, `require_project_scope` from `app.api.deps.security`.
+- Consumes: `PROTOCOL_FIELDS`, `ProtocolField` (`.key`, `.kind`), `snapshot_of`, `field_values`, `changed_keys`, `document_of` (from `app.services.protocol_fields`); `ProtocolVersionRepository.latest`; `labels_for(review_type)` and `review_question_of(project).text` from `app.services.project_ai_context`; `is_project_manager`, `require_project_scope` from `app.api.deps.security`.
 - Produces:
   - Repository: `@dataclass(frozen=True, slots=True) class VersionFacts: number: int; origin: str; restored_from: int | None; changed_fields: list[str]; created_at: datetime` and `facts(project_id: UUID) -> list[VersionFacts]`, ascending, without loading snapshots
   - `protocol_history`: `field_origins(history: Sequence[VersionFacts]) -> dict[str, Literal["person", "ai"]]`; `ai_marked_fields(history, stale: Collection[str]) -> list[str]`; `field_is_empty(field: ProtocolField, value: ProtocolFieldValue, *, was_set: bool) -> bool`; `protocol_is_empty(values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]) -> bool`
   - `protocol_page_service`: `@dataclass(frozen=True, slots=True) class LiveState: project: Project; snapshot: dict[str, Any]; latest: ProtocolVersion | None; history: list[VersionFacts]; base_version: int`; `async def live_state(db, project_id: UUID) -> LiveState` (raises `NotFoundError("Project")`); `async def read_protocol(db, project_id: UUID, *, can_edit: bool) -> ProtocolRead`
-  - Schemas: `ProtocolFieldRead(key, section, label_key, kind, needed)`; `ProtocolRead(document: ProtocolDocument, version: int | None, base_version: int, revision: int, can_edit: bool, is_empty: bool, ai_fields: list[str], labels: dict[str, str], preview: str | None, fields: list[ProtocolFieldRead])`
+  - Schema: `ProtocolRead(document: ProtocolDocument, version: int | None, base_version: int, revision: int, can_edit: bool, is_empty: bool, ai_fields: list[str], labels: dict[str, str], preview: str | None)`. No field catalogue: slice `document` publishes it with the needed flag
   - Route: `GET /api/v1/projects/{project_id}/protocol` → 200 `ApiResponse[ProtocolRead]`; 403 for an outsider or a missing project. Handler `read_project_protocol`.
 
 **Rules.**
@@ -440,7 +441,7 @@ def test_protocol_is_empty(over, history, empty): ...
 
 ```python
 async def test_a_new_project_reads_as_empty(...): ...
-    # version None, base_version 1, is_empty True, ai_fields [], preview None, can_edit True, len(fields) == 67
+    # version None, base_version 1, is_empty True, ai_fields [], preview None, can_edit True
 @pytest.mark.parametrize("role", ["reviewer", "consensus", "viewer"])
 async def test_every_member_reads_and_cannot_edit(role, ...): ...   # 200, can_edit False
 async def test_an_outsider_gets_403_and_no_data(...): ...           # same status for a random project id
@@ -449,29 +450,43 @@ async def test_an_uncaptured_outside_change_is_shown_with_the_next_number(...): 
     # version 2 stored, raw SQL edit -> version == 2, base_version == 3, document shows the new value
 async def test_an_agent_write_is_marked(...): ...
     # versioned_write with an agent actor sets review_title -> ai_fields == ["review_title"]
+
+async def test_a_save_landing_during_the_read_never_pairs_old_text_with_its_number(
+    session_factory, project_id, monkeypatch): ...
+    # committed_project fixtures; version 2 has review_title "A". On the reading session, wrap
+    # execute: right after its FIRST statement returns, once, another session saves "B" through
+    # versioned_write(update_details) and commits (version 3). Then live_state(reader, project_id):
+    #   base_version == 3 and snapshot["review_title"] == "B"
+    # With the project read first it would be base_version 4 with "A": the test must fail then.
 ```
 
-- [ ] **Step 3: Run** `uv run pytest tests/unit/test_protocol_history.py -q` → FAIL, no module `protocol_history`; and `CHAIN tests/integration/test_protocol_page_read.py -q` → FAIL, 404.
-- [ ] **Step 4: Implement**, plus the direct-call unit test (envelope, `trace_id`, `can_edit` passed through). Run `npm run generate:api-types`.
-- [ ] **Step 5: Run** `CHAIN tests/unit/test_protocol_history.py tests/unit/test_project_protocol_endpoint_unit.py tests/integration/test_protocol_page_read.py -q`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat(protocol): read the whole protocol in one call`
+- [ ] **Step 3: Write the failing handler test** in `test_project_protocol_endpoint_unit.py`: `read_project_protocol` passes `can_edit` from `is_project_manager` (true and false cases) and returns the envelope with the `trace_id`.
+
+- [ ] **Step 4: Run** `cd "$WT/backend" && uv run pytest tests/unit/test_protocol_history.py tests/unit/test_project_protocol_endpoint_unit.py -q` → FAIL, no module `protocol_history` and no `project_protocol` endpoint; and `CHAIN tests/integration/test_protocol_page_read.py -q` → FAIL: the module imports `live_state`, which does not exist.
+- [ ] **Step 5: Implement**, then run `npm run generate:api-types`. Mutation check: swap the two reads in `live_state`, see the interleaving test fail, swap back.
+- [ ] **Step 6: Run** `CHAIN tests/unit/test_protocol_history.py tests/unit/test_project_protocol_endpoint_unit.py tests/integration/test_protocol_page_read.py -q`. Expected: PASS.
+- [ ] **Step 7: Commit** `feat(protocol): read the whole protocol in one call`
 
 ---
 
 ### Task 5: Saving the page, with a field-level merge
 
 **Files:**
-- Modify: `backend/app/schemas/protocol.py`, `backend/app/services/protocol_page_service.py`, `backend/app/services/protocol_version_service.py` (guard), `backend/app/api/v1/endpoints/project_protocol.py`, `backend/AGENTS.md`, generated API types
-- Test: `backend/tests/integration/test_protocol_page_save.py` (new), `backend/tests/unit/test_project_protocol_endpoint_unit.py`
+- Create: `backend/app/utils/nul.py`
+- Modify: `backend/app/api/mcp/errors.py`, `backend/app/schemas/protocol.py`, `backend/app/services/protocol_page_service.py`, `backend/app/services/protocol_version_service.py` (guard), `backend/app/api/v1/endpoints/project_protocol.py`, `backend/AGENTS.md`, generated API types
+- Test: `backend/tests/integration/test_protocol_page_save.py` (new), `backend/tests/unit/test_nul.py` (new), `backend/tests/unit/test_project_protocol_endpoint_unit.py`
 
 **Interfaces:**
-- Consumes: `live_state(db, project_id) -> LiveState` (`.project`, `.snapshot`, `.latest`, `.base_version`), `read_protocol(db, project_id, *, can_edit)`; `versioned_write(db, project_id, *, actor, write, note=None, restored_from=None)`, `VersionActor(user_id=...)`; `write_project_columns(db, project, *, columns, picots_enabled=None)`; `submitted_values(fields)`, `field_values(snapshot)`, `merged_columns(snapshot, edits)`; `ProtocolFieldsWrite`, `ProtocolFieldValue`, `ProtocolRead`; `ProjectRepository(db).lock_for_update(project_id)`.
+- Consumes: test helpers `session_factory`, `project_id`, `race` from `tests.integration.helpers.committed_project`; `live_state(db, project_id) -> LiveState` (`.project`, `.snapshot`, `.latest`, `.base_version`), `read_protocol(db, project_id, *, can_edit)`; `versioned_write(db, project_id, *, actor, write, note=None, restored_from=None)`, `VersionActor(user_id=...)`; `write_project_columns(db, project, *, columns, picots_enabled=None)`; `submitted_values(fields)`, `field_values(snapshot)`, `merged_columns(snapshot, edits)`; `ProtocolFieldsWrite`, `ProtocolFieldValue`, `ProtocolRead`; `ProjectRepository(db).lock_for_update(project_id)`.
 - Produces:
+  - `app.utils.nul.nul_path(value: Any, path: tuple[str | int, ...] = ()) -> tuple[str | int, ...] | None`: `_nul_path` of `app/api/mcp/errors.py`, moved whole and renamed; `reject_nul` imports it. No second walker
   - `protocol_version_service.owned_protocol_version(db: AsyncSession, *, project_id: UUID, number: int) -> ProtocolVersion`: THE version-in-project guard; both columns in the WHERE clause; raises `NotFoundError("Protocol version")` (404), the same for missing and foreign
   - `protocol_page_service.ProtocolConflictError(AppError)`: `__init__(self, *, code: ProtocolRefusalCode, base_version: int, clashes: list[ProtocolClash])`, status 409
   - `protocol_page_service.save_protocol(db, project_id: UUID, *, user_id: UUID, base_version: int, fields: ProtocolFieldsWrite, note: str | None) -> ProtocolRead`
   - Schemas: `ProtocolSave(base_version: int = Field(ge=1), fields: ProtocolFieldsWrite, note: str | None = Field(default=None, max_length=500))`; `ProtocolRefusalCode(StrEnum)`: `FIELD_CLASH`, `STALE_VERSION`; `ProtocolClash(key: str, current: ProtocolFieldValue)`; `ProtocolRefusalDetails(base_version: int, clashes: list[ProtocolClash])`; `ProtocolRefusalError(code, message, details)`; `ProtocolRefusalResponse(ok: bool = False, error, trace_id: str | None = None)` (the shape of `ProjectDetailsRefusalResponse`)
   - Route: `PATCH /api/v1/projects/{project_id}/protocol` → 200 `ApiResponse[ProtocolRead]` (as stored, also when nothing changed); 403 not a manager, outsider or missing project; 409 `ProtocolRefusalResponse`; 422. Handler `save_project_protocol`.
+
+**What `base_version` means.** The read returns the number the shown state has: 1 when no version exists yet, the latest number when the live row equals it, latest + 1 when the row was changed outside and not captured yet. The client echoes it.
 
 **The merge.** All of it runs inside the `write` closure of `versioned_write`, so under the lock. Base values: if `base_version` is at most the latest number, the snapshot of that version (guard); if it equals `LiveState.base_version`, the live row; otherwise there is no base. For each submitted key, in this order:
 
@@ -513,20 +528,23 @@ async def test_editing_a_field_changed_outside_after_reading_it_saves(...): ...
 async def test_an_unknown_base_never_overwrites(...): ...
     # base 99: a differing field -> 409; a field equal to the current value -> 200, no version
 async def test_a_nul_character_is_refused(...): ...
-    # in a text, in a list item and in the note -> 422 VALIDATION_ERROR, nothing stored
+    # in a text, in a list item and in the note -> 422 VALIDATION_ERROR, the message names the path
+    # ("fields.picots.population.inclusion.0"), nothing stored
 async def test_a_legacy_slot_nobody_touched_keeps_its_bytes(...): ...
     # nested timing stored; saving population leaves the raw timing object equal
 @pytest.mark.parametrize("role", ["reviewer", "consensus", "viewer"])
 async def test_only_a_manager_saves(role, ...): ...                     # 403, no version; an outsider too
 async def test_concurrent_saves_wait_for_the_lock(session_factory, project_id): ...
-    # two real sessions, as test_project_settings_writer_concurrency._race: different fields -> both
-    # stored, numbers 1, 2, 3; the same field -> the second raises ProtocolConflictError
+    # race(...): different fields -> both stored, numbers 1, 2, 3;
+    # the same field -> pytest.raises(ProtocolConflictError) around race, the first value stays
 ```
 
-- [ ] **Step 2: Run** `CHAIN tests/integration/test_protocol_page_save.py -q`. Expected: FAIL with 405.
-- [ ] **Step 3: Implement.** A `model_validator(mode="before")` on `ProtocolSave` refuses `"\x00"` in any nested string: "Text cannot contain a NUL character". Build the answer with `read_protocol(..., can_edit=True)` before the commit.
-- [ ] **Step 4: `backend/AGENTS.md`.** In the Row-in-parent list add ``protocol_version_service.owned_protocol_version` (a protocol version, by number, in its project)`. Add one bullet beside it: every write of a protocol column goes through `protocol_version_service.versioned_write`, once per transaction, with `project_protocol.write_project_columns` as the only column writer.
-- [ ] **Step 5: Add the direct-call unit test** (one commit, caller as author, conflict not swallowed), run `npm run generate:api-types`, then `CHAIN tests/integration/test_protocol_page_save.py tests/integration/test_protocol_page_read.py tests/integration/test_protocol_version_cut.py tests/unit/test_project_protocol_endpoint_unit.py -q`. Expected: PASS.
+  In `test_nul.py`: `nul_path({"a": [{"b": "x\x00"}]}) == ("a", 0, "b")`, a NUL in a key is found, clean input gives `None`. In the endpoint unit file: `save_project_protocol` passes the caller as `user_id`, commits once, and does not commit or swallow a `ProtocolConflictError`.
+
+- [ ] **Step 2: Run** `cd "$WT/backend" && uv run pytest tests/unit/test_nul.py tests/unit/test_project_protocol_endpoint_unit.py -q` → FAIL, no module `app.utils.nul`, no `save_project_protocol`; and `CHAIN tests/integration/test_protocol_page_save.py -q` → FAIL, `ProtocolConflictError` cannot be imported.
+- [ ] **Step 3: Implement.** A `model_validator(mode="before")` on `ProtocolSave` calls `nul_path` and refuses a hit with "Strings must not contain the NUL character (U+0000): <dotted path>". Build the answer with `read_protocol(..., can_edit=True)` before the commit.
+- [ ] **Step 4: `backend/AGENTS.md`.** In the Row-in-parent list add `protocol_version_service.owned_protocol_version` (a protocol version, by number, in its project). Add one bullet beside it: every write of a protocol column goes through `protocol_version_service.versioned_write`, once per transaction, with `project_protocol.write_project_columns` as the only column writer.
+- [ ] **Step 5: Run** `npm run generate:api-types`, then `CHAIN tests/integration/test_protocol_page_save.py tests/integration/test_protocol_page_read.py tests/integration/test_protocol_version_cut.py tests/unit/test_nul.py tests/unit/test_mcp_errors.py tests/unit/test_project_protocol_endpoint_unit.py -q`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(protocol): one save for the page, merged field by field`
 
 ---
@@ -538,7 +556,7 @@ async def test_concurrent_saves_wait_for_the_lock(session_factory, project_id): 
 - Test: `backend/tests/integration/test_protocol_versions_api.py` (new), `backend/tests/unit/test_project_protocol_endpoint_unit.py`
 
 **Interfaces:**
-- Consumes: `owned_protocol_version(db, *, project_id, number)`; `live_state`, `read_protocol`, `ProtocolConflictError(code=, base_version=, clashes=)`, `ProtocolRefusalResponse`; `versioned_write(..., restored_from=)`, `VersionActor(user_id=, origin="restore")`; `write_project_columns(db, project, *, columns, picots_enabled=None)`; `changed_keys`, `field_values`, `document_of`; `profile_names(db, ids)` from `app.services.profile_names`; SQL function `public.is_project_member(project_id, user_id)` through `func.public`, as `ProjectMemberRepository.count_reviewer_capable` does.
+- Consumes: test helpers `session_factory`, `project_id`, `race` from `tests.integration.helpers.committed_project`; `owned_protocol_version(db, *, project_id, number)`; `live_state`, `read_protocol`, `ProtocolConflictError(code=, base_version=, clashes=)`, `ProtocolRefusalResponse`; `versioned_write(..., restored_from=)`, `VersionActor(user_id=, origin="restore")`; `write_project_columns(db, project, *, columns, picots_enabled=None)`; `changed_keys`, `field_values`, `document_of`; `profile_names(db, ids)` from `app.services.profile_names`; SQL function `public.is_project_member(project_id, user_id)` through `func.public`, as `ProjectMemberRepository.count_reviewer_capable` does.
 - Produces:
   - `ScreeningRepository.first_enrolled_at(*, project_id: UUID) -> datetime | None`: THE "screening has begun" rule, `min(enrolled_at)` over the project's assignments, any phase
   - `ProtocolVersionRepository.page(project_id: UUID, *, before: int | None, limit: int) -> list[ProtocolVersion]`: newest first, `snapshot` deferred
@@ -549,9 +567,11 @@ async def test_concurrent_saves_wait_for_the_lock(session_factory, project_id): 
 
 | Route under `/api/v1/projects/{project_id}/protocol` | Who | Answers |
 |---|---|---|
-| `GET /versions?before=<number>&limit=20` (`before` ≥ 1, `limit` 1 to 100) | member | 200 `ProtocolVersionPage`; 403 |
-| `GET /versions/{number}` | member | 200 `ProtocolVersionDetail`; 403; 404 |
-| `POST /versions/{number}/restore`, body `ProtocolRestore` | manager | 200 `ProtocolRead`; 403; 404; 409 `STALE_VERSION`, empty `clashes` |
+| `GET /versions?before=<number>&limit=20` (`before` 1 to 2147483647, `limit` 1 to 100) | member | 200 `ProtocolVersionPage`; 403; 422 |
+| `GET /versions/{number}` | member | 200 `ProtocolVersionDetail`; 403; 404; 422 |
+| `POST /versions/{number}/restore`, body `ProtocolRestore` | manager | 200 `ProtocolRead`; 403; 404; 409 `STALE_VERSION`, empty `clashes`; 422 |
+
+`{number}` is 1 to 2147483647 on both routes (`Path(ge=1, le=2147483647)`): the column is a 4-byte integer, and a larger value would be a 500. `base_version` is the number the page read returned (the latest version, or the next one while an outside change is not captured yet).
 
 Handlers: `list_protocol_versions`, `read_protocol_version`, `restore_protocol_version`. Changes of version 1 are `[]`; numbers have no gaps, so the previous version is `number - 1`.
 
@@ -588,11 +608,19 @@ async def test_the_page_says_when_screening_began(...): ...
     # enroll_articles with enrolled_at in two phases -> the earliest; null without enrolment
 @pytest.mark.parametrize("role", ["reviewer", "consensus", "viewer"])
 async def test_members_read_versions_and_cannot_restore(role, ...): ...   # 200, 200, 403; outsider 403 on all
+async def test_a_before_past_the_integer_range_is_422(...): ...          # before=2147483648
+async def test_a_number_past_the_integer_range_is_422(...): ...          # GET and restore, 2147483648
+async def test_two_restores_at_once_the_second_is_refused(session_factory, project_id): ...
+    # versions 1 to 3 committed; race(restore 1 with base 3, restore 2 with base 3): the second waits
+    # for the lock, then pytest.raises(ProtocolConflictError) with code STALE_VERSION and
+    # base_version 4; exactly one new version, restored_from 1
 ```
 
-- [ ] **Step 2: Run** `CHAIN tests/integration/test_protocol_versions_api.py -q`. Expected: FAIL with 404 on the list route.
+  In the endpoint unit file, one test per handler: arguments passed through, envelope, one commit for the restore and none for the reads.
+
+- [ ] **Step 2: Run** `cd "$WT/backend" && uv run pytest tests/unit/test_project_protocol_endpoint_unit.py -q` → FAIL, no `list_protocol_versions`; and `CHAIN tests/integration/test_protocol_versions_api.py -q` → FAIL, `restore_version` cannot be imported.
 - [ ] **Step 3: Implement.** Restore runs inside `versioned_write`: lock, `live_state`, refuse if `base_version` differs, then one `write_project_columns` with `restored_columns(...)` and the switch only when it differs. The version's `document` and `changes` come from snapshots, never from the live row. A restored null PICOTS column may be stored as JSON null: every reader treats both as empty.
-- [ ] **Step 4: Unit tests** for the three handlers, then `npm run generate:api-types`.
+- [ ] **Step 4: Run** `npm run generate:api-types`.
 - [ ] **Step 5: Run** `CHAIN tests/integration/test_protocol_versions_api.py tests/integration/test_protocol_page_save.py tests/unit/test_project_protocol_endpoint_unit.py tests/unit/test_protocol_fields.py -q`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(protocol): list, compare and restore versions`
 
@@ -633,8 +661,8 @@ async def test_no_recorded_history_is_told_apart_from_no_change(db_session): ...
 
   In the endpoint unit test add `eligibility_changes_after_screening=None` to `MethodsFactsRead(...)`. The enrolment time defaults to `now()`, the start of the test transaction; pass `enrolled_at` explicitly, read from `clock_timestamp()` between the saves.
 
-- [ ] **Step 2: Run** `CHAIN tests/unit/test_protocol_history.py tests/integration/test_reporting_methods.py -q`. Expected: FAIL, no `eligibility_changes_since` and a missing key.
-- [ ] **Step 3: Implement**, then `npm run generate:api-types` and add `eligibility_changes_after_screening: null` to the two frontend mocks. The Methods sentence itself belongs to slice `connect`.
+- [ ] **Step 2: Run** `CHAIN tests/unit/test_protocol_history.py tests/integration/test_reporting_methods.py tests/unit/test_reporting_methods_endpoint_unit.py -q`. Expected: FAIL, no `eligibility_changes_since`, a missing key, and in the unit test `response.data` without the new attribute (assert `response.data.eligibility_changes_after_screening is None`).
+- [ ] **Step 3: Implement**, then `npm run generate:api-types` and add `eligibility_changes_after_screening: null` to the two frontend mocks. The Methods sentence itself belongs to slice `connect`; `recorded_from` later than the start of screening is what lets it say that earlier changes were not recorded.
 - [ ] **Step 4: Write ADR 0027** (`status: accepted`, `adr_number: '0027'`, the headings of ADR 0026). Decision: versions are raw snapshots in an insert-only table; numbering is separate from `protocol_revision`, because AI runs and calibration are keyed by the counter and a funding edit must not restart them; no approval step, because a restore is cheaper than a confirmation nobody reads, and history says what happened, never "approved"; the starting point is made at the next change; an outside change is kept under its own origin; the marks are derived. Considered: a git-like diff store; versions inside `agent_actions`; one shared counter. Consequences: the owner role cannot edit history; a profile with versions cannot be deleted; storage grows by one snapshot per save; Methods must say since when changes are recorded.
 - [ ] **Step 5: Run every gate**
 
