@@ -10,6 +10,7 @@ import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
 import {TagInput} from '@/components/settings';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
 import {
@@ -33,6 +34,7 @@ function isRealDate(text: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+const NO_TAGS: string[] = [];
 const READ_ONLY = 'read-only:bg-muted';
 
 /** One field of the page, by what kind of value it holds. */
@@ -45,6 +47,8 @@ export function ProtocolField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldK
 
 function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey}) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<FieldValue>(doc, fieldKey);
+  // Only a tag list has one; for any other field it stays empty.
+  const tags = useListDraft(Array.isArray(value) ? value : NO_TAGS, setValue, {unique: true});
   const spec = PROTOCOL_FIELDS[fieldKey];
   const {labels, can_edit: canEdit, document} = doc.ledger.read;
   const id = fieldId(fieldKey);
@@ -116,11 +120,14 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             aria-describedby={describedBy(id, aiDraft, error)}
             placeholder={ask}
             addLabel={t('protocol', 'addCriterion').replace('{{label}}', label)}
-            items={Array.isArray(value) ? value : []}
+            items={tags.rows}
             disabled={!canEdit}
             emptyText={t('protocol', 'notSpecified')}
-            onAdd={(item) => setValue([...(Array.isArray(value) ? value : []), item])}
-            onRemove={(index) => setValue((value as string[]).filter((_, at) => at !== index))}
+            text={tags.text}
+            onTextChange={tags.type}
+            onAdd={tags.add}
+            onBlur={tags.leave}
+            onRemove={(index) => tags.setRows(tags.rows.filter((_, at) => at !== index))}
           />
           <FieldError id={id} message={error} />
         </div>

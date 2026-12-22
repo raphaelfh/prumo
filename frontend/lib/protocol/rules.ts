@@ -10,6 +10,7 @@ import {z} from 'zod';
 import {t} from '@/lib/copy';
 import {
   editsOf,
+  listItems,
   PROTOCOL_FIELDS,
   type ProtocolDocument,
   type ProtocolFieldKey,
@@ -91,7 +92,7 @@ function textRule(max?: number): z.ZodType {
 // The bounds are checks on the list, not on its items, so the message lands on the field.
 function listRule({items, item}: ListBound): z.ZodType {
   return z.array(z.string()).superRefine((list, ctx) => {
-    const kept = list.filter((entry) => entry.trim());
+    const kept = listItems(list);
     if (items !== undefined && kept.length > items) ctx.addIssue({code: 'custom', message: fill('limitItems', items)});
     if (item !== undefined && kept.some((entry) => entry.length > item)) {
       ctx.addIssue({code: 'custom', message: fill('limitItemCharacters', item)});

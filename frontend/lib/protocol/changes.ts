@@ -3,6 +3,7 @@
  * the server stores them, in page order. Pure.
  */
 import {
+  listItems,
   PROTOCOL_FIELDS,
   readValue,
   sameValue,
@@ -22,7 +23,7 @@ const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 
 /** A value as it will be stored: list items stripped and blank ones dropped, a slot description stripped. */
 function stored(key: ProtocolFieldKey, value: FieldValue): FieldValue {
-  if (Array.isArray(value)) return value.map((item) => item.trim()).filter(Boolean);
+  if (Array.isArray(value)) return listItems(value);
   const spec = PROTOCOL_FIELDS[key];
   if (spec.slot && spec.control === 'prose' && typeof value === 'string') return value.trim();
   return value;

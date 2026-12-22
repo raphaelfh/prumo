@@ -216,7 +216,8 @@ export function readValue(document: ProtocolDocument, key: ProtocolFieldKey): Fi
   return node as FieldValue;
 }
 
-const meaningful = (items: string[]): string[] => items.map((item) => item.trim()).filter(Boolean);
+/** The one rule for a list as it is stored: items stripped, blank ones dropped. */
+export const listItems = (items: string[]): string[] => items.map((item) => item.trim()).filter(Boolean);
 
 /**
  * Equal as the server stores it (`canonical_value`): list items stripped and blank ones dropped, a
@@ -229,8 +230,8 @@ export function sameValue(a: FieldValue, b: FieldValue, key?: ProtocolFieldKey):
     return a.trim() === b.trim();
   }
   if (Array.isArray(a) && Array.isArray(b)) {
-    const left = meaningful(a);
-    const right = meaningful(b);
+    const left = listItems(a);
+    const right = listItems(b);
     return left.length === right.length && left.every((item, index) => item === right[index]);
   }
   if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
@@ -244,7 +245,7 @@ export function sameValue(a: FieldValue, b: FieldValue, key?: ProtocolFieldKey):
 export function contentCount(value: FieldValue): number {
   if (typeof value === 'string') return value.trim() ? 1 : 0;
   if (typeof value === 'boolean') return value ? 1 : 0;
-  if (Array.isArray(value)) return meaningful(value).length;
+  if (Array.isArray(value)) return listItems(value).length;
   if (value !== null && typeof value === 'object') {
     return Object.values(value).some((state) => state !== NOT_STARTED) ? 1 : 0;
   }
@@ -285,13 +286,13 @@ export function editsOf(values: ProtocolDocument, read: ProtocolRead): Edits {
   return edits;
 }
 
-/** The nested body of a save: edited leaves only, blank list items dropped, the stage whole. */
+/** The nested body of a save: edited leaves only, lists as they are stored, the stage whole. */
 export function fieldsOf(edits: Edits): ProtocolFieldsWrite {
   const body: Record<string, unknown> = {};
   for (const key of KEYS) {
     const value = edits[key];
     if (value === undefined) continue;
-    setPath(body, key, Array.isArray(value) ? value.filter((item) => item.trim()) : copyOf(value));
+    setPath(body, key, Array.isArray(value) ? listItems(value) : copyOf(value));
   }
   // The generated type marks the leaves with a default as required; the server takes any subset.
   return body as unknown as ProtocolFieldsWrite;

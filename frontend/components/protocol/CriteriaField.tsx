@@ -6,6 +6,7 @@ import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes'
 import {Button} from '@/components/ui/button';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
 import {fieldId, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
@@ -35,12 +36,12 @@ interface CriteriaFieldProps {
 /**
  * One Include or Exclude list: a row per criterion, edited in place, tinted and worded by side. A
  * cleared row stays until its own X (it is dropped when saved): nothing moves under the pointer. The add
- * row opens on request, Enter adds and stays ready, leaving it empty closes it, and text left in it
- * is kept, so Save never loses it. Read-only, only the rows show.
+ * row opens on request, Enter adds and stays ready, leaving it empty closes it. What is typed in it is
+ * the list's last item from its first character (useListDraft). Read-only, only the rows show.
  */
 export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: CriteriaFieldProps) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<string[]>(doc, fieldKey);
-  const [draft, setDraft] = useState('');
+  const {rows: criteria, setRows, text, type, add, leave} = useListDraft(value, setValue);
   const spec = PROTOCOL_FIELDS[fieldKey];
   const canEdit = doc.ledger.read.can_edit;
   const id = fieldId(fieldKey);
@@ -50,18 +51,13 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
   const note = describedBy(id, aiDraft, error);
   const fill = (template: string, n: number) => template.replace('{{n}}', String(n)).replace('{{label}}', name);
 
-  const commit = () => {
-    const text = draft.trim();
-    if (text) setValue([...value, text]);
-    setDraft('');
-  };
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    commit();
+    add();
   };
 
-  const rows = value.map((criterion, index) => (
+  const rows = criteria.map((criterion, index) => (
     <div key={index} className="flex items-start gap-2">
       <Word>{own}</Word>
       <div className="relative min-w-0 flex-1">
@@ -73,7 +69,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
           aria-label={fill(t('protocol', 'criterionName'), index + 1)}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={note}
-          onChange={(event) => setValue(value.map((item, at) => (at === index ? event.target.value : item)))}
+          onChange={(event) => setRows(criteria.map((item, at) => (at === index ? event.target.value : item)))}
           onBlur={onBlur}
           onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
         />
@@ -82,7 +78,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
             label={fill(t('protocol', 'removeCriterion'), index + 1)}
             size="icon-xs"
             icon={<X strokeWidth={1.5} />}
-            onClick={() => setValue(value.filter((_, at) => at !== index))}
+            onClick={() => setRows(criteria.filter((_, at) => at !== index))}
             className="absolute right-1 top-1 [@media(pointer:coarse)]:top-0"
           />
         )}
@@ -116,15 +112,15 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
             size="sm"
             autoFocus
             className={cn('min-w-0 flex-1', TINT[side])}
-            value={draft}
+            value={text}
             placeholder={t('protocolFields', spec.ask ?? spec.label)}
             aria-label={name}
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={note}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => type(event.target.value)}
             onKeyDown={onKey}
-            onBlur={() => {
-              commit();
+            onBlur={(event) => {
+              if (!leave(event)) return;
               onBlur();
               onAddingChange?.(false);
             }}

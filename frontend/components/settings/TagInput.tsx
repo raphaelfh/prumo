@@ -1,7 +1,7 @@
 /**
- * Draft input + add control (text left in it is added when the field is left) + the added items as
- * chips, each removable. One bordered field (the standard compact Input) with the add IconButton
- * INSIDE it at the right. The protocol page is its user.
+ * Draft input + add control + the added items as chips, each removable. One bordered field (the
+ * standard compact Input) with the add IconButton INSIDE it at the right. The caller holds the text
+ * being typed. The protocol page is its user.
  *
  * Read-only (`disabled`) there is no input to label: the chips are a list named by `labelledBy`.
  */
@@ -16,7 +16,13 @@ import {cn} from '@/lib/utils';
 
 export interface TagInputProps {
     items: string[];
-    onAdd: (value: string) => void;
+    /** The text in the draft input: the caller holds it, so it is part of its unsaved work. */
+    text: string;
+    onTextChange: (text: string) => void;
+    /** Enter or the add control: the text becomes an item. */
+    onAdd: () => void;
+    /** The draft input lost focus. */
+    onBlur?: (event: React.FocusEvent) => void;
     onRemove: (index: number) => void;
     placeholder?: string;
     className?: string;
@@ -36,7 +42,10 @@ export interface TagInputProps {
 
 export function TagInput({
     items,
+    text,
+    onTextChange,
     onAdd,
+    onBlur,
     onRemove,
     placeholder = t('common', 'addItemPlaceholder'),
     className,
@@ -47,20 +56,10 @@ export function TagInput({
     labelledBy,
     emptyText,
 }: TagInputProps) {
-    const [value, setValue] = React.useState('');
-
-    const handleAdd = () => {
-        const trimmed = value.trim();
-        if (trimmed) {
-            onAdd(trimmed);
-            setValue('');
-        }
-    };
-
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            handleAdd();
+            onAdd();
         }
     };
 
@@ -72,16 +71,16 @@ export function TagInput({
                 size="sm"
                 className="pr-8"
                 placeholder={placeholder}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
+                value={text}
+                onChange={(e) => onTextChange(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onBlur={handleAdd}
+                onBlur={onBlur}
             />
             <IconButton
                 label={addLabel}
                 size="icon-xs"
                 icon={<Plus strokeWidth={1.5}/>}
-                onClick={handleAdd}
+                onClick={onAdd}
                 className="absolute right-1 top-1/2 -translate-y-1/2"
             />
         </div>

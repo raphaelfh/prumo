@@ -1,10 +1,28 @@
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useState, type ComponentProps} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
-import {TagInput} from '@/components/settings';
+import {TagInput as ControlledTagInput} from '@/components/settings';
 
 const noop = () => {};
+type Props = Omit<ComponentProps<typeof ControlledTagInput>, 'text' | 'onTextChange' | 'onAdd'> & {onAdd: (text: string) => void};
+
+/** A caller that holds the text and takes it on add, as the protocol page does. */
+function TagInput({onAdd, ...props}: Props) {
+  const [text, setText] = useState('');
+  return (
+    <ControlledTagInput
+      {...props}
+      text={text}
+      onTextChange={setText}
+      onAdd={() => {
+        onAdd(text);
+        setText('');
+      }}
+    />
+  );
+}
 const BORDER = /(^|\s)border(\s|-|$)/;
 
 describe('TagInput', () => {
@@ -37,12 +55,12 @@ describe('TagInput', () => {
     expect(input).toHaveClass('pr-8');
   });
 
-  it('names the add control by addLabel and adds the trimmed draft', async () => {
+  it('names the add control by addLabel and hands over the text', async () => {
     const onAdd = vi.fn();
     render(<TagInput addLabel="Add to Inclusion criteria" items={[]} onAdd={onAdd} onRemove={noop} />);
     await userEvent.type(screen.getByRole('textbox'), '  adults  ');
     await userEvent.click(screen.getByRole('button', {name: 'Add to Inclusion criteria'}));
-    expect(onAdd).toHaveBeenCalledWith('adults');
+    expect(onAdd).toHaveBeenCalledWith('  adults  ');
     expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
@@ -76,12 +94,12 @@ describe('TagInput', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('text left in the add row is added when the field is left', async () => {
-    const onAdd = vi.fn();
-    render(<TagInput addLabel="Add" items={[]} onAdd={onAdd} onRemove={noop} />);
-    await userEvent.type(screen.getByRole('textbox'), '  cohort ');
+  it('says when the draft input is left', async () => {
+    const onBlur = vi.fn();
+    render(<TagInput addLabel="Add" items={[]} onAdd={noop} onBlur={onBlur} onRemove={noop} />);
+    await userEvent.type(screen.getByRole('textbox'), 'cohort');
     await userEvent.tab();
-    expect(onAdd).toHaveBeenCalledExactlyOnceWith('cohort');
-    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(onBlur).toHaveBeenCalledOnce();
+    expect(screen.getByRole('textbox')).toHaveValue('cohort');
   });
 });
