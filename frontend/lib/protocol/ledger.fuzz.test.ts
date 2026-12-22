@@ -76,17 +76,24 @@ function run(seed: number): {bad: string[]; log: string[]} {
   const shown: Record<string, FieldValue[]> = Object.fromEntries(KEYS.map((key) => [key, [live[key]]]));
 
   const edits = (sent?: Edits) => editsIn(form, ledger, sent);
+  /** What the user is shown: a read's value only when the form displays it, and a clash's stored value. */
   const see = () => {
-    for (const key of KEYS) shown[key].push(readValue(ledger.read.document, key));
+    for (const key of KEYS) shown[key].push(readValue(form, key));
     for (const clash of ledger.clashes) shown[clash.key]?.push(clash.current);
   };
   const adoptNewest = () => {
     if (flight) return;
     const next = adopt(ledger, cache, edits());
     if (next === ledger) return;
+    const typedBefore = {...typed};
     ledger = next;
     form = structuredClone(next.read.document);
     see();
+    for (const key of Object.keys(typedBefore)) {
+      if (!sameValue(readValue(form, key as ProtocolFieldKey), typedBefore[key], key as ProtocolFieldKey)) {
+        bad.push(`adopt: typed ${key}=${JSON.stringify(typedBefore[key])} was replaced by ${JSON.stringify(readValue(form, key as ProtocolFieldKey))}`);
+      }
+    }
     for (const key of Object.keys(typed)) delete typed[key];
   };
   const check = (why: string) => {
@@ -106,7 +113,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
     if (needsNewBase) {
       const fresh = read();
       cache = fresh;
-      const rebased = rebase(ledger, edits(), fresh, {mine: chosen()});
+      const rebased = rebase(ledger, edits(), fresh);
       ledger = rebased.ledger;
       form = rebased.values;
       see();
@@ -114,6 +121,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
       if (ledger.clashes.length > 0) return;
       sent = edits();
     }
+    for (const key of Object.keys(sent)) shown[key]?.push(sent[key as ProtocolFieldKey] as FieldValue); // my own text
     flight = {kind: 'save', sent: structuredClone(sent), body: structuredClone(saveBody(ledger, sent, 'n'))};
   };
 

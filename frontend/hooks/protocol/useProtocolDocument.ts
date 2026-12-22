@@ -117,12 +117,18 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     [form, adoptNewest],
   );
 
-  /** One operation at a time. Nothing in `operation` throws: services return results. */
-  const exclusive = async <T,>(refusedAs: T, operation: () => Promise<T>): Promise<T> => {
-    if (busy.current) return refusedAs;
+  /**
+   * One operation at a time. A rejection inside it (a malformed answer, say) is a failure like any
+   * other: the guard is released and the general message shown.
+   */
+  const exclusive = async <T,>(busyAs: T, failedAs: T, operation: () => Promise<T>): Promise<T> => {
+    if (busy.current) return busyAs;
     busy.current = true;
     setSaving(true);
-    const result = await operation();
+    const result = await operation().catch(() => {
+      toast.error(t('protocolFields', 'saveFailed'));
+      return failedAs;
+    });
     busy.current = false;
     setSaving(false);
     adoptNewest();
@@ -133,7 +139,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
     await queryClient.cancelQueries({queryKey: documentKey});
     if (read.base_version < latest.current.read.base_version) return;
-    queryClient.setQueryData(documentKey, read);
+    // A newer read that reached the cache meanwhile stays: it is adopted when the operation ends.
+    if ((queryClient.getQueryData<ProtocolRead>(documentKey)?.base_version ?? 0) < read.base_version) {
+      queryClient.setQueryData(documentKey, read);
+    }
     const settled = settle(latest.current, edits(sent), read, sent);
     form.reset(settled.values);
     commit(settled.ledger);
@@ -143,7 +152,6 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /** The stored protocol now, never an older one than the page shows. Null when it could not be read. */
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
-    await queryClient.cancelQueries({queryKey: documentKey});
     const result = await fetchProtocol(projectId);
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
     queryClient.setQueryData(documentKey, result.data);
@@ -175,9 +183,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
         toast.error(t('protocolFields', 'saveFailed'));
         return 'failed';
       }
-      const rebased = rebase(latest.current, edits(), read, {mine: chosen});
+      const rebased = rebase(latest.current, edits(), read);
       form.reset(rebased.values);
-      commit(rebased.ledger);
+      // The note waits for the save that is stored: a clash the page found must not lose it.
+      commit(rebased.ledger.clashes.length > 0 ? {...rebased.ledger, refused: {note}} : rebased.ledger);
       if (rebased.ledger.clashes.length > 0) return 'clash';
       sent = edits();
     }
@@ -205,20 +214,20 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return 'failed';
   };
 
-  const save = (note: string) => exclusive<SaveOutcome>('busy', () => transmit(note));
+  const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', () => transmit(note));
 
   const keepMine = () =>
-    exclusive<SaveOutcome | 'kept'>('busy', async () => {
+    exclusive<SaveOutcome | 'kept'>('busy', 'failed', async () => {
       const refused = latest.current.refused;
       commit(keep(latest.current));
       // A clash the page found itself only settles the choice: nobody pressed Save for that text.
       return refused ? transmit(refused.note) : 'kept';
     });
 
-  const loadLatest = () => exclusive(false, () => reload(edits()));
+  const loadLatest = () => exclusive(false, false, () => reload(edits()));
 
   const restore = (number: number) =>
-    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', async () => {
+    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', async () => {
       const asked = edits();
       const result = await restoreProtocolVersion(projectId, number, latest.current.read.base_version);
       if (result.ok) {

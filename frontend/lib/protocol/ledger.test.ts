@@ -151,14 +151,14 @@ describe('ledger', () => {
     expect(readValue(typed.values, FUNDING)).toBe('mine, and more');
   });
 
-  it('a kept field named in `mine` survives a re-base without a new question while stored is what was kept over', () => {
+  it('a kept field survives a re-base without a new question while stored is what was kept over', () => {
     let ledger = newLedger(at(3, {[FUNDING]: 'old'}));
     ledger = keep(refuse(ledger, [{key: FUNDING, current: 'theirs'}], 'n'));
     const read = at(5, {[FUNDING]: 'theirs'});
-    const {ledger: next, values} = rebase(ledger, {[FUNDING]: 'old'}, read, {mine: [FUNDING]});
+    const {ledger: next, values} = rebase(ledger, {[FUNDING]: 'old'}, read);
     expect(next.clashes).toEqual([]);
     expect(readValue(values, FUNDING)).toBe('old');
-    const moved = rebase(ledger, {[FUNDING]: 'old'}, at(6, {[FUNDING]: 'newer'}), {mine: [FUNDING]});
+    const moved = rebase(ledger, {[FUNDING]: 'old'}, at(6, {[FUNDING]: 'newer'}));
     expect(moved.ledger.clashes).toEqual([{key: FUNDING, current: 'newer'}]);
   });
 

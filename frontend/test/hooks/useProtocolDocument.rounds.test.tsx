@@ -339,4 +339,61 @@ describe('useProtocolDocument, fix round', () => {
     expect(h.fake.versions()).toBe(3);
     expect(h.result.current.doc.ledger.read.base_version).toBe(3);
   });
+
+  // ---- last round ----
+
+  it('N2. something that throws inside the operation releases the guard and says it failed', async () => {
+    const h = setup();
+    server.use(http.patch(ROUTE, () => HttpResponse.json({ok: true, data: null})));
+    await type(h, 'title', 'a');
+    await act(async () => {
+      expect(await h.result.current.doc.save('')).toBe('failed');
+    });
+    expect(toast.error).toHaveBeenCalledWith('Could not save the protocol');
+    expect(h.result.current.doc.saving).toBe(false);
+    server.resetHandlers(...h.fake.handlers);
+    await act(async () => {
+      expect(await h.result.current.doc.save('')).toBe('saved');
+    });
+    expect(h.fake.stored(TITLE)).toBe('a');
+  });
+
+  it('N3. Keep mine that ends in a clash the page found keeps the note until the save is stored', async () => {
+    const h = setup({[TITLE]: 'old'});
+    h.fake.externalWrite({[TITLE]: 'theirs'});
+    await type(h, 'title', 'mine');
+    await act(async () => {
+      expect(await h.result.current.doc.save('my note')).toBe('clash');
+    });
+    await type(h, 'title', 'old');
+    h.fake.externalWrite({[TITLE]: 'newer'});
+    await act(async () => {
+      expect(await h.result.current.doc.keepMine()).toBe('clash');
+    });
+    expect(h.result.current.doc.ledger.refused).toEqual({note: 'my note'});
+    await act(async () => {
+      expect(await h.result.current.doc.keepMine()).toBe('saved');
+    });
+    expect(h.fake.saves().at(-1)).toMatchObject({note: 'my note'});
+    expect(h.fake.stored(TITLE)).toBe('old');
+  });
+
+  it('N5. a newer read that reached the cache while the operation ran is adopted when it ends', async () => {
+    const h = setup();
+    await type(h, 'title', 'a');
+    h.fake.duringSave(() => {
+      // after the server stored the save, before its answer is read
+      setTimeout(() => {
+        h.fake.externalWrite({[FUNDING]: 'by an agent'});
+        h.queryClient.setQueryData(protocolKeys.document('p1'), h.fake.read());
+      }, 0);
+    });
+    await act(async () => {
+      expect(await h.result.current.doc.save('')).toBe('saved');
+    });
+    h.fake.duringSave(null);
+    await waitFor(() => expect(h.result.current.funding.value).toBe('by an agent'));
+    expect(h.result.current.title.value).toBe('a');
+    expect(h.result.current.doc.ledger.read.base_version).toBe(5);
+  });
 });

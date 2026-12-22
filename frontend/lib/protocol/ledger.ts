@@ -87,11 +87,9 @@ interface Change {
   sent?: Edits;
   /** Load latest: what was edited when it was clicked; a clashed field typed in since is asked about again. */
   asked?: Edits;
-  /** Load latest keeping my value for these (they were chosen with Keep mine): they are not given up. */
-  mine?: ProtocolFieldKey[];
 }
 
-function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked, mine = []}: Change) {
+function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: Change) {
   const waiting = new Set(ledger.clashes.map((clash) => clash.key as ProtocolFieldKey));
   const survivors: Edits = {};
   const clashes: ProtocolClash[] = [];
@@ -102,7 +100,7 @@ function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked, m
     let again = false;
     if (sent) {
       if (key in sent && sameValue(value, sent[key] as FieldValue, key)) continue;
-    } else if (waiting.has(key) && !mine.includes(key)) {
+    } else if (waiting.has(key)) {
       // Load latest on a clash: theirs is taken, unless the text was typed after the click.
       if (!asked || !(key in asked) || sameValue(value, asked[key] as FieldValue, key)) continue;
       again = true;
