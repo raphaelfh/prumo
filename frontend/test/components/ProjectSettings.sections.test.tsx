@@ -10,13 +10,14 @@ const hookState = vi.hoisted(() => ({
   loadLatest: vi.fn(),
   keepMine: vi.fn(),
   isManager: true,
+  loading: false,
 }));
 vi.mock('@/hooks/useProjectSettings', () => ({
   useProjectSettings: () => {
     const [dirty, setDirty] = useState(false);
     return {
-      project: {id: 'p1', name: 'P'},
-      loading: false,
+      project: hookState.loading ? null : {id: 'p1', name: 'P'},
+      loading: hookState.loading,
       hasUnsavedChanges: dirty,
       updateProject: () => setDirty(true),
       saveProject: vi.fn(),
@@ -130,6 +131,20 @@ describe('ProjectSettings sections', () => {
     expect(inner).toHaveClass('p-2');
     for (const old of ['max-w-[1920px]', 'mx-auto', 'px-6', 'py-6', 'lg:px-8', 'lg:py-8']) {
       expect(inner).not.toHaveClass(old);
+    }
+  });
+});
+
+describe('ProjectSettings loading', () => {
+  it('shows a skeleton, not a blocking spinner, while the project loads', () => {
+    hookState.loading = true;
+    try {
+      const {container} = renderAt('?tab=settings');
+      expect(screen.getByRole('status', {name: 'settingsLoading'})).toHaveAttribute('aria-busy', 'true');
+      expect(container.querySelector('.animate-spin')).toBeNull();
+      expect(container.querySelector('.animate-pulse')).not.toBeNull();
+    } finally {
+      hookState.loading = false;
     }
   });
 });

@@ -20,6 +20,7 @@ import {AdvancedSettingsSection} from './settings/AdvancedSettingsSection';
 import {ReviewConsensusSection} from './settings/ReviewConsensusSection';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {t} from '@/lib/copy';
+import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 export type SectionId = 'basic' | 'ai-engine' | 'team' | 'consensus' | 'advanced';
 
@@ -114,11 +115,8 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
 
   if (loading && !project) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
-          <p className="text-[13px] text-muted-foreground">{t('project', 'settingsLoading')}</p>
-        </div>
+      <div className="p-2">
+        <RunFormSkeleton label={t('project', 'settingsLoading')} />
       </div>
     );
   }
