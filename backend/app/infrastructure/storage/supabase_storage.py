@@ -12,12 +12,17 @@ from storage3.exceptions import StorageApiError
 from supabase import Client
 
 from app.core.logging import LoggerMixin
-from app.infrastructure.storage.base import StorageAdapter, StorageError
-from app.infrastructure.storage.keys import round_trips
+from app.infrastructure.storage.base import StorageAdapter, StorageError, StorageObjectInfo
+from app.infrastructure.storage.keys import is_plain_key, round_trips
 
 # Supabase limits `remove` to 1000 objects per call:
 # https://supabase.com/docs/guides/storage/management/delete-objects
 _REMOVE_CHUNK = 1000
+# Objects asked per list call. storage3 defaults to 100; the storage API accepts up to 1000.
+_LIST_PAGE = 1000
+# A folder this large (``_LIST_MAX_PAGES`` full pages) means the server ignores ``offset``:
+# stop instead of looping.
+_LIST_MAX_PAGES = 200
 # How the storage API answers an info call for a key with no object.
 _NOT_FOUND_STATUSES = frozenset({"404"})
 _NOT_FOUND_CODES = frozenset({"not_found", "notfound"})
@@ -222,6 +227,51 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
         if not isinstance(size, int) or isinstance(size, bool):
             raise StorageError("Storage answered without an object size", bucket, path)
         return size
+
+    async def list_objects(
+        self, bucket: str, prefix: str, *, page_size: int | None = None
+    ) -> list[StorageObjectInfo]:
+        """
+        Every object directly under ``prefix``, name and creation time, page by page.
+
+        One folder level: sub-folders (listed by storage with no id) are ignored.
+        The prefix must be a plain key (``is_plain_key``): no escape, ``..`` or empty segment.
+
+        Raises:
+            StorageError: If the prefix is not a plain folder path, a page failed
+                (never read as an empty folder), or the listing never ends.
+        """
+        folder = prefix.rstrip("/")
+        if not is_plain_key(folder):  # stricter than a read: a folder is never ``..`` or escaped
+            raise StorageError("Storage prefix is not a plain folder path", bucket, prefix)
+        limit = page_size or _LIST_PAGE
+        objects: list[StorageObjectInfo] = []
+        for page_number in range(_LIST_MAX_PAGES):
+            try:
+                # The supabase client is synchronous: keep it off the event loop.
+                page = await asyncio.to_thread(
+                    self.client.storage.from_(bucket).list,
+                    folder,
+                    {"limit": limit, "offset": page_number * limit},
+                )
+            except Exception as e:
+                self.logger.error("storage_list_error", bucket=bucket, prefix=prefix, error=str(e))
+                raise StorageError(f"Listing failed: {e}", bucket, prefix) from e
+            for item in page:
+                if not isinstance(item, dict) or item.get("id") is None:
+                    continue  # a sub-folder carries no id
+                name = item.get("name")
+                if not isinstance(name, str) or "/" in name:
+                    continue
+                created_at = item.get("created_at")
+                objects.append(
+                    StorageObjectInfo(
+                        name=name, created_at=created_at if isinstance(created_at, str) else None
+                    )
+                )
+            if len(page) < limit:
+                return objects
+        raise StorageError("Listing did not end", bucket, prefix)
 
     async def get_public_url(self, bucket: str, path: str) -> str:
         """

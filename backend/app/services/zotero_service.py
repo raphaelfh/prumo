@@ -157,7 +157,7 @@ class ZoteroService(LoggerMixin):
                 headers={
                     "Zotero-API-Key": credentials["api_key"],
                     "Zotero-API-Version": ZOTERO_API_VERSION,
-                    "User-Agent": "ReviewHub/1.0",
+                    "User-Agent": "prumo/1.0",
                 },
                 timeout=30.0,
             )

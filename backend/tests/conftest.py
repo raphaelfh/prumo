@@ -6,9 +6,8 @@ Supports mock-based tests and integration tests against a real database.
 """
 
 import asyncio
-import uuid
 from collections.abc import AsyncGenerator, Generator
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import logfire
 import pydantic_ai.models
@@ -35,17 +34,6 @@ from app.core.config import settings  # noqa: E402
 from app.core.deps import get_db, get_supabase  # noqa: E402
 from app.core.security import TokenPayload, get_current_user  # noqa: E402
 from app.main import app  # noqa: E402
-
-# =================== EVENT LOOP ===================
-
-
-@pytest.fixture(scope="session")
-def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
-    """Create event loop for async tests."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
-
 
 # =================== MOCK-BASED FIXTURES (for lightweight tests) ===================
 
@@ -231,13 +219,11 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
 # =================== TEST DATA FIXTURES ===================
 
 
-@pytest.fixture
-def test_user_id() -> str:
-    """User ID for tests."""
-    return str(uuid.uuid4())
+@pytest.fixture(autouse=True)
+def _no_storage_sweep_enqueue() -> Generator[MagicMock, None, None]:
+    """A registration queues a storage sweep: never reach a broker from a test.
 
-
-@pytest.fixture
-def test_org_id() -> str:
-    """Organization ID for tests."""
-    return str(uuid.uuid4())
+    Tests of the enqueue itself read this mock or patch the name again.
+    """
+    with patch("app.services.article_file_service.enqueue_storage_sweep") as enqueue:
+        yield enqueue

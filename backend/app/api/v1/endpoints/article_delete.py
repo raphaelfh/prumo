@@ -22,6 +22,7 @@ from app.schemas.article_delete import ArticleDeleteRead, ArticleDeleteRequest
 from app.schemas.common import ApiResponse
 from app.services.article_delete_service import delete_project_articles, remove_article_objects
 from app.services.article_read_service import ArticleNotFoundError
+from app.services.article_storage_sweep_service import enqueue_deleted_article_cleanup
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -62,6 +63,8 @@ async def delete_articles(
     storage_failures = await remove_article_objects(
         create_storage_adapter(supabase), outcome.storage_keys
     )
+    # The folders' unregistered leftovers are cleaned by queued tasks, never in the request.
+    enqueue_deleted_article_cleanup(project_id=project_id, article_ids=outcome.article_ids)
     return ApiResponse.success(
         ArticleDeleteRead(deleted=outcome.deleted, storage_failures=storage_failures),
         trace_id=getattr(request.state, "trace_id", None),

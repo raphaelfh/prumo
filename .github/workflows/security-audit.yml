@@ -33,13 +33,18 @@ jobs:
         run: uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements-audit.txt
       - name: Audit
         working-directory: backend
-        # PYSEC-2026-3804 / GHSA-4j2p-28q2-5m79: accelerate path traversal via a
-        # sharded checkpoint. No fixed release exists (OSV, 2026-09-13), and
-        # accelerate is a transitive dep of docling that prumo never uses to
-        # load checkpoints. Drop the ignore as soon as a fixed version ships.
+        # Each ignore names why it cannot reach prumo and what removes it.
+        # - CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9 (medium): pillow, integer divide
+        #   in ImageMath. No fixed release (2026-12-22); neither prumo nor any
+        #   installed package imports ImageMath. Drop when pillow > 13.0.0 ships.
+        # - CVE-2026-145808 / GHSA-p9cj-vqc4-6qf6: the `transformers serve` HTTP
+        #   server, which prumo never runs. Fixed in 5.25.0, but that needs
+        #   huggingface-hub >= 2.4 and docling-slim 2.142.1 caps it below 2. Drop
+        #   with the next deliberate docling bump (see backend/pyproject.toml).
         run: >-
           uvx pip-audit --strict -r requirements-audit.txt
-          --ignore-vuln PYSEC-2026-3804 --ignore-vuln GHSA-4j2p-28q2-5m79
+          --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          --ignore-vuln CVE-2026-145808 --ignore-vuln GHSA-p9cj-vqc4-6qf6
 
   npm-audit:
     name: npm audit (frontend)

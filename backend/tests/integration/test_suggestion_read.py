@@ -195,29 +195,6 @@ async def auth_as_profile(
 
 
 @pytest_asyncio.fixture
-async def auth_as_reviewer(
-    db_session: AsyncSession,
-) -> AsyncGenerator[UUID, None]:
-    """Pin JWT sub to SEED.reviewer_profile."""
-    del db_session
-    profile_id = SEED.reviewer_profile
-
-    async def _override() -> TokenPayload:
-        return TokenPayload(
-            sub=str(profile_id),
-            email="reviewer@integration-test.prumo.local",
-            role="authenticated",
-            aal="aal1",
-        )
-
-    app.dependency_overrides[get_current_user] = _override
-    try:
-        yield profile_id
-    finally:
-        app.dependency_overrides.pop(get_current_user, None)
-
-
-@pytest_asyncio.fixture
 async def outsider_user(
     db_session: AsyncSession,
 ) -> AsyncGenerator[UUID, None]:
