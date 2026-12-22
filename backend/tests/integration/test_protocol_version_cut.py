@@ -1,6 +1,6 @@
 """One version per protocol write, cut by ``versioned_write`` and nowhere else.
 
-REST surfaces and the race run here; the two MCP tools' versions are asserted in
+The writers run here; the two MCP tools' versions are asserted in
 ``mcp/test_mcp_review_question.py`` and ``mcp/test_mcp_update_project_details.py``,
 whose fixtures hold the credential and the in-process client.
 """
@@ -18,7 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
-from app.services.project_ai_context import build_review_question, set_ai_context
+from app.services.project_ai_context import (
+    StaleProtocolRevisionError,
+    build_review_question,
+    set_ai_context,
+)
 from app.services.project_details_service import update_details
 from app.services.protocol_version_service import VersionActor, versioned_write
 from tests.integration.conftest import SEED
@@ -31,7 +35,6 @@ client_as_manager = engine_setup.client_as_manager
 session_factory = committed_project.session_factory
 project_id = committed_project.project_id
 
-_AI = "/api/v1/projects/{pid}/ai-context"
 _DETAILS = "/api/v1/projects/{pid}/details"
 _SLOT = {"description": "Adults", "inclusion": [], "exclusion": []}
 
@@ -63,10 +66,28 @@ async def _text_column(db: AsyncSession, pid: UUID, column: str, value: str) -> 
     db.expire_all()
 
 
-async def _put(client: AsyncClient, pid: UUID, **body: Any) -> Any:
-    res = await client.put(_AI.format(pid=pid), json=body)
-    assert res.status_code == 200, res.text
-    return res.json()["data"]
+async def _put(
+    db: AsyncSession,
+    pid: UUID,
+    *,
+    slots: dict[str, dict[str, Any]] | None = None,
+    picots_enabled: bool | None = None,
+    revision_offset: int = 0,
+) -> Any:
+    """The question writer as the page's manager runs it: one version per call."""
+    revision = (await _project(db, pid, "protocol_revision"))["protocol_revision"]
+    return await versioned_write(
+        db,
+        pid,
+        actor=VersionActor(user_id=SEED.primary_profile),
+        write=lambda: set_ai_context(
+            db,
+            pid,
+            slot_updates=slots,
+            picots_enabled=picots_enabled,
+            expected_revision=revision + revision_offset,
+        ),
+    )
 
 
 async def _patch(client: AsyncClient, pid: UUID, fields: dict, expected: dict) -> Any:
@@ -83,8 +104,11 @@ async def test_first_change_keeps_the_stored_protocol_as_the_starting_point(
     pid = await make_project(db_session)
     await _raw(db_session, pid, eligibility_criteria={"inclusion": ["old"], "exclusion": ["x"]})
 
-    await _put(
-        client_as_manager, pid, eligibility_criteria={"inclusion": ["new"], "exclusion": ["x"]}
+    await _patch(
+        client_as_manager,
+        pid,
+        {"eligibility_criteria": {"inclusion": ["new"], "exclusion": ["x"]}},
+        {"eligibility_criteria": {"inclusion": ["old"], "exclusion": ["x"]}},
     )
 
     versions = await versions_of(db_session, pid)
@@ -100,16 +124,16 @@ async def test_first_change_keeps_the_stored_protocol_as_the_starting_point(
     assert versions[1]["changed_fields"] == ["eligibility_criteria.inclusion"]
 
 
-@pytest.mark.parametrize("surface", ["put_ai_context", "patch_details"])
-async def test_each_rest_surface_makes_one_version(
+@pytest.mark.parametrize("surface", ["set_ai_context", "patch_details"])
+async def test_each_writer_makes_one_version(
     surface: str, db_session: AsyncSession, client_as_manager: AsyncClient
 ) -> None:
     pid = await make_project(db_session)
-    await _put(client_as_manager, pid, picots={"population": _SLOT})
+    await _put(db_session, pid, slots={"population": _SLOT})
     before = len(await versions_of(db_session, pid))
 
-    if surface == "put_ai_context":
-        await _put(client_as_manager, pid, picots={"population": {**_SLOT, "description": "Kids"}})
+    if surface == "set_ai_context":
+        await _put(db_session, pid, slots={"population": {**_SLOT, "description": "Kids"}})
     else:
         await _patch(client_as_manager, pid, {"review_title": "T"}, {"review_title": None})
 
@@ -122,16 +146,13 @@ async def test_each_rest_surface_makes_one_version(
 
 
 async def test_ai_context_with_question_and_switch_is_one_version_and_one_count(
-    db_session: AsyncSession, client_as_manager: AsyncClient
+    db_session: AsyncSession,
 ) -> None:
     pid = await make_project(db_session)
     start = (await _project(db_session, pid, "protocol_revision"))["protocol_revision"]
 
     await _put(
-        client_as_manager,
-        pid,
-        picots={"population": {"description": "Adults"}},
-        picots_enabled=False,
+        db_session, pid, slots={"population": {"description": "Adults"}}, picots_enabled=False
     )
 
     versions = await versions_of(db_session, pid)
@@ -162,15 +183,15 @@ _LEGACY = {
 
 
 async def test_resaving_a_legacy_row_in_canonical_form_makes_no_version(
-    db_session: AsyncSession, client_as_manager: AsyncClient
+    db_session: AsyncSession,
 ) -> None:
     pid = await make_project(db_session)
     await _raw(db_session, pid, picots_config_ai_review=_LEGACY)
 
     await _put(
-        client_as_manager,
+        db_session,
         pid,
-        picots={
+        slots={
             "population": {"description": "Adults"},
             "timing": {"description": "at admission; 30 days"},
         },
@@ -179,13 +200,11 @@ async def test_resaving_a_legacy_row_in_canonical_form_makes_no_version(
     assert await versions_of(db_session, pid) == []
 
 
-async def test_a_real_change_on_a_legacy_row_is_not_lost(
-    db_session: AsyncSession, client_as_manager: AsyncClient
-) -> None:
+async def test_a_real_change_on_a_legacy_row_is_not_lost(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     await _raw(db_session, pid, picots_config_ai_review=_LEGACY)
 
-    await _put(client_as_manager, pid, picots={"population": {"description": "Children"}})
+    await _put(db_session, pid, slots={"population": {"description": "Children"}})
 
     versions = await versions_of(db_session, pid)
     assert [v["origin"] for v in versions] == ["baseline", "edit"]
@@ -196,7 +215,7 @@ async def test_a_change_made_outside_is_kept_first(
     db_session: AsyncSession, client_as_manager: AsyncClient
 ) -> None:
     pid = await make_project(db_session)
-    await _put(client_as_manager, pid, picots={"population": _SLOT})
+    await _put(db_session, pid, slots={"population": _SLOT})
     assert len(await versions_of(db_session, pid)) == 2
     await _text_column(db_session, pid, "review_rationale", "Changed outside")
 
@@ -225,9 +244,9 @@ async def test_a_funding_edit_leaves_the_counter_and_the_prompt(
 ) -> None:
     pid = await make_project(db_session)
     await _put(
-        client_as_manager,
+        db_session,
         pid,
-        picots={"population": {"description": "Adults", "inclusion": ["ICU"], "exclusion": []}},
+        slots={"population": {"description": "Adults", "inclusion": ["ICU"], "exclusion": []}},
     )
     expected_text = "- Population: Adults\n  Include: ICU"
     question = await build_review_question(db_session, pid)
@@ -254,25 +273,23 @@ async def test_a_funding_edit_leaves_the_counter_and_the_prompt(
     assert after is not None and after.text == expected_text
 
 
-async def test_a_refused_write_leaves_no_version(
-    db_session: AsyncSession, client_as_manager: AsyncClient
-) -> None:
+async def test_a_refused_write_leaves_no_version(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     revision = (await _project(db_session, pid, "protocol_revision"))["protocol_revision"]
 
-    res = await client_as_manager.put(
-        _AI.format(pid=pid),
-        json={"picots": {"population": _SLOT}, "expected_revision": revision + 5},
-    )
+    with pytest.raises(StaleProtocolRevisionError):
+        await _put(db_session, pid, slots={"population": _SLOT}, revision_offset=5)
 
-    assert res.status_code == 409
     assert await versions_of(db_session, pid) == []
+    assert (await _project(db_session, pid, "protocol_revision"))["protocol_revision"] == revision
 
 
 async def test_two_writers_get_consecutive_numbers(
     session_factory: async_sessionmaker[AsyncSession], project_id: UUID
 ) -> None:
     actor = VersionActor(user_id=SEED.primary_profile)
+    async with session_factory() as db:
+        revision = (await _project(db, project_id, "protocol_revision"))["protocol_revision"]
 
     def details(db: AsyncSession) -> Any:
         return versioned_write(
@@ -290,7 +307,11 @@ async def test_two_writers_get_consecutive_numbers(
             project_id,
             actor=actor,
             write=lambda: set_ai_context(
-                db, project_id, picots={"population": _SLOT}, picots_enabled=None
+                db,
+                project_id,
+                slot_updates={"population": _SLOT},
+                picots_enabled=None,
+                expected_revision=revision,
             ),
         )
 

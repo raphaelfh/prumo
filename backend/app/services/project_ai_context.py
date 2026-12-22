@@ -11,9 +11,9 @@ Two halves, split so the rendering is testable without a database:
   the PICOTS slots, then the project's eligibility and eligible study designs.
 * ``build_review_question`` — reads the project + the one toggle.
 
-The column's writer is ``PUT /api/v1/projects/{project_id}/ai-context``
-(manager-only). It has no server default, and rows written before that endpoint
-existed can hold anything: absent, ``{}``, per-slot dicts, per-slot strings, a
+The column's writers are the protocol page save and the researcher MCP
+``review_question`` tool (through ``set_ai_context``). It has no server default,
+and rows written before the bounds existed can hold anything: absent, ``{}``, per-slot dicts, per-slot strings, a
 ``timing`` nested one level deeper than its five siblings, or junk. Every branch below
 exists because one of those shapes is reachable, not defensively.
 """
@@ -427,52 +427,40 @@ async def set_ai_context(
     db: AsyncSession,
     project_id: UUID,
     *,
-    picots: dict[str, Any] | None,
+    slot_updates: dict[str, dict[str, Any]] | None,
     picots_enabled: bool | None,
-    eligibility_criteria: dict[str, Any] | None = None,
-    study_design: dict[str, Any] | None = None,
-    expected_revision: int | None = None,
-    slot_updates: dict[str, dict[str, Any]] | None = None,
+    expected_revision: int,
 ) -> dict[str, Any]:
-    """Write either half (or both) under one row lock.
+    """Write named slots and the switch under one row lock.
 
-    ``picots`` replaces the whole question; ``slot_updates`` replaces only the
-    named slots of the stored one. The two are mutually exclusive.
+    ``slot_updates`` replaces only the named slots of the stored question.
 
-    ``expected_revision``, when given, is compared under the lock before any
-    write: a mismatch raises ``StaleProtocolRevisionError`` carrying the current
-    read model, and nothing is written.
+    ``expected_revision`` is compared under the lock before any write: a mismatch
+    raises ``StaleProtocolRevisionError`` carrying the current read model, and
+    nothing is written.
 
-    The columns, the switch and the counter go through ``write_project_columns``,
+    The column, the switch and the counter go through ``write_project_columns``,
     whose switch write is ``ProjectRepository.update_settings_key``:
     ``projects.settings`` is one JSONB column shared by several writers, and a
     write outside that helper could drop a concurrent sibling key, such as the
     ``managers_see_reviewers`` blind-review control.
     """
-    if picots is not None and slot_updates is not None:
-        raise ValueError("picots and slot_updates are mutually exclusive")
     projects = ProjectRepository(db)
     project = await projects.lock_for_update(project_id)
     if project is None:
         raise ProjectNotFoundError(f"Project {project_id} not found")
-    if expected_revision is not None and expected_revision != project.protocol_revision:
+    if expected_revision != project.protocol_revision:
         raise StaleProtocolRevisionError(
             current_revision=project.protocol_revision,
             current=await get_ai_context(db, project_id),
         )
-    old_picots = project.picots_config_ai_review
+    columns: dict[str, Any] = {}
     if slot_updates is not None:
         # A new dict: plain JSONB tracks reassignment only.
-        stored = old_picots if isinstance(old_picots, Mapping) else {}
-        picots = {**stored, **slot_updates}
-    columns = {
-        column: value
-        for column, value in (
-            ("picots_config_ai_review", picots),
-            ("eligibility_criteria", eligibility_criteria),
-            ("study_design", study_design),
-        )
-        if value is not None
-    }
+        stored = project.picots_config_ai_review
+        columns["picots_config_ai_review"] = {
+            **(stored if isinstance(stored, Mapping) else {}),
+            **slot_updates,
+        }
     await write_project_columns(db, project, columns=columns, picots_enabled=picots_enabled)
     return await get_ai_context(db, project_id)

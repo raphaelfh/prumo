@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
+from app.services.project_ai_context import get_ai_context
 from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
 from app.services.protocol_page_service import live_state
@@ -104,7 +105,7 @@ async def test_an_outsider_gets_403_and_no_data(
 
 
 @pytest.mark.asyncio
-async def test_labels_and_preview_match_ai_context(db_session: AsyncSession) -> None:
+async def test_labels_and_preview_match_the_review_question(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     await db_session.execute(
         text(
@@ -115,11 +116,7 @@ async def test_labels_and_preview_match_ai_context(db_session: AsyncSession) -> 
     )
     await db_session.flush()
     page = await _read(db_session, pid)
-    try:
-        async with engine_setup.client_as(str(SEED.primary_profile), db_session) as client:
-            context = (await client.get(f"/api/v1/projects/{pid}/ai-context")).json()["data"]
-    finally:
-        engine_setup.app.dependency_overrides.clear()
+    context = await get_ai_context(db_session, pid)
 
     assert page["labels"] == context["labels"]
     assert page["preview"] == context["preview"]

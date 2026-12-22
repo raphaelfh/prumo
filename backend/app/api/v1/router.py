@@ -7,7 +7,6 @@ Aggregates all API v1 routes.
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
-    ai_context,
     ai_policy,
     article_delete,
     article_file_match,
@@ -164,12 +163,6 @@ api_router.include_router(
 
 api_router.include_router(
     llm_engine.router,
-    prefix="/projects",
-    tags=["projects"],
-)
-
-api_router.include_router(
-    ai_context.router,
     prefix="/projects",
     tags=["projects"],
 )

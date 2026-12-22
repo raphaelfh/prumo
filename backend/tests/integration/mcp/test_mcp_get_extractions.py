@@ -15,7 +15,7 @@ from app.models.extraction import ExtractionEvidence
 from app.models.extraction_workflow import ExtractionReviewerDecisionType
 from app.schemas.mcp_extractions import McpExtractionsPage
 from app.services.extraction_review_service import ExtractionReviewService
-from app.services.project_ai_context import set_ai_context
+from app.services.project_ai_context import get_ai_context, set_ai_context
 from app.services.run_prompt_context import resolve_run_prompt_context
 from app.utils.compact_json import RESULT_CAP, compact_json
 from tests.integration.conftest import SEED
@@ -530,11 +530,11 @@ async def test_run_reports_review_question_drift(mcp_client, pat_primary_rw, db_
     await set_ai_context(
         db_session,
         SEED.primary_project,
-        picots=None,
-        picots_enabled=None,
         slot_updates={
             "population": {"description": "A changed population", "inclusion": [], "exclusion": []}
         },
+        picots_enabled=None,
+        expected_revision=(await get_ai_context(db_session, SEED.primary_project))["revision"],
     )
     assert await drift() is True
 
