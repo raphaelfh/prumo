@@ -32,7 +32,7 @@ function OutlineStatus({doc, section}: {doc: ProtocolDocumentApi; section: Proto
       </>
     );
   }
-  return <span className="ml-auto text-[11px] font-normal text-muted-foreground">{t('protocol', 'outlineLeft').replace('{{n}}', String(left))}</span>;
+  return <span className="ml-auto text-[11px] font-normal text-muted-foreground in-data-[active=true]:text-foreground">{t('protocol', 'outlineLeft').replace('{{n}}', String(left))}</span>;
 }
 
 /**

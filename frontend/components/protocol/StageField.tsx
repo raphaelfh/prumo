@@ -1,6 +1,7 @@
 import {AiMark, FieldError} from '@/components/protocol/FieldNotes';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
+import {COARSE_HIT} from '@/components/ui/touch';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
@@ -28,7 +29,7 @@ export function StageField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey:
                 {t('protocol', PHASE_LABELS[phase])}
               </Label>
               <Select value={state} disabled={!canEdit} onValueChange={(next) => setValue({...value, [phase]: next})}>
-                <SelectTrigger id={selectId} size="sm">
+                <SelectTrigger id={selectId} size="sm" className={`relative ${COARSE_HIT}`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

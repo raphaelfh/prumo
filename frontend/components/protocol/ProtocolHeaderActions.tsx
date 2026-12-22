@@ -134,14 +134,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {menu.map(({id, label, icon: Icon, onSelect}) => (
-              <DropdownMenuItem key={id} onSelect={onSelect} className="text-[13px]">
+              <DropdownMenuItem key={id} onSelect={onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
                 <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 {label}
               </DropdownMenuItem>
             ))}
             {/* Where the bar has room for Versions the item is not offered twice. */}
             {versions && versionsFolded && (
-              <DropdownMenuItem onSelect={versions.onSelect} className="text-[13px]">
+              <DropdownMenuItem onSelect={versions.onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
                 <History className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 {versions.label}
               </DropdownMenuItem>

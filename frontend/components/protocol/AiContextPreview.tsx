@@ -1,6 +1,7 @@
 import {ChevronRight} from 'lucide-react';
 
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {COARSE_HIT} from '@/components/ui/touch';
 import {t} from '@/lib/copy';
 
 /** What reaches the AI of the review question: the server's limit, as the prompt applies it. */
@@ -14,7 +15,7 @@ export function AiContextPreview({preview}: {preview: string | null}) {
   return (
     <Collapsible className="space-y-1.5">
       <div className="flex items-center justify-between gap-3 text-[13px]">
-        <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm font-medium text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+        <CollapsibleTrigger className={`group relative flex items-center gap-1 rounded-sm font-medium text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}>
           <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
           {t('protocol', 'previewTitle')}
         </CollapsibleTrigger>

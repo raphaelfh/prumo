@@ -1,14 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-18 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-22 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-22
 
 This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
 
@@ -61,6 +61,13 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 | Inactive | `text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground` |
 | Hover transition | `duration-75` |
 | Active state aria | `aria-current="page"` |
+
+### Nested groups
+
+A nested group (Planning & Protocol) is a label: always open, never a button, with no chevron and
+no collapsed state. Its children are ordinary nav items (§4) set one step in. The child whose view
+is shown carries the active state; the group never does. A group with one child still renders as a
+group, so the next child needs no layout change. Nothing is listed in it before it works.
 
 ## 5. Section title rules
 

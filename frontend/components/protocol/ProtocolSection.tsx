@@ -6,6 +6,7 @@ import {CriteriaPair} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {COARSE_HIT} from '@/components/ui/touch';
 import {REVEAL_FIELD} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -137,7 +138,7 @@ export function ProtocolSection({
       <Fields doc={doc} keys={shown} />
       {hidden.length > 0 && (
         <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">
-          <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+          <CollapsibleTrigger className={`group relative flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}>
             <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
             {t('protocol', 'moreDetails')}
           </CollapsibleTrigger>

@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-22 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -48,8 +48,9 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   other review types (`RoB 2`, `ROBINS-I`, `NOS`, `JBI` with per-study tool
   assignment, `NCT`/`DRKS` trial linking, `Clinical Toolbox`, `GRADE`, embedded
   R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
-  registration integrations) is deferred to a future cycle. The current Protocol
-  implementation adds structured PROSPERO fields and Markdown export. Its
+  registration integrations) is deferred to a future cycle. The current Protocol is
+  one page: every field of the PROSPERO set in one document with a rail that says what is
+  missing, versions with comparison and restore, and Markdown export. Its
   sidebar routing fix shipped (#1104, #1106; background in the [Puraite UX review](./reference/puraite-ux-review.md)).
 
 - [x] **Review continuity roadmap** — shipped 2026-12-20 → 2026-12-21: walk a
@@ -84,7 +85,8 @@ Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
 - [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
-- [ ] **Protocol document import and revision diff.**
+- [ ] **Protocol document import** — reading a protocol from a file into the page.
+- [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**
 - [ ] **Embedded R or any in-app estimate** — the analysis slice maps roles, previews and exports only.

@@ -343,7 +343,7 @@ without saying so. Each rule is checkable; the gates are named.
     `@[48rem]/headerbar` container query (icon stays, `title`
     carries the hover text; never `aria-label`, which replaces the composed
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
-    horizontal strip below a `42rem` container, as the protocol page and
+    horizontal strip below a `42rem` container, as `ProtocolDocument` and
     `ProjectSettings` do.
 11. **Status color.** Fills (`bg-|border-|ring-destructive|warning|info|success`)
     keep their hue; `text-<status>` resolves, with no call-site change, to a
@@ -356,6 +356,10 @@ without saying so. Each rule is checkable; the gates are named.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
     `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
     `icon-xs` (24px).
+13. **A document page.** A page that reads as one document (`ProtocolDocument`) puts the label
+    above the field and the field's question as its placeholder. A rarely used field that is
+    empty sits behind "More details"; the loaded value decides, never what is typed, so a field
+    does not move under the cursor.
 
 **What the gates can and cannot see.** `field-affordance` in
 `check_ui_primitives.py` is a lint over literal tag attributes. It cannot see
@@ -384,7 +388,7 @@ Never pass a colour or weight to a `Label` to make it quieter or louder; pick th
 A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each checkable:
 
 1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
-2. **One column.** A sectioned page (Protocol, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
+2. **One column.** A sectioned page (`ProtocolDocument`, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`, plus `status` on an item for what is left in it, and `current`, the `aria-current` of a page that scrolls through its sections). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
 3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale and pills reach it through the transparent `after:` hit box of `ui/touch.ts` while painting 36/32px (painted size and target are separate); rail rows, `SectionNavRail` and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
 4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. Action labels fold with `sr-only @[48rem]/headerbar:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
 5. **Breadcrumb.** On a compact bar (below 34rem of bar) the project crumb folds to `sr-only` beside a section crumb (a two-letter stub is no name), and the view switcher keeps its full label: when room runs out, the more specific label wins (view name, then section crumb, which truncates last-but-one). From 34rem the project crumb is capped only by `max-w-none` and the section crumb is `shrink-0`. Never fold a crumb with `hidden`.
