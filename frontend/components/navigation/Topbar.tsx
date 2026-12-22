@@ -58,10 +58,9 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
-      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar it
-          keeps room for the menu button and the current section's name: the view switcher
-          beside it is what yields, never the page name. */}
-      <div className="flex min-w-[11rem] flex-1 items-center gap-2 @[34rem]/headerbar:min-w-0">
+      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
+          view name beside it wins the room: it is the more specific label, so the crumb yields. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <IconButton
           label={t('navigation', 'ariaOpenMenu')}
           onClick={toggleMobile}
@@ -81,7 +80,7 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
       </div>
 
       {/* Centre — view switcher (yields width so the crumbs can truncate) */}
-      <div className="flex min-w-0 shrink items-center justify-center @[34rem]/headerbar:shrink-0">
+      <div className="flex shrink-0 items-center justify-center">
         <SectionViewSwitcher />
       </div>
 

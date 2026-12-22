@@ -68,11 +68,11 @@ export function SectionViewSwitcher() {
       </div>
 
       {/* Collapsed dropdown — compact widths only (hidden at 34rem and up). */}
-      <div className="min-w-0 @[34rem]/headerbar:hidden">
+      <div className="@[34rem]/headerbar:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="max-w-full gap-1.5">
-              <span className="min-w-0 truncate">{activeLabel}</span>
+            <Button size="sm" variant="outline" className="gap-1.5">
+              {activeLabel}
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>

@@ -92,7 +92,7 @@ export const AppBreadcrumb: React.FC = () => {
         <>
           <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/50 @[34rem]/headerbar:block" aria-hidden="true" />
           <TruncatedText
-            className="shrink-0 text-header-title text-muted-foreground"
+            className="min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0"
             text={tabIdToLabel[activeSection] ?? ''}
           />
           {descriptionKey !== undefined && (

@@ -2,6 +2,12 @@
  * List + detail split: a list on the left (on top below lg), a docked panel
  * on the right (underneath below lg). Articles and Screening sit on it.
  *
+ * On a phone (below sm) it is master-detail, ONE pane at a time: an open
+ * record replaces the list, toolbar and status strip at full height under a
+ * Back bar, with no resize handle. The list stays mounted (invisible and
+ * inert, still laid out) so its scroll position, filters, search and checked
+ * rows survive; Back returns focus to the cursor row.
+ *
  * The shell owns the layout, the Topbar panel toggle, the shortcuts (⌘⇧B,
  * opt-in ⇧⌘\ maximize, opt-in Escape chain) and, unless the caller passes
  * `maximized`, the maximized flag. The caller owns whether the panel is open,
@@ -13,12 +19,16 @@
  * PDF toggle that is wrong for a list + detail screen. Both are built on the
  * same ResizablePanelGroup primitives.
  */
+import {ArrowLeft} from 'lucide-react';
 import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
+import {Button} from '@/components/ui/button';
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useIsBelowDesktop} from '@/hooks/use-mobile';
+import {useIsBelowDesktop, useIsNarrow} from '@/hooks/use-mobile';
+import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import {type Binding, isDialogOpen, isTypingTarget, useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 
 export interface ListDetailSplitShellProps {
@@ -64,6 +74,7 @@ export function ListDetailSplitShell({
   onClearChecked,
 }: ListDetailSplitShellProps) {
   const belowDesktop = useIsBelowDesktop();
+  const narrow = useIsNarrow();
   const controlled = controlledMaximized !== undefined;
   const [localMaximized, setLocalMaximized] = useState(false);
   // Uncontrolled: a closed panel is never maximized, whichever path closed it
@@ -137,6 +148,23 @@ export function ListDetailSplitShell({
     if (listEl.current?.contains(document.activeElement)) panelElRef.current?.focus();
   }, [isMaximized]);
 
+  // One-pane focus return. Focus inside the list is remembered; Back puts it on
+  // the cursor row (the one the record was opened from, or advanced to), else
+  // on whatever held it. The list is made visible again before this runs.
+  const lastListFocus = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(panelOpen);
+  useLayoutEffect(() => {
+    const closed = wasOpen.current && !panelOpen;
+    const opened = !wasOpen.current && panelOpen;
+    wasOpen.current = panelOpen;
+    if (!narrow) return;
+    if (opened) panelElRef.current?.focus();
+    if (!closed) return;
+    const cursorRow = listEl.current?.querySelector<HTMLElement>('[data-cursor] button:not([role="checkbox"])');
+    const target = cursorRow ?? (lastListFocus.current?.isConnected ? lastListFocus.current : null);
+    target?.focus();
+  }, [panelOpen, narrow]);
+
   useSetHeaderActions(
     <PanelToggleButton
       side={belowDesktop ? 'bottom' : 'right'}
@@ -151,14 +179,51 @@ export function ListDetailSplitShell({
   // remounts (list state survives). The list and handle are hidden with the
   // `hidden` attribute: Tailwind's preflight makes it `display: none
   // !important`, which beats the panel's inline `display: flex`.
+  if (narrow) {
+    return (
+      <div className="relative h-full min-h-0">
+        <div
+          id={`${idPrefix}-list`}
+          data-testid={`${idPrefix}-list`}
+          ref={listEl}
+          inert={panelOpen || undefined}
+          onFocusCapture={(event) => {
+            if (event.target instanceof HTMLElement) lastListFocus.current = event.target;
+          }}
+          className={cn('h-full', panelOpen && 'invisible absolute inset-0')}
+        >
+          <div className="flex h-full min-h-0 flex-col p-2">{list}</div>
+        </div>
+        {panelOpen ? (
+          <div
+            id={`${idPrefix}-panel`}
+            data-testid={`${idPrefix}-panel`}
+            ref={panelElRef}
+            tabIndex={-1}
+            data-maximized={isMaximized || undefined}
+            className="flex h-full min-h-0 flex-col focus-visible:outline-hidden"
+          >
+            <div className="flex shrink-0 items-center border-b border-border/40 px-2 py-1">
+              <Button variant="ghost" onClick={() => onPanelOpenChange(false)}>
+                <ArrowLeft aria-hidden="true" />
+                {t('layout', 'backToList')}
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1">{panel}</div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <ResizablePanelGroup orientation={belowDesktop ? 'vertical' : 'horizontal'} className="h-full">
       <ResizablePanel
         key="list"
         id={`${idPrefix}-list`}
         elementRef={listEl}
-        defaultSize={panelOpen ? (belowDesktop ? '40%' : '55%') : '100%'}
-        minSize={isMaximized ? '0%' : belowDesktop ? '20%' : '35%'}
+        defaultSize={panelOpen ? '55%' : '100%'}
+        minSize={isMaximized ? '0%' : '35%'}
         hidden={isMaximized || undefined}
       >
         {/* The tab is full-bleed (no page gutter), so the list owns a minimal
@@ -173,11 +238,9 @@ export function ListDetailSplitShell({
           id={`${idPrefix}-panel`}
           elementRef={panelElRef}
           tabIndex={-1}
-          // Stacked (phone / tablet) the panel is the work surface: record, PDF and the decision
-          // bar share it, so it opens taller and may take most of the screen.
-          defaultSize={belowDesktop ? '60%' : '45%'}
+          defaultSize="45%"
           minSize={isMaximized ? '100%' : '30%'}
-          maxSize={isMaximized ? '100%' : belowDesktop ? '80%' : '65%'}
+          maxSize={isMaximized ? '100%' : '65%'}
           data-maximized={isMaximized || undefined}
         >
           {panel}
