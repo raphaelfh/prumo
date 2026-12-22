@@ -351,15 +351,6 @@ async def _proposed(db: AsyncSession, instance_id: UUID, field_id: UUID) -> list
     return sorted(float(row.v) for row in rows)
 
 
-def _coord(**overrides: Any) -> dict[str, Any]:
-    return {
-        "project_id": SEED.primary_project,
-        "article_id": SEED.primary_article,
-        "template_id": SEED.primary_template,
-        **overrides,
-    }
-
-
 # --------------------------------------------------------------------------
 # One section — the per-section ✨ button
 # --------------------------------------------------------------------------
