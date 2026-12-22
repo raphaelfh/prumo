@@ -74,6 +74,15 @@ describe('protocol fields', () => {
     expect(contentCount(STAGE)).toBe(1);
   });
 
+  it('compares a slot description stripped, as the server stores it, and other text exactly', () => {
+    expect(sameValue('a ', 'a', 'picots.population.description')).toBe(true);
+    expect(sameValue(' a', 'a', 'picots.timing.description')).toBe(true);
+    expect(sameValue('a ', 'a', 'review_title')).toBe(false);
+    expect(sameValue('a ', 'a', 'eligibility_criteria.notes')).toBe(false);
+    const read = protocolReadWith({'picots.population.description': 'a'});
+    expect(editsOf(applyEdits(read.document, {'picots.population.description': 'a '}), read)).toEqual({});
+  });
+
   it('labels a slot by the server and its lists with the slot in front', () => {
     const labels = {population: 'Population'};
     expect(fieldLabel('picots.population.description', labels)).toBe('Population');

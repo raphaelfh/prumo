@@ -194,8 +194,16 @@ export function readValue(document: ProtocolDocument, key: ProtocolFieldKey): Fi
 
 const meaningful = (items: string[]): string[] => items.map((item) => item.trim()).filter(Boolean);
 
-/** Equal by content: list items are compared trimmed and blank ones ignored, as the server stores them. */
-export function sameValue(a: FieldValue, b: FieldValue): boolean {
+/**
+ * Equal as the server stores it (`canonical_value`): list items stripped and blank ones dropped, a
+ * PICOTS slot description stripped, the stage's key order ignored; every other text exactly.
+ * `key` says which field the values are of.
+ */
+export function sameValue(a: FieldValue, b: FieldValue, key?: ProtocolFieldKey): boolean {
+  const spec = key ? PROTOCOL_FIELDS[key] : undefined;
+  if (spec?.slot && spec.control === 'prose' && typeof a === 'string' && typeof b === 'string') {
+    return a.trim() === b.trim();
+  }
   if (Array.isArray(a) && Array.isArray(b)) {
     const left = meaningful(a);
     const right = meaningful(b);
@@ -248,7 +256,7 @@ export function editsOf(values: ProtocolDocument, read: ProtocolRead): Edits {
   const edits: Edits = {};
   for (const key of KEYS) {
     const mine = readValue(values, key);
-    if (!sameValue(mine, readValue(read.document, key))) edits[key] = mine;
+    if (!sameValue(mine, readValue(read.document, key), key)) edits[key] = mine;
   }
   return edits;
 }

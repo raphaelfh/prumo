@@ -4,6 +4,9 @@
  * `backend/app/services/protocol_page_service.py`), written here from the Python and not from the
  * frontend's own code: a wrong base or a missing `keep` then fails a test instead of passing it.
  */
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
 import {http, HttpResponse} from 'msw';
 
 import {
@@ -143,8 +146,12 @@ export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {})
 
 // ---- The fake server -------------------------------------------------------------------------
 
-const canonical = (value: FieldValue): FieldValue =>
-  Array.isArray(value) ? value.map((item) => item.trim()).filter(Boolean) : value;
+/** `canonical_value`: list items stripped and blanks dropped; a PICOTS slot description stripped (`_texts`); other text as it is. */
+const canonical = (key: string, value: FieldValue): FieldValue => {
+  if (Array.isArray(value)) return value.map((item) => item.trim()).filter(Boolean);
+  if (typeof value === 'string' && /^picots\.[a-z_]+\.description$/.test(key)) return value.trim();
+  return value;
+};
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 function sorted(value: unknown): unknown {
@@ -156,14 +163,14 @@ function sorted(value: unknown): unknown {
 }
 
 /** The leaves a body sets, flat: `submitted_values`. A stage is one leaf. */
-function flatten(node: unknown, path = '', into: Flat = {}): Flat {
-  const leaf = path === 'protocol_metadata.review_stage' || node === null || typeof node !== 'object' || Array.isArray(node);
+function flatten(node: unknown, at = '', into: Flat = {}): Flat {
+  const leaf = at === 'protocol_metadata.review_stage' || node === null || typeof node !== 'object' || Array.isArray(node);
   if (leaf) {
-    if (path) into[path] = canonical(node as FieldValue);
+    if (at) into[at] = canonical(at, node as FieldValue);
     return into;
   }
   for (const [name, child] of Object.entries(node as Record<string, unknown>)) {
-    flatten(child, path ? `${path}.${name}` : name, into);
+    flatten(child, at ? `${at}.${name}` : name, into);
   }
   return into;
 }
@@ -182,6 +189,45 @@ function merge(mine: Flat, base: Flat | null, current: Flat, kept: Flat) {
   return {edits, clashes};
 }
 
+type SchemaNode = {
+  $ref?: string;
+  properties?: Record<string, SchemaNode>;
+  maxLength?: number;
+  maxItems?: number;
+  items?: SchemaNode;
+};
+const apiSchemas = (
+  JSON.parse(readFileSync(path.resolve(process.cwd(), 'frontend/types/api/openapi.json'), 'utf8')) as {
+    components: {schemas: Record<string, SchemaNode>};
+  }
+).components.schemas;
+const deref = (node: SchemaNode): SchemaNode => (node.$ref ? deref(apiSchemas[node.$ref.split('/').pop() as string]) : node);
+
+/** What FastAPI refuses before the service runs: the bounds the schema declares, and U+0000. */
+function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {type: string; loc: (string | number)[]; msg: string}[] {
+  const schema = deref(node);
+  if (typeof value === 'string') {
+    if (value.includes('\u0000')) return [{type: 'value_error', loc, msg: 'Strings must not contain the NUL character (U+0000)'}];
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+      return [{type: 'string_too_long', loc, msg: `String should have at most ${schema.maxLength} characters`}];
+    }
+    return [];
+  }
+  if (Array.isArray(value)) {
+    const own =
+      schema.maxItems !== undefined && value.length > schema.maxItems
+        ? [{type: 'too_long', loc, msg: `List should have at most ${schema.maxItems} items`}]
+        : [];
+    return [...own, ...value.flatMap((item, index) => (schema.items ? refused(item, schema.items, [...loc, index]) : []))];
+  }
+  if (value !== null && typeof value === 'object' && schema.properties) {
+    return Object.entries(value).flatMap(([name, child]) =>
+      schema.properties?.[name] ? refused(child, schema.properties[name], [...loc, name]) : [],
+    );
+  }
+  return [];
+}
+
 export interface RecordedRequest {
   method: string;
   path: string;
@@ -195,6 +241,8 @@ export interface RecordedRequest {
 export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
   let live: Flat = {...emptyFlat(), ...initial};
   let latest = 3;
+  /** The stored text was changed outside prumo (SQL): no version holds it yet. */
+  let stale = false;
   const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
   const requests: RecordedRequest[] = [];
   let hold: Promise<void> | null = null;
@@ -202,9 +250,18 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
   let midSave: (() => void) | null = null;
 
   const read = (): ProtocolRead =>
-    protocolRead({document: nest(live), needs: needsOf(live), version: latest, base_version: latest});
+    protocolRead({document: nest(live), needs: needsOf(live), version: latest, base_version: latest + (stale ? 1 : 0)});
+
+  /** `versioned_write`: an outside change is kept as its own version before the write that follows it. */
+  const recordOutside = () => {
+    if (!stale) return;
+    latest += 1;
+    snapshots.set(latest, structuredClone(live));
+    stale = false;
+  };
 
   const cut = (values: Flat) => {
+    recordOutside();
     live = {...live, ...values};
     latest += 1;
     snapshots.set(latest, structuredClone(live));
@@ -213,7 +270,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
   const route = `*/api/v1/projects/${projectId}/protocol`;
   const refusal = (code: string, clashes: ProtocolClash[]) =>
     HttpResponse.json(
-      {ok: false, error: {code, message: code, details: {base_version: latest, clashes}}},
+      {ok: false, error: {code, message: code, details: {base_version: latest + (stale ? 1 : 0), clashes}}},
       {status: 409},
     );
 
@@ -234,8 +291,16 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       requests.push({method: 'PATCH', path: 'protocol', body});
       if (fail === 'network') return HttpResponse.error();
       midSave?.();
+      const problems = refused(body.fields, apiSchemas.ProtocolFieldsWrite, ['body', 'fields']);
+      if (problems.length > 0) {
+        return HttpResponse.json(
+          {ok: false, error: {code: 'VALIDATION_ERROR', message: problems[0].msg, details: {errors: problems}}},
+          {status: 422},
+        );
+      }
+      recordOutside();
       const mine = flatten(body.fields);
-      const kept = Object.fromEntries(body.keep.map((clash) => [clash.key, canonical(clash.current)]));
+      const kept = Object.fromEntries(body.keep.map((clash) => [clash.key, canonical(clash.key, clash.current)]));
       // `_base_values`: a version at or below the latest is that snapshot; any other number is unknown.
       const base = body.base_version <= latest ? (snapshots.get(body.base_version) ?? null) : null;
       const {edits, clashes} = merge(mine, base, live, kept);
@@ -247,10 +312,12 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       const body = (await request.json()) as {base_version: number};
       requests.push({method: 'POST', path: `restore/${String(params.number)}`, body});
       midSave?.();
-      if (body.base_version !== latest) return refusal('STALE_VERSION', []);
       const target = snapshots.get(Number(params.number));
       if (!target) return HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'no'}}, {status: 404});
-      cut(structuredClone(target));
+      if (body.base_version !== latest + (stale ? 1 : 0)) return refusal('STALE_VERSION', []);
+      recordOutside();
+      // A restore that changes nothing cuts no version.
+      if (!same(target, live)) cut(structuredClone(target));
       return HttpResponse.json({ok: true, data: read()});
     }),
   ];
@@ -262,7 +329,14 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
     saves: () => requests.filter((entry) => entry.method === 'PATCH').map((entry) => entry.body as Record<string, unknown>),
     read,
     stored: (key: ProtocolFieldKey) => live[key],
+    /** A colleague or an agent saving through prumo: cuts a version. */
     externalWrite: (values: Flat) => cut(values),
+    /** A change made outside prumo (SQL): no version, and the page's `base_version` becomes `latest + 1`. */
+    outsideWrite: (values: Flat) => {
+      live = {...live, ...values};
+      stale = true;
+    },
+    versions: () => latest,
     /** The next GET answers what is stored now, but only after `release()`. */
     holdGets() {
       let release!: () => void;

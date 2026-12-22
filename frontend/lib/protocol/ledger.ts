@@ -9,7 +9,9 @@
  */
 import {
   applyEdits,
+  editsOf,
   fieldsOf,
+  isFieldKey,
   readValue,
   sameValue,
   type Edits,
@@ -38,9 +40,33 @@ export const newLedger = (read: ProtocolRead): Ledger => ({read, clashes: [], ke
 
 const keys = (edits: Edits): ProtocolFieldKey[] => Object.keys(edits) as ProtocolFieldKey[];
 
+/**
+ * What the form holds that is not stored: the leaves that differ from the read, plus every field in
+ * a clash or kept (whatever its value: choosing over a stored text is an edit even when the text is
+ * the one the page was read with), plus every field `sent` by a write in flight whose form value is
+ * no longer what was sent (an undo is an edit measured against the newer read).
+ */
+export function editsIn(values: ProtocolDocument, ledger: Ledger, sent?: Edits): Edits {
+  const edits = editsOf(values, ledger.read);
+  for (const {key} of [...ledger.clashes, ...ledger.kept]) {
+    if (isFieldKey(key)) edits[key] = readValue(values, key);
+  }
+  if (sent) {
+    for (const key of keys(sent)) {
+      const mine = readValue(values, key);
+      if (!sameValue(mine, sent[key] as FieldValue, key)) edits[key] = mine;
+    }
+  }
+  return edits;
+}
+
+const sameRead = (a: ProtocolRead, b: ProtocolRead): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 /** A background read: taken only when nothing is edited and it is not older than the one in use. */
 export function adopt(ledger: Ledger, read: ProtocolRead, edits: Edits): Ledger {
   if (keys(edits).length > 0 || read.base_version < ledger.read.base_version) return ledger;
+  const clean = ledger.clashes.length === 0 && ledger.kept.length === 0 && ledger.refused === null;
+  if (clean && sameRead(read, ledger.read)) return ledger;
   return {...newLedger(read), started: ledger.started};
 }
 
@@ -57,28 +83,37 @@ export function keep(ledger: Ledger): Ledger {
 }
 
 interface Change {
-  /** Set after a save or restore, absent for Load latest. */
+  /** Set after a save or restore: what that request carried. Absent for Load latest. */
   sent?: Edits;
+  /** Load latest: what was edited when it was clicked; a clashed field typed in since is asked about again. */
+  asked?: Edits;
+  /** Load latest keeping my value for these (they were chosen with Keep mine): they are not given up. */
+  mine?: ProtocolFieldKey[];
 }
 
-function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent}: Change): {ledger: Ledger; values: ProtocolDocument} {
+function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked, mine = []}: Change) {
   const waiting = new Set(ledger.clashes.map((clash) => clash.key as ProtocolFieldKey));
   const survivors: Edits = {};
   const clashes: ProtocolClash[] = [];
   for (const key of keys(edits)) {
-    const mine = edits[key] as FieldValue;
+    const value = edits[key] as FieldValue;
     const now = readValue(read.document, key);
-    if (sameValue(mine, now)) continue;
+    if (sameValue(value, now, key)) continue;
+    let again = false;
     if (sent) {
-      if (key in sent && sameValue(mine, sent[key] as FieldValue)) continue;
-    } else if (waiting.has(key)) continue; // Load latest on a clash: theirs is taken
-    survivors[key] = mine;
+      if (key in sent && sameValue(value, sent[key] as FieldValue, key)) continue;
+    } else if (waiting.has(key) && !mine.includes(key)) {
+      // Load latest on a clash: theirs is taken, unless the text was typed after the click.
+      if (!asked || !(key in asked) || sameValue(value, asked[key] as FieldValue, key)) continue;
+      again = true;
+    }
+    survivors[key] = value;
     // What the user last saw stored under this text: what was sent, what was kept over, or the old read.
     const seen =
       sent && key in sent
         ? (sent[key] as FieldValue)
         : (ledger.kept.find((entry) => entry.key === key)?.current ?? readValue(ledger.read.document, key));
-    if (!sameValue(seen, now)) clashes.push({key, current: now});
+    if (again || !sameValue(seen, now, key)) clashes.push({key, current: now});
   }
   return {
     ledger: {...ledger, read, clashes, kept: [], refused: null},
@@ -92,8 +127,8 @@ export function settle(ledger: Ledger, edits: Edits, read: ProtocolRead, sent: E
 }
 
 /** Load latest: theirs for every waiting clash; any other edit over a value that moved becomes a clash. */
-export function rebase(ledger: Ledger, edits: Edits, read: ProtocolRead) {
-  return carry(ledger, edits, read, {});
+export function rebase(ledger: Ledger, edits: Edits, read: ProtocolRead, change: Omit<Change, 'sent'> = {}) {
+  return carry(ledger, edits, read, change);
 }
 
 /** The body of a save. The base is that of the read the form stands on, whatever a refusal said. */

@@ -124,6 +124,7 @@ export const protocolFields = {
     noNullCharacter: 'Remove the null character (U+0000)',
     saveFailed: 'Could not save the protocol',
     restoreFailed: 'Could not restore this version',
+    restoreReloadFailed: 'The protocol changed and could not be reloaded',
 } as const;
 
 export type ProtocolFieldsCopyKey = keyof typeof protocolFields;

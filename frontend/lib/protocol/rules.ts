@@ -16,13 +16,11 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 
-/** A field the API gives no bound takes this many characters. */
-export const UNBOUNDED_TEXT = 100_000;
-
 interface ListBound {
   /** Most items; none when the API declares none. */
   items?: number;
-  item: number;
+  /** Most characters in an item; none when the API declares none. */
+  item?: number;
 }
 
 const TEXT: Partial<Record<ProtocolFieldKey, number>> = {
@@ -73,7 +71,7 @@ const LISTS: Partial<Record<ProtocolFieldKey, ListBound>> = {
   'eligibility_criteria.exclusion': {items: 50, item: 500},
   'study_design.types': {items: 30, item: 100},
   'protocol_metadata.databases': {items: 50, item: 120},
-  review_keywords: {item: UNBOUNDED_TEXT},
+  review_keywords: {},
 };
 for (const slot of ['population', 'index_models', 'comparator_models', 'outcomes', 'timing', 'setting_and_intended_use']) {
   LISTS[`picots.${slot}.inclusion` as ProtocolFieldKey] = {items: 50, item: 500};
@@ -85,11 +83,9 @@ const fill = (key: 'limitCharacters' | 'limitItems' | 'limitItemCharacters', n: 
 
 const hasNul = (value: string): boolean => value.includes('\u0000');
 
-function textRule(max: number): z.ZodType {
-  return z
-    .string()
-    .max(max, fill('limitCharacters', max))
-    .refine((value) => !hasNul(value), t('protocolFields', 'noNullCharacter'));
+function textRule(max?: number): z.ZodType {
+  const text = max === undefined ? z.string() : z.string().max(max, fill('limitCharacters', max));
+  return text.refine((value) => !hasNul(value), t('protocolFields', 'noNullCharacter'));
 }
 
 // The bounds are checks on the list, not on its items, so the message lands on the field.
@@ -97,7 +93,7 @@ function listRule({items, item}: ListBound): z.ZodType {
   return z.array(z.string()).superRefine((list, ctx) => {
     const kept = list.filter((entry) => entry.trim());
     if (items !== undefined && kept.length > items) ctx.addIssue({code: 'custom', message: fill('limitItems', items)});
-    if (kept.some((entry) => entry.length > item)) {
+    if (item !== undefined && kept.some((entry) => entry.length > item)) {
       ctx.addIssue({code: 'custom', message: fill('limitItemCharacters', item)});
     }
     if (kept.some(hasNul)) ctx.addIssue({code: 'custom', message: t('protocolFields', 'noNullCharacter')});
@@ -108,7 +104,7 @@ function ruleOf(key: ProtocolFieldKey): z.ZodType {
   switch (PROTOCOL_FIELDS[key].control) {
     case 'tags':
     case 'criteria':
-      return listRule(LISTS[key] ?? {item: UNBOUNDED_TEXT});
+      return listRule(LISTS[key] ?? {});
     case 'switch':
       return z.boolean();
     case 'stage':
@@ -116,7 +112,7 @@ function ruleOf(key: ProtocolFieldKey): z.ZodType {
     case 'reviewType':
       return z.string().nullable();
     default:
-      return textRule(TEXT[key] ?? UNBOUNDED_TEXT);
+      return textRule(TEXT[key]);
   }
 }
 

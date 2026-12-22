@@ -2,10 +2,9 @@
  * The page's one state against a fake server that merges by the same rule as the real one
  * (`createProtocolServer`): a wrong base or a missing `keep` fails here, it is not answered by a canned reply.
  */
-import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, renderHook, waitFor} from '@testing-library/react';
+import {focusManager, onlineManager} from '@tanstack/react-query';
+import {act, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import type {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -16,53 +15,13 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
 
-import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
-import {useProtocolField} from '@/hooks/protocol/useProtocolField';
-import {isDirty, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {runsKeys} from '@/hooks/runs/types';
 import {projectKeys} from '@/lib/query-keys';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {createProtocolServer} from '@/test/helpers/protocolFixtures';
+import {COND, FUNDING, ROUTE, setup, TITLE, type} from '@/test/helpers/protocolHook';
 import {server} from '../mocks/server';
-
-const TITLE = 'review_title';
-const COND = 'condition_studied';
-const FUNDING = 'protocol_metadata.funding';
-const ROUTE = '*/api/v1/projects/p1/protocol';
-
-function setup(initial: Parameters<typeof createProtocolServer>[0] = {}) {
-  const fake = createProtocolServer(initial);
-  server.use(...fake.handlers);
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  const first = fake.read();
-  queryClient.setQueryData(protocolKeys.document('p1'), first);
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-  const wrapper = ({children}: {children: ReactNode}) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  );
-  const hook = renderHook(
-    () => {
-      const doc = useProtocolDocument('p1', first);
-      return {
-        doc,
-        title: useProtocolField<string>(doc, TITLE),
-        cond: useProtocolField<string>(doc, COND),
-        funding: useProtocolField<string>(doc, FUNDING),
-        keywords: useProtocolField<string[]>(doc, 'review_keywords'),
-        dirty: useProtocolFact(doc, isDirty),
-        clashKeys: useProtocolFact(doc, openClashKeys),
-      };
-    },
-    {wrapper},
-  );
-  return {fake, queryClient, invalidate, ...hook};
-}
-
-type Hook = ReturnType<typeof setup>;
-const type = (h: Hook, field: 'title' | 'cond' | 'funding', text: string) =>
-  act(() => h.result.current[field].setValue(text));
 
 describe('useProtocolDocument', () => {
   beforeEach(() => {
@@ -70,6 +29,7 @@ describe('useProtocolDocument', () => {
   });
   afterEach(() => {
     focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
   });
 
   it('sends only the edited leaves with the base of the read', async () => {

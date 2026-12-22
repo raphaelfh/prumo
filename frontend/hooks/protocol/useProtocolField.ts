@@ -21,13 +21,15 @@ export function useProtocolField<V extends FieldValue>(
 ): ProtocolFieldState<V> {
   const {field, fieldState} = useController({control: doc.form.control, name: key, exact: true});
   const value = field.value as V;
-  const edited = !sameValue(value, readValue(doc.ledger.read.document, key));
+  const {ledger} = doc;
+  const chosen = [...ledger.clashes, ...ledger.kept].some((entry) => entry.key === key);
+  const edited = chosen || !sameValue(value, readValue(ledger.read.document, key), key);
   return {
     value,
     setValue: (next) => field.onChange(next),
     onBlur: field.onBlur,
     edited,
-    aiDraft: !edited && doc.ledger.read.ai_fields.includes(key),
+    aiDraft: !edited && ledger.read.ai_fields.includes(key),
     error: fieldState.error?.message,
   };
 }

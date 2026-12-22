@@ -8,13 +8,14 @@ import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
-  editsOf,
+  readValue,
+  sameValue,
   type Edits,
   type ProtocolDocument,
   type ProtocolFieldKey,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
-import {adopt, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
+import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
 import {protocolResolver} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
@@ -44,12 +45,14 @@ export function useProtocolRead(projectId: string): UseQueryResult<ProtocolRead,
   return useQuery<ProtocolRead, Error>({...readOptions(projectId), refetchOnMount: 'always'});
 }
 
-export type SaveOutcome = 'saved' | 'clash' | 'invalid' | 'failed';
+/** `busy`: another operation was in flight, nothing was sent. */
+export type SaveOutcome = 'saved' | 'clash' | 'invalid' | 'failed' | 'busy';
 
 export interface ProtocolDocumentApi {
   projectId: string;
   form: UseFormReturn<ProtocolDocument, {read: ProtocolRead}>;
   ledger: Ledger;
+  /** A save, Keep mine, Load latest or restore is in flight; the page disables its buttons on it. */
   saving: boolean;
   validate(): Promise<boolean>;
   save(note: string): Promise<SaveOutcome>;
@@ -57,12 +60,17 @@ export interface ProtocolDocumentApi {
   loadLatest(): Promise<boolean>;
   discard(): void;
   start(question: string): void;
-  restore(number: number): Promise<'restored' | 'stale' | 'failed'>;
+  restore(number: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
 }
 
 /**
- * The one state of the page, mounted once the read exists. The form holds the text; the ledger
- * (changes on load, save, refusal and choice, never on a keystroke) holds the read it stands on.
+ * The one state of the page, mounted once the read exists, and with `key={projectId}`: the form and
+ * the ledger belong to one project and are never reused for another.
+ *
+ * The form holds the text; the ledger (changes on load, save, refusal and choice, never on a
+ * keystroke) holds the read it stands on. One operation runs at a time: save, Keep mine, Load latest
+ * and restore share one guard, set before the first await. While one runs no background read is
+ * taken; a newer one is taken when it ends, or when the edits become empty.
  */
 export function useProtocolDocument(projectId: string, initial: ProtocolRead): ProtocolDocumentApi {
   const queryClient = useQueryClient();
@@ -81,59 +89,106 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     context: {read: ledger.read},
   });
 
-  const edits = (): Edits => editsOf(form.getValues(), latest.current.read);
+  const edits = (sent?: Edits): Edits => editsIn(form.getValues(), latest.current, sent);
   const commit = (next: Ledger) => {
     latest.current = next;
     setLedger(next);
   };
+  const documentKey = protocolKeys.document(projectId);
 
-  // A newer read (an agent's write, a colleague's save) reaches the form only when nothing is edited.
+  // A newer read (an agent's write, a colleague's save) reaches the form only when nothing is edited
+  // and no operation is in flight; it is looked at again when either stops being true.
+  const adoptNewest = () => {
+    if (busy.current) return;
+    const newest = queryClient.getQueryData<ProtocolRead>(documentKey);
+    if (!newest || newest === latest.current.read) return;
+    const next = adopt(latest.current, newest, edits());
+    if (next === latest.current) return;
+    latest.current = next;
+    form.reset(next.read.document);
+    setLedger(next);
+  };
   const {data} = useQuery<ProtocolRead, Error>({...readOptions(projectId), refetchOnMount: false});
   useEffect(() => {
-    if (!data || data === latest.current.read) return;
-    const next = adopt(latest.current, data, editsOf(form.getValues(), latest.current.read));
-    if (next === latest.current) return;
-    form.reset(next.read.document);
-    latest.current = next;
-    setLedger(next);
-  }, [data, form]);
+    if (data) adoptNewest();
+  }, [data, adoptNewest]);
+  useEffect(
+    () => form.subscribe({formState: {values: true}, callback: () => adoptNewest()}),
+    [form, adoptNewest],
+  );
 
-  /** A write answered: the read it returned becomes the base, edits typed meanwhile survive or clash. */
-  const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
-    await queryClient.cancelQueries({queryKey: protocolKeys.document(projectId)});
-    queryClient.setQueryData(protocolKeys.document(projectId), read);
-    const settled = settle(latest.current, edits(), read, sent);
-    form.reset(settled.values);
-    commit(settled.ledger);
-    await invalidateProtocol(queryClient, projectId, userId);
+  /** One operation at a time. Nothing in `operation` throws: services return results. */
+  const exclusive = async <T,>(refusedAs: T, operation: () => Promise<T>): Promise<T> => {
+    if (busy.current) return refusedAs;
+    busy.current = true;
+    setSaving(true);
+    const result = await operation();
+    busy.current = false;
+    setSaving(false);
+    adoptNewest();
+    return result;
   };
 
-  const loadLatest = async (): Promise<boolean> => {
-    await queryClient.cancelQueries({queryKey: protocolKeys.document(projectId)});
-    const read = await queryClient.fetchQuery(readOptions(projectId)).catch(() => null);
+  /** A write answered: the read it returned becomes the base; edits typed meanwhile survive or clash. */
+  const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
+    await queryClient.cancelQueries({queryKey: documentKey});
+    if (read.base_version < latest.current.read.base_version) return;
+    queryClient.setQueryData(documentKey, read);
+    const settled = settle(latest.current, edits(sent), read, sent);
+    form.reset(settled.values);
+    commit(settled.ledger);
+    // The other views refetch in the background: the save is done without waiting for them.
+    void invalidateProtocol(queryClient, projectId, userId);
+  };
+
+  /** The stored protocol now, never an older one than the page shows. Null when it could not be read. */
+  const fetchFresh = async (): Promise<ProtocolRead | null> => {
+    await queryClient.cancelQueries({queryKey: documentKey});
+    const result = await fetchProtocol(projectId);
+    if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
+    queryClient.setQueryData(documentKey, result.data);
+    return result.data;
+  };
+
+  const reload = async (asked: Edits): Promise<boolean> => {
+    const read = await fetchFresh();
     if (!read) return false;
-    const rebased = rebase(latest.current, edits(), read);
+    const rebased = rebase(latest.current, edits(), read, {asked});
     form.reset(rebased.values);
     commit(rebased.ledger);
     return true;
   };
 
-  const send = async (note: string): Promise<SaveOutcome> => {
-    if (busy.current) return 'failed';
-    if (openClashKeys(edits(), latest.current) !== '') return 'clash';
-    const sent = edits();
+  const transmit = async (note: string): Promise<SaveOutcome> => {
+    let sent = edits();
+    if (openClashKeys(sent, latest.current) !== '') return 'clash';
     if (!(await form.trigger())) return 'invalid';
-    busy.current = true;
-    setSaving(true);
-    const result = await saveProtocol(projectId, saveBody(latest.current, sent, note));
-    busy.current = false;
-    setSaving(false);
+    const chosen = latest.current.kept.map((entry) => entry.key as ProtocolFieldKey);
+    // A kept field put back to the text the page was read with: the server skips a value equal to the
+    // base it is sent, so the page takes the newer read first, keeping its value, and saves from there.
+    const needsNewBase = chosen.some(
+      (key) => key in sent && sameValue(sent[key] as never, readValue(latest.current.read.document, key), key),
+    );
+    if (needsNewBase) {
+      const read = await fetchFresh();
+      if (!read) {
+        toast.error(t('protocolFields', 'saveFailed'));
+        return 'failed';
+      }
+      const rebased = rebase(latest.current, edits(), read, {mine: chosen});
+      form.reset(rebased.values);
+      commit(rebased.ledger);
+      if (rebased.ledger.clashes.length > 0) return 'clash';
+      sent = edits();
+    }
+    const ledgerSent = latest.current;
+    const result = await saveProtocol(projectId, saveBody(ledgerSent, sent, note));
     if (result.ok) {
       await land(result.data, sent);
       return 'saved';
     }
     const clashes = clashesOf(result.error);
-    if (clashes) {
+    if (clashes && clashes.length > 0) {
       commit(refuse(latest.current, clashes, note));
       return 'clash';
     }
@@ -150,35 +205,38 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return 'failed';
   };
 
-  const restore = async (number: number): Promise<'restored' | 'stale' | 'failed'> => {
-    if (busy.current) return 'failed';
-    busy.current = true;
-    setSaving(true);
-    const result = await restoreProtocolVersion(projectId, number, latest.current.read.base_version);
-    busy.current = false;
-    setSaving(false);
-    if (result.ok) {
-      await land(result.data, {});
-      return 'restored';
-    }
-    if (isStale(result.error)) {
-      await loadLatest();
-      return 'stale';
-    }
-    toast.error(t('protocolFields', 'restoreFailed'));
-    return 'failed';
-  };
+  const save = (note: string) => exclusive<SaveOutcome>('busy', () => transmit(note));
 
-  const keepMine = async (): Promise<SaveOutcome | 'kept'> => {
-    const refused = latest.current.refused;
-    commit(keep(latest.current));
-    // A clash the page found itself only settles the choice: nobody pressed Save for that text.
-    return refused ? send(refused.note) : 'kept';
-  };
+  const keepMine = () =>
+    exclusive<SaveOutcome | 'kept'>('busy', async () => {
+      const refused = latest.current.refused;
+      commit(keep(latest.current));
+      // A clash the page found itself only settles the choice: nobody pressed Save for that text.
+      return refused ? transmit(refused.note) : 'kept';
+    });
+
+  const loadLatest = () => exclusive(false, () => reload(edits()));
+
+  const restore = (number: number) =>
+    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', async () => {
+      const asked = edits();
+      const result = await restoreProtocolVersion(projectId, number, latest.current.read.base_version);
+      if (result.ok) {
+        await land(result.data, {});
+        return 'restored';
+      }
+      if (isStale(result.error)) {
+        if (!(await reload(asked))) toast.error(t('protocolFields', 'restoreReloadFailed'));
+        return 'stale';
+      }
+      toast.error(t('protocolFields', 'restoreFailed'));
+      return 'failed';
+    });
 
   const discard = () => {
+    if (busy.current) return;
     const cleared: Ledger = {...latest.current, clashes: [], kept: [], refused: null};
-    const newest = queryClient.getQueryData<ProtocolRead>(protocolKeys.document(projectId));
+    const newest = queryClient.getQueryData<ProtocolRead>(documentKey);
     const next = newest ? adopt(cleared, newest, {}) : cleared;
     form.reset(next.read.document);
     commit(next);
@@ -195,7 +253,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     ledger,
     saving,
     validate: () => form.trigger(),
-    save: send,
+    save,
     keepMine,
     loadLatest,
     discard,

@@ -6,7 +6,7 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, PROTOCOL_FIELDS, type ProtocolDocument, type ProtocolFieldKey, type ProtocolRead} from './fields';
-import {PROTOCOL_RULES, protocolResolver, UNBOUNDED_TEXT} from './rules';
+import {PROTOCOL_RULES, protocolResolver} from './rules';
 
 type Node = {
   $ref?: string;
@@ -41,17 +41,19 @@ describe('protocol rules', () => {
     );
     expect(lists.length + texts.length).toBe(63);
     for (const key of texts) {
-      const max = declared(key).maxLength ?? UNBOUNDED_TEXT;
-      expect(PROTOCOL_RULES[key].safeParse('x'.repeat(max)).success, key).toBe(true);
-      expect(PROTOCOL_RULES[key].safeParse('x'.repeat(max + 1)).success, key).toBe(false);
+      const max = declared(key).maxLength;
+      // no bound declared, no bound here
+      const longest = max ?? 300_000;
+      expect(PROTOCOL_RULES[key].safeParse('x'.repeat(longest)).success, key).toBe(true);
+      if (max !== undefined) expect(PROTOCOL_RULES[key].safeParse('x'.repeat(max + 1)).success, key).toBe(false);
       expect(PROTOCOL_RULES[key].safeParse(`a\u0000b`).success, key).toBe(false);
     }
     for (const key of lists) {
       const node = declared(key);
-      const item = node.items?.maxLength ?? UNBOUNDED_TEXT;
+      const item = node.items?.maxLength;
       const rule = PROTOCOL_RULES[key];
-      expect(rule.safeParse(['x'.repeat(item)]).success, key).toBe(true);
-      expect(rule.safeParse(['x'.repeat(item + 1)]).success, key).toBe(false);
+      expect(rule.safeParse(['x'.repeat(item ?? 300_000)]).success, key).toBe(true);
+      if (item !== undefined) expect(rule.safeParse(['x'.repeat(item + 1)]).success, key).toBe(false);
       if (node.maxItems) {
         expect(rule.safeParse(Array.from({length: node.maxItems}, () => 'a')).success, key).toBe(true);
         expect(rule.safeParse(Array.from({length: node.maxItems + 1}, () => 'a')).success, key).toBe(false);
