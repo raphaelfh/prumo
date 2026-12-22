@@ -24,6 +24,7 @@ export const layout = {
     sectionReview: 'Review',
     sectionWorkspace: 'Workspace',
     navOverview: 'Overview',
+    navPlanning: 'Planning & Protocol',
     navProtocol: 'Protocol',
     navArticles: 'Articles',
     navScreening: 'Screening',
@@ -31,6 +32,12 @@ export const layout = {
     navQualityAssessment: 'Quality assessment',
     navReporting: 'Reporting',
     navSettings: 'Configuration',
+
+    // Leaving a page that holds unsaved edits
+    leaveTitle: 'Leave without saving?',
+    leaveBody: 'Your unsaved edits will be lost.',
+    leaveStay: 'Keep editing',
+    leaveConfirm: 'Leave without saving',
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',

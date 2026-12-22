@@ -5,7 +5,7 @@
  * project rail, so an empty render cannot pass either group vacuously.
  */
 import {describe, expect, it, vi} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 import {SidebarProvider} from '@/contexts/SidebarContext';
@@ -82,6 +82,14 @@ describe('ProjectSidebar', () => {
     renderSidebar('p1', '/projects/p1?tab=articles');
     await userEvent.click(screen.getByRole('button', {name: 'navDataExtraction'}));
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=extraction');
+  });
+
+  it('renders the group as a labelled group without a button of its own', () => {
+    renderSidebar('p1', '/projects/p1?tab=protocol');
+
+    const group = screen.getByRole('group', {name: 'navPlanning'});
+    expect(within(group).getByRole('button', {name: 'navProtocol'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'navPlanning'})).toBeNull();
   });
 
   it('navigates a workspace destination by writing the URL', async () => {

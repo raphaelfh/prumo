@@ -20,14 +20,16 @@
  * 280 / 240 / 400 / 150).
  */
 import React from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation} from 'react-router';
 import {ResizablePanel} from '@/components/ui/resizable-panel';
 import {SidebarHeader} from './SidebarHeader';
 import {SidebarBrandHeader} from './SidebarBrandHeader';
 import {SidebarSection} from './SidebarSection';
 import {SidebarNavItem} from './SidebarNavItem';
+import {SidebarNavNest} from './SidebarNavNest';
 import {SidebarFooter} from './SidebarFooter';
-import {deriveSidebarNav} from './sidebarConfig';
+import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -51,7 +53,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
   className,
 }) => {
   const {sidebarCollapsed, toggleSidebar} = useSidebar();
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const {pathname} = useLocation();
   const groups = deriveSidebarNav({projectId, activeTab, pathname});
 
@@ -81,16 +83,25 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
         <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
           {groups.map((group) => (
             <SidebarSection key={group.title} title={group.title}>
-              {group.items.map((item) => (
-                <SidebarNavItem
-                  key={item.id}
-                  icon={item.icon}
-                  label={item.label}
-                  shortcut={item.shortcut}
-                  active={item.active}
-                  onClick={() => navigate(item.path)}
-                />
-              ))}
+              {group.items.map((item) => {
+                const renderItem = (entry: SidebarNavEntry) => (
+                  <SidebarNavItem
+                    key={entry.id}
+                    icon={entry.icon}
+                    label={entry.label}
+                    shortcut={entry.shortcut}
+                    active={entry.active}
+                    onClick={() => navigate(entry.path)}
+                  />
+                );
+                return isNestEntry(item) ? (
+                  <SidebarNavNest key={item.id} label={item.label} icon={item.icon}>
+                    {item.children.map(renderItem)}
+                  </SidebarNavNest>
+                ) : (
+                  renderItem(item)
+                );
+              })}
             </SidebarSection>
           ))}
         </nav>

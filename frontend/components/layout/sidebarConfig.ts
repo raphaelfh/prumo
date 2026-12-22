@@ -11,6 +11,7 @@ import {
     Folder,
     LayoutDashboard,
     ListChecks,
+    NotebookPen,
     Settings,
     ShieldCheck,
 } from 'lucide-react';
@@ -34,9 +35,20 @@ export interface SidebarNavItem {
     shortcut: string;
 }
 
+/**
+ * A labelled, always-open group of items inside a section. It owns no route,
+ * no shortcut and no state: only its children can be active.
+ */
+export interface SidebarNavNestConfig {
+    nest: 'planning';
+    label: string;
+    icon: LucideIcon;
+    items: SidebarNavItem[];
+}
+
 export interface SidebarSection {
     title: string;
-    items: SidebarNavItem[];
+    items: Array<SidebarNavItem | SidebarNavNestConfig>;
 }
 
 export const sidebarSections: SidebarSection[] = [
@@ -44,7 +56,12 @@ export const sidebarSections: SidebarSection[] = [
         title: t('layout', 'sectionProject'),
         items: [
             {id: 'overview', label: t('layout', 'navOverview'), icon: LayoutDashboard, shortcut: 'O'},
-            {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
+            {
+                nest: 'planning',
+                label: t('layout', 'navPlanning'),
+                icon: NotebookPen,
+                items: [{id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'}],
+            },
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
         ],
     },
@@ -61,7 +78,9 @@ export const sidebarSections: SidebarSection[] = [
 ];
 
 /** Flat list of items for shortcut wiring. */
-export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) => s.items);
+export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) =>
+    s.items.flatMap((item) => ('nest' in item ? item.items : [item])),
+);
 
 /** Map tab id -> display label for Topbar and other consumers. */
 export const tabIdToLabel: Record<string, string> = {
@@ -98,7 +117,7 @@ const workspaceNavItems: WorkspaceNavItem[] = [
 ];
 
 /** One rendered nav item, already resolved to a destination and a state. */
-interface SidebarNavEntry {
+export interface SidebarNavEntry {
     id: string;
     label: string;
     icon: LucideIcon;
@@ -109,9 +128,21 @@ interface SidebarNavEntry {
     active: boolean;
 }
 
+/** A nested group, already resolved: no path and no state of its own, only children. */
+interface SidebarNavNestEntry {
+    id: string;
+    label: string;
+    icon: LucideIcon;
+    children: SidebarNavEntry[];
+}
+
 export interface SidebarNavGroup {
     title: string;
-    items: SidebarNavEntry[];
+    items: Array<SidebarNavEntry | SidebarNavNestEntry>;
+}
+
+export function isNestEntry(item: SidebarNavEntry | SidebarNavNestEntry): item is SidebarNavNestEntry {
+    return 'children' in item;
 }
 
 /**
@@ -152,15 +183,21 @@ export function deriveSidebarNav({
         ];
     }
 
+    const entry = (item: SidebarNavItem): SidebarNavEntry => ({
+        id: item.id,
+        label: item.label,
+        icon: item.icon,
+        shortcut: item.shortcut,
+        path: `/projects/${projectId}?tab=${item.id}`,
+        active: activeTab === item.id,
+    });
+
     return sidebarSections.map((section) => ({
         title: section.title,
-        items: section.items.map((item) => ({
-            id: item.id,
-            label: item.label,
-            icon: item.icon,
-            shortcut: item.shortcut,
-            path: `/projects/${projectId}?tab=${item.id}`,
-            active: activeTab === item.id,
-        })),
+        items: section.items.map((item) =>
+            'nest' in item
+                ? {id: item.nest, label: item.label, icon: item.icon, children: item.items.map(entry)}
+                : entry(item),
+        ),
     }));
 }

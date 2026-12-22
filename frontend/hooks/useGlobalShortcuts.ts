@@ -4,10 +4,13 @@
  */
 import {useNavigate} from 'react-router';
 import {useKeyboardShortcuts, type Binding} from './useKeyboardShortcuts';
+import {useGuardedAction, useGuardedNavigate} from './useLeaveGuard';
 import {useAuth} from '@/contexts/AuthContext';
 
 export function useGlobalShortcuts(): void {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
+  const plainNavigate = useNavigate();
+  const guardedAction = useGuardedAction();
   const {signOut} = useAuth();
 
   const bindings: Binding[] = [
@@ -17,12 +20,14 @@ export function useGlobalShortcuts(): void {
       key: 'q',
       mod: true,
       shift: true,
-      handler: () => {
-        void (async () => {
-          await signOut();
-          navigate('/auth');
-        })();
-      },
+      // The whole action waits for the answer: the session must not end before it.
+      handler: () =>
+        guardedAction(() => {
+          void (async () => {
+            await signOut();
+            plainNavigate('/auth');
+          })();
+        }),
       allowInInputs: true,
     },
   ];

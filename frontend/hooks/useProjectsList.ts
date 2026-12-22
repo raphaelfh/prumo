@@ -13,7 +13,7 @@
  * renders them (`SidebarHeader`). Error swallowing is a named recurring
  * incident class in this repo (`code-review` checklist).
  */
-import {useNavigate} from 'react-router';
+import {useGuardedNavigate} from './useLeaveGuard';
 import {useProjectsQuery} from './useProjectsQuery';
 import type {ProjectListItem} from '@/types/project';
 
@@ -28,7 +28,7 @@ interface UseProjectsListReturn {
 }
 
 export const useProjectsList = (): UseProjectsListReturn => {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const {data, isLoading, isError, refetch} = useProjectsQuery();
   const projects = (data ?? []).filter((project) => project.is_active);
 

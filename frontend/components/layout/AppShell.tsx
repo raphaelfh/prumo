@@ -16,6 +16,7 @@ import {Outlet} from 'react-router';
 import {Topbar} from '@/components/navigation';
 import {ProjectSidebar} from './ProjectSidebar';
 import {MobileSidebar} from './MobileSidebar';
+import {LeaveGuardDialog} from './LeaveGuardDialog';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import {useShellLocation} from '@/hooks/useShellLocation';
@@ -71,6 +72,7 @@ export const AppShell: React.FC = () => {
             <Outlet />
           </main>
         </div>
+        <LeaveGuardDialog />
       </div>
     </HeaderActionsProvider>
   );
