@@ -11,6 +11,7 @@ import type {components} from '@/types/api/schema';
 
 export type ProtocolDocument = components['schemas']['ProtocolDocument'];
 export type ProtocolRead = components['schemas']['ProtocolRead'];
+export type ProtocolVersionRead = components['schemas']['ProtocolVersionRead'];
 export type ProtocolNeed = components['schemas']['ProtocolNeed'];
 export type ProtocolClash = components['schemas']['ProtocolClash'];
 export type ProtocolSave = components['schemas']['ProtocolSave'];

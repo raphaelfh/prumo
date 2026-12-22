@@ -135,9 +135,18 @@ function Change({change}: {change: FieldChange}) {
 }
 
 /** What a save would store: per changed field, the text taken out and the text put in. */
-export function ChangeList({changes, labels}: {changes: FieldChange[]; labels: Record<string, string>}) {
+export function ChangeList({
+  changes,
+  labels,
+  label = t('protocol', 'changesLabel'),
+}: {
+  changes: FieldChange[];
+  labels: Record<string, string>;
+  /** What the list is: a save, a version, a restore. */
+  label?: string;
+}) {
   return (
-    <ul aria-label={t('protocol', 'changesLabel')} className="space-y-3 text-[13px]">
+    <ul aria-label={label} className="space-y-3 text-[13px]">
       {changes.map((change) => (
         <li key={change.key} className="space-y-1">
           <p className="font-medium text-foreground">{fieldLabel(change.key, labels)}</p>
