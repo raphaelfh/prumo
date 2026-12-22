@@ -71,7 +71,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
   const heading = spec.slot && spec.control === 'prose' ? (
     <ElementLabel slot={spec.slot} label={label} htmlFor={id} />
   ) : fieldKey === 'study_design.types' ? (
-    <ElementLabel slot="designs" label={label} htmlFor={id} />
+    <ElementLabel label={label} htmlFor={id} />
   ) : (
     <Label htmlFor={id}>{label}</Label>
   );

@@ -21,7 +21,7 @@ export const protocol = {
     addCriterion: 'Add to {{label}}',
     addIncludeCriterion: 'Add include criterion',
     addExcludeCriterion: 'Add exclude criterion',
-    criterionOwner: 'to {{label}}',
+    criterionOwner: 'for {{label}}',
     previewTitle: 'What the AI is sent, as last saved',
     previewCounter: '{{n}} / {{max}}',
     previewLimit: 'Only the first 4,000 characters reach the AI.',

@@ -68,7 +68,7 @@ function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]
         const lists = own.filter((key) => key !== head);
         return (
           <div key={block.kind === 'slot' ? block.slot : 'general'} className="space-y-3">
-            {block.kind === 'general' && <ElementLabel slot="general" label={t('protocol', 'generalCriteria')} />}
+            {block.kind === 'general' && <ElementLabel label={t('protocol', 'generalCriteria')} />}
             {head && <ProtocolField doc={doc} fieldKey={head} />}
             <div className="border-l border-border/40 pl-4">
               <CriteriaPair doc={doc} includeKey={lists[0]} excludeKey={lists[1]} />

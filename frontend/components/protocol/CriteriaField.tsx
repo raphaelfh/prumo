@@ -1,4 +1,4 @@
-import {X} from 'lucide-react';
+import {Plus, X} from 'lucide-react';
 import {useState, type KeyboardEvent} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
@@ -151,10 +151,9 @@ export function CriteriaPair({
           setAdding(side);
         }}
       >
-        <span>
-          {`${t('protocol', side === 'include' ? 'addIncludeCriterion' : 'addExcludeCriterion')} `}
-          <span className="sr-only">{owner}</span>
-        </span>
+        <Plus aria-hidden="true" strokeWidth={1.5} />
+        <span aria-hidden="true">{t('protocolFields', side === 'include' ? 'inclusionLabel' : 'exclusionLabel')}</span>
+        <span className="sr-only">{`${t('protocol', side === 'include' ? 'addIncludeCriterion' : 'addExcludeCriterion')} ${owner}`}</span>
       </Button>
     );
   return (
@@ -162,7 +161,7 @@ export function CriteriaPair({
       <CriteriaField doc={doc} fieldKey={includeKey} adding={adding === 'include'} onAddingChange={(open) => setAdding(open ? 'include' : null)} />
       <CriteriaField doc={doc} fieldKey={excludeKey} adding={adding === 'exclude'} onAddingChange={(open) => setAdding(open ? 'exclude' : null)} />
       {canEdit && (
-        <div className="flex flex-wrap gap-x-2">
+        <div className="-ml-2.5 flex [@media(pointer:coarse)]:-ml-3.5">
           {button('include', includeKey)}
           {button('exclude', excludeKey)}
         </div>

@@ -167,7 +167,7 @@ describe('ProtocolDocument', () => {
 
   it('criteria are added, edited in place and removed', async () => {
     const {edits} = mount({'picots.population.inclusion': ['Adults', 'Children']});
-    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion for Population'}));
     const add = screen.getByLabelText('Population: Include');
     expect(add).toHaveFocus();
     expect(add).toHaveAttribute('placeholder', 'Include studies that…');
@@ -188,7 +188,7 @@ describe('ProtocolDocument', () => {
 
   it('an empty side shows no box, one button per side, side by side', () => {
     mount();
-    const population = screen.getAllByRole('button', {name: /^Add (include|exclude) criterion to Population$/});
+    const population = screen.getAllByRole('button', {name: /^Add (include|exclude) criterion for Population$/});
     expect(population).toHaveLength(2);
     expect(screen.queryByLabelText('Population: Include')).toBeNull();
     expect(screen.queryByLabelText('Population: Exclude')).toBeNull();
@@ -207,12 +207,12 @@ describe('ProtocolDocument', () => {
 
   it('leaving the add row empty closes it; leaving it with text keeps the text', async () => {
     const {edits} = mount();
-    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion for Population'}));
     await userEvent.tab();
     expect(screen.queryByLabelText('Population: Include')).toBeNull();
-    expect(screen.getByRole('button', {name: 'Add include criterion to Population'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add include criterion for Population'})).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: 'Add exclude criterion to Population'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add exclude criterion for Population'}));
     await userEvent.keyboard('Pregnant');
     await userEvent.tab();
     expect(edits()['picots.population.exclusion']).toEqual(['Pregnant']);
@@ -244,7 +244,7 @@ describe('ProtocolDocument', () => {
 
   it('every criterion row is linked to the list error', async () => {
     mount({'picots.population.inclusion': ['Adults', 'Children']});
-    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion to Population'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add include criterion for Population'}));
     await userEvent.keyboard(`${'x'.repeat(501)}`);
     await userEvent.tab();
     for (const row of [screen.getByDisplayValue('Adults'), screen.getByDisplayValue('Children'), screen.getByDisplayValue('x'.repeat(501))]) {
@@ -253,12 +253,29 @@ describe('ProtocolDocument', () => {
     }
   });
 
-  it('General criteria and Study designs carry the same chip as an element', () => {
+  it('General criteria and Study designs have the weight of an element label and no invented letter', () => {
     mount();
     const eligibility = within(region('Eligibility'));
-    for (const letter of ['P', 'G', 'D']) expect(eligibility.getAllByText(letter)[0]).toHaveAttribute('aria-hidden', 'true');
-    expect(eligibility.getByText('General criteria')).toBeInTheDocument();
+    const chips = eligibility.getAllByText(/^[A-Z]$/).map((chip) => chip.textContent);
+    expect(chips).toEqual(['P', 'I', 'C', 'O', 'T', 'S']);
+    const element = eligibility.getByText('Population');
+    for (const heading of [eligibility.getByText('General criteria'), eligibility.getByText('Study designs')]) {
+      expect(heading.className).toContain('text-[13px]');
+      expect(heading.className).toContain('font-medium');
+      expect(heading.parentElement?.className).toBe(element.parentElement?.className);
+    }
     expect(eligibility.getByLabelText('Study designs')).toBeInTheDocument();
+  });
+
+  it('the add buttons show a plus and one word, at every width, and keep the full name', () => {
+    mount();
+    const include = screen.getByRole('button', {name: 'Add include criterion for Population'});
+    expect(include).toHaveTextContent(/^IncludeAdd include criterion for Population$/);
+    expect(include.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(include.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent('Include');
+    expect(screen.getByRole('button', {name: 'Add exclude criterion for Population'})).toHaveTextContent(/^Exclude/);
+    expect(include.parentElement).toHaveClass('-ml-2.5', 'flex');
+    expect(include.parentElement).not.toHaveClass('flex-wrap');
   });
 
   it('shows chapters and the title by size, and no grip or minimum height on short answers', () => {
