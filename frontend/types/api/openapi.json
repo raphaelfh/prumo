@@ -3632,6 +3632,54 @@
         "title": "ApiResponse[ProjectOverviewRead]",
         "type": "object"
       },
+      "ApiResponse_ProtocolRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolRead]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -14159,6 +14207,73 @@
         "title": "ProposalRecordResponse",
         "type": "object"
       },
+      "ProtocolDocument": {
+        "description": "Every protocol field, each in canonical form.",
+        "properties": {
+          "condition_studied": {
+            "default": "",
+            "title": "Condition Studied",
+            "type": "string"
+          },
+          "eligibility_criteria": {
+            "$ref": "#/components/schemas/EligibilityCriteriaRead"
+          },
+          "picots": {
+            "$ref": "#/components/schemas/PicotsSlots"
+          },
+          "picots_enabled": {
+            "default": true,
+            "title": "Picots Enabled",
+            "type": "boolean"
+          },
+          "protocol_metadata": {
+            "$ref": "#/components/schemas/ProtocolMetadataRead"
+          },
+          "review_context": {
+            "default": "",
+            "title": "Review Context",
+            "type": "string"
+          },
+          "review_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Keywords",
+            "type": "array"
+          },
+          "review_rationale": {
+            "default": "",
+            "title": "Review Rationale",
+            "type": "string"
+          },
+          "review_title": {
+            "default": "",
+            "title": "Review Title",
+            "type": "string"
+          },
+          "review_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Type"
+          },
+          "search_strategy": {
+            "default": "",
+            "title": "Search Strategy",
+            "type": "string"
+          },
+          "study_design": {
+            "$ref": "#/components/schemas/StudyDesignRead"
+          }
+        },
+        "title": "ProtocolDocument",
+        "type": "object"
+      },
       "ProtocolMetadata": {
         "additionalProperties": false,
         "description": "PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).",
@@ -14395,6 +14510,277 @@
           }
         },
         "title": "ProtocolMetadata",
+        "type": "object"
+      },
+      "ProtocolMetadataRead": {
+        "description": "``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.",
+        "properties": {
+          "additional_info": {
+            "default": "",
+            "title": "Additional Info",
+            "type": "string"
+          },
+          "additional_outcomes": {
+            "default": "",
+            "title": "Additional Outcomes",
+            "type": "string"
+          },
+          "certainty": {
+            "default": "",
+            "title": "Certainty",
+            "type": "string"
+          },
+          "check_similar": {
+            "default": "",
+            "title": "Check Similar",
+            "type": "string"
+          },
+          "completion_date": {
+            "default": "",
+            "title": "Completion Date",
+            "type": "string"
+          },
+          "conflicts_of_interest": {
+            "default": "",
+            "title": "Conflicts Of Interest",
+            "type": "string"
+          },
+          "country": {
+            "default": "",
+            "title": "Country",
+            "type": "string"
+          },
+          "data_extraction_plan": {
+            "default": "",
+            "title": "Data Extraction Plan",
+            "type": "string"
+          },
+          "data_synthesis_strategy": {
+            "default": "",
+            "title": "Data Synthesis Strategy",
+            "type": "string"
+          },
+          "databases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "funding": {
+            "default": "",
+            "title": "Funding",
+            "type": "string"
+          },
+          "is_living_review": {
+            "default": false,
+            "title": "Is Living Review",
+            "type": "boolean"
+          },
+          "language_restrictions": {
+            "default": "",
+            "title": "Language Restrictions",
+            "type": "string"
+          },
+          "named_contact": {
+            "default": "",
+            "title": "Named Contact",
+            "type": "string"
+          },
+          "named_contact_email": {
+            "default": "",
+            "title": "Named Contact Email",
+            "type": "string"
+          },
+          "organisational_affiliation": {
+            "default": "",
+            "title": "Organisational Affiliation",
+            "type": "string"
+          },
+          "original_language_title": {
+            "default": "",
+            "title": "Original Language Title",
+            "type": "string"
+          },
+          "other_id_methods": {
+            "default": "",
+            "title": "Other Id Methods",
+            "type": "string"
+          },
+          "other_registration_details": {
+            "default": "",
+            "title": "Other Registration Details",
+            "type": "string"
+          },
+          "publication_plans": {
+            "default": "",
+            "title": "Publication Plans",
+            "type": "string"
+          },
+          "published_protocol_url": {
+            "default": "",
+            "title": "Published Protocol Url",
+            "type": "string"
+          },
+          "published_search_url": {
+            "default": "",
+            "title": "Published Search Url",
+            "type": "string"
+          },
+          "registration_id": {
+            "default": "",
+            "title": "Registration Id",
+            "type": "string"
+          },
+          "reporting_bias": {
+            "default": "",
+            "title": "Reporting Bias",
+            "type": "string"
+          },
+          "review_question": {
+            "default": "",
+            "title": "Review Question",
+            "type": "string"
+          },
+          "review_stage": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Review Stage",
+            "type": "object"
+          },
+          "review_status": {
+            "default": "",
+            "title": "Review Status",
+            "type": "string"
+          },
+          "rob_plan": {
+            "default": "",
+            "title": "Rob Plan",
+            "type": "string"
+          },
+          "same_author_existing_review": {
+            "default": "",
+            "title": "Same Author Existing Review",
+            "type": "string"
+          },
+          "screening_plan": {
+            "default": "",
+            "title": "Screening Plan",
+            "type": "string"
+          },
+          "search_date_from": {
+            "default": "",
+            "title": "Search Date From",
+            "type": "string"
+          },
+          "search_date_to": {
+            "default": "",
+            "title": "Search Date To",
+            "type": "string"
+          },
+          "start_date": {
+            "default": "",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "study_date_restrictions": {
+            "default": "",
+            "title": "Study Date Restrictions",
+            "type": "string"
+          },
+          "subgroups": {
+            "default": "",
+            "title": "Subgroups",
+            "type": "string"
+          },
+          "unpublished_studies": {
+            "default": "",
+            "title": "Unpublished Studies",
+            "type": "string"
+          }
+        },
+        "title": "ProtocolMetadataRead",
+        "type": "object"
+      },
+      "ProtocolRead": {
+        "description": "The protocol page in one read: the text, and what the page needs to draw it.",
+        "properties": {
+          "ai_fields": {
+            "description": "Fields whose text still comes from an AI and nobody has changed since.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Fields",
+            "type": "array"
+          },
+          "base_version": {
+            "description": "The number a save made now is checked against and cut as: the latest version when the stored text equals it, the next one when it was changed outside.",
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ProtocolDocument"
+          },
+          "is_empty": {
+            "description": "Nothing has been written to the protocol yet.",
+            "title": "Is Empty",
+            "type": "boolean"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The PICOTS slot labels for the review type.",
+            "title": "Labels",
+            "type": "object"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The review question the AI is given, or null.",
+            "title": "Preview"
+          },
+          "revision": {
+            "description": "The counter the AI context is checked against.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest saved version, or null before any.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "document",
+          "version",
+          "base_version",
+          "revision",
+          "can_edit",
+          "is_empty",
+          "ai_fields",
+          "labels",
+          "preview"
+        ],
+        "title": "ProtocolRead",
         "type": "object"
       },
       "ProviderRead": {
@@ -25372,6 +25758,58 @@
         "summary": "Get Prisma Counts",
         "tags": [
           "prisma"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol": {
+      "get": {
+        "description": "The protocol text, its version numbers, the AI marks, and whether the caller may edit.",
+        "operationId": "read_project_protocol_api_v1_projects__project_id__protocol_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Project Protocol",
+        "tags": [
+          "projects"
         ]
       }
     },

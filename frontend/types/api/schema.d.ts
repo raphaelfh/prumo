@@ -1388,6 +1388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Project Protocol
+         * @description The protocol text, its version numbers, the AI marks, and whether the caller may edit.
+         */
+        get: operations["read_project_protocol_api_v1_projects__project_id__protocol_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/quality/summary": {
         parameters: {
             query?: never;
@@ -3955,6 +3975,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Response data */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolRead] */
+        ApiResponse_ProtocolRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8453,6 +8490,50 @@ export interface components {
             source_user_id: string | null;
         };
         /**
+         * ProtocolDocument
+         * @description Every protocol field, each in canonical form.
+         */
+        ProtocolDocument: {
+            /**
+             * Condition Studied
+             * @default
+             */
+            condition_studied: string;
+            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
+            picots?: components["schemas"]["PicotsSlots"];
+            /**
+             * Picots Enabled
+             * @default true
+             */
+            picots_enabled: boolean;
+            protocol_metadata?: components["schemas"]["ProtocolMetadataRead"];
+            /**
+             * Review Context
+             * @default
+             */
+            review_context: string;
+            /** Review Keywords */
+            review_keywords?: string[];
+            /**
+             * Review Rationale
+             * @default
+             */
+            review_rationale: string;
+            /**
+             * Review Title
+             * @default
+             */
+            review_title: string;
+            /** Review Type */
+            review_type?: string | null;
+            /**
+             * Search Strategy
+             * @default
+             */
+            search_strategy: string;
+            study_design?: components["schemas"]["StudyDesignRead"];
+        };
+        /**
          * ProtocolMetadata
          * @description PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).
          */
@@ -8630,6 +8711,234 @@ export interface components {
              * @default
              */
             unpublished_studies: string;
+        };
+        /**
+         * ProtocolMetadataRead
+         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         */
+        ProtocolMetadataRead: {
+            /**
+             * Additional Info
+             * @default
+             */
+            additional_info: string;
+            /**
+             * Additional Outcomes
+             * @default
+             */
+            additional_outcomes: string;
+            /**
+             * Certainty
+             * @default
+             */
+            certainty: string;
+            /**
+             * Check Similar
+             * @default
+             */
+            check_similar: string;
+            /**
+             * Completion Date
+             * @default
+             */
+            completion_date: string;
+            /**
+             * Conflicts Of Interest
+             * @default
+             */
+            conflicts_of_interest: string;
+            /**
+             * Country
+             * @default
+             */
+            country: string;
+            /**
+             * Data Extraction Plan
+             * @default
+             */
+            data_extraction_plan: string;
+            /**
+             * Data Synthesis Strategy
+             * @default
+             */
+            data_synthesis_strategy: string;
+            /** Databases */
+            databases?: string[];
+            /**
+             * Funding
+             * @default
+             */
+            funding: string;
+            /**
+             * Is Living Review
+             * @default false
+             */
+            is_living_review: boolean;
+            /**
+             * Language Restrictions
+             * @default
+             */
+            language_restrictions: string;
+            /**
+             * Named Contact
+             * @default
+             */
+            named_contact: string;
+            /**
+             * Named Contact Email
+             * @default
+             */
+            named_contact_email: string;
+            /**
+             * Organisational Affiliation
+             * @default
+             */
+            organisational_affiliation: string;
+            /**
+             * Original Language Title
+             * @default
+             */
+            original_language_title: string;
+            /**
+             * Other Id Methods
+             * @default
+             */
+            other_id_methods: string;
+            /**
+             * Other Registration Details
+             * @default
+             */
+            other_registration_details: string;
+            /**
+             * Publication Plans
+             * @default
+             */
+            publication_plans: string;
+            /**
+             * Published Protocol Url
+             * @default
+             */
+            published_protocol_url: string;
+            /**
+             * Published Search Url
+             * @default
+             */
+            published_search_url: string;
+            /**
+             * Registration Id
+             * @default
+             */
+            registration_id: string;
+            /**
+             * Reporting Bias
+             * @default
+             */
+            reporting_bias: string;
+            /**
+             * Review Question
+             * @default
+             */
+            review_question: string;
+            /** Review Stage */
+            review_stage?: {
+                [key: string]: string;
+            };
+            /**
+             * Review Status
+             * @default
+             */
+            review_status: string;
+            /**
+             * Rob Plan
+             * @default
+             */
+            rob_plan: string;
+            /**
+             * Same Author Existing Review
+             * @default
+             */
+            same_author_existing_review: string;
+            /**
+             * Screening Plan
+             * @default
+             */
+            screening_plan: string;
+            /**
+             * Search Date From
+             * @default
+             */
+            search_date_from: string;
+            /**
+             * Search Date To
+             * @default
+             */
+            search_date_to: string;
+            /**
+             * Start Date
+             * @default
+             */
+            start_date: string;
+            /**
+             * Study Date Restrictions
+             * @default
+             */
+            study_date_restrictions: string;
+            /**
+             * Subgroups
+             * @default
+             */
+            subgroups: string;
+            /**
+             * Unpublished Studies
+             * @default
+             */
+            unpublished_studies: string;
+        };
+        /**
+         * ProtocolRead
+         * @description The protocol page in one read: the text, and what the page needs to draw it.
+         */
+        ProtocolRead: {
+            /**
+             * Ai Fields
+             * @description Fields whose text still comes from an AI and nobody has changed since.
+             */
+            ai_fields: string[];
+            /**
+             * Base Version
+             * @description The number a save made now is checked against and cut as: the latest version when the stored text equals it, the next one when it was changed outside.
+             */
+            base_version: number;
+            /** Can Edit */
+            can_edit: boolean;
+            document: components["schemas"]["ProtocolDocument"];
+            /**
+             * Is Empty
+             * @description Nothing has been written to the protocol yet.
+             */
+            is_empty: boolean;
+            /**
+             * Labels
+             * @description The PICOTS slot labels for the review type.
+             */
+            labels: {
+                [key: string]: string;
+            };
+            /**
+             * Preview
+             * @description The review question the AI is given, or null.
+             */
+            preview: string | null;
+            /**
+             * Revision
+             * @description The counter the AI context is checked against.
+             */
+            revision: number;
+            /**
+             * Version
+             * @description The latest saved version, or null before any.
+             */
+            version: number | null;
         };
         /**
          * ProviderRead
@@ -14424,6 +14733,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PrismaCountsRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_project_protocol_api_v1_projects__project_id__protocol_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

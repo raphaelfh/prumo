@@ -39,6 +39,7 @@ from app.api.v1.endpoints import (
     project_delete,
     project_details,
     project_overview,
+    project_protocol,
     project_templates,
     pubmed_import,
     quality_summary,
@@ -187,6 +188,12 @@ api_router.include_router(
 
 api_router.include_router(
     project_details.router,
+    prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    project_protocol.router,
     prefix="/projects",
     tags=["projects"],
 )

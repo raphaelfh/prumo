@@ -26,6 +26,16 @@ class ProjectRepository(BaseRepository[Project]):
     def __init__(self, db: AsyncSession):
         super().__init__(db, Project)
 
+    async def get_fresh(self, project_id: UUID) -> Project | None:
+        """Unlocked read that refreshes a copy already in the identity map."""
+        return (
+            await self.db.execute(
+                select(Project)
+                .where(Project.id == project_id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+
     async def lock_for_update(self, project_id: UUID) -> Project | None:
         """Row-locked read; populate_existing so a stale identity-map copy is never served.
 

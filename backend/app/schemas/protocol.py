@@ -116,3 +116,22 @@ class ProtocolFieldsWrite(BaseModel):
         ):
             raise ValueError("Send all six review stages.")
         return self
+
+
+class ProtocolRead(BaseModel):
+    """The protocol page in one read: the text, and what the page needs to draw it."""
+
+    document: ProtocolDocument
+    version: int | None = Field(description="The latest saved version, or null before any.")
+    base_version: int = Field(
+        description="The number a save made now is checked against and cut as: the latest "
+        "version when the stored text equals it, the next one when it was changed outside."
+    )
+    revision: int = Field(description="The counter the AI context is checked against.")
+    can_edit: bool
+    is_empty: bool = Field(description="Nothing has been written to the protocol yet.")
+    ai_fields: list[str] = Field(
+        description="Fields whose text still comes from an AI and nobody has changed since."
+    )
+    labels: dict[str, str] = Field(description="The PICOTS slot labels for the review type.")
+    preview: str | None = Field(description="The review question the AI is given, or null.")

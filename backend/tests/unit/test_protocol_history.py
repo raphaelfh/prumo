@@ -1,0 +1,101 @@
+"""Who last wrote each protocol field, and when the protocol counts as empty."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from app.repositories.protocol_version_repository import VersionFacts
+from app.services.protocol_fields import field_values
+from app.services.protocol_history import ai_marked_fields, field_origins, protocol_is_empty
+
+
+def _v(
+    number: int, origin: str, changed: list[str], restored_from: int | None = None
+) -> VersionFacts:
+    return VersionFacts(
+        number=number,
+        origin=origin,
+        restored_from=restored_from,
+        changed_fields=changed,
+        created_at=datetime(2026, 12, 22, tzinfo=UTC),
+    )
+
+
+def test_a_mark_appears_with_ai_and_goes_with_a_person():
+    h = [
+        _v(1, "baseline", []),
+        _v(2, "ai_draft", ["review_title", "condition_studied"]),
+        _v(3, "edit", ["review_title"]),
+    ]
+    assert ai_marked_fields(h, stale=()) == ["condition_studied"]
+
+
+def test_an_agent_write_marks_and_an_outside_change_clears():
+    h = [_v(1, "baseline", []), _v(2, "agent", ["review_title", "review_rationale"])]
+    assert ai_marked_fields(h, stale=()) == ["review_title", "review_rationale"]
+    h.append(_v(3, "external", ["review_title"]))
+    assert ai_marked_fields(h, stale=()) == ["review_rationale"]
+    assert "review_title" not in field_origins(h)
+
+
+def test_a_restore_brings_back_the_marks_of_that_version():
+    h = [
+        _v(1, "baseline", []),
+        _v(2, "agent", ["review_title"]),
+        _v(3, "edit", ["review_title"]),
+        _v(4, "restore", ["review_title"], restored_from=2),
+    ]
+    assert ai_marked_fields(h, stale=()) == ["review_title"]
+
+
+def test_a_restore_of_a_person_version_drops_the_marks_written_since():
+    h = [
+        _v(1, "baseline", []),
+        _v(2, "edit", ["review_title"]),
+        _v(3, "ai_draft", ["review_title"]),
+        _v(4, "restore", ["review_title"], restored_from=2),
+    ]
+    assert ai_marked_fields(h, stale=()) == []
+    assert field_origins(h) == {"review_title": "person"}
+
+
+def test_a_field_changed_live_has_no_mark():
+    h = [_v(1, "baseline", []), _v(2, "agent", ["review_title"])]
+    assert ai_marked_fields(h, stale={"review_title"}) == []
+
+
+def test_the_switch_never_carries_a_mark():
+    h = [_v(1, "baseline", []), _v(2, "agent", ["picots_enabled"])]
+    assert ai_marked_fields(h, stale=()) == []
+
+
+@pytest.mark.parametrize(
+    ("over", "history", "empty"),
+    [
+        ({}, [], True),
+        ({"review_type": "diagnostic"}, [], True),
+        (
+            {"review_type": "diagnostic"},
+            [_v(1, "baseline", []), _v(2, "edit", ["review_type"])],
+            False,
+        ),
+        (
+            {"review_type": "diagnostic"},
+            [_v(1, "baseline", []), _v(2, "external", ["review_type"])],
+            True,
+        ),
+        (
+            {"picots_enabled": False},
+            [_v(1, "baseline", []), _v(2, "edit", ["picots_enabled"])],
+            True,
+        ),
+        ({"review_rationale": "   "}, [], True),
+        ({"review_keywords": ["sepsis"]}, [], False),
+        ({"picots_config_ai_review": {"timing": {"exclusion": ["day case"]}}}, [], False),
+    ],
+)
+def test_protocol_is_empty(over, history, empty):
+    values = field_values({"picots_enabled": True, **over})
+    assert protocol_is_empty(values, history) is empty
