@@ -40,7 +40,8 @@ from app.services.external_selection_service import never_enrolled_groups
 from app.services.project_ai_context import protocol_exclusion_reasons, protocol_inclusion_criteria
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
-from app.services.project_registration import REGISTRATION_FIELDS, missing_registration_fields
+from app.services.protocol_fields import field_values, snapshot_of
+from app.services.protocol_needs import protocol_needs
 from app.services.screening_outcome import caller_status
 from app.services.screening_review_service import assignment_states
 from app.services.screening_settings import ScreeningRoles, reviewer_count_of, screening_roles
@@ -179,7 +180,7 @@ async def build_overview(
     exclusion = protocol_exclusion_reasons(
         project.picots_config_ai_review, project.eligibility_criteria
     )
-    registration_missing = missing_registration_fields(project.protocol_metadata)
+    needs = protocol_needs(field_values(snapshot_of(project)))
 
     action = choose_next_action(
         OverviewFacts(
@@ -209,8 +210,8 @@ async def build_overview(
         protocol=OverviewProtocol(
             inclusion_criteria=len(inclusion),
             exclusion_reasons=len(exclusion),
-            registration_missing=registration_missing,
-            registration_total=len(REGISTRATION_FIELDS),
+            needed_missing=sum(need.missing for need in needs),
+            needed_total=len(needs),
         ),
         references=OverviewReferences(total=total, removed_duplicates=removed),
         screening=OverviewScreening(

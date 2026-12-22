@@ -45,6 +45,7 @@ class ProtocolField:
     kind: ProtocolFieldKind
     column: str
     path: tuple[str, ...] = ()
+    needed: int = 0  # non-blank items the field needs; 0 when it is not needed
 
 
 _SLOTS = (
@@ -59,8 +60,10 @@ _PICOTS = "picots_config_ai_review"
 _METADATA = "protocol_metadata"
 
 
-def _plain(key: str, section: ProtocolSection, kind: ProtocolFieldKind = "text") -> ProtocolField:
-    return ProtocolField(key, section, kind, key)
+def _plain(
+    key: str, section: ProtocolSection, kind: ProtocolFieldKind = "text", needed: int = 0
+) -> ProtocolField:
+    return ProtocolField(key, section, kind, key, needed=needed)
 
 
 def _nested(
@@ -70,9 +73,17 @@ def _nested(
     names: tuple[str, ...],
     kind: ProtocolFieldKind = "text",
     kinds: Mapping[str, ProtocolFieldKind] | None = None,
+    needed: Mapping[str, int] | None = None,
 ) -> list[ProtocolField]:
     return [
-        ProtocolField(f"{prefix}.{name}", section, (kinds or {}).get(name, kind), column, (name,))
+        ProtocolField(
+            f"{prefix}.{name}",
+            section,
+            (kinds or {}).get(name, kind),
+            column,
+            (name,),
+            (needed or {}).get(name, 0),
+        )
         for name in names
     ]
 
@@ -81,8 +92,12 @@ def _meta(
     section: ProtocolSection,
     names: tuple[str, ...],
     kinds: Mapping[str, ProtocolFieldKind] | None = None,
+    needed: Mapping[str, int] | None = None,
 ) -> list[ProtocolField]:
-    return _nested(_METADATA, "protocol_metadata", section, names, "text", kinds)
+    return _nested(_METADATA, "protocol_metadata", section, names, "text", kinds, needed)
+
+
+_NEEDED_SLOTS = ("population", "index_models", "outcomes")
 
 
 def _slot_fields() -> list[ProtocolField]:
@@ -96,18 +111,19 @@ def _slot_fields() -> list[ProtocolField]:
                     cast("ProtocolFieldKind", kind),
                     _PICOTS,
                     (slot, leaf),
+                    int(leaf == "description" and slot in _NEEDED_SLOTS),
                 )
             )
     return fields
 
 
 PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
-    _plain("review_title", "question"),
-    *_meta("question", ("review_question",)),
+    _plain("review_title", "question", needed=1),
+    *_meta("question", ("review_question",), needed={"review_question": 1}),
     _plain("review_type", "question", "choice"),
-    _plain("condition_studied", "question"),
-    _plain("review_rationale", "question"),
-    _plain("review_keywords", "question", "list"),
+    _plain("condition_studied", "question", needed=1),
+    _plain("review_rationale", "question", needed=1),
+    _plain("review_keywords", "question", "list", needed=3),
     *_meta("question", ("check_similar", "original_language_title")),
     *_meta("question", ("is_living_review",), {"is_living_review": "bool"}),
     *_slot_fields(),
@@ -119,7 +135,12 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
         kinds={"inclusion": "list", "exclusion": "list"},
     ),
     *_nested(
-        "study_design", "study_design", "eligibility", ("types", "notes"), kinds={"types": "list"}
+        "study_design",
+        "study_design",
+        "eligibility",
+        ("types", "notes"),
+        kinds={"types": "list"},
+        needed={"types": 1},
     ),
     _plain("review_context", "eligibility"),
     *_meta("eligibility", ("study_date_restrictions", "additional_outcomes")),
@@ -135,6 +156,7 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
             "unpublished_studies",
         ),
         {"databases": "list"},
+        {"databases": 1},
     ),
     _plain("search_strategy", "searches"),
     *_meta("searches", ("published_search_url",)),
@@ -148,6 +170,9 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
             "subgroups",
             "reporting_bias",
             "certainty",
+        ),
+        needed=dict.fromkeys(
+            ("screening_plan", "data_extraction_plan", "rob_plan", "data_synthesis_strategy"), 1
         ),
     ),
     *_meta(
@@ -171,6 +196,18 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
             "additional_info",
         ),
         {"review_stage": "stage", "review_status": "choice"},
+        dict.fromkeys(
+            (
+                "start_date",
+                "named_contact",
+                "named_contact_email",
+                "organisational_affiliation",
+                "funding",
+                "conflicts_of_interest",
+                "country",
+            ),
+            1,
+        ),
     ),
 )
 

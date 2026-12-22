@@ -47,6 +47,8 @@ def _page(can_edit: bool) -> ProtocolRead:
         ai_fields=[],
         labels={},
         preview=None,
+        needs=[],
+        screening_began_at=None,
     )
 
 

@@ -33,8 +33,8 @@ class OverviewNextAction(BaseModel):
 class OverviewProtocol(BaseModel):
     inclusion_criteria: int = Field(description="Distinct inclusion criteria in the protocol.")
     exclusion_reasons: int = Field(description="Distinct exclusion reasons in the protocol.")
-    registration_missing: int = Field(description="Registration fields still empty.")
-    registration_total: int = Field(description="Registration fields counted.")
+    needed_missing: int = Field(description="Needed protocol fields still short.")
+    needed_total: int = Field(description="Protocol fields the project needs.")
 
 
 class OverviewReferences(BaseModel):

@@ -7673,15 +7673,15 @@ export interface components {
              */
             inclusion_criteria: number;
             /**
-             * Registration Missing
-             * @description Registration fields still empty.
+             * Needed Missing
+             * @description Needed protocol fields still short.
              */
-            registration_missing: number;
+            needed_missing: number;
             /**
-             * Registration Total
-             * @description Registration fields counted.
+             * Needed Total
+             * @description Protocol fields the project needs.
              */
-            registration_total: number;
+            needed_total: number;
         };
         /** OverviewReferences */
         OverviewReferences: {
@@ -9082,6 +9082,26 @@ export interface components {
             unpublished_studies: string;
         };
         /**
+         * ProtocolNeed
+         * @description One field the protocol needs, and whether it still falls short.
+         */
+        ProtocolNeed: {
+            /** Key */
+            key: string;
+            /**
+             * Minimum
+             * @description Non-blank items the field needs: 1 for a text.
+             */
+            minimum: number;
+            /** Missing */
+            missing: boolean;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "question" | "eligibility" | "searches" | "methods" | "registration";
+        };
+        /**
          * ProtocolRead
          * @description The protocol page in one read: the text, and what the page needs to draw it.
          */
@@ -9112,6 +9132,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Needs
+             * @description Every needed field, in document order, with whether it still falls short.
+             */
+            needs: components["schemas"]["ProtocolNeed"][];
+            /**
              * Preview
              * @description The review question the AI is given, or null.
              */
@@ -9121,6 +9146,11 @@ export interface components {
              * @description The counter the AI context is checked against.
              */
             revision: number;
+            /**
+             * Screening Began At
+             * @description When the first record was enrolled in screening, or null before.
+             */
+            screening_began_at: string | null;
             /**
              * Version
              * @description The latest saved version, or null before any.

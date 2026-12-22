@@ -12033,22 +12033,22 @@
             "title": "Inclusion Criteria",
             "type": "integer"
           },
-          "registration_missing": {
-            "description": "Registration fields still empty.",
-            "title": "Registration Missing",
+          "needed_missing": {
+            "description": "Needed protocol fields still short.",
+            "title": "Needed Missing",
             "type": "integer"
           },
-          "registration_total": {
-            "description": "Registration fields counted.",
-            "title": "Registration Total",
+          "needed_total": {
+            "description": "Protocol fields the project needs.",
+            "title": "Needed Total",
             "type": "integer"
           }
         },
         "required": [
           "inclusion_criteria",
           "exclusion_reasons",
-          "registration_missing",
-          "registration_total"
+          "needed_missing",
+          "needed_total"
         ],
         "title": "OverviewProtocol",
         "type": "object"
@@ -15033,6 +15033,43 @@
         "title": "ProtocolMetadataRead",
         "type": "object"
       },
+      "ProtocolNeed": {
+        "description": "One field the protocol needs, and whether it still falls short.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "minimum": {
+            "description": "Non-blank items the field needs: 1 for a text.",
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "boolean"
+          },
+          "section": {
+            "enum": [
+              "question",
+              "eligibility",
+              "searches",
+              "methods",
+              "registration"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "section",
+          "minimum",
+          "missing"
+        ],
+        "title": "ProtocolNeed",
+        "type": "object"
+      },
       "ProtocolRead": {
         "description": "The protocol page in one read: the text, and what the page needs to draw it.",
         "properties": {
@@ -15069,6 +15106,14 @@
             "title": "Labels",
             "type": "object"
           },
+          "needs": {
+            "description": "Every needed field, in document order, with whether it still falls short.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolNeed"
+            },
+            "title": "Needs",
+            "type": "array"
+          },
           "preview": {
             "anyOf": [
               {
@@ -15085,6 +15130,19 @@
             "description": "The counter the AI context is checked against.",
             "title": "Revision",
             "type": "integer"
+          },
+          "screening_began_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the first record was enrolled in screening, or null before.",
+            "title": "Screening Began At"
           },
           "version": {
             "anyOf": [
@@ -15108,7 +15166,9 @@
           "is_empty",
           "ai_fields",
           "labels",
-          "preview"
+          "preview",
+          "needs",
+          "screening_began_at"
         ],
         "title": "ProtocolRead",
         "type": "object"
