@@ -8,7 +8,7 @@ Supports mock-based tests and integration tests against a real database.
 import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Generator
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import logfire
 import pydantic_ai.models
@@ -229,6 +229,16 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
 
 
 # =================== TEST DATA FIXTURES ===================
+
+
+@pytest.fixture(autouse=True)
+def _no_storage_sweep_enqueue() -> Generator[MagicMock, None, None]:
+    """A registration queues a storage sweep: never reach a broker from a test.
+
+    Tests of the enqueue itself read this mock or patch the name again.
+    """
+    with patch("app.services.article_file_service.enqueue_storage_sweep") as enqueue:
+        yield enqueue
 
 
 @pytest.fixture

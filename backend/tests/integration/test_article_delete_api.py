@@ -44,6 +44,7 @@ def supabase(request: pytest.FixtureRequest) -> Iterator[MagicMock]:
         if name.startswith("client_as_"):
             request.getfixturevalue(name)
     mock = MagicMock()
+    mock.storage.from_.return_value.list.return_value = []  # no leftovers in any folder
     app.dependency_overrides[get_supabase] = lambda: mock
     yield mock
     app.dependency_overrides.pop(get_supabase, None)
@@ -78,6 +79,24 @@ async def _insert_article(
             {"pid": str(project_id), "aid": str(article_id), "key": storage_key},
         )
     return article_id
+
+
+async def _insert_article_with_id(db: AsyncSession, article_id: UUID, key: str) -> None:
+    await db.execute(
+        text(
+            "INSERT INTO public.articles (id, project_id, title, row_version) "
+            "VALUES (:id, :pid, 'delete-probe', 1)"
+        ),
+        {"id": str(article_id), "pid": str(SEED.primary_project)},
+    )
+    await db.execute(
+        text(
+            "INSERT INTO public.article_files "
+            "(project_id, article_id, file_type, storage_key, file_role) "
+            "VALUES (:pid, :aid, 'application/pdf', :key, 'MAIN')"
+        ),
+        {"pid": str(SEED.primary_project), "aid": str(article_id), "key": key},
+    )
 
 
 async def _count(db: AsyncSession, table: str, column: str, value: UUID) -> int:
@@ -128,7 +147,7 @@ async def test_manager_deletes_rows_then_storage(
     assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
     assert await _count(db_session, "articles", "id", article_id) == 0
     assert await _count(db_session, "article_files", "article_id", article_id) == 0
-    supabase.storage.from_.assert_called_once_with("articles")
+    assert {c.args for c in supabase.storage.from_.call_args_list} == {("articles",)}
     _remove(supabase).assert_called_once_with([key])
 
 
@@ -261,3 +280,52 @@ async def test_schema_bounds(client_as_manager: AsyncClient, ids: list[str]) -> 
     )
 
     assert res.status_code == 422, res.text
+
+
+async def test_unregistered_generated_objects_in_the_folder_are_removed_too(
+    db_session: AsyncSession, client_as_manager: AsyncClient, supabase: MagicMock
+) -> None:
+    """No age rule: the article is gone. Human-named objects stay (shape rule)."""
+    article_id = uuid4()
+    prefix = f"{SEED.primary_project}/{article_id}/"
+    registered = f"{prefix}1700000000000-reg123456.pdf"
+    leftover = f"{prefix}1700000000001-lost12345.pdf"
+    young = f"{prefix}{'ab' * 16}.pdf"
+    await _insert_article_with_id(db_session, article_id, registered)
+    supabase.storage.from_.return_value.list.return_value = [
+        {"name": "1700000000000-reg123456.pdf", "id": "1", "created_at": "2099-01-01T00:00:00Z"},
+        {"name": "1700000000001-lost12345.pdf", "id": "2", "created_at": None},
+        {"name": f"{'ab' * 16}.pdf", "id": "3", "created_at": "2099-01-01T00:00:00Z"},
+        {"name": "Smith 2020.pdf", "id": "4", "created_at": None},
+        {"name": "sub", "id": None},
+    ]
+
+    res = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(article_id)
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
+    assert supabase.storage.from_.return_value.list.call_args.args[0] == prefix.rstrip("/")
+    removed = [c.args[0] for c in _remove(supabase).call_args_list]
+    assert removed[0] == [registered]
+    assert sorted(removed[1]) == sorted([registered, leftover, young])
+
+
+async def test_a_leftover_listing_failure_keeps_the_delete_successful(
+    db_session: AsyncSession, client_as_manager: AsyncClient, supabase: MagicMock
+) -> None:
+    article_id = await _insert_article(db_session)
+    supabase.storage.from_.return_value.list.side_effect = RuntimeError("storage down")
+
+    with capture_logs() as logs:
+        res = await client_as_manager.post(
+            _URL.format(pid=SEED.primary_project), json=_body(article_id)
+        )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["data"] == {"deleted": 1, "storage_failures": 0}
+    assert [e["event"] for e in logs if e["event"].startswith("article_storage")] == [
+        "article_storage_leftover_failed"
+    ]
+    assert await _count(db_session, "articles", "id", article_id) == 0

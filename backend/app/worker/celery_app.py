@@ -24,6 +24,7 @@ celery_app = Celery(
         "app.worker.tasks.extraction_export_tasks",
         "app.worker.tasks.feedback_tasks",
         "app.worker.tasks.parsing_tasks",
+        "app.worker.tasks.storage_sweep_tasks",
     ],
 )
 
@@ -92,6 +93,8 @@ celery_app.conf.update(
         # PDF parsing at ingest — routed to the `celery` queue; low initial
         # volume, no separate queue needed until throughput warrants it.
         "app.worker.tasks.parsing_tasks.*": {"queue": "celery"},
+        # Storage sweep of unregistered uploads — tiny, one folder listing per run.
+        "app.worker.tasks.storage_sweep_tasks.*": {"queue": "celery"},
     },
 )
 

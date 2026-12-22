@@ -86,6 +86,23 @@ def my_task(self, ...):
 scope; `get_supabase_client()` returns a new instance per call, so the
 httpx connection pool stays bound to the current loop.
 
+## Worker — unregistered upload sweep
+
+The browser stores a PDF in the `articles` bucket and then registers it; if the
+registration never happens the object stays, and the client cannot delete it
+(the storage DELETE policy needs an `article_files` row). Each successful
+registration queues `sweep_unregistered_objects_task` on the `celery` queue
+(no new queue, no scheduler): it lists only `{project}/{article}/` and removes
+an object when no `article_files` row of the article holds that exact key (read
+after the listing), storage's `created_at` is over 24 h old (missing or
+unreadable keeps it), and the name has a shape the app generates (browser
+`<13 digits>-<base36>.<ext>`, server `<32 hex>.<ext>`). Human-named keys, such
+as legacy Zotero ones, are never touched. Deleting an article also removes the
+generated-name leftovers in its folder, with no age rule. Errors are logged
+(`article_storage_sweep_failed`) and never reach the request; a removal logs
+`article_storage_sweep` with counts and keys. A failed enqueue only skips that
+sweep.
+
 ## Observability — task-registry alerts
 
 `LoggedTask.on_failure` emits two distinct structlog events:
