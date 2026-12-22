@@ -410,6 +410,20 @@ describe('ProtocolDocument', () => {
     expect(screen.queryByRole('button', {name: /criterion/})).toBeNull();
   });
 
+  it('a reader reads "Not specified" in an empty field, never a question', async () => {
+    mount({}, {can_edit: false});
+    for (const button of screen.getAllByRole('button', {name: /^More details/})) await userEvent.click(button);
+    const fields = [...document.querySelectorAll<HTMLInputElement>('section input, section textarea')];
+    expect(fields.length).toBeGreaterThan(20);
+    for (const field of fields) {
+      expect(field, field.id).toHaveAttribute('placeholder', 'Not specified');
+      // An empty native date would draw its own "mm/dd/yyyy" instead.
+      expect(field.type, field.id).not.toBe('date');
+    }
+    expect(screen.getByRole('combobox', {name: 'Review type'})).toHaveTextContent('Not specified');
+    expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('Not specified');
+  });
+
   it('typing renders only the field typed in', async () => {
     const onRender = vi.fn();
     const {probe} = mount({}, {}, (doc) => (

@@ -605,21 +605,6 @@ describe('ProtocolPage: a reader', () => {
     expect(await slot().findByText('1 left')).toBeInTheDocument();
     expect(slot().queryByRole('button', {name: /left/})).toBeNull();
   });
-
-  it('reads "Not specified" in an empty field, never a question', async () => {
-    mount({read: protocolReadWith({}, {can_edit: false})});
-    await title();
-    for (const button of screen.getAllByRole('button', {name: /^More details/})) await userEvent.click(button);
-    const fields = [...document.querySelectorAll<HTMLInputElement>('section input, section textarea')];
-    expect(fields.length).toBeGreaterThan(20);
-    for (const field of fields) {
-      expect(field, field.id).toHaveAttribute('placeholder', 'Not specified');
-      // An empty native date would draw its own "mm/dd/yyyy" instead.
-      expect(field.type, field.id).not.toBe('date');
-    }
-    expect(screen.getByRole('combobox', {name: 'Review type'})).toHaveTextContent('Not specified');
-    expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('Not specified');
-  });
 });
 
 describe('ProtocolPage: the outline', () => {
