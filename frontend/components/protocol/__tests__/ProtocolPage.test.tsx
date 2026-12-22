@@ -387,10 +387,10 @@ describe('ProtocolPage: text typed in the start box', () => {
     await userEvent.type(await box(), 'Do statins help?');
     act(() => queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'Their title'})));
     expect(await screen.findByLabelText('Title')).toHaveValue('Their title');
-    expect(screen.getByText('Your text is kept.')).toBeInTheDocument();
+    expect(screen.getByText('Someone started this protocol while you were writing. Your text is kept.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Put it in the review question'}));
     expect(screen.getByLabelText('Review question')).toHaveValue('Do statins help?');
-    expect(screen.queryByText('Your text is kept.')).toBeNull();
+    expect(screen.queryByText('Someone started this protocol while you were writing. Your text is kept.')).toBeNull();
     expect(startTextOf('p1')).toBe('');
     expect(slot().getByRole('button', {name: 'Save'})).toBeInTheDocument();
   });
@@ -401,7 +401,7 @@ describe('ProtocolPage: text typed in the start box', () => {
     act(() =>
       queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'T', 'protocol_metadata.review_question': 'Theirs'})),
     );
-    await screen.findByText('Your text is kept.');
+    await screen.findByText('Someone started this protocol while you were writing. Your text is kept.');
     expect(screen.queryByRole('button', {name: 'Put it in the review question'})).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'Copy it'}));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Text copied'));
@@ -414,7 +414,7 @@ describe('ProtocolPage: text typed in the start box', () => {
     await userEvent.type(await box(), 'Do statins help?');
     act(() => queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'T'})));
     await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
-    expect(screen.queryByText('Your text is kept.')).toBeNull();
+    expect(screen.queryByText('Someone started this protocol while you were writing. Your text is kept.')).toBeNull();
     expect(startTextOf('p1')).toBe('');
   });
 
@@ -468,7 +468,7 @@ describe('ProtocolPage: text typed in the start box', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
     await screen.findByLabelText('Review question');
     expect(startTextOf('p1')).toBe('');
-    expect(screen.queryByText('Your text is kept.')).toBeNull();
+    expect(screen.queryByText('Someone started this protocol while you were writing. Your text is kept.')).toBeNull();
   });
 });
 
@@ -604,6 +604,19 @@ describe('ProtocolPage: after a save', () => {
 });
 
 describe('ProtocolPage: the Eligibility section and the AI switch', () => {
+  it('puts the AI hint under the AI switch only, and ties it to that switch', async () => {
+    mount();
+    await screen.findByRole('region', {name: 'Eligibility'});
+    // Living review is a rarely used field: it sits behind More details.
+    for (const button of screen.getAllByRole('button', {name: 'More details'})) await userEvent.click(button);
+    await screen.findByRole('switch', {name: 'Living review'});
+    expect(screen.getAllByText(/Turn off to withhold the review question/)).toHaveLength(1);
+    const hint = screen.getByText(/Turn off to withhold the review question/);
+    const described = (name: string) => (screen.getByRole('switch', {name}).getAttribute('aria-describedby') ?? '').split(' ');
+    expect(described('Send to the AI')).toContain(hint.id);
+    expect(described('Living review')).not.toContain(hint.id);
+  });
+
   it('explains the switch, and says the truth about what is sent when it is off', async () => {
     mount();
     const eligibility = within(await screen.findByRole('region', {name: 'Eligibility'}));
@@ -621,5 +634,86 @@ describe('ProtocolPage: leaving to another tab of the project', () => {
     await edit('Title', 'New');
     await userEvent.click(screen.getByRole('button', {name: 'other tab'}));
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+});
+
+
+describe('ProtocolPage: Versions is offered once', () => {
+  /** jsdom has no container queries: this stands for the width at which the bar hides the button. */
+  const hideButton = () => {
+    const style = document.createElement('style');
+    style.textContent = '.hidden { display: none; }';
+    document.head.append(style);
+    return () => style.remove();
+  };
+
+  it('is in the menu when the bar has folded the button away', async () => {
+    const remove = hideButton();
+    mount();
+    await title();
+    await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
+    expect(await screen.findByRole('menuitem', {name: 'Versions, v3'})).toBeInTheDocument();
+    remove();
+  });
+
+  it('is not in the menu when the button is drawn', async () => {
+    mount();
+    await title();
+    expect(slot().getByRole('button', {name: 'Versions, v3'})).toBeInTheDocument();
+    await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
+    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    expect(screen.queryByRole('menuitem', {name: 'Versions, v3'})).toBeNull();
+  });
+});
+
+describe('ProtocolPage: where focus goes', () => {
+  const box = () => screen.findByLabelText('Your question or idea');
+
+  it('after Cancel in the Save dialog it is on the Save button', async () => {
+    mount();
+    await edit('Title', 'New');
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Cancel'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Save'})).toHaveFocus());
+  });
+
+  it('after a 422 that names no field of the page it is on the Save button', async () => {
+    mount();
+    server.use(
+      http.patch(ROUTE, () =>
+        HttpResponse.json(
+          {ok: false, error: {code: 'VALIDATION_ERROR', message: 'no', details: {errors: [{loc: ['body', 'fields', 'not_a_field'], msg: 'Not allowed'}]}}},
+          {status: 422},
+        ),
+      ),
+    );
+    await edit('Title', 'New');
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Save'})).toHaveFocus());
+  });
+
+  it('after Dismiss it is on the top bar, not on the page', async () => {
+    const {queryClient} = mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    act(() => queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'T'})));
+    await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
+    await waitFor(() => expect(slot().getByRole('button', {name: /^Versions/})).toHaveFocus());
+  });
+});
+
+describe('ProtocolPage: an empty read-only criteria list', () => {
+  const KEY = 'picots.population.inclusion';
+
+  it('says Not specified under its own name, and is a place focus can be sent to', async () => {
+    mount({read: protocolReadWith({[KEY]: []}, {can_edit: false})});
+    await screen.findByRole('region', {name: 'Eligibility'});
+    const target = document.getElementById(fieldId(KEY)) as HTMLElement;
+    expect(target).toHaveTextContent('Not specified');
+    expect(target).toHaveTextContent(/Include.*:/s);
+    target.focus();
+    expect(target).toHaveFocus();
   });
 });

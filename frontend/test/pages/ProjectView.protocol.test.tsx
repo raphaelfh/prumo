@@ -92,7 +92,7 @@ describe('ProjectView protocol tab', () => {
     expect(one.saves()).toHaveLength(0);
   });
 
-  it('a project whose read is already cached starts clean', async () => {
+  it('leaving for a project whose read is cached asks first, then shows its own text with no leftover edit', async () => {
     const one = createProtocolServer({review_title: 'First project title'}, 'p1');
     const two = createProtocolServer({review_title: 'Second project title'}, 'p2');
     server.use(...one.handlers, ...two.handlers);

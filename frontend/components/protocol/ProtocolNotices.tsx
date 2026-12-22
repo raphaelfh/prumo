@@ -31,6 +31,11 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
     return typeof value !== 'string' || value.trim() === '';
   });
   const drop = () => clearStartText(doc.projectId);
+  // The line goes with its button: focus goes to the bar, not to the page's top.
+  const dismiss = () => {
+    drop();
+    focusVersionsControl();
+  };
   const put = () => {
     doc.form.setValue(QUESTION, text, {shouldValidate: true});
     drop();
@@ -57,7 +62,7 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
             {t('protocolStart', 'textCopy')}
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={drop}>
+        <Button size="sm" variant="ghost" onClick={dismiss}>
           {t('protocolStart', 'textDismiss')}
         </Button>
       </div>

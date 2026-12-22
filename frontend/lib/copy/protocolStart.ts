@@ -9,7 +9,7 @@ export const protocolStart = {
     exampleHeartFailure: 'In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?',
     exampleMammography: 'What is the diagnostic accuracy of AI-assisted mammography compared with a radiologist reading alone?',
     fillMyself: 'Fill it in myself',
-    textKept: 'Your text is kept.',
+    textKept: 'Someone started this protocol while you were writing. Your text is kept.',
     textPut: 'Put it in the review question',
     textCopy: 'Copy it',
     textCopied: 'Text copied',

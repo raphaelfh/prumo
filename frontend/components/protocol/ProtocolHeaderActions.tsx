@@ -7,7 +7,7 @@ import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {CLASH_FIRST_BUTTON_ID, focusVersionsControl, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
+import {CLASH_FIRST_BUTTON_ID, focusVersionsControl, isShown, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -17,6 +17,8 @@ import {editsIn} from '@/lib/protocol/ledger';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
 
 const SAVE_BUTTON_ID = 'protocol-save-button';
+
+const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
@@ -51,6 +53,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
+  // The menu is portaled out of the bar, so no container query reaches it: whether the button is
+  // drawn is read from the page when the menu opens, and the menu offers Versions only if it is not.
+  const [versionsFolded, setVersionsFolded] = useState(false);
+  const measureVersions = (open: boolean) => {
+    if (!open) return;
+    const button = document.getElementById(VERSIONS_BUTTON_ID);
+    setVersionsFolded(!button || !isShown(button));
+  };
 
   /** The text as it is on screen: the loaded document with what is typed on top. */
   const textOnScreen = () =>
@@ -116,7 +126,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         </Button>
       )}
       {(menu.length > 0 || versions) && (
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={measureVersions}>
           <DropdownMenuTrigger asChild>
             <Button id={MORE_BUTTON_ID} variant="ghost" size="sm" aria-label={t('protocol', 'headerMore')}>
               <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -130,8 +140,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
               </DropdownMenuItem>
             ))}
             {/* Where the bar has room for Versions the item is not offered twice. */}
-            {versions && (
-              <DropdownMenuItem onSelect={versions.onSelect} className="text-[13px] @[68rem]/headerbar:hidden">
+            {versions && versionsFolded && (
+              <DropdownMenuItem onSelect={versions.onSelect} className="text-[13px]">
                 <History className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 {versions.label}
               </DropdownMenuItem>
@@ -162,14 +172,21 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           saveOutcome.current = null;
           if (outcome === 'invalid') {
             event.preventDefault();
-            goToFirstError();
+            // A refusal that names no field of the page leaves nowhere to go: back to Save.
+            if (!goToFirstError()) focusSave();
           } else if (outcome === 'clash') {
             event.preventDefault();
-            document.getElementById(CLASH_FIRST_BUTTON_ID)?.focus();
+            const banner = document.getElementById(CLASH_FIRST_BUTTON_ID);
+            if (banner) banner.focus();
+            else focusSave();
           } else if (!document.getElementById(SAVE_BUTTON_ID)) {
             // Saved or discarded: the Save button went with the edits.
             event.preventDefault();
             focusVersionsControl();
+          } else {
+            // Cancelled: the dialog has no trigger of its own to give focus back to.
+            event.preventDefault();
+            focusSave();
           }
         }}
       />

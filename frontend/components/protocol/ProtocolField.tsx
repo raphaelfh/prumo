@@ -83,7 +83,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
 
   switch (spec.control) {
     case 'switch': {
-      const hintId = `${id}-hint`;
+      // Only the AI switch withholds anything from the AI: another switch must not claim to.
+      const hintId = fieldKey === 'picots_enabled' ? `${id}-hint` : undefined;
       return (
         <div className="space-y-1">
           <div className="flex items-center gap-3">
@@ -92,13 +93,15 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
               checked={value === true}
               disabled={!canEdit}
               onCheckedChange={setValue}
-              aria-describedby={[describedBy(id, aiDraft, error), hintId].filter(Boolean).join(' ')}
+              aria-describedby={[describedBy(id, aiDraft, error), hintId].filter(Boolean).join(' ') || undefined}
             />
             {head}
           </div>
-          <p id={hintId} className="text-[13px] text-muted-foreground">
-            {t('protocol', 'aiSwitchHint')}
-          </p>
+          {hintId && (
+            <p id={hintId} className="text-[13px] text-muted-foreground">
+              {t('protocol', 'aiSwitchHint')}
+            </p>
+          )}
         </div>
       );
     }

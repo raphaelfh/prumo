@@ -70,20 +70,18 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
             <p className="text-[13px] text-muted-foreground">{t('protocolStart', 'examplesLabel')}</p>
             <div className="flex flex-col items-start gap-1">
               {EXAMPLES.map((example) => (
-                <Button
+                <button
                   key={example}
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-auto justify-start whitespace-normal py-1.5 text-left font-normal"
+                  className="flex items-start gap-2 rounded px-2 py-1.5 text-left text-[13px] text-foreground hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => {
                     keep(t('protocolStart', example));
                     form.setValue('question', t('protocolStart', example), {shouldValidate: true});
                   }}
                 >
-                  <Lightbulb className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" strokeWidth={1.5} />
+                  <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" strokeWidth={1.5} />
                   {t('protocolStart', example)}
-                </Button>
+                </button>
               ))}
             </div>
           </div>

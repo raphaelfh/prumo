@@ -32,11 +32,12 @@ export function firstErrorKey(doc: ProtocolDocumentApi): ProtocolFieldKey | unde
   return ALL.find((key) => doc.form.getFieldState(key).error);
 }
 
-/** Goes to the first field with an error; the keys it went to, for a message. */
-export function useGoToFirstError(doc: ProtocolDocumentApi): () => void {
+/** Goes to the first field with an error; false when the form has none to go to. */
+export function useGoToFirstError(doc: ProtocolDocumentApi): () => boolean {
   const goTo = useGoToField();
   return () => {
     const first = firstErrorKey(doc);
     if (first) goTo(first);
+    return first !== undefined;
   };
 }

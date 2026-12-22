@@ -4,7 +4,7 @@ export const MORE_BUTTON_ID = 'protocol-more-button';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
 
 /** Drawn: no ancestor is `display: none`, which is how the header folds a control at a narrow width. */
-function isShown(element: HTMLElement): boolean {
+export function isShown(element: HTMLElement): boolean {
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {
     if (getComputedStyle(node).display === 'none') return false;
   }

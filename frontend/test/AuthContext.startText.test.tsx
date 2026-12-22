@@ -36,8 +36,14 @@ describe('the start-box text store and the account', () => {
     const session = {user: {id: 'u1'}};
     await act(async () => hoisted.listener?.('SIGNED_IN', session));
     keepStartText('p1', 'My idea');
+    // The same account announced again (token refresh, tab focus) keeps what was typed.
     await act(async () => hoisted.listener?.('TOKEN_REFRESHED', session));
+    await act(async () => hoisted.listener?.('SIGNED_IN', session));
     expect(startTextOf('p1')).toBe('My idea');
+    // Another account does not find it.
+    await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u2'}}));
+    expect(startTextOf('p1')).toBe('');
+    keepStartText('p1', 'Their idea');
     await act(async () => hoisted.listener?.('SIGNED_OUT', null));
     expect(startTextOf('p1')).toBe('');
   });
