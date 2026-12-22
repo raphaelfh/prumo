@@ -53,6 +53,8 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   missing, versions with comparison and restore, and Markdown export. Its
   sidebar routing fix shipped (#1104, #1106; background in the [Puraite UX review](./reference/puraite-ux-review.md)).
 
+- [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
+
 - [x] **Review continuity roadmap** — shipped 2026-12-20 → 2026-12-21: walk a
   review from protocol to reporting without losing the thread. All eleven
   slices landed, each its own PR (#1106–#1117): one project-section resolver
@@ -86,7 +88,6 @@ Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
 - [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
 - [ ] **Protocol document import** — reading a protocol from a file into the page.
-- [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**
 - [ ] **Embedded R or any in-app estimate** — the analysis slice maps roles, previews and exports only.
