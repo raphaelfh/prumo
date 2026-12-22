@@ -30,6 +30,8 @@ export interface TagInputProps {
     disabled?: boolean;
     /** The id of the element that names the chip list when it is read-only (there is no input to label). */
     labelledBy?: string;
+    /** Read-only and empty: what the list says instead of nothing. */
+    emptyText?: string;
 }
 
 export function TagInput({
@@ -43,6 +45,7 @@ export function TagInput({
     addLabel,
     disabled = false,
     labelledBy,
+    emptyText,
 }: TagInputProps) {
     const [value, setValue] = React.useState('');
 
@@ -87,8 +90,18 @@ export function TagInput({
     return (
         <div className={cn('space-y-2', className)}>
             {draft}
+            {disabled && items.length === 0 && emptyText && (
+                <p id={id} tabIndex={-1} className="text-[13px] text-muted-foreground outline-hidden">
+                    {emptyText}
+                </p>
+            )}
             {items.length > 0 && (
-                <ul aria-labelledby={disabled ? labelledBy : undefined} className="flex flex-wrap gap-2">
+                <ul
+                    id={disabled ? id : undefined}
+                    tabIndex={disabled ? -1 : undefined}
+                    aria-labelledby={disabled ? labelledBy : undefined}
+                    className="flex flex-wrap gap-2 outline-hidden"
+                >
                     {items.map((item, index) => (
                         <li
                             key={`${item}-${index}`}

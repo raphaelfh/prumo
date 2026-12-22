@@ -93,7 +93,21 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
   return (
     <div className="space-y-1.5">
       {aiDraft && <AiMark id={id} />}
-      {canEdit ? rows : value.length > 0 && <div role="group" aria-label={name} className="space-y-1.5">{rows}</div>}
+      {canEdit ? (
+        rows
+      ) : value.length > 0 ? (
+        <div id={id} tabIndex={-1} role="group" aria-label={name} className="space-y-1.5 outline-hidden">
+          {rows}
+        </div>
+      ) : (
+        <div id={id} tabIndex={-1} className="flex items-start gap-2 outline-hidden">
+          <Word>{own}</Word>
+          <p className="pt-1.5 text-[13px] text-muted-foreground">
+            <span className="sr-only">{`${name}: `}</span>
+            {t('protocol', 'notSpecified')}
+          </p>
+        </div>
+      )}
       {canEdit && adding && (
         <div className="flex items-start gap-2">
           <Word>{own}</Word>

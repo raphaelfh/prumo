@@ -1,0 +1,23 @@
+/** The header controls focus is sent to when the control that held it has gone (Save after a save, a banner button after its choice). */
+export const VERSIONS_BUTTON_ID = 'protocol-versions-button';
+export const MORE_BUTTON_ID = 'protocol-more-button';
+export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
+
+/** Drawn: no ancestor is `display: none`, which is how the header folds a control at a narrow width. */
+function isShown(element: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+/** Focus the Versions button, or the More actions menu when the bar has folded it away. */
+export function focusVersionsControl(): void {
+  for (const id of [VERSIONS_BUTTON_ID, MORE_BUTTON_ID]) {
+    const element = document.getElementById(id);
+    if (element && isShown(element)) {
+      element.focus();
+      return;
+    }
+  }
+}

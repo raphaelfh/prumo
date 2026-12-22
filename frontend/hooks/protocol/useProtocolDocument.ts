@@ -214,6 +214,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     if (result.ok) {
       setNote('');
       await land(result.data, sent);
+      if (result.data.version !== null) toast.success(t('protocol', 'savedAs').replace('{{n}}', String(result.data.version)));
       return 'saved';
     }
     const clashes = clashesOf(result.error);

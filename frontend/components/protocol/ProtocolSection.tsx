@@ -1,12 +1,14 @@
 import {ChevronRight} from 'lucide-react';
-import {useId, useState} from 'react';
+import {useEffect, useId, useState} from 'react';
 
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
 import {CriteriaPair} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {REVEAL_FIELD} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
   contentCount,
@@ -53,6 +55,12 @@ function blocksOf(keys: ProtocolFieldKey[]): Block[] {
     }
   }
   return blocks;
+}
+
+/** What the section says about the AI: true to the switch as it is now, typed and not yet saved included. */
+function EligibilityIntro({doc}: {doc: ProtocolDocumentApi}) {
+  const on = useProtocolFact(doc, (edits, ledger) => (SWITCH_TO_AI in edits ? edits[SWITCH_TO_AI] : readValue(ledger.read.document, SWITCH_TO_AI)) === true);
+  return <p className="text-[13px] text-muted-foreground">{t('protocol', on ? 'eligibilityIntro' : 'eligibilityIntroOff')}</p>;
 }
 
 const filledRare = (read: ProtocolRead, keys: ProtocolFieldKey[]): ProtocolFieldKey[] =>
@@ -102,6 +110,15 @@ export function ProtocolSection({
   const [inPage] = useState(() => new Set(filledRare(read, keys)));
   const shown = keys.filter((key) => !PROTOCOL_FIELDS[key].rare || inPage.has(key));
   const hidden = keys.filter((key) => PROTOCOL_FIELDS[key].rare && !inPage.has(key));
+  const [open, setOpen] = useState(false);
+  // "Go to this field" for a field behind "More details": open it, the field exists on the next render.
+  useEffect(() => {
+    const reveal = (event: Event) => {
+      if (hidden.includes((event as CustomEvent<ProtocolFieldKey>).detail)) setOpen(true);
+    };
+    window.addEventListener(REVEAL_FIELD, reveal);
+    return () => window.removeEventListener(REVEAL_FIELD, reveal);
+  });
 
   return (
     <section
@@ -113,15 +130,13 @@ export function ProtocolSection({
       <h2 id={headingId} className="text-xl font-semibold text-foreground">
         {t('protocol', TITLES[section])}
       </h2>
-      {section === 'eligibility' && (
-        <p className="text-[13px] text-muted-foreground">{t('protocol', 'eligibilityIntro')}</p>
-      )}
+      {section === 'eligibility' && <EligibilityIntro doc={doc} />}
       {section === 'registration' && (
         <p className="text-[13px] text-muted-foreground">{t('protocol', 'registrationIntro')}</p>
       )}
       <Fields doc={doc} keys={shown} />
       {hidden.length > 0 && (
-        <Collapsible className="space-y-6">
+        <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">
           <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
             <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
             {t('protocol', 'moreDetails')}

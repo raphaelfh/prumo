@@ -59,7 +59,8 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
     scrollToSection(id);
     const section = SECTIONS.find((item) => item.id === id)?.id;
     if (!section) return;
-    written.current = section;
+    // Only a new section writes a new link: the same one leaves the URL, and the marker, as they were.
+    written.current = wanted === section ? null : section;
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);

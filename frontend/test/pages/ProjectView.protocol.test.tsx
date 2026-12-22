@@ -24,7 +24,8 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import ProjectView from '@/pages/ProjectView';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
-import {createProtocolServer} from '@/test/helpers/protocolFixtures';
+import {protocolKeys} from '@/lib/query-keys/protocol';
+import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 function Slot() {
@@ -89,5 +90,37 @@ describe('ProjectView protocol tab', () => {
     await vi.waitFor(() => expect(two.saves()).toHaveLength(1));
     expect(two.saves()[0]).toMatchObject({base_version: 3, fields: {review_title: 'Edited in p2'}});
     expect(one.saves()).toHaveLength(0);
+  });
+
+  it('a project whose read is already cached starts clean: the page is keyed by project', async () => {
+    const one = createProtocolServer({review_title: 'First project title'}, 'p1');
+    const two = createProtocolServer({review_title: 'Second project title'}, 'p2');
+    server.use(...one.handlers, ...two.handlers);
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    // Visited before: its read is in the cache, so nothing makes the page unmount on its way.
+    client.setQueryData(protocolKeys.document('p2'), protocolReadWith({review_title: 'Second project title'}));
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
+          <ProjectProvider>
+            <HeaderActionsProvider>
+              <Slot />
+              <Routes>
+                <Route path="/projects/:projectId" element={<ProjectView />} />
+              </Routes>
+              <LeaveGuardDialog />
+              <Switcher />
+            </HeaderActionsProvider>
+          </ProjectProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const title = await screen.findByLabelText('Title');
+    fireEvent.change(title, {target: {value: 'Edited in p1'}});
+    await userEvent.click(screen.getByRole('button', {name: 'open p2'}));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Leave without saving'}));
+    expect(await screen.findByDisplayValue('Second project title')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Edited in p1')).toBeNull();
+    expect(within(screen.getByTestId('slot')).queryByRole('button', {name: 'Save'})).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {ApiError} from '@/integrations/api/client';
 import {useProtocolVersion, useProtocolVersions} from '@/hooks/protocol/useProtocolVersions';
 import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {formatTimestamp} from '@/lib/format-date';
@@ -516,7 +517,16 @@ interface VersionsDialogProps {
 export function VersionsDialog({doc, open, onOpenChange}: VersionsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">{open && <VersionsBody doc={doc} onOpenChange={onOpenChange} />}</DialogContent>
+      <DialogContent
+        size="lg"
+        onCloseAutoFocus={(event) => {
+          // Opened from the bar or from the menu: focus goes back to whichever of the two is drawn.
+          event.preventDefault();
+          focusVersionsControl();
+        }}
+      >
+        {open && <VersionsBody doc={doc} onOpenChange={onOpenChange} />}
+      </DialogContent>
     </Dialog>
   );
 }

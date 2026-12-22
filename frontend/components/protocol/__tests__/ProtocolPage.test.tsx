@@ -6,7 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -20,7 +20,9 @@ import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
-import type {ProtocolFieldKey, ProtocolRead} from '@/lib/protocol/fields';
+import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
+import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -32,7 +34,11 @@ function Slot() {
   return <div data-testid="slot">{useHeaderActions()}</div>;
 }
 function Where() {
-  return <div data-testid="where">{useLocation().search}</div>;
+  return (
+    <div data-testid="where" data-nav={useNavigationType()}>
+      {useLocation().search}
+    </div>
+  );
 }
 function Leave() {
   const go = useGuardedNavigate();
@@ -43,6 +49,15 @@ function Leave() {
       </button>
       <button type="button" onClick={() => go('/projects/p1?tab=protocol&section=methods')}>
         same page
+      </button>
+      <button type="button" onClick={() => go('/projects/p1?tab=overview')}>
+        other tab
+      </button>
+      <button type="button" onClick={() => go('/projects/p1?tab=protocol&section=searches')}>
+        go searches
+      </button>
+      <button type="button" onClick={() => go('/projects/p1?tab=protocol&section=methods')}>
+        go methods
       </button>
     </>
   );
@@ -90,6 +105,8 @@ function fiveLeft(): ProtocolRead {
 }
 
 beforeEach(() => {
+  clearStartText('p1');
+  clearStartText('p2');
   vi.mocked(toast.error).mockClear();
   vi.mocked(toast.success).mockClear();
 });
@@ -123,6 +140,19 @@ describe('ProtocolPage: a link lands on its section', () => {
     await title();
     await userEvent.click(within(screen.getByRole('navigation', {name: 'Protocol outline'})).getByRole('button', {name: /Methods/}));
     expect(screen.getByTestId('where').textContent).toContain('section=methods');
+    expect(screen.getByTestId('where')).toHaveAttribute('data-nav', 'REPLACE');
+  });
+
+  it('the same section clicked twice leaves no marker: a later link to it still scrolls', async () => {
+    mount();
+    await title();
+    const outline = within(screen.getByRole('navigation', {name: 'Protocol outline'}));
+    await userEvent.click(outline.getByRole('button', {name: /Methods/}));
+    await userEvent.click(outline.getByRole('button', {name: /Methods/}));
+    await userEvent.click(screen.getByRole('button', {name: 'go searches'}));
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Searches'})).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', {name: 'go methods'}));
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Methods'})).toHaveFocus());
   });
 });
 
@@ -164,7 +194,7 @@ describe('ProtocolPage: the start box', () => {
     mount({read: empty()});
     await screen.findByRole('heading', {name: 'What do you want to find out?'});
     expect(slot().queryByRole('button', {name: 'Versions'})).toBeNull();
-    expect(slot().queryByRole('button', {name: 'Export .md'})).toBeNull();
+    expect(slot().queryByRole('button', {name: 'More actions'})).toBeNull();
     expect(slot().queryByRole('button', {name: 'Save'})).toBeNull();
   });
 
@@ -287,7 +317,8 @@ describe('ProtocolPage: the header', () => {
     mount({read: fiveLeft()});
     const button = await slot().findByRole('button', {name: '5 left'});
     await userEvent.click(button);
-    await waitFor(() => expect(document.activeElement?.id).toMatch(/^protocol-/));
+    const first = fiveLeft().needs.find((need) => need.missing)!.key as ProtocolFieldKey;
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId(first)));
   });
 
   it('says nothing is missing at zero, with no button', async () => {
@@ -300,7 +331,8 @@ describe('ProtocolPage: the header', () => {
     const user = userEvent.setup();
     mount({values: {review_title: 'Stored title'}});
     await edit('Title', 'Typed title');
-    await user.click(slot().getByRole('button', {name: 'Copy for PROSPERO'}));
+    await user.click(slot().getByRole('button', {name: 'More actions'}));
+    await user.click(await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'}));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol copied to clipboard'));
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain('Typed title');
@@ -312,7 +344,8 @@ describe('ProtocolPage: the header', () => {
       return 'blob:x';
     });
     URL.revokeObjectURL = vi.fn();
-    await user.click(slot().getByRole('button', {name: 'Export .md'}));
+    await user.click(slot().getByRole('button', {name: 'More actions'}));
+    await user.click(await screen.findByRole('menuitem', {name: 'Export .md'}));
     expect(await blobs[0].text()).toContain('Typed title');
     expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol exported');
   });
@@ -339,5 +372,227 @@ describe('ProtocolPage: leaving', () => {
     await title();
     await act(async () => userEvent.click(screen.getByRole('button', {name: 'leave'})));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('ProtocolPage: text typed in the start box', () => {
+  const box = () => screen.findByLabelText('Your question or idea');
+
+  it('survives a read that brings a protocol that is no longer empty, and goes into an empty review question', async () => {
+    const {queryClient} = mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    act(() => queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'Their title'})));
+    expect(await screen.findByLabelText('Title')).toHaveValue('Their title');
+    expect(screen.getByText('Your text is kept.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Put it in the review question'}));
+    expect(screen.getByLabelText('Review question')).toHaveValue('Do statins help?');
+    expect(screen.queryByText('Your text is kept.')).toBeNull();
+    expect(startTextOf('p1')).toBe('');
+    expect(slot().getByRole('button', {name: 'Save'})).toBeInTheDocument();
+  });
+
+  it('offers a copy, not a replacement, when the review question is already written', async () => {
+    const {queryClient} = mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    act(() =>
+      queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'T', 'protocol_metadata.review_question': 'Theirs'})),
+    );
+    await screen.findByText('Your text is kept.');
+    expect(screen.queryByRole('button', {name: 'Put it in the review question'})).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'Copy it'}));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Text copied'));
+    expect(await navigator.clipboard.readText()).toBe('Do statins help?');
+    expect(screen.getByLabelText('Review question')).toHaveValue('Theirs');
+  });
+
+  it('Dismiss drops it', async () => {
+    const {queryClient} = mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    act(() => queryClient.setQueryData(protocolKeys.document('p1'), protocolReadWith({review_title: 'T'})));
+    await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
+    expect(screen.queryByText('Your text is kept.')).toBeNull();
+    expect(startTextOf('p1')).toBe('');
+  });
+
+  it('is asked about on leaving, and what was typed is still there when the page comes back', async () => {
+    mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    await userEvent.click(screen.getByRole('button', {name: 'leave'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('starts with what was kept for this project, and with nothing from another project', async () => {
+    keepStartText('p2', 'Typed in another project');
+    keepStartText('p1', 'Typed here before');
+    mount({read: empty()});
+    expect(await box()).toHaveValue('Typed here before');
+    clearStartText('p1');
+    // The other project's text never asks anything of this page.
+    await userEvent.clear(await box());
+    await act(async () => userEvent.click(screen.getByRole('button', {name: 'leave'})));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(startTextOf('p2')).toBe('Typed in another project');
+  });
+
+  it('is sent with Fill it in myself and not kept after', async () => {
+    mount({read: empty()});
+    await userEvent.type(await box(), 'Do statins help?');
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    await screen.findByLabelText('Review question');
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.queryByText('Your text is kept.')).toBeNull();
+  });
+});
+
+describe('ProtocolPage: a field behind More details', () => {
+  const only = (key: string): ProtocolRead => {
+    const read = protocolReadWith({});
+    return {...read, needs: read.needs.map((need) => ({...need, missing: need.key === key}))};
+  };
+  const KEY = 'protocol_metadata.certainty';
+
+  it('"N left" opens More details and goes to the field', async () => {
+    mount({read: {...only('review_title'), needs: [{key: KEY, section: 'methods', minimum: 1, missing: true}]}});
+    await userEvent.click(await slot().findByRole('button', {name: '1 left'}));
+    await waitFor(() => expect(screen.getByLabelText('Certainty of evidence')).toHaveFocus());
+  });
+
+  it('goes to a field past its limit that sits in a closed More details', async () => {
+    mount();
+    const methods = within(await screen.findByRole('region', {name: 'Methods'}));
+    await userEvent.click(methods.getByRole('button', {name: 'More details'}));
+    await edit('Certainty of evidence', 'x'.repeat(2001));
+    await userEvent.click(methods.getByRole('button', {name: 'More details'}));
+    expect(screen.queryByLabelText('Certainty of evidence')).toBeNull();
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(screen.getByLabelText('Certainty of evidence')).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('goes to a field the server refused that sits in a closed More details', async () => {
+    mount();
+    server.use(
+      http.patch(ROUTE, () =>
+        HttpResponse.json(
+          {ok: false, error: {code: 'VALIDATION_ERROR', message: 'no', details: {errors: [{loc: ['body', 'fields', KEY], msg: 'Not allowed'}]}}},
+          {status: 422},
+        ),
+      ),
+    );
+    await edit('Title', 'New');
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+    await waitFor(() => expect(screen.getByLabelText('Certainty of evidence')).toHaveFocus());
+    expect(screen.getByText('Not allowed')).toBeInTheDocument();
+  });
+});
+
+describe('ProtocolPage: a reader', () => {
+  /** Everything needed is written except the keywords (three are needed). */
+  const readerRead = (keywords: string[] = []): ProtocolRead => {
+    const values = Object.fromEntries(protocolReadWith({}).needs.map((need) => [need.key, sampleValue(need.key as ProtocolFieldKey)]));
+    return protocolReadWith({...values, review_keywords: keywords}, {can_edit: false});
+  };
+
+  it('"1 left" lands on the empty keyword list, which says Not specified', async () => {
+    mount({read: readerRead()});
+    await userEvent.click(await slot().findByRole('button', {name: '1 left'}));
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId('review_keywords')));
+    expect(document.activeElement).toHaveTextContent('Not specified');
+  });
+
+  it('"N left" lands on a keyword list that has chips', async () => {
+    mount({read: readerRead(['one', 'two'])});
+    await userEvent.click(await slot().findByRole('button', {name: '1 left'}));
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId('review_keywords')));
+    expect(within(document.activeElement as HTMLElement).getAllByRole('listitem')).toHaveLength(2);
+  });
+});
+
+describe('ProtocolPage: the header', () => {
+  it('keeps Copy and Export in the More actions menu, with Versions beside the total', async () => {
+    mount();
+    await title();
+    expect(slot().queryByRole('button', {name: 'Copy for PROSPERO'})).toBeNull();
+    expect(slot().queryByRole('button', {name: 'Export .md'})).toBeNull();
+    await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
+    expect(await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'})).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', {name: 'Export .md'})).toBeInTheDocument();
+  });
+
+  it('puts focus back on Versions after it closes', async () => {
+    mount();
+    await userEvent.click(await slot().findByRole('button', {name: 'Versions, v3'}));
+    await screen.findByRole('dialog', {name: 'Versions'});
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions, v3'})).toHaveFocus());
+  });
+});
+
+describe('ProtocolPage: after a save', () => {
+  const save = async () => {
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+  };
+
+  it('says which version it stored and puts focus on Versions, the Save button being gone', async () => {
+    mount();
+    await edit('Title', 'New');
+    await save();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved as v4'));
+    await waitFor(() => expect(slot().getByRole('button', {name: 'Versions, v4'})).toHaveFocus());
+  });
+
+  it('after a clash closes the dialog, focus goes to the banner', async () => {
+    const view = mount({values: {'protocol_metadata.funding': 'Old'}});
+    await edit('Funding', 'Mine');
+    view.fake.externalWrite({'protocol_metadata.funding': 'Theirs'});
+    await save();
+    await screen.findByText(/Someone else changed these fields/);
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Load latest'})).toHaveFocus());
+  });
+
+  it('after Keep mine stores, focus goes to Versions', async () => {
+    const view = mount({values: {'protocol_metadata.funding': 'Old'}});
+    await edit('Funding', 'Mine');
+    view.fake.externalWrite({'protocol_metadata.funding': 'Theirs'});
+    await save();
+    await userEvent.click(await screen.findByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Saved as v/)));
+    await waitFor(() => expect(document.activeElement?.id).toBe('protocol-versions-button'));
+  });
+
+  it('Keep mine blocked by another invalid field says so and goes there', async () => {
+    const view = mount({values: {'protocol_metadata.country': 'Old'}});
+    await edit('Country', 'Mine');
+    view.fake.externalWrite({'protocol_metadata.country': 'Theirs'});
+    await save();
+    await screen.findByText(/Someone else changed these fields/);
+    await edit('Funding', 'x'.repeat(2001));
+    await userEvent.click(screen.getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not saved: fix Funding first.'));
+    await waitFor(() => expect(screen.getByLabelText('Funding')).toHaveFocus());
+  });
+});
+
+describe('ProtocolPage: the Eligibility section and the AI switch', () => {
+  it('explains the switch, and says the truth about what is sent when it is off', async () => {
+    mount();
+    const eligibility = within(await screen.findByRole('region', {name: 'Eligibility'}));
+    expect(eligibility.getByText(/Turn off to withhold the review question/)).toBeInTheDocument();
+    expect(eligibility.getByText(/are sent to the AI/)).toBeInTheDocument();
+    await userEvent.click(eligibility.getByRole('switch', {name: 'Send to the AI'}));
+    expect(eligibility.getByText('Nothing in the protocol is sent to the AI while the switch below is off.')).toBeInTheDocument();
+    expect(eligibility.queryByText(/are sent to the AI/)).toBeNull();
+  });
+});
+
+describe('ProtocolPage: leaving to another tab of the project', () => {
+  it('asks while edits are unsaved', async () => {
+    mount();
+    await edit('Title', 'New');
+    await userEvent.click(screen.getByRole('button', {name: 'other tab'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   });
 });

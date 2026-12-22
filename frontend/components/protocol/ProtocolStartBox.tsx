@@ -1,4 +1,5 @@
 import {zodResolver} from '@hookform/resolvers/zod';
+import {Lightbulb} from 'lucide-react';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 
@@ -7,6 +8,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
+import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
 
 /** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
 const LIMIT = 4000;
@@ -20,11 +22,24 @@ type StartForm = z.infer<typeof schema>;
 
 const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
 
-/** What a manager sees while nothing is written: one question, then the document. */
+/**
+ * What a manager sees while nothing is written: one question, then the document. What is typed is
+ * kept in the store (an unsaved edit that outlives the box), so a read that fills the protocol
+ * meanwhile, or leaving the page, never loses it.
+ */
 export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
-  const form = useForm<StartForm>({resolver: zodResolver(schema), defaultValues: {question: ''}, mode: 'onChange'});
+  const {projectId} = doc;
+  const keep = (text: string) => keepStartText(projectId, text);
+  const form = useForm<StartForm>({
+    resolver: zodResolver(schema),
+    defaultValues: {question: startTextOf(projectId)},
+    mode: 'onChange',
+  });
   const error = form.formState.errors.question?.message;
-  const submit = form.handleSubmit(({question}) => doc.start(question));
+  const submit = form.handleSubmit(({question}) => {
+    clearStartText(projectId);
+    doc.start(question);
+  });
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -43,7 +58,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
               className="min-h-32"
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'protocol-start-error' : undefined}
-              {...form.register('question')}
+              {...form.register('question', {onChange: (event: {target: {value: string}}) => keep(event.target.value)})}
             />
             {error && (
               <p id="protocol-start-error" role="alert" className="text-[13px] text-destructive">
@@ -61,8 +76,12 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
                   variant="ghost"
                   size="sm"
                   className="h-auto justify-start whitespace-normal py-1.5 text-left font-normal"
-                  onClick={() => form.setValue('question', t('protocolStart', example), {shouldValidate: true})}
+                  onClick={() => {
+                    keep(t('protocolStart', example));
+                    form.setValue('question', t('protocolStart', example), {shouldValidate: true});
+                  }}
                 >
+                  <Lightbulb className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" strokeWidth={1.5} />
                   {t('protocolStart', example)}
                 </Button>
               ))}

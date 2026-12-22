@@ -15,6 +15,9 @@ export const protocol = {
     aiDraftMark: 'AI draft',
     generalCriteria: 'General criteria',
     eligibilityIntro: 'The elements, the general criteria and the study designs are sent to the AI. The rest of the protocol is not.',
+    eligibilityIntroOff: 'Nothing in the protocol is sent to the AI while the switch below is off.',
+    aiSwitchHint: 'Turn off to withhold the review question from AI calls without deleting it.',
+    notSpecified: 'Not specified',
     registrationIntro: 'Team members are managed in Configuration, Team.',
     removeCriterion: 'Remove item {{n}} from {{label}}',
     criterionName: '{{label}} {{n}}',
@@ -52,6 +55,8 @@ export const protocol = {
     refusedLead: 'These fields were refused. Fix them and save again:',
     headerNothingMissing: 'Nothing missing',
     headerMore: 'More actions',
+    savedAs: 'Saved as v{{n}}',
+    keepMineInvalid: 'Not saved: fix {{fields}} first.',
     versionsButton: 'Versions',
     versionsButtonAt: 'Versions, v{{n}}',
 

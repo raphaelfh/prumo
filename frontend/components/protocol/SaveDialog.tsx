@@ -8,7 +8,7 @@ import {Button} from '@/components/ui/button';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {changesOf, removesExclusion} from '@/lib/protocol/changes';
 import {applyEdits} from '@/lib/protocol/fields';
@@ -25,11 +25,13 @@ interface SaveDialogProps {
   doc: ProtocolDocumentApi;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** A field was refused: the dialog has closed, the page goes to it. */
-  onInvalid?: () => void;
+  /** How the save ended, said as the dialog closes: the page decides where focus goes. */
+  onOutcome?: (outcome: SaveOutcome) => void;
+  /** Focus is coming back: the page may send it somewhere better than the Save button, which may be gone. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-function SaveForm({doc, onOpenChange, onInvalid}: Omit<SaveDialogProps, 'open'>) {
+function SaveForm({doc, onOpenChange, onOutcome}: Omit<SaveDialogProps, 'open' | 'onCloseAutoFocus'>) {
   // What is listed is what a save would carry when the dialog opened, by the hook's own rule (clashes
   // and kept fields included); the page is behind a modal until it closes, and a newer read waits.
   const [{changes, notice}] = useState(() => {
@@ -47,8 +49,10 @@ function SaveForm({doc, onOpenChange, onInvalid}: Omit<SaveDialogProps, 'open'>)
     if (!canSave) return;
     const outcome = await doc.save(values.note);
     // A clash or a refused field is shown by the page; a failure or a busy page keeps this open.
-    if (outcome === 'saved' || outcome === 'clash' || outcome === 'invalid') onOpenChange(false);
-    if (outcome === 'invalid') onInvalid?.();
+    if (outcome === 'saved' || outcome === 'clash' || outcome === 'invalid') {
+      onOutcome?.(outcome);
+      onOpenChange(false);
+    }
   });
   const error = form.formState.errors.note?.message;
 
@@ -117,11 +121,13 @@ function SaveForm({doc, onOpenChange, onInvalid}: Omit<SaveDialogProps, 'open'>)
 }
 
 /** Save with a summary: what changed, an optional note, and the way out for edits nobody wants. */
-export function SaveDialog({doc, open, onOpenChange, onInvalid}: SaveDialogProps) {
+export function SaveDialog({doc, open, onOpenChange, onOutcome, onCloseAutoFocus}: SaveDialogProps) {
   // The note lives in `doc` (one place): Cancel, X, Esc, a refused save or a failure never lose it.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">{open && <SaveForm doc={doc} onOpenChange={onOpenChange} onInvalid={onInvalid} />}</DialogContent>
+      <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
+        {open && <SaveForm doc={doc} onOpenChange={onOpenChange} onOutcome={onOutcome} />}
+      </DialogContent>
     </Dialog>
   );
 }

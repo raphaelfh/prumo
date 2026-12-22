@@ -82,19 +82,26 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
   );
 
   switch (spec.control) {
-    case 'switch':
+    case 'switch': {
+      const hintId = `${id}-hint`;
       return (
-        <div className="flex items-center gap-3">
-          <Switch
-            id={id}
-            checked={value === true}
-            disabled={!canEdit}
-            onCheckedChange={setValue}
-            aria-describedby={describedBy(id, aiDraft, error)}
-          />
-          {head}
+        <div className="space-y-1">
+          <div className="flex items-center gap-3">
+            <Switch
+              id={id}
+              checked={value === true}
+              disabled={!canEdit}
+              onCheckedChange={setValue}
+              aria-describedby={[describedBy(id, aiDraft, error), hintId].filter(Boolean).join(' ')}
+            />
+            {head}
+          </div>
+          <p id={hintId} className="text-[13px] text-muted-foreground">
+            {t('protocol', 'aiSwitchHint')}
+          </p>
         </div>
       );
+    }
     case 'tags':
       return (
         <div className="space-y-1.5">
@@ -107,6 +114,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             addLabel={t('protocol', 'addCriterion').replace('{{label}}', label)}
             items={Array.isArray(value) ? value : []}
             disabled={!canEdit}
+            emptyText={t('protocol', 'notSpecified')}
             onAdd={(item) => setValue([...(Array.isArray(value) ? value : []), item])}
             onRemove={(index) => setValue((value as string[]).filter((_, at) => at !== index))}
           />
