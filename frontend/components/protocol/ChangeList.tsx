@@ -37,7 +37,7 @@ function Clamped({text}: {text: string}) {
     <span className="min-w-0">
       <span className={long && !open ? 'line-clamp-3' : undefined}>{text}</span>
       {long && (
-        <Button type="button" variant="ghost" size="sm" className="mt-0.5 h-6 px-1 text-xs" onClick={() => setOpen(!open)}>
+        <Button type="button" variant="ghost" size="xs" className="mt-0.5" onClick={() => setOpen(!open)}>
           {t('protocol', open ? 'showLess' : 'showMore')}
         </Button>
       )}
