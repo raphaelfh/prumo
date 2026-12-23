@@ -90,11 +90,5 @@
   ],
   // Invoked via npx inside scripts/generate_api_types.sh — a shell caller
   // knip cannot see.
-  "ignoreDependencies": ["openapi-typescript"],
-  // Browser-runtime import inside page.evaluate(), served by the Vite dev
-  // server at the repo root. Build-time resolution is impossible by design;
-  // the module is also imported statically elsewhere, so it stays live.
-  "ignoreUnresolved": [
-    "/frontend/integrations/supabase/client.ts"
-  ]
+  "ignoreDependencies": ["openapi-typescript"]
 }

@@ -2,6 +2,7 @@
 import './mocks/localStorage';
 
 import '@testing-library/jest-dom';
+import type {TestingLibraryMatchers} from '@testing-library/jest-dom/matchers';
 import {afterAll, afterEach, beforeAll, vi} from 'vitest';
 import {cleanup, configure} from '@testing-library/react';
 import {server} from './mocks/server';
@@ -19,15 +20,11 @@ vi.hoisted(() => {
 // findBy and waitFor give up after 1s by default, which a loaded machine exceeds.
 configure({asyncUtilTimeout: 5000});
 
-// Extend expect with jest-dom matchers
-
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Vi {
-      // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-      interface JestAssertion<T = any>
-      extends jest.Matchers<Promise<void>, T> {}
-  }
+// jest-dom 7 types its matchers for Jest and for Vitest 4. Vitest 5 reads custom
+// matchers from `Matchers<R, T>` only; drop this once jest-dom declares that.
+declare module 'vitest' {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface Matchers<R, T> extends TestingLibraryMatchers<unknown, R> {}
 }
 
 // Clean DOM after each test
@@ -42,7 +39,7 @@ afterEach(() => {
 
 // Configure MSW for API mocks
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: 'error' });
+  server.listen({ onUnhandledFrame: 'error' });
 });
 
 afterEach(() => {

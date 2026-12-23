@@ -45,14 +45,16 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
+      // Globs, matched against the path from the root: Vitest 5 expands a bare
+      // directory name for `include` only, never for `exclude`.
       exclude: [
-        'node_modules/',
-          'frontend/test/',
+        'node_modules/**',
+        'frontend/test/**',
         '**/*.d.ts',
         '**/*.config.*',
-        'dist/',
-        'build/',
-        'coverage/',
+        'dist/**',
+        'build/**',
+        'coverage/**',
         '**/*.test.*',
         '**/*.spec.*',
       ],
