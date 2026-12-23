@@ -321,6 +321,7 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
 
   return (
     <aside
+      id={id}
       className={cn(
         'relative shrink-0 overflow-hidden',
         // Disable the smooth transition during active drag — the cursor drives width directly.

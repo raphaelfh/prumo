@@ -39,7 +39,7 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
       'h-7 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75 group',
       active
         ? 'bg-muted text-foreground font-medium'
-        : 'text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground',
+        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
     )}
   >
     <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'group-hover:text-foreground/80')} strokeWidth={1.5} />

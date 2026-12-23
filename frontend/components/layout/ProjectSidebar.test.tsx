@@ -92,6 +92,22 @@ describe('ProjectSidebar', () => {
     expect(screen.queryByRole('button', {name: 'navPlanning'})).toBeNull();
   });
 
+  it('the group label is text, not an item: no icon and none of an item\'s classes', () => {
+    renderSidebar('p1', '/projects/p1?tab=protocol');
+
+    const label = within(screen.getByRole('group', {name: 'navPlanning'})).getByText('navPlanning');
+    expect(label.parentElement!.querySelector('svg')).toBeNull();
+    expect(label).toHaveClass('text-[11px]');
+    expect(label).not.toHaveClass('text-[13px]');
+  });
+
+  it('the resize handle controls an element that exists', () => {
+    renderSidebar('p1', '/projects/p1');
+
+    const target = document.getElementById(screen.getByRole('separator').getAttribute('aria-controls')!);
+    expect(target).toBe(screen.getByRole('complementary'));
+  });
+
   it('navigates a workspace destination by writing the URL', async () => {
     renderSidebar(null, '/');
     await userEvent.click(screen.getByRole('button', {name: 'settings'}));

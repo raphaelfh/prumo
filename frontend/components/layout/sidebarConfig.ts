@@ -11,7 +11,6 @@ import {
     Folder,
     LayoutDashboard,
     ListChecks,
-    NotebookPen,
     Settings,
     ShieldCheck,
 } from 'lucide-react';
@@ -42,7 +41,6 @@ export interface SidebarNavItem {
 export interface SidebarNavNestConfig {
     nest: 'planning';
     label: string;
-    icon: LucideIcon;
     items: SidebarNavItem[];
 }
 
@@ -59,7 +57,6 @@ export const sidebarSections: SidebarSection[] = [
             {
                 nest: 'planning',
                 label: t('layout', 'navPlanning'),
-                icon: NotebookPen,
                 items: [{id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'}],
             },
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
@@ -132,7 +129,6 @@ export interface SidebarNavEntry {
 interface SidebarNavNestEntry {
     id: string;
     label: string;
-    icon: LucideIcon;
     children: SidebarNavEntry[];
 }
 
@@ -196,7 +192,7 @@ export function deriveSidebarNav({
         title: section.title,
         items: section.items.map((item) =>
             'nest' in item
-                ? {id: item.nest, label: item.label, icon: item.icon, children: item.items.map(entry)}
+                ? {id: item.nest, label: item.label, children: item.items.map(entry)}
                 : entry(item),
         ),
     }));

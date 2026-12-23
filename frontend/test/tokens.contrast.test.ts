@@ -126,6 +126,14 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     }
   });
 
+  it('muted-foreground is >= 4.5:1 on the sidebar, on a hovered row and on a key hint over it', () => {
+    const sidebar = t['sidebar-background'];
+    const hovered = tint(t.muted, sidebar, 0.5);
+    for (const surface of [sidebar, hovered, tint(t.muted, hovered, 0.4)]) {
+      expect(ratio(t['muted-foreground'], surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it.each(['background', 'card', 'popover'])('placeholder is >= 4.5:1 on %s and quieter than muted-foreground', (surface) => {
     expect(ratio(t.placeholder, t[surface])).toBeGreaterThanOrEqual(4.5);
     expect(ratio(t.placeholder, t[surface])).toBeLessThan(ratio(t['muted-foreground'], t[surface]));
@@ -173,4 +181,19 @@ describe('dark ramp steps', () => {
   ])('%s and %s are distinguishable (>= 1.04:1)', (a, b) => {
     expect(ratio(d[a], d[b])).toBeGreaterThanOrEqual(1.04);
   });
+});
+
+/** The sidebar's text stays at full strength: at 80% and below it fails 4.5:1. */
+it.each([
+  'layout/SidebarNavNest',
+  'layout/SidebarNavItem',
+  'layout/SidebarSection',
+  'layout/SidebarHeader',
+  'layout/UserMenu',
+  'layout/ProjectSidebar',
+  'layout/MobileSidebar',
+  'ui/kbd-badge',
+])('%s paints no faded muted text', (file) => {
+  const source = readFileSync(resolve(__dirname, `../components/${file}.tsx`), 'utf8');
+  expect(source).not.toMatch(/text-muted-foreground\/\d/);
 });

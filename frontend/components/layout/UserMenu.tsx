@@ -47,7 +47,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           {!collapsed && (
             <>
               <span className="text-[13px] truncate flex-1 min-w-0">{user.name}</span>
-              <ChevronDown className="h-3.5 w-3.5 ml-auto text-muted-foreground/50 shrink-0" strokeWidth={1.5} />
+              <ChevronDown className="h-3.5 w-3.5 ml-auto text-muted-foreground shrink-0" strokeWidth={1.5} />
             </>
           )}
         </button>
