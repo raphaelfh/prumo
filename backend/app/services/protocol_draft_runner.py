@@ -36,7 +36,7 @@ from app.llm.extractor import (
     StructuredCall,
     UsageLedgerWriteError,
     failed_usage,
-    recorded_temperature,
+    recorded_settings,
 )
 from app.llm.prompts import protocol_draft as prompt_module
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
@@ -357,11 +357,10 @@ def _generation_snapshot(
         },
         "prompt": {"name": prompt["name"], "version": prompt["version"]},
         "params": {
-            **recorded_temperature(target.provider, target.model),
+            **recorded_settings(target.provider, target.model, OPTIONS),
             "output_retries": OUTPUT_RETRIES_DEFAULT,
             "request_limit": LIMITS.request_limit,
             "total_tokens_limit": LIMITS.total_tokens_limit,
-            "max_output_tokens": OPTIONS.max_output_tokens,
             "timeout_seconds": OPTIONS.timeout_seconds,
             "run_seconds": run_seconds,
         },

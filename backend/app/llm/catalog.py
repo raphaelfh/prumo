@@ -21,7 +21,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.llm.adapters import is_custom_host
-from app.llm.registry import llm_provider_ids
+from app.llm.registry import get_provider, llm_provider_ids
 
 if TYPE_CHECKING:
     from pydantic_ai.models import Model
@@ -105,9 +105,16 @@ def output_ceiling(model: Model, asked: int) -> int | None:
     provider refuses the call. ``None`` for a custom host: a small context there
     would refuse the prompt plus ``asked``, so only the timeouts bound it.
     """
-    if is_custom_host(model):
+    provider = "openai_compatible" if is_custom_host(model) else model.system
+    return ceiling_for(provider, model.model_name, asked)
+
+
+def ceiling_for(provider: str, model: str, asked: int) -> int | None:
+    """:func:`output_ceiling` for a model known by its provider and name."""
+    spec = get_provider(provider)
+    if spec is not None and spec.needs_host:
         return None
-    return within_maximum(model.system, model.model_name, asked)
+    return within_maximum(provider, model, asked)
 
 
 def canonical_pair(provider: str, model: str) -> str:

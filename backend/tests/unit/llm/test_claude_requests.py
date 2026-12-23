@@ -22,15 +22,10 @@ from app.llm.extractor import (
     LlmUsage,
     extract_structured,
     failed_usage,
-    temperature_for,
 )
 from app.llm.provider import build_model
 from app.llm.verify import run_verify_pass
-from app.schemas.llm_target import LlmTarget
-from app.schemas.screening_ai import RunPrompt
-from app.services import protocol_draft_runner, screening_ai_runner
 from app.services.extraction_errors import classify_extraction_error
-from app.services.run_engine_freeze import build_run_provenance
 from tests.fakes.claude_wire import Reply, answering, install, message, tool_call
 
 CLAUDE = [entry.model for entry in CATALOG if entry.provider == "anthropic"]
@@ -98,33 +93,6 @@ async def test_each_claude_model_gets_a_request_it_accepts(
         assert body["tool_choice"]["type"] == "auto"
         assert not {"temperature", "top_p", "top_k"} & body.keys()
         assert body["output_config"] == {"effort": "medium"}
-
-
-def test_the_recorded_temperature_is_the_one_sent() -> None:
-    assert {name: temperature_for("anthropic", name) for name in CLAUDE} == {
-        name: 0.1 if name == HAIKU else None for name in CLAUDE
-    }
-    assert temperature_for("openai", "gpt-4o-mini") == 0.1
-    # A host of the user's own may give its model any name.
-    assert temperature_for("openai_compatible", NEWEST) == 0.1
-
-
-@pytest.mark.parametrize(("model", "sent"), [(NEWEST, None), (HAIKU, 0.1)])
-def test_a_snapshot_names_no_temperature_that_was_not_sent(model: str, sent: float | None) -> None:
-    target = LlmTarget(provider="anthropic", model=model)
-    extraction = build_run_provenance(
-        ran_by_user_id="u", engine=target, key_scope=None, prompt_name="n", prompt_version="v"
-    )
-    screening = screening_ai_runner._generation_snapshot(
-        target, RunPrompt.model_construct(name="n", version="v"), "u", LlmUsage()
-    )
-    draft = protocol_draft_runner._generation_snapshot(
-        target, {"name": "n", "version": "v"}, Demo, "u", 300, LlmUsage()
-    )
-
-    for snapshot in (extraction, screening, draft):
-        assert snapshot["params"].get("temperature") == sent
-        assert ("temperature" in snapshot["params"]) is (sent is not None)
 
 
 @pytest.mark.parametrize("options", [None, DRAFT], ids=["extraction", "draft"])

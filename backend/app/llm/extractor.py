@@ -35,8 +35,14 @@ from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.settings import ModelSettings
 
 from app.core.config import settings
-from app.llm.adapters import is_newer_claude, without_sdk_retries
-from app.llm.catalog import output_ceiling
+from app.llm.adapters import (
+    effort_for,
+    is_newer_claude,
+    reply_tokens,
+    takes_temperature,
+    without_sdk_retries,
+)
+from app.llm.catalog import ceiling_for, output_ceiling
 
 OutputT = TypeVar("OutputT", bound=BaseModel)
 
@@ -62,13 +68,7 @@ OUTPUT_RETRIES_DEFAULT = 2
 
 def temperature_for(provider: str, model_name: str) -> float | None:
     """The temperature a call to this model sends; ``None`` when it takes none."""
-    return None if is_newer_claude(provider, model_name) else LLM_TEMPERATURE
-
-
-def recorded_temperature(provider: str, model_name: str) -> dict[str, float]:
-    """The temperature as a generation snapshot records it: absent when none was sent."""
-    temperature = temperature_for(provider, model_name)
-    return {} if temperature is None else {"temperature": temperature}
+    return LLM_TEMPERATURE if takes_temperature(provider, model_name) else None
 
 
 @dataclass
@@ -164,6 +164,22 @@ class CallOptions:
     # True: a reply the model did not finish fails the call. The newer Claude models
     # are always held to it.
     complete_only: bool = False
+
+
+def recorded_settings(
+    provider: str, model_name: str, options: CallOptions | None = None
+) -> dict[str, float | int | str]:
+    """What a call to this model sends with the prompt, as a generation snapshot records
+    it: a setting the request leaves out is absent."""
+    asked = options.max_output_tokens if options else None
+    sent = {
+        "temperature": temperature_for(provider, model_name),
+        "effort": effort_for(provider, model_name),
+        "max_output_tokens": reply_tokens(provider, model_name)
+        if asked is None
+        else ceiling_for(provider, model_name, asked),
+    }
+    return {key: value for key, value in sent.items() if value is not None}
 
 
 class StructuredCall(Protocol):

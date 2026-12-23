@@ -29,7 +29,7 @@ from app.llm.extractor import (
     LlmUsage,
     StructuredCall,
     UnfinishedReplyError,
-    recorded_temperature,
+    recorded_settings,
 )
 from app.llm.prompts import screening_title_abstract as prompt_module
 from app.models.screening_ai import ScreeningAiRun
@@ -219,7 +219,7 @@ def _generation_snapshot(
         },
         "prompt": {"name": prompt.name, "version": prompt.version},
         "params": {
-            **recorded_temperature(target.provider, target.model),
+            **recorded_settings(target.provider, target.model),
             "output_retries": OUTPUT_RETRIES_DEFAULT,
             "request_limit": USAGE_LIMITS.request_limit,
             "total_tokens_limit": USAGE_LIMITS.total_tokens_limit,

@@ -114,6 +114,9 @@ _CLAUDE_FORCED_TOOL = frozenset({"claude-haiku-4-5"})
 #: Room for one reply of a newer Claude model when the call names none. Its thinking
 #: counts in it, so the library's 4,096 would cut answers in the middle.
 _CLAUDE_REPLY_TOKENS = 16_000
+#: What the library asks for when nobody says: Haiku 4.5 is still sent this.
+_CLAUDE_LIBRARY_TOKENS = 4_096
+_CLAUDE_EFFORT: Literal["medium"] = "medium"
 
 
 def is_newer_claude(provider: str, model_name: str) -> bool:
@@ -121,6 +124,36 @@ def is_newer_claude(provider: str, model_name: str) -> bool:
     one but Haiku 4.5. It answers a request that carries a temperature with a 400, and
     a reply it did not finish is never a result."""
     return provider == "anthropic" and model_name not in _CLAUDE_FORCED_TOOL
+
+
+def takes_temperature(provider: str, model_name: str) -> bool:
+    """Whether a request to this model carries a temperature. The OpenAI adapter drops it
+    for a model it knows to reason always, by its name, also on a user's own host."""
+    if provider in ("openai", "openai_compatible"):
+        from pydantic_ai.profiles.openai import OpenAIModelProfile, openai_model_profile
+
+        profile = OpenAIModelProfile.from_profile(openai_model_profile(model_name))
+        return (
+            not profile.openai_supports_reasoning or profile.openai_supports_reasoning_effort_none
+        )
+    return not is_newer_claude(provider, model_name)
+
+
+def effort_for(provider: str, model_name: str) -> Literal["medium"] | None:
+    """The effort a request to this model names; ``None`` when it names none."""
+    return _CLAUDE_EFFORT if is_newer_claude(provider, model_name) else None
+
+
+def reply_tokens(provider: str, model_name: str) -> int | None:
+    """The output maximum sent when the call names none: Claude's API demands one, the
+    others are sent none."""
+    from app.llm.catalog import within_maximum  # the catalogue reads the registry, which reads us
+
+    if provider != "anthropic":
+        return None
+    if not is_newer_claude(provider, model_name):
+        return _CLAUDE_LIBRARY_TOKENS
+    return within_maximum(provider, model_name, _CLAUDE_REPLY_TOKENS)
 
 
 def build_anthropic(
@@ -141,10 +174,9 @@ def build_anthropic(
     from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
     from pydantic_ai.providers.anthropic import AnthropicProvider
 
-    from app.llm.catalog import within_maximum  # the catalogue reads the registry, which reads us
-
     provider = AnthropicProvider(api_key=api_key)
-    if not is_newer_claude("anthropic", model_name):
+    effort, max_tokens = effort_for("anthropic", model_name), reply_tokens("anthropic", model_name)
+    if effort is None or max_tokens is None:  # the older way: the library's own settings
         return _pinned(AnthropicModel, provider, model_name, output_mode)
     return _pinned(
         AnthropicModel,
@@ -152,8 +184,8 @@ def build_anthropic(
         model_name,
         output_mode,
         settings=AnthropicModelSettings(
-            anthropic_effort="medium",
-            max_tokens=within_maximum("anthropic", model_name, _CLAUDE_REPLY_TOKENS),
+            anthropic_effort=effort,
+            max_tokens=max_tokens,
         ),
         anthropic_supports_forced_tool_choice=False,
         anthropic_disallows_sampling_settings=True,
