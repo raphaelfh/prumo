@@ -8,15 +8,13 @@ import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
-  readValue,
-  sameValue,
   type Edits,
   type ProtocolDocument,
   type ProtocolFieldKey,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
+import {adopt, editsIn, keep, needsNewBase, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
 import {protocolResolver} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
@@ -191,13 +189,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     let sent = edits();
     if (openClashKeys(sent, latest.current) !== '') return 'clash';
     if (!(await form.trigger())) return 'invalid';
-    const chosen = latest.current.kept.map((entry) => entry.key as ProtocolFieldKey);
-    // A kept field put back to the text the page was read with: the server skips a value equal to the
-    // base it is sent, so the page takes the newer read first, keeping its value, and saves from there.
-    const needsNewBase = chosen.some(
-      (key) => key in sent && sameValue(sent[key] as never, readValue(latest.current.read.document, key), key),
-    );
-    if (needsNewBase) {
+    // The page takes the newer read first, keeping its values, and saves from there.
+    if (needsNewBase(latest.current, form.getValues(), sent)) {
       const read = await fetchFresh();
       if (!read) {
         toast.error(t('protocolFields', 'saveFailed'));
@@ -209,6 +202,12 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       commit(rebased.ledger.clashes.length > 0 ? {...rebased.ledger, refused: {note}} : rebased.ledger);
       if (rebased.ledger.clashes.length > 0) return 'clash';
       sent = edits();
+      // Nothing is left to store: a criterion came back to the list that stores it.
+      if (Object.keys(sent).length === 0) {
+        setNote('');
+        toast.success(t('protocol', 'saveNothing'));
+        return 'saved';
+      }
     }
     const ledgerSent = latest.current;
     const result = await saveProtocol(projectId, saveBody(ledgerSent, sent, note));

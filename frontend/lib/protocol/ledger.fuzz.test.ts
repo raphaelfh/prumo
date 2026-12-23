@@ -4,7 +4,7 @@ import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 
 import {CRITERIA_COLUMNS, moveCriterion, type ColumnId} from './criteria';
 import {applyEdits, readValue, sameValue, type Edits, type FieldValue, type ProtocolFieldKey, type ProtocolRead} from './fields';
-import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from './ledger';
+import {adopt, editsIn, keep, needsNewBase, newLedger, rebase, refuse, saveBody, settle, type Ledger} from './ledger';
 
 /**
  * The ledger against a port of the server's merge, for every kind of field, under random sequences
@@ -122,13 +122,11 @@ function run(seed: number): {bad: string[]; log: string[]} {
       }
     }
   };
-  const chosen = () => ledger.kept.map((entry) => entry.key as ProtocolFieldKey);
   /** Keep mine / Save: the hook's `transmit`. */
   const transmit = () => {
     let sent = edits();
     if (ledger.clashes.length > 0 || Object.keys(sent).length === 0) return;
-    const needsNewBase = chosen().some((key) => key in sent && sameValue(sent[key] as FieldValue, readValue(ledger.read.document, key), key));
-    if (needsNewBase) {
+    if (needsNewBase(ledger, form, sent)) {
       const fresh = read();
       cache = fresh;
       const rebased = rebase(ledger, edits(), fresh);
@@ -332,18 +330,18 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
     ledger = next;
     form = structuredClone(next.read.document);
   };
-  /** The hook's `transmit`, its new base for a kept list put back to the old read included. */
+  /** The hook's `transmit`. */
   const transmit = () => {
     let sent = edits();
     if (ledger.clashes.length > 0 || Object.keys(sent).length === 0) return;
-    const chosen = ledger.kept.map((entry) => entry.key as ProtocolFieldKey);
-    if (chosen.some((key) => key in sent && sameValue(sent[key] as FieldValue, readValue(ledger.read.document, key), key))) {
+    if (needsNewBase(ledger, form, sent)) {
       cache = read();
       const rebased = rebase(ledger, edits(), cache);
       ledger = rebased.ledger;
       form = rebased.values;
       if (ledger.clashes.length > 0) return;
       sent = edits();
+      if (Object.keys(sent).length === 0) return;
     }
     flight = {kind: 'save', sent: structuredClone(sent), body: structuredClone(saveBody(ledger, sent, 'n'))};
   };
@@ -399,9 +397,9 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
     } else if (op === 'save' && !flight) {
       transmit();
     } else if (op === 'keep' && !flight && ledger.clashes.length > 0) {
-      // Keep mine over a text that was shown: what only theirs held is removed by that choice.
-      for (const {key, current} of ledger.clashes) {
-        for (const item of current as string[]) if (!items(form, key as ProtocolFieldKey).includes(item)) removed.add(item);
+      // Keep mine over a text that was shown: what theirs held and my page shows nowhere, I removed.
+      for (const {current} of ledger.clashes) {
+        for (const item of current as string[]) if (!LISTS.some((key) => items(form, key).includes(item))) removed.add(item);
       }
       const refused = ledger.refused;
       ledger = keep(ledger);
@@ -420,16 +418,6 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
         const {writes, clashes} = merge(flight.body, LISTS, snapshots, live);
         if (clashes.length > 0) flight.result = {clashes};
         else {
-          // KNOWN GAP: Keep mine sends my list over one that was shown, while the criterion it drops sits,
-          // in my older read, in a list the save does not carry (moved back, so no edit). The server
-          // then has it nowhere. It is a removal by that choice here; closing it needs a fresh read in
-          // the hook before such a save.
-          for (const {key, current} of flight.body.keep ?? []) {
-            const sent = (at(flight.body.fields, key) ?? []) as string[];
-            for (const item of current as string[]) {
-              if (!sent.includes(item) && !Object.values(writes).some((list) => (list as string[]).includes(item))) removed.add(item);
-            }
-          }
           if (Object.keys(writes).length > 0) cut(writes);
           flight.result = {read: read()};
         }

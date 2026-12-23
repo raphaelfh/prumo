@@ -10,7 +10,9 @@
  * A second rule, for criteria: a move edits two lists, and each is answered on its own. When a
  * newer read replaces the list the form showed a criterion in (theirs taken, or a list holding no
  * edit), the removal from the other list must not be saved alone, which would delete it from both.
- * The rule follows from the values: no record of moves.
+ * The rule follows from the values: no record of moves. For the same reason a save that takes a
+ * criterion out of a list on the strength of a copy it does not carry is measured from a newer read
+ * first (`needsNewBase`): that copy may be gone on the server.
  */
 import {CRITERIA_COLUMNS, placeBack} from '@/lib/protocol/criteria';
 import {
@@ -89,6 +91,35 @@ export function keep(ledger: Ledger): Ledger {
   return {...ledger, clashes: [], kept: [...ledger.kept.filter((entry) => !replaced.has(entry.key)), ...ledger.clashes]};
 }
 
+/** The criteria lists of one side each: a criterion only ever moves within one of them. */
+const SIDES = (['inclusion', 'exclusion'] as const).map((side) => CRITERIA_COLUMNS.map((column) => column[side]));
+
+/**
+ * Whether the page must read again before it sends `sent`. Either a kept field is back to the text
+ * the page was read with (the server skips a value equal to the base it is sent), or a criteria list
+ * drops a criterion that, among the lists of its side, only one the save does not carry still shows.
+ */
+export function needsNewBase(ledger: Ledger, values: ProtocolDocument, sent: Edits): boolean {
+  const read = (key: ProtocolFieldKey) => readValue(ledger.read.document, key);
+  if (ledger.kept.some((entry) => {
+    const key = entry.key as ProtocolFieldKey;
+    return key in sent && sameValue(sent[key] as FieldValue, read(key), key);
+  })) return true;
+  const holds = (value: FieldValue, item: string) => listItems(value as string[]).includes(item);
+  return SIDES.some((lists) =>
+    lists.some((list) => {
+      if (!(list in sent)) return false;
+      // What was last seen stored there: what was kept over, or the read.
+      const seen = (ledger.kept.find((entry) => entry.key === list)?.current ?? read(list)) as string[];
+      return listItems(seen).some(
+        (item) =>
+          !lists.some((other) => other in sent && holds(sent[other] as FieldValue, item)) &&
+          lists.some((other) => !(other in sent) && holds(readValue(values, other), item)),
+      );
+    }),
+  );
+}
+
 interface Change {
   /** Set after a save or restore: what that request carried. Absent for Load latest. */
   sent?: Edits;
@@ -104,8 +135,7 @@ function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead
   const home = {...survivors};
   const stored = (key: ProtocolFieldKey) => readValue(read.document, key) as string[];
   const now = (key: ProtocolFieldKey) => (home[key] as string[] | undefined) ?? stored(key);
-  for (const side of ['inclusion', 'exclusion'] as const) {
-    const lists = CRITERIA_COLUMNS.map((column) => column[side]);
+  for (const lists of SIDES) {
     for (const item of lists.flatMap((list) => listItems(readValue(shown, list) as string[]))) {
       if (lists.some((list) => listItems(now(list)).includes(item))) continue;
       const from = lists.find((list) => list in home && listItems(stored(list)).includes(item));

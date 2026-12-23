@@ -166,3 +166,53 @@ describe('a move', () => {
     expect(h.fake.stored(OUT)).toEqual(['AUROC', 'Stroke']);
   });
 });
+
+const TIM: ProtocolFieldKey = 'picots.timing.inclusion';
+/** The requests one save makes before its PATCH, and the PATCHes. */
+async function savedWith(h: Hook) {
+  const from = h.fake.requests.length;
+  await save(h);
+  const made = h.fake.requests.slice(from).map((request) => request.method);
+  const patch = made.indexOf('PATCH');
+  return {before: patch < 0 ? made : made.slice(0, patch), patches: made.filter((method) => method === 'PATCH').length};
+}
+
+/** A save must not take a criterion out of one list on the strength of a copy it does not carry. */
+describe('a save that would lose a criterion', () => {
+  it('both move Stroke to Timing, I move it back, Keep mine: it is still in a list (seed 72361)', async () => {
+    const h = setup({[OUT]: ['Stroke'], [TIM]: ['Onset']});
+    move(h, OUT, 0, 'timing');
+    set(h, TIM, ['Onset', 'Stroke', 'Mine']);
+    h.fake.externalWrite({[OUT]: [], [TIM]: ['Onset', 'Stroke', 'Late']});
+    await save(h);
+    expect(h.result.current.clashKeys).toBe(TIM);
+    move(h, TIM, 1, 'outcomes');
+    await act(() => doc(h).keepMine());
+    expect(h.fake.stored(TIM)).toEqual(['Onset', 'Stroke', 'Mine']);
+    expect(h.fake.stored(OUT)).toEqual([]);
+    expect(inForm(h, TIM)).toEqual(['Onset', 'Stroke', 'Mine']);
+  });
+
+  it.each([true, false])('two lists store it, one copy removed and the other moved there (colleague removes it: %s)', async (removed) => {
+    const h = setup({[POP]: ['Adults', 'Stroke'], [OUT]: ['Stroke']});
+    set(h, OUT, []);
+    move(h, POP, 1, 'outcomes');
+    if (removed) h.fake.externalWrite({[OUT]: []});
+    const {before, patches} = await savedWith(h);
+    expect(h.fake.stored(POP)).toEqual(removed ? ['Adults', 'Stroke'] : ['Adults']);
+    expect(h.fake.stored(OUT)).toEqual(removed ? [] : ['Stroke']);
+    expect(before).toEqual(['GET']);
+    expect(patches).toBe(removed ? 0 : 1);
+    expect(h.result.current.dirty).toBe(false);
+  });
+
+  it.each([
+    ['a move', (h: Hook) => void move(h, POP, 1, 'outcomes')],
+    ['a removal', (h: Hook) => void set(h, POP, ['Adults'])],
+    ['a reworded criterion', (h: Hook) => void set(h, POP, ['Adults', 'Ischaemic stroke'])],
+  ])('costs a normal save no extra request: %s', async (_name, edit) => {
+    const h = setup(BOTH);
+    edit(h);
+    expect(await savedWith(h)).toEqual({before: [], patches: 1});
+  });
+});
