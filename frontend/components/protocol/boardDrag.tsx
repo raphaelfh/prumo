@@ -15,7 +15,9 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import {GripVertical} from 'lucide-react';
 import {useState, type ComponentProps, type ReactNode} from 'react';
@@ -33,15 +35,27 @@ interface CriterionDrag {
   text: string;
 }
 
-type OnMove = (from: ProtocolFieldKey, index: number, to: ColumnId) => void;
+/** `from`, `index` and `text` are the criterion as it was picked up: the list may have changed since. */
+type OnMove = (from: ProtocolFieldKey, index: number, to: ColumnId, text: string) => void;
 
 const silent = () => undefined;
 
-/** Sensors, collision, silence and onDragEnd, for DndContext. */
+/** A column scrolled out of the pane still has a rectangle, under the rail or the header: no target there. */
+const withinPane: CollisionDetection = (args) => {
+  const at = args.pointerCoordinates;
+  const pane = args.droppableContainers[0]?.node.current?.closest('[data-board-pane]')?.getBoundingClientRect();
+  const inside = at && pane && at.x >= pane.left && at.x <= pane.right && at.y >= pane.top && at.y <= pane.bottom;
+  return inside ? pointerWithin(args) : [];
+};
+
+/** Sensors, collision, silence and the drag's events, for DndContext; `carried` is what was picked up. */
 export function useBoardDrag(onMove: OnMove) {
+  // Taken at the start: dnd-kit reads a row's data by its number, and another criterion may take that.
+  const [carried, setCarried] = useState<CriterionDrag | null>(null);
   return {
+    carried,
     sensors: useSensors(useSensor(MouseSensor, {activationConstraint: {distance: 6}})),
-    collisionDetection: pointerWithin,
+    collisionDetection: withinPane,
     accessibility: {
       container: document.body,
       // The board places the focus; the grip takes none.
@@ -49,10 +63,12 @@ export function useBoardDrag(onMove: OnMove) {
       screenReaderInstructions: {draggable: ''},
       announcements: {onDragStart: silent, onDragOver: silent, onDragEnd: silent, onDragCancel: silent},
     },
-    onDragEnd: ({active, over}: DragEndEvent) => {
-      const from = active.data.current as CriterionDrag;
-      if (!over || over.id === columnOf(from.fieldKey)?.id) return;
-      onMove(from.fieldKey, from.index, over.id as ColumnId);
+    onDragStart: ({active}: DragStartEvent) => setCarried({...(active.data.current as CriterionDrag)}),
+    onDragCancel: () => setCarried(null),
+    onDragEnd: ({over}: DragEndEvent) => {
+      setCarried(null);
+      if (!carried || !over || over.id === columnOf(carried.fieldKey)?.id) return;
+      onMove(carried.fieldKey, carried.index, over.id as ColumnId, carried.text);
     },
   };
 }
@@ -70,21 +86,15 @@ function DragCard({fieldKey, text}: CriterionDrag) {
 }
 
 export function BoardDragContext({onMove, children}: {onMove: OnMove; children: ReactNode}) {
-  const board = useBoardDrag(onMove);
-  const [carried, setCarried] = useState<CriterionDrag | null>(null);
+  const {carried, onDragStart, ...drag} = useBoardDrag(onMove);
   return (
     <DndContext
-      {...board}
-      onDragStart={({active}) => {
+      {...drag}
+      onDragStart={(event) => {
         // An open add row is left as by a click elsewhere: what was typed in it stays, as a row.
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && 'addRow' in focused.dataset) focused.blur();
-        setCarried(active.data.current as CriterionDrag);
-      }}
-      onDragCancel={() => setCarried(null)}
-      onDragEnd={(event) => {
-        setCarried(null);
-        board.onDragEnd(event);
+        onDragStart(event);
       }}
     >
       {children}
@@ -100,8 +110,9 @@ export function BoardDragContext({onMove, children}: {onMove: OnMove; children: 
 /** The whole column is the target; it is shaded while it would take the carried criterion. */
 export function DropColumn({id, className, ...props}: Omit<ComponentProps<'section'>, 'id'> & {id: ColumnId}) {
   const {setNodeRef, isOver, active} = useDroppable({id});
-  const from = active?.data.current as CriterionDrag | undefined;
-  const taking = isOver && from !== undefined && columnOf(from.fieldKey)?.id !== id;
+  // From the id, which stays when the row goes during the drag; its data does not.
+  const from = active ? columnOf(String(active.id).split('#')[0] as ProtocolFieldKey) : undefined;
+  const taking = isOver && from !== undefined && from.id !== id;
   return <section ref={setNodeRef} className={cn(className, taking && 'bg-muted/60')} {...props} />;
 }
 
@@ -124,7 +135,7 @@ export function DragGrip({at: {fieldKey, index, text}}: {at: CriterionAt}) {
         listeners?.onMouseDown?.(event);
         event.preventDefault();
       }}
-      className="absolute -left-4 top-0.5 flex h-7 w-4 cursor-grab items-center justify-center rounded-sm text-muted-foreground/60 hover:bg-muted hover:text-foreground [@media(pointer:coarse)]:hidden"
+      className="absolute -left-4 top-0.5 flex h-7 w-4 cursor-grab items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground [@media(pointer:coarse)]:hidden"
     >
       <GripVertical className="size-3.5" strokeWidth={1.5} />
     </span>

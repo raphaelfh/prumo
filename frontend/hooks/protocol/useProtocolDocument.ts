@@ -9,6 +9,7 @@ import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
   fieldLabel,
+  PROTOCOL_FIELDS,
   type Edits,
   type ProtocolDocument,
   type ProtocolFieldKey,
@@ -26,6 +27,14 @@ import {
   restoreProtocolVersion,
   saveProtocol,
 } from '@/services/protocolService';
+
+/** A criterion the page put back into a list, said where it happens (see the ledger). */
+function tellPutBack(putBack: {key: ProtocolFieldKey; text: string}[], labels: Record<string, string>): void {
+  for (const {key, text} of putBack) {
+    const side = t('protocolFields', PROTOCOL_FIELDS[key].label);
+    toast.info(fillCopy(t('protocolBoard', 'putBack'), {text, side, label: fieldLabel(key, labels)}));
+  }
+}
 
 async function readProtocol(projectId: string): Promise<ProtocolRead> {
   const result = await fetchProtocol(projectId);
@@ -166,6 +175,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     const settled = settle(latest.current, edits(sent), read, sent);
     form.reset(settled.values);
     commit(settled.ledger);
+    tellPutBack(settled.putBack, read.labels);
     // The other views refetch in the background: the save is done without waiting for them.
     void invalidateProtocol(queryClient, projectId, userId);
   };
@@ -183,6 +193,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     const rebased = rebase(latest.current, edits(), read, {asked});
     form.reset(rebased.values);
     commit(rebased.ledger);
+    tellPutBack(rebased.putBack, read.labels);
     return true;
   };
 
@@ -201,9 +212,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       form.reset(rebased.values);
       // The note waits for the save that is stored: a clash the page found must not lose it.
       commit(rebased.ledger.clashes.length > 0 ? {...rebased.ledger, refused: {note}} : rebased.ledger);
-      for (const {key, text} of rebased.putBack) {
-        toast.info(fillCopy(t('protocolBoard', 'putBack'), {text, label: fieldLabel(key, read.labels)}));
-      }
+      tellPutBack(rebased.putBack, read.labels);
       if (rebased.ledger.clashes.length > 0) return 'clash';
       sent = edits();
       // Nothing is left to store: a criterion came back to the list that stores it.

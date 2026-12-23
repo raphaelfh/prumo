@@ -130,7 +130,8 @@ describe('ProtocolPage on the board', () => {
     await saveChange();
     await waitFor(() => expect(screen.getByLabelText('Publication plans')).toHaveFocus());
     expect(pane()).toBeNull();
-    expect(probe.state).toBeNull();
+    // The router replaces the entry in a transition, which may land after the focus.
+    await waitFor(() => expect(probe.state).toBeNull());
   });
 
   it.each([{goToField: 'nope'}, {goToField: 7}, {goToField: 'toString'}])(

@@ -99,3 +99,10 @@ describe('moveCriterion', () => {
     expect(moveCriterion(values, none, POP, 7, 'outcomes')).toBeNull();
   });
 });
+
+describe('columnOf', () => {
+  // The general criteria have no description: an absent key must not be taken for it.
+  it('never matches no key', () => {
+    expect(columnOf(undefined as never)).toBeUndefined();
+  });
+});

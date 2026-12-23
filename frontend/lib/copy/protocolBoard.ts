@@ -13,5 +13,6 @@ export const protocolBoard = {
     moveMenuExclude: 'Move to, still under Exclude',
     moved: 'Moved “{{text}}” to {{label}}',
     alreadyThere: '“{{text}}” is already in {{label}}. Nothing was moved.',
-    putBack: '“{{text}}” was put back in {{label}}: no other list stores it now.',
+    putBack: '“{{text}}” was put back in {{label}}: no other {{side}} list stores it now.',
+    gone: '“{{text}}” is no longer in {{label}}. Nothing was moved.',
 } as const;

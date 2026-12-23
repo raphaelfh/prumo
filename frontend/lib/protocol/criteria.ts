@@ -40,7 +40,8 @@ export const CRITERIA_COLUMNS: readonly CriteriaColumn[] = (() => {
 
 /** The column a description, Include or Exclude field belongs to. */
 export function columnOf(key: ProtocolFieldKey): CriteriaColumn | undefined {
-  return CRITERIA_COLUMNS.find((column) => [column.description, column.inclusion, column.exclusion].includes(key));
+  // General has no description: without the first test, no key would match it.
+  return CRITERIA_COLUMNS.find((column) => Boolean(key) && [column.description, column.inclusion, column.exclusion].includes(key));
 }
 
 /** `list` with `text` in the place `stored` gives it: after its nearest stored neighbour before it, else before the nearest after it, else last. */

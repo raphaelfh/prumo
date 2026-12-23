@@ -3,7 +3,7 @@ import {toast} from 'sonner';
 
 import {AiLimitWarning} from '@/components/protocol/AiContextPreview';
 import {BoardDragContext, DragGrip, DropColumn} from '@/components/protocol/boardDrag';
-import {CriteriaPair, criterionId, type CriterionAt} from '@/components/protocol/CriteriaField';
+import {CriteriaPair, criterionId, removeButtonId, type CriterionAt} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {AiMark} from '@/components/protocol/FieldNotes';
 import {MoveMenu, moveButtonId} from '@/components/protocol/MoveMenu';
@@ -12,7 +12,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
 import {CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
-import {fieldId, fieldLabel, ownerLabel, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, fieldLabel, ownerLabel, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
 /** What takes the focus after a move, and where its cursor stands. Nothing when the focus stays. */
@@ -21,22 +21,30 @@ interface Focus {
   selection?: {start: number; end: number; direction: 'forward' | 'backward' | 'none'};
 }
 
+/** What of a row can hold the focus: the criterion's text box and its two buttons. */
+const ROW_CONTROLS = [criterionId, moveButtonId, removeButtonId];
+
 /**
- * The rows of both lists are renumbered by a move. A criterion that had the cursor keeps it, in the
- * box it is in afterwards; typed text must never go to the neighbour that took its row.
+ * The rows of both lists are renumbered by a move. Focus on a criterion's row stays with the criterion,
+ * where it is afterwards: typed text, or a key press, must never go to the neighbour that took its row.
  */
-function cursorAfter(held: Element | null, {from, to, index}: CriterionMove, taken: number): Focus {
-  if (!(held instanceof HTMLTextAreaElement)) return {};
-  const rowIn = (key: ProtocolFieldKey) =>
-    held.id.startsWith(`${fieldId(key)}-`) ? Number(held.id.slice(fieldId(key).length + 1)) : NaN;
-  const source = rowIn(from);
-  const target = rowIn(to);
-  let focusId: string;
-  if (source === taken) focusId = criterionId(to, index);
-  else if (!Number.isNaN(source)) focusId = criterionId(from, source > taken ? source - 1 : source);
-  else if (!Number.isNaN(target)) focusId = criterionId(to, target >= index ? target + 1 : target);
-  else return {};
-  return {focusId, selection: {start: held.selectionStart, end: held.selectionEnd, direction: held.selectionDirection}};
+function focusAfter(held: Element | null, {from, to, index}: CriterionMove, taken: number): Focus {
+  for (const idOf of held ? ROW_CONTROLS : []) {
+    const rowIn = (key: ProtocolFieldKey) => {
+      const prefix = idOf(key, 0).slice(0, -1);
+      return held?.id.startsWith(prefix) ? Number(held.id.slice(prefix.length)) : NaN;
+    };
+    const source = rowIn(from);
+    const target = rowIn(to);
+    let focusId: string;
+    if (source === taken) focusId = idOf(to, index);
+    else if (!Number.isNaN(source)) focusId = idOf(from, source > taken ? source - 1 : source);
+    else if (!Number.isNaN(target)) focusId = idOf(to, target >= index ? target + 1 : target);
+    else continue;
+    if (!(held instanceof HTMLTextAreaElement)) return {focusId};
+    return {focusId, selection: {start: held.selectionStart, end: held.selectionEnd, direction: held.selectionDirection}};
+  }
+  return {};
 }
 
 /** An element's description, read here and edited in the document. */
@@ -116,10 +124,18 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
     return true;
   };
 
-  const drop = (from: ProtocolFieldKey, index: number, to: ColumnId) => {
+  const drop = (from: ProtocolFieldKey, index: number, to: ColumnId, text: string) => {
+    // The list may have changed since the criterion was picked up: it is found by its text.
+    const list = readValue(doc.form.getValues(), from) as string[];
+    const carried = (item: string | undefined) => item?.trim() === text.trim();
+    const at = carried(list[index]) ? index : list.findIndex(carried);
+    if (at < 0) {
+      toast.info(fillCopy(t('protocolBoard', 'gone'), {text: text.trim(), label: fieldLabel(from, labels)}));
+      return;
+    }
     // Read before the move renumbers the rows.
     const held = document.activeElement;
-    move(from, index, to, (moved) => cursorAfter(held, moved, index));
+    move(from, at, to, (moved) => focusAfter(held, moved, at));
   };
 
   const row = (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => {
@@ -159,6 +175,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
       <BoardDragContext onMove={drop}>
         <div
           role="region"
+          data-board-pane
           tabIndex={0}
           aria-label={t('protocolBoard', 'boardLabel')}
           // Snapping would fight the pane's scrolling under a carried criterion.

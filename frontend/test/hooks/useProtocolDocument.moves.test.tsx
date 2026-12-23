@@ -23,6 +23,7 @@ const POP: ProtocolFieldKey = 'picots.population.inclusion';
 const OUT: ProtocolFieldKey = 'picots.outcomes.inclusion';
 const BOTH = {[POP]: ['Adults', 'Stroke'], [OUT]: ['AUROC']};
 const BOTH_KEYS = [POP, OUT];
+const PUT_BACK = '“Stroke” was put back in population: Include: no other Include list stores it now.';
 
 const doc = (h: Hook) => h.result.current.doc;
 const inForm = (h: Hook, key: ProtocolFieldKey) => readValue(doc(h).form.getValues(), key);
@@ -71,7 +72,9 @@ describe('a move', () => {
     move(h, POP, 1, 'outcomes');
     h.fake.externalWrite({[OUT]: ['AUROC', 'Calibration']});
     await save(h);
+    vi.mocked(toast.info).mockClear();
     await loadLatest(h);
+    expect(vi.mocked(toast.info).mock.calls).toEqual([[PUT_BACK]]);
     expect(inForm(h, POP)).toEqual(['Adults', 'Stroke']);
     expect(inForm(h, OUT)).toEqual(['AUROC', 'Calibration']);
     expect(h.result.current.dirty).toBe(false);
@@ -208,7 +211,7 @@ describe('a save that would lose a criterion', () => {
     expect(h.result.current.dirty).toBe(false);
     // Put back: the page says which and where, never that nothing has changed.
     expect(vi.mocked(toast.info).mock.calls).toEqual(
-      removed ? [['“Stroke” was put back in population: Include: no other list stores it now.']] : [],
+      removed ? [['“Stroke” was put back in population: Include: no other Include list stores it now.']] : [],
     );
     expect(toast.success).not.toHaveBeenCalledWith('Nothing has changed.');
   });
@@ -221,5 +224,22 @@ describe('a save that would lose a criterion', () => {
     const h = setup(BOTH);
     edit(h);
     expect(await savedWith(h)).toEqual({before: [], patches: 1});
+  });
+});
+
+describe('a save that lands and puts a criterion back', () => {
+  it('says so, also while the other side still holds the text', async () => {
+    const EXCLUDE: ProtocolFieldKey = 'picots.population.exclusion';
+    const h = setup({[POP]: ['Adults', 'Stroke'], [OUT]: ['Stroke'], [EXCLUDE]: ['Stroke']});
+    act(() => h.result.current.title.setValue('Mine'));
+    // While the title is being saved: a colleague removes one copy, and here the other is removed.
+    h.fake.duringSave(() => {
+      h.fake.externalWrite({[OUT]: []});
+      doc(h).form.setValue(POP, ['Adults'] as never);
+    });
+    vi.mocked(toast.info).mockClear();
+    await save(h);
+    expect(inForm(h, POP)).toEqual(['Adults', 'Stroke']);
+    expect(vi.mocked(toast.info).mock.calls).toEqual([[PUT_BACK]]);
   });
 });

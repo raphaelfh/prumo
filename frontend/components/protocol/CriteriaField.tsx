@@ -18,6 +18,7 @@ export const SIDE_TINT = {include: 'bg-success/10', exclude: 'bg-destructive/10'
 
 /** The text box of one criterion, by its place in the list. */
 export const criterionId = (key: ProtocolFieldKey, index: number): string => `${fieldId(key)}-${index}`;
+export const removeButtonId = (key: ProtocolFieldKey, index: number): string => `${fieldId(key)}-remove-${index}`;
 
 function Word({children}: {children: string}) {
   return <span className="w-14 shrink-0 pt-1.5 text-[11px] font-medium text-foreground">{children}</span>;
@@ -92,6 +93,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
         {beforeRemove}
         {canEdit && (
           <IconButton
+            id={removeButtonId(fieldKey, index)}
             label={fillCopy(t('protocol', 'removeCriterion'), {n: index + 1, label: name})}
             size="icon-xs"
             icon={<X strokeWidth={1.5} />}
