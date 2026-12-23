@@ -408,6 +408,19 @@ describe('ConnectClaudeDialog', () => {
     expect(status()).not.toHaveTextContent('Checked just now.');
   });
 
+  it.each(STATES.slice(1))('%s, then a failed check: the way to connect Claude stays', async (_name, rows, line) => {
+    connections(rows, 'fail');
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent(line));
+
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+
+    await user.click(again());
+    expect(screen.getByRole('link', {name: 'Open Claude'})).toBeInTheDocument();
+  });
+
   it('opens with focus on the dialog, not on a button that the steps then push down', async () => {
     connections([]);
     mount();

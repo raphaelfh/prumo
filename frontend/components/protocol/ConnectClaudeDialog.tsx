@@ -207,7 +207,8 @@ function ConnectClaudeBody({project}: {project: Project}) {
           </div>
         </section>
         {connected && <FirstRequests project={project} canEdit={connected.kind === 'edit'} />}
-        {connected && <ConnectAgain />}
+        {/* Also after a later check failed: the connection may be what broke. */}
+        {known && known.kind !== 'none' && <ConnectAgain />}
         <div className="space-y-2 text-muted-foreground">
           <p>{t('connectedApps', 'claudeWrites')}</p>
           <p>
