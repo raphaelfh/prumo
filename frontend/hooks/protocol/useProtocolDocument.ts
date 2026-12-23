@@ -8,6 +8,7 @@ import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
+  fieldLabel,
   type Edits,
   type ProtocolDocument,
   type ProtocolFieldKey,
@@ -200,12 +201,15 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       form.reset(rebased.values);
       // The note waits for the save that is stored: a clash the page found must not lose it.
       commit(rebased.ledger.clashes.length > 0 ? {...rebased.ledger, refused: {note}} : rebased.ledger);
+      for (const {key, text} of rebased.putBack) {
+        toast.info(fillCopy(t('protocolBoard', 'putBack'), {text, label: fieldLabel(key, read.labels)}));
+      }
       if (rebased.ledger.clashes.length > 0) return 'clash';
       sent = edits();
       // Nothing is left to store: a criterion came back to the list that stores it.
       if (Object.keys(sent).length === 0) {
         setNote('');
-        toast.success(t('protocol', 'saveNothing'));
+        if (rebased.putBack.length === 0) toast.success(t('protocol', 'saveNothing'));
         return 'saved';
       }
     }

@@ -3,13 +3,14 @@
  * one does: whatever a colleague saves meanwhile, the criterion stays in a list of its side.
  */
 import {act, waitFor} from '@testing-library/react';
+import {toast} from 'sonner';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
-vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
 import {applyMove} from '@/hooks/protocol/applyMove';
 import type {ColumnId} from '@/lib/protocol/criteria';
@@ -197,6 +198,7 @@ describe('a save that would lose a criterion', () => {
     const h = setup({[POP]: ['Adults', 'Stroke'], [OUT]: ['Stroke']});
     set(h, OUT, []);
     move(h, POP, 1, 'outcomes');
+    vi.clearAllMocks();
     if (removed) h.fake.externalWrite({[OUT]: []});
     const {before, patches} = await savedWith(h);
     expect(h.fake.stored(POP)).toEqual(removed ? ['Adults', 'Stroke'] : ['Adults']);
@@ -204,6 +206,11 @@ describe('a save that would lose a criterion', () => {
     expect(before).toEqual(['GET']);
     expect(patches).toBe(removed ? 0 : 1);
     expect(h.result.current.dirty).toBe(false);
+    // Put back: the page says which and where, never that nothing has changed.
+    expect(vi.mocked(toast.info).mock.calls).toEqual(
+      removed ? [['“Stroke” was put back in population: Include: no other list stores it now.']] : [],
+    );
+    expect(toast.success).not.toHaveBeenCalledWith('Nothing has changed.');
   });
 
   it.each([

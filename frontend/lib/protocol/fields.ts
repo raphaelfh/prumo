@@ -309,7 +309,7 @@ export function ownerLabel(key: ProtocolFieldKey, labels: Record<string, string>
 export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>): string {
   const spec = PROTOCOL_FIELDS[key];
   const own = t('protocolFields', spec.label);
-  if (spec.control === 'criteria') return `${ownerLabel(key, labels)}: ${own}`;
+  if (spec.control === 'criteria') return [ownerLabel(key, labels), own].filter(Boolean).join(': ');
   return (spec.slot && labels[spec.slot]) || own;
 }
 

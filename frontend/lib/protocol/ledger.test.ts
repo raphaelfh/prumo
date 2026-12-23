@@ -232,6 +232,16 @@ describe('a moved criterion whose new list is given up', () => {
     expect(listed(values, POP)).toEqual(['Adults', 'Aged 18']);
   });
 
+  it('asks nothing when putting it back makes the list the stored one', () => {
+    // The colleague added to the source what I added there: with the criterion home, both say the same.
+    const stored = ['Adults', 'Stroke', 'Aged 18'];
+    const latest = lists(4, {[POP]: stored, [OUT]: theirs});
+    const {values, ledger} = loadLatest({[POP]: ['Adults', 'Aged 18'], [OUT]: ['AUROC', 'Stroke']}, latest);
+    expect(listed(values, POP)).toEqual(stored);
+    expect(ledger.clashes).toEqual([]);
+    expect(editsIn(values, ledger)).toEqual({});
+  });
+
   // Moved back to where the old read has it, a criterion is no edit: the newer read replaces that list too.
   it('keeps a criterion moved back to a list a colleague had taken it from', () => {
     const TIM = 'picots.timing.inclusion';

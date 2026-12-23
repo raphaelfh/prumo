@@ -130,9 +130,11 @@ interface Change {
 /**
  * The surviving edits, with each criterion the form showed (`shown`) that would now be in no list of
  * its side put back in the list of that side which stores it and from which an edit removed it.
+ * `putBack` says which went where, for the page to tell.
  */
-function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead): Edits {
+function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead) {
   const home = {...survivors};
+  const putBack: {key: ProtocolFieldKey; text: string}[] = [];
   const stored = (key: ProtocolFieldKey) => readValue(read.document, key) as string[];
   const now = (key: ProtocolFieldKey) => (home[key] as string[] | undefined) ?? stored(key);
   for (const lists of SIDES) {
@@ -141,10 +143,11 @@ function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead
       const from = lists.find((list) => list in home && listItems(stored(list)).includes(item));
       if (!from) continue;
       home[from] = placeBack(now(from), item, stored(from));
+      putBack.push({key: from, text: item});
       if (sameValue(home[from] as FieldValue, stored(from), from)) delete home[from];
     }
   }
-  return home;
+  return {edited: home, putBack};
 }
 
 function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: Change) {
@@ -171,8 +174,9 @@ function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: 
         : (ledger.kept.find((entry) => entry.key === key)?.current ?? readValue(ledger.read.document, key));
     if (again || !sameValue(seen, now, key)) clashes.push({key, current: now});
   }
-  const edited = bringHome(survivors, applyEdits(ledger.read.document, edits), read);
+  const {edited, putBack} = bringHome(survivors, applyEdits(ledger.read.document, edits), read);
   return {
+    putBack,
     // A list brought back to what is stored has nothing left to ask.
     ledger: {...ledger, read, clashes: clashes.filter(({key}) => key in edited), kept: [], refused: null},
     values: applyEdits(read.document, edited),

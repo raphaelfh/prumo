@@ -88,6 +88,8 @@ describe('protocol fields', () => {
     expect(fieldLabel('picots.population.description', labels)).toBe('Population');
     expect(fieldLabel('picots.population.inclusion', labels)).toBe('Population: Include');
     expect(fieldLabel('eligibility_criteria.exclusion', labels)).toBe('General criteria: Exclude');
+    // No label from the server: the side alone, never a colon with no owner before it.
+    expect(fieldLabel('picots.outcomes.inclusion', labels)).toBe('Include');
     expect(fieldId('protocol_metadata.funding')).toBe('protocol-protocol_metadata-funding');
   });
 });
