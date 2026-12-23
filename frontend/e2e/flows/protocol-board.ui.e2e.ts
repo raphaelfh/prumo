@@ -13,6 +13,7 @@ import { expect, test, type Browser, type BrowserContext, type Locator, type Pag
 import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { arrowDownTo } from "../_fixtures/keyboard";
 import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
 
 /** The default review type's name for the outcomes element. */
@@ -356,10 +357,7 @@ test.describe("Criteria board", () => {
     await tabTo(page, moveButton(page, "Population: Include 1"));
     await page.keyboard.press("Enter");
     const outcomes = page.getByRole("menuitem", { name: OUTCOMES, exact: true });
-    for (let presses = 0; presses < 10 && !(await outcomes.evaluate((e) => e === document.activeElement)); presses++) {
-      await page.keyboard.press("ArrowDown");
-    }
-    await expect(outcomes).toBeFocused();
+    await arrowDownTo(page, outcomes);
     await page.keyboard.press("Enter");
 
     await expect(moveButton(page, `${OUTCOMES}: Include 1`)).toBeFocused();
@@ -378,9 +376,7 @@ test.describe("Criteria board", () => {
     await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
     await page.keyboard.press("Enter");
     const versionsItem = page.getByRole("menuitem", { name: /^Versions/ });
-    for (let presses = 0; presses < 10 && !(await versionsItem.evaluate((e) => e === document.activeElement)); presses++) {
-      await page.keyboard.press("ArrowDown");
-    }
+    await arrowDownTo(page, versionsItem);
     await page.keyboard.press("Enter");
     const items = page.getByRole("dialog", { name: "Versions" }).getByRole("list", { name: "Versions" }).getByRole("listitem");
     await expect(items.first()).toContainText("Edited");

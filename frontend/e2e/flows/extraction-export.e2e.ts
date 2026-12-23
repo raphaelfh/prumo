@@ -44,7 +44,8 @@ async function openExportTab(
   await loginViaUi(page);
   await page.goto(`${env.frontendUrl}/projects/${env.projectId}?tab=extraction`);
   const exportBtn = page.getByTestId("extraction-export-button");
-  await expect(exportBtn).toBeVisible({ timeout: 20000 });
+  // The first case in CI waits for the dev server to compile the page.
+  await expect(exportBtn).toBeVisible({ timeout: 60_000 });
   return exportBtn;
 }
 
@@ -344,7 +345,7 @@ test.describe("Extraction export — UI flow", () => {
   // the concurrent password-grant logins trip Supabase's local auth rate limit,
   // leaving a blank page where the export toolbar should be (matches the serial
   // guard on extraction-navigation for the same reason).
-  test.describe.configure({ mode: "serial" });
+  test.describe.configure({ mode: "serial", timeout: 90_000 });
 
   test.beforeEach(async () => {
     const required = missingEnvKeys([
