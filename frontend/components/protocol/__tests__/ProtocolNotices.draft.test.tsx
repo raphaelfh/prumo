@@ -104,7 +104,7 @@ describe('the text still waiting', () => {
     await waitFor(() => expect(line).toHaveFocus());
     expect(screen.queryByText(KEPT)).toBeNull();
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
     expect(startTextOf('p1')).toBe('');
   });
 
@@ -135,7 +135,7 @@ describe('the text still waiting', () => {
     expect(screen.queryByText(KEPT)).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: AGAIN}));
     await screen.findByText(RUNNING);
-    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
   });
 
   it('offers my kept text beside a colleague\'s running draft', async () => {

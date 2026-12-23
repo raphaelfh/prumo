@@ -2,7 +2,8 @@
 
 The row keeps the text the person sent, the engine and prompt it ran with and what came
 of it (constitution IX). A project has at most one unfinished draft
-(``uq_protocol_drafts_one_open``).
+(``uq_protocol_drafts_one_open``), and one draft per request of its author
+(``uq_protocol_drafts_request``).
 
 Backend-only table with the 0079 posture: RLS enabled, a single ``deny_all`` policy and
 every privilege revoked from ``authenticated`` / ``anon``. The text is private to its
@@ -73,6 +74,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("clock_timestamp()"),
         ),
+        sa.Column("request_id", PG_UUID(as_uuid=True), nullable=False),
         sa.Column("source", sa.Text(), nullable=False),
         sa.Column("input_text", sa.Text(), nullable=False),
         sa.Column("engine", JSONB(), nullable=False),
@@ -109,6 +111,13 @@ def upgrade() -> None:
         unique=True,
         schema="public",
         postgresql_where=sa.text("finished_at IS NULL"),
+    )
+    op.create_index(
+        "uq_protocol_drafts_request",
+        "protocol_drafts",
+        ["project_id", "created_by", "request_id"],
+        unique=True,
+        schema="public",
     )
     op.create_index(
         "ix_protocol_drafts_project_created",

@@ -30,13 +30,12 @@ export const isEngineCode = (code: string | null): boolean => code !== null && c
 export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
 
 /**
- * What happened to a draft of mine that gave nothing back. `holds`: a text is held, so it can be
- * said to be kept. `canStart`: no draft runs and the engine can be used, so starting over is offered.
+ * What happened to a draft of mine that gave nothing back, said over its text. `canStart`: no draft
+ * runs and the engine can be used, so starting over is offered.
  */
-export function endedSentence(draft: ProtocolDraft, {holds, canStart}: {holds: boolean; canStart: boolean}): string {
+export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
   if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
   const failure = t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED']);
-  if (!holds) return failure;
   return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;
 }
 

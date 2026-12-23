@@ -30,7 +30,11 @@ def _without_nul(value: Any) -> Any:
 
 
 class ProtocolDraftStart(BaseModel):
-    """The text to draft from: a question, an idea or a protocol."""
+    """The text to draft from: a question, an idea or a protocol.
+
+    ``request_id`` is made by the client, one per text: a repeated start with the same id
+    answers with the draft it already made and never runs another.
+    """
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
@@ -39,12 +43,14 @@ class ProtocolDraftStart(BaseModel):
         StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
         BeforeValidator(_without_nul),
     ]
+    request_id: UUID
 
 
 class ProtocolDraftRead(BaseModel):
     """One AI draft of the protocol, as one caller sees it."""
 
     id: UUID
+    request_id: UUID | None = Field(description="The id its author sent; null for anybody else.")
     status: Literal["running", "done", "nothing", "failed"]
     source: Literal["idea", "protocol"]
     mine: bool
@@ -64,5 +70,6 @@ class ProtocolDraftState(BaseModel):
     draft: ProtocolDraftRead | None
     kept: ProtocolDraftRead | None = Field(
         description="The caller's own draft that gave back nothing, with its text, "
-        "when another person's draft is the latest."
+        "when another person's draft is the latest. In the answer to a start: the draft of "
+        "that request, when it is not ``draft``."
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncGenerator
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -82,8 +82,12 @@ async def _request(
         engine_setup.app.dependency_overrides.clear()
 
 
+def _body(text: str = _QUESTION, request_id: UUID | None = None) -> dict[str, str]:
+    return {"text": text, "request_id": str(request_id or uuid4())}
+
+
 async def _post(db: AsyncSession, pid: UUID, body: str = _QUESTION, **kwargs: Any) -> Response:
-    return await _request(db, "POST", f"{pid}/protocol/draft", json={"text": body}, **kwargs)
+    return await _request(db, "POST", f"{pid}/protocol/draft", json=_body(body), **kwargs)
 
 
 async def _get(db: AsyncSession, pid: UUID, **kwargs: Any) -> Response:
@@ -210,6 +214,27 @@ async def test_from_start_to_marks(
     assert page["document"]["review_title"] == "Walking after stroke"
 
 
+@pytest.mark.usefixtures("engine_ready")
+async def test_the_same_post_again_answers_with_its_draft_and_kicks_nothing(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    path, body = f"{project_id}/protocol/draft", _body()
+
+    first = await _request(db_session, "POST", path, json=body)
+    again = await _request(db_session, "POST", path, json=body)
+    await ProtocolDraftRepository(db_session).finish(
+        project_id, kicked[0], outcome="failed", error_code="TIMEOUT", seen_version=0
+    )
+    later = await _request(db_session, "POST", path, json=body)
+
+    assert [answer.status_code for answer in (first, again, later)] == [202, 202, 202], again.text
+    drafts = [answer.json()["data"]["draft"] for answer in (first, again, later)]
+    assert {draft["id"] for draft in drafts} == {str(kicked[0])}
+    assert {draft["request_id"] for draft in drafts} == {body["request_id"]}
+    assert (drafts[2]["status"], drafts[2]["input_text"]) == ("failed", _QUESTION)
+    assert (await _stored(db_session, project_id), len(kicked)) == (1, 1)
+
+
 @pytest_asyncio.fixture
 async def traced(
     db_session: AsyncSession, capfire: CaptureLogfire
@@ -249,9 +274,7 @@ async def test_an_insert_the_database_refuses_shows_the_text_to_nobody(
     monkeypatch.setattr(ProtocolDraftRepository, "add", refused)
 
     with capture_logs() as logs:
-        response = await traced.post(
-            f"/api/v1/projects/{project_id}/protocol/draft", json={"text": _QUESTION}
-        )
+        response = await traced.post(f"/api/v1/projects/{project_id}/protocol/draft", json=_body())
 
     assert response.status_code == 500, response.text
     spans = capfire.exporter.exported_spans_as_dict()
@@ -272,8 +295,8 @@ async def test_a_second_start_answers_409_and_the_trace_has_neither_text(
     path = f"/api/v1/projects/{project_id}/protocol/draft"
 
     with capture_logs() as logs:
-        first = await traced.post(path, json={"text": _QUESTION})
-        second = await traced.post(path, json={"text": _QUESTION})
+        first = await traced.post(path, json=_body())
+        second = await traced.post(path, json=_body())
 
     assert (first.status_code, second.status_code) == (202, 409), second.text
     assert second.json()["error"]["code"] == "PROTOCOL_DRAFT_ACTIVE"

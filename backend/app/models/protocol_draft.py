@@ -40,6 +40,8 @@ class ProtocolDraft(Base, UUIDMixin):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("clock_timestamp()")
     )
+    # Made by the page, one per text it sends: a repeated POST finds its draft by it.
+    request_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)
     input_text: Mapped[str] = mapped_column(Text, nullable=False)
     engine: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
@@ -80,6 +82,7 @@ class ProtocolDraft(Base, UUIDMixin):
             unique=True,
             postgresql_where=text("finished_at IS NULL"),
         ),
+        Index("uq_protocol_drafts_request", "project_id", "created_by", "request_id", unique=True),
         Index("ix_protocol_drafts_project_created", "project_id", "created_at"),
         # FK index: a profile delete checks this column.
         Index("ix_protocol_drafts_created_by", "created_by"),

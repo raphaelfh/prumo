@@ -47,9 +47,15 @@ class ProtocolDraftRepository:
         self.db = db
 
     async def latest(
-        self, project_id: UUID, *, created_by: UUID | None = None
+        self,
+        project_id: UUID,
+        *,
+        created_by: UUID | None = None,
+        request_id: UUID | None = None,
     ) -> LatestDraft | None:
-        """The project's newest draft, or ``created_by``'s. An open one is the newest.
+        """The project's newest draft, or ``created_by``'s, or the one their request made.
+
+        An open one is the newest.
 
         The large columns stay in the database: a page polls this.
         """
@@ -79,6 +85,8 @@ class ProtocolDraftRepository:
         )
         if created_by is not None:
             statement = statement.where(ProtocolDraft.created_by == created_by)
+        if request_id is not None:
+            statement = statement.where(ProtocolDraft.request_id == request_id)
         row = (await self.db.execute(statement)).first()
         if row is None:
             return None
@@ -98,6 +106,7 @@ class ProtocolDraftRepository:
         *,
         project_id: UUID,
         created_by: UUID,
+        request_id: UUID,
         source: str,
         input_text: str,
         engine: dict[str, Any],
@@ -108,6 +117,7 @@ class ProtocolDraftRepository:
         draft = ProtocolDraft(
             project_id=project_id,
             created_by=created_by,
+            request_id=request_id,
             source=source,
             input_text=input_text,
             engine=engine,

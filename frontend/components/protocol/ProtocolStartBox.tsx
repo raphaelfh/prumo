@@ -13,9 +13,9 @@ import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
-  myEndedDraft,
   OUTCOME,
   useDocumentReadFailed,
+  useEndedDraft,
   useFocusHandOff,
   useProtocolDraft,
   useStartDraft,
@@ -28,10 +28,8 @@ import {
   clearStartText,
   keepStartText,
   startTextOf,
-  useDraftDismissed,
-  useReturnedDraft,
   useStartText,
-  useUnsettledText,
+  useUnsettled,
 } from '@/stores/protocolStartText';
 
 /** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
@@ -93,19 +91,20 @@ function StartForm({doc, draft, start}: FormProps) {
     defaultValues: {question: startTextOf(projectId)},
   });
   const question = useWatch({control: form.control, name: 'question'});
-  // A draft gave its text back: it goes into this same box, so the focus stays in it.
-  const returned = useReturnedDraft(projectId);
+  // The box shows the held text: one given back by a draft goes into it, one the server has leaves
+  // it. `setValue`, never `reset`, which would cut the box from its form. (Blanks are not held.)
+  const held = useStartText(projectId);
   useEffect(() => {
-    const held = startTextOf(projectId);
-    if (returned && held !== form.getValues('question')) form.reset({question: held});
-  }, [returned]);
-  const unsettled = useUnsettledText(projectId);
+    const shown = form.getValues('question');
+    if (held !== shown && (held || shown.trim())) form.setValue('question', held, {shouldValidate: held !== ''});
+  }, [held]);
+  const unsettled = useUnsettled(projectId, start.error instanceof DraftRefused ? start.error.requestId : undefined);
   const tooLongForQuestion = question.length > QUESTION_LIMIT;
   const length = question.trim().length;
   const error = length > DRAFT_LIMIT ? overLimit('draftLimit', question.length) : form.formState.errors.question?.message;
   const describedBy = [error && 'protocol-start-error', tooLongForQuestion && 'protocol-start-limit'].filter(Boolean);
 
-  const ask = form.handleSubmit((values) => start.mutate(values.question));
+  const ask = form.handleSubmit(() => start.mutate());
   const fill = () => {
     const text = form.getValues('question');
     clearStartText(projectId);
@@ -115,8 +114,7 @@ function StartForm({doc, draft, start}: FormProps) {
   const engine = draft.data?.engine_problem;
   const unchecked = draft.isError && !draft.data;
   // A refusal whose POST turned out to arrive is taken back; the engine row already says its own.
-  const taken = start.error instanceof DraftRefused && start.error.unknown && !unsettled;
-  const words = taken ? null : refusalSentence(start.error);
+  const words = unsettled ? refusalSentence(start.error) : null;
   const refused = engine && words === engineSentence(engine) ? null : words;
 
   return (
@@ -167,10 +165,7 @@ function StartForm({doc, draft, start}: FormProps) {
                 key={example}
                 type="button"
                 className="flex items-start gap-2 rounded px-2 py-1.5 text-left text-[13px] text-foreground hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => {
-                  keep(t('protocolStart', example));
-                  form.setValue('question', t('protocolStart', example), {shouldValidate: true});
-                }}
+                onClick={() => keep(t('protocolStart', example))}
               >
                 <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" strokeWidth={1.5} />
                 {t('protocolStart', example)}
@@ -229,6 +224,11 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
     if (takeFocus) line.current?.focus();
   }, [takeFocus]);
   useFocusHandOff(line);
+  const checkAgain = () => {
+    // The button goes while the page reads.
+    line.current?.focus();
+    void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)});
+  };
   const name = waiting.author_name;
   const lead = waiting.mine
     ? t('protocolStart', 'draftRunning')
@@ -253,7 +253,7 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         {unread && (
-          <Button type="button" size="sm" onClick={() => void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)})}>
+          <Button type="button" size="sm" onClick={checkAgain}>
             {t('protocolStart', 'draftCheckAgain')}
           </Button>
         )}
@@ -279,12 +279,10 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);
   const waiting = latest && (latest.status === 'running' || arriving) ? latest : null;
   const readFailed = useDocumentReadFailed(projectId);
-  const holds = useStartText(projectId) !== '';
-  const ended = myEndedDraft(draft.data);
-  const dismissed = useDraftDismissed(ended?.id ?? '');
+  const ended = useEndedDraft(projectId, draft.data);
   const engine = draft.data?.engine_problem;
   // With no usable engine now, the ways on say it: a second sentence about the engine adds nothing.
-  const showEnded = !waiting && ended && !dismissed && !(engine && isEngineCode(ended.error_code));
+  const showEnded = !waiting && ended && !(engine && isEngineCode(ended.error_code));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -296,7 +294,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
         </div>
         {showEnded && (
           <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
-            {endedSentence(ended, {holds, canStart: !engine})}
+            {endedSentence(ended, !engine)}
           </p>
         )}
         {waiting ? (

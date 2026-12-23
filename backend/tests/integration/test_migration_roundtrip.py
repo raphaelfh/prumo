@@ -3381,9 +3381,9 @@ _R106_SEED = (
     "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
     f"('{_R106_PROJECT}', 'openai', 'm', 'draft', 'v1', 1, 1, 'ok'), "
     f"('{_R106_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
-    "INSERT INTO public.protocol_drafts (id, project_id, created_by, source, input_text, "
-    "engine, prompt, seen_version, deadline) VALUES (gen_random_uuid(), "
-    f"'{_R106_PROJECT}', '{_R106_PROFILE}', 'idea', 'a question', '{{}}', '{{}}', 0, "
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, source, "
+    "input_text, engine, prompt, seen_version, deadline) VALUES (gen_random_uuid(), "
+    f"'{_R106_PROJECT}', '{_R106_PROFILE}', gen_random_uuid(), 'idea', 'a question', '{{}}', '{{}}', 0, "
     "clock_timestamp())",
 )
 _R106_LEDGER = text(

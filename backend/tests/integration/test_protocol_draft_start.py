@@ -45,6 +45,7 @@ _ENGINE = LlmTarget(provider="openai", model="gpt-test")
 _USER = SEED.primary_profile
 _OTHER = SEED.reviewer_profile
 _MARKER = "PASTED-MARKER-7f3a"
+_GAVE_NOTHING = ["failed", "nothing", "expired"]
 
 
 @pytest.fixture(autouse=True)
@@ -59,9 +60,22 @@ def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _start(
-    db: AsyncSession, pid: UUID, body: str = "Does X help adults with Y?", user: UUID = _USER
+    db: AsyncSession,
+    pid: UUID,
+    body: str = "Does X help adults with Y?",
+    user: UUID = _USER,
 ) -> UUID:
-    return await service.start_draft(db, pid, user_id=user, text=body, engine=_ENGINE)
+    draft_id = await _ask(db, pid, uuid4(), body, user)
+    assert draft_id is not None
+    return draft_id
+
+
+async def _ask(
+    db: AsyncSession, pid: UUID, request_id: UUID, body: str = "my words", user: UUID = _USER
+) -> UUID | None:
+    return await service.start_draft(
+        db, pid, user_id=user, request_id=request_id, text=body, engine=_ENGINE
+    )
 
 
 async def _rows(db: AsyncSession, pid: UUID) -> list[Any]:
@@ -146,9 +160,6 @@ async def _age(db: AsyncSession, draft_id: UUID, ago: timedelta) -> None:
     )
 
 
-_GAVE_NOTHING = ["failed", "nothing", "expired"]
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("body", "source"), [("a question", "idea"), ("word " * 300, "protocol")], ids=["idea", "long"]
@@ -176,14 +187,17 @@ async def test_a_start_stores_the_text_the_engine_and_the_prompt(
 
 
 def test_nul_characters_are_removed_and_blank_or_long_text_is_refused() -> None:
-    assert ProtocolDraftStart(text=" \x00a\x00 b\x00 ").text == "a b"
-    assert ProtocolDraftStart(text=f" \x00{'x' * 60_000}\x00 ").text == "x" * 60_000
+    assert ProtocolDraftStart(text=" \x00a\x00 b\x00 ", request_id=uuid4()).text == "a b"
+    longest = ProtocolDraftStart(text=f" \x00{'x' * 60_000}\x00 ", request_id=uuid4())
+    assert longest.text == "x" * 60_000
     for refused in ("", "  \x00 \n", "x" * 60_001, _MARKER * 4_000):
         with pytest.raises(ValidationError) as raised:
-            ProtocolDraftStart(text=refused)
+            ProtocolDraftStart(text=refused, request_id=uuid4())
         assert _MARKER not in str(raised.value)
     with pytest.raises(ValidationError):
-        ProtocolDraftStart.model_validate({"text": "a", "source": "protocol"})
+        ProtocolDraftStart(text="a", request_id=uuid4(), source="protocol")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        ProtocolDraftStart(text="a")  # type: ignore[call-arg]
 
 
 @pytest.mark.asyncio
@@ -219,6 +233,106 @@ async def test_two_starts_at_once_leave_one_draft(
     assert refused == ["PROTOCOL_DRAFT_ACTIVE"]
     async with session_factory() as db:
         assert len(await _rows(db, project_id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_two_identical_posts_at_once_start_one_run(
+    session_factory: async_sessionmaker[AsyncSession],  # noqa: F811
+    project_id: UUID,  # noqa: F811
+) -> None:
+    request_id = uuid4()
+    started: list[UUID | None] = []
+
+    async def post(db: AsyncSession) -> None:
+        started.append(await _ask(db, project_id, request_id))
+
+    await race(session_factory, post, post)
+
+    async with session_factory() as db:
+        [row] = await _rows(db, project_id)
+    assert started == [row["id"], None]
+    assert row["request_id"] == request_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["running", "done", *_GAVE_NOTHING])
+async def test_a_repeated_request_starts_nothing_whatever_came_of_its_draft(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    pid = await make_project(db_session)
+    request_id = uuid4()
+    draft_id = await _ask(db_session, pid, request_id)
+    assert draft_id is not None
+    if state == "expired":
+        await _expire(db_session, draft_id)
+    elif state != "running":
+        await _finish(db_session, pid, draft_id, state)
+    [before] = await _rows(db_session, pid)
+    # Its answer needs no queue: nothing is enqueued.
+    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+
+    assert await _ask(db_session, pid, request_id, "another text") is None
+
+    assert await _rows(db_session, pid) == [before]
+
+
+@pytest.mark.asyncio
+async def test_the_same_id_of_another_person_or_project_is_another_request(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    other = await make_project(db_session)
+    request_id = uuid4()
+    mine = await _ask(db_session, pid, request_id)
+    assert mine is not None
+
+    assert await _ask(db_session, other, request_id) is not None
+    with pytest.raises(AppError) as raised:
+        await _ask(db_session, pid, request_id, user=_OTHER)
+    assert raised.value.code == "PROTOCOL_DRAFT_ACTIVE"
+    await _finish(db_session, pid, mine, "done")
+    assert await _ask(db_session, pid, request_id, user=_OTHER) is not None
+
+
+@pytest.mark.asyncio
+async def test_the_request_id_is_read_by_its_author_alone(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    first, second = uuid4(), uuid4()
+    draft_id = await _ask(db_session, pid, first)
+    assert draft_id is not None
+    await _finish(db_session, pid, draft_id, "failed")
+    await _ask(db_session, pid, second, "their words", _OTHER)
+
+    draft, kept = await _read(db_session, pid), await _kept(db_session, pid)
+    theirs = await _read(db_session, pid, _OTHER)
+
+    assert draft is not None and kept is not None and theirs is not None
+    assert (draft.request_id, kept.request_id, theirs.request_id) == (None, first, second)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["done", "failed"])
+async def test_the_answer_to_a_start_shows_its_draft_also_when_the_page_moved_on(
+    db_session: AsyncSession, outcome: str
+) -> None:
+    pid = await make_project(db_session)
+    request_id = uuid4()
+    draft_id = await _ask(db_session, pid, request_id)
+    assert draft_id is not None
+    await _finish(db_session, pid, draft_id, outcome)
+    newer = await _start(db_session, pid, "new words")
+    await _add_version(db_session, pid, 1)
+
+    state = await service.draft_state(db_session, pid, user_id=_USER, request_id=request_id)
+
+    assert state.draft is not None and state.draft.id == newer
+    assert state.kept is not None
+    assert (state.kept.request_id, state.kept.status) == (request_id, outcome)
+    assert state.kept.input_text == (None if outcome == "done" else "my words")
+    shown_once = await service.draft_state(
+        db_session, pid, user_id=_USER, request_id=state.draft.request_id
+    )
+    assert shown_once.kept is None
 
 
 @pytest.mark.asyncio
@@ -496,7 +610,7 @@ def test_a_lone_surrogate_answers_422_without_the_text(surrogate: str) -> None:
     with capture_logs() as logs:
         answer = TestClient(app).post(
             "/draft",
-            content=f'{{"text": "{_MARKER} {surrogate}"}}',
+            content=f'{{"text": "{_MARKER} {surrogate}", "request_id": "{uuid4()}"}}',
             headers={"content-type": "application/json"},
         )
 

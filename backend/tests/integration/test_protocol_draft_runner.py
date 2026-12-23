@@ -9,7 +9,7 @@ import logging
 import traceback
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -97,6 +97,7 @@ async def _start(sessions: Sessions, pid: UUID, body: str = _QUESTION) -> UUID:
         draft = await ProtocolDraftRepository(db).add(
             project_id=pid,
             created_by=_USER,
+            request_id=uuid4(),
             source=source,
             input_text=body,
             engine=_ENGINE.model_dump(mode="json"),

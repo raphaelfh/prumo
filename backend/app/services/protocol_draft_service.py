@@ -60,13 +60,24 @@ async def _seen_version(db: AsyncSession, project_id: UUID) -> int:
 
 
 async def start_draft(
-    db: AsyncSession, project_id: UUID, *, user_id: UUID, text: str, engine: LlmTarget
-) -> UUID:
-    """One open draft for the project (flush only). ``text`` is already cleaned."""
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    user_id: UUID,
+    request_id: UUID,
+    text: str,
+    engine: LlmTarget,
+) -> UUID | None:
+    """One open draft for the project (flush only). ``text`` is already cleaned.
+
+    ``None`` when this request of theirs already made one, whatever came of it.
+    """
     # The project row first: it orders two starts, and it is the writer's lock order.
     if await ProjectRepository(db).lock_for_update(project_id) is None:
         raise NotFoundError("Project")
     drafts = ProtocolDraftRepository(db)
+    if await drafts.latest(project_id, created_by=user_id, request_id=request_id) is not None:
+        return None
     seen = await _seen_version(db, project_id)
     found = await drafts.latest(project_id)
     if found is not None and found.draft.outcome is None:
@@ -82,6 +93,7 @@ async def start_draft(
         draft = await drafts.add(
             project_id=project_id,
             created_by=user_id,
+            request_id=request_id,
             source=source,
             input_text=text,
             engine=engine.model_dump(mode="json"),
@@ -151,6 +163,7 @@ async def _read(
     return ProtocolDraftRead.model_validate(
         {
             "id": draft.id,
+            "request_id": draft.request_id if mine else None,
             "status": status,
             "source": draft.source,
             "mine": mine,
@@ -174,8 +187,14 @@ async def _is_news(db: AsyncSession, project_id: UUID, found: LatestDraft, user_
     return found.draft.seen_version >= await _seen_version(db, project_id)
 
 
-async def draft_state(db: AsyncSession, project_id: UUID, *, user_id: UUID) -> ProtocolDraftState:
-    """What the caller sees: why they could not start, the latest draft, their unused text."""
+async def draft_state(
+    db: AsyncSession, project_id: UUID, *, user_id: UUID, request_id: UUID | None = None
+) -> ProtocolDraftState:
+    """What the caller sees: why they could not start, the latest draft, their unused text.
+
+    ``request_id``: the answer to a start. It always shows the draft that request made, as
+    ``kept`` when it is no longer the one shown.
+    """
     drafts = ProtocolDraftRepository(db)
     latest = await drafts.latest(project_id)
     draft = kept = None
@@ -186,6 +205,10 @@ async def draft_state(db: AsyncSession, project_id: UUID, *, user_id: UUID) -> P
             own = await drafts.latest(project_id, created_by=user_id)
             if own is not None and own.recent and _gave_nothing(own):
                 kept = await _read(db, project_id, own, user_id)
+    if request_id is not None and (draft is None or draft.request_id != request_id):
+        asked = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
+        if asked is not None:
+            kept = await _read(db, project_id, asked, user_id)
     return ProtocolDraftState(
         engine_problem=await _engine_problem(db, project_id, user_id), draft=draft, kept=kept
     )

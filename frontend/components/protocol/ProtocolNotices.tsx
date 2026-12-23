@@ -10,9 +10,9 @@ import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/ho
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
-  myEndedDraft,
   OUTCOME,
   useDocumentReadFailed,
+  useEndedDraft,
   useFocusHandOff,
   useProtocolDraft,
   useStartDraft,
@@ -23,7 +23,7 @@ import {fieldLabel, isFieldKey, PROTOCOL_KEYS, readValue, type FieldValue, type 
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
-import {clearStartText, useDraftDismissed, useReturnedDraft, useStartText} from '@/stores/protocolStartText';
+import {clearStartText, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -93,10 +93,9 @@ function KeptText({doc, text, lead, failed, onDraft}: {doc: ProtocolDocumentApi;
 }
 
 /** A draft that filled fields: how many, what it could not, and whether the page shows them yet. */
-function DoneLine({doc, draft}: {doc: ProtocolDocumentApi; draft: ProtocolDraft}) {
+function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: ProtocolDraft; onCheckAgain: () => void}) {
   const dirty = useProtocolFact(doc, isDirty);
   const unread = useDocumentReadFailed(doc.projectId);
-  const queryClient = useQueryClient();
   const {version, labels} = doc.ledger.read;
   const drafted = draft.version ?? 0;
   // Saved over since, by me or anyone: the news is old.
@@ -116,7 +115,7 @@ function DoneLine({doc, draft}: {doc: ProtocolDocumentApi; draft: ProtocolDraft}
         <p {...OUTCOME} className={OUTCOME_CLASS}>
           {t('protocolStart', 'draftUnread')}
         </p>
-        <Button size="sm" variant="outline" onClick={() => void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)})}>
+        <Button size="sm" variant="outline" onClick={onCheckAgain}>
           {t('protocolStart', 'draftCheckAgain')}
         </Button>
       </div>
@@ -167,23 +166,27 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   // Done, but the page is still reading what it wrote: the same line waits, so focus has where to stay.
   const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !dirty && !unread;
   const running = draft?.status === 'running' || arriving;
-  const ended = myEndedDraft(data);
-  const dismissed = useDraftDismissed(ended?.id ?? '');
-  const returned = useReturnedDraft(doc.projectId);
-  // Asked from the kept text, which goes once the server has it: focus moves to what happens next,
+  // What happened is said only over the text it happened to.
+  const ended = useEndedDraft(doc.projectId, data);
+  const queryClient = useQueryClient();
+  // Asked from a line that goes (the kept text, a failed read): focus moves to what happens next,
   // once, never to a later draft somebody else starts.
   const [wantsFocus, setWantsFocus] = useState(false);
 
-  // What happened is said only over the text it happened to.
-  const failed = ended !== null && !dismissed && returned === ended.id;
-  const lead = failed
-    ? endedSentence(ended, {holds: true, canStart: !running && !data?.engine_problem})
+  const lead = ended
+    ? endedSentence(ended, !running && !data?.engine_problem)
     : t('protocolStart', draft?.mine ? 'draftTextKept' : 'textKept');
 
   const canDraft = data && !running && !data.engine_problem && keptText.trim().length <= DRAFT_LIMIT;
   const ask = () => {
     setWantsFocus(true);
-    start.mutate(keptText, {
+    start.mutate(undefined, {
+      onSuccess: (answer) => {
+        if (answer?.draft?.status === 'running') return;
+        // Already over: no wait line comes, so nothing later may take the focus.
+        setWantsFocus(false);
+        focusVersionsControl();
+      },
       onError: (error) => {
         setWantsFocus(false);
         const sentence = refusalSentence(error);
@@ -192,12 +195,17 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     });
   };
 
+  const checkAgain = () => {
+    setWantsFocus(true);
+    void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)});
+  };
+
   return (
     <>
       {running && (
         <RunningLine
           checkFailed={state.isError}
-          takeFocus={wantsFocus && start.isSuccess}
+          takeFocus={wantsFocus && !start.isPending}
           onFocused={() => setWantsFocus(false)}
         />
       )}
@@ -209,13 +217,13 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
           </Button>
         </div>
       )}
-      {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} />}
+      {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} onCheckAgain={checkAgain} />}
       {keptText !== '' && (
         <KeptText
           doc={doc}
           text={keptText}
           lead={lead}
-          failed={failed}
+          failed={ended !== null}
           onDraft={canDraft ? ask : undefined}
         />
       )}

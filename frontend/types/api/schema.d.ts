@@ -1399,6 +1399,8 @@ export interface paths {
         /**
          * Start Protocol Draft
          * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
+         *
+         *     The same ``request_id`` again answers with the draft it already made.
          */
         post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
         delete?: never;
@@ -8638,6 +8640,11 @@ export interface components {
             input_text: string | null;
             /** Mine */
             mine: boolean;
+            /**
+             * Request Id
+             * @description The id its author sent; null for anybody else.
+             */
+            request_id: string | null;
             /** Skipped */
             skipped: string[];
             /**
@@ -8656,8 +8663,16 @@ export interface components {
         /**
          * ProtocolDraftStart
          * @description The text to draft from: a question, an idea or a protocol.
+         *
+         *     ``request_id`` is made by the client, one per text: a repeated start with the same id
+         *     answers with the draft it already made and never runs another.
          */
         ProtocolDraftStart: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
             /** Text */
             text: string;
         };
@@ -8669,7 +8684,7 @@ export interface components {
             draft: components["schemas"]["ProtocolDraftRead"] | null;
             /** Engine Problem */
             engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE") | null;
-            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. */
+            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
         };
         /** ProtocolFieldChange */

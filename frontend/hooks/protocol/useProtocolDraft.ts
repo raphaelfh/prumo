@@ -9,51 +9,38 @@ import type {ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {fetchDraft, startDraft, type ProtocolDraft, type ProtocolDraftState} from '@/services/protocolDraftService';
 import {
-  clearStartText,
-  forgetSentText,
-  noteSentText,
-  returnStartText,
-  sentTextOf,
+  gaveNothing,
+  requestIdOf,
+  settleDrafts,
   startTextOf,
+  useReturnedDraft,
 } from '@/stores/protocolStartText';
 
 export const DRAFT_POLL_MS = 2000;
 
-const gaveNothing = (draft: ProtocolDraft): boolean => draft.status === 'failed' || draft.status === 'nothing';
-
-/** The caller's own draft that gave nothing back, latest or kept beside a colleague's. */
-export function myEndedDraft(state: ProtocolDraftState | undefined): ProtocolDraft | null {
-  const own = [state?.draft, state?.kept].find((draft) => draft?.mine && gaveNothing(draft));
+/** The caller's own draft that gave nothing back, latest or kept beside a colleague's, while its text is held. */
+export function useEndedDraft(projectId: string, state: ProtocolDraftState | undefined): ProtocolDraft | null {
+  const returned = useReturnedDraft(projectId);
+  const own = [state?.draft, state?.kept].find((draft) => draft?.id === returned && gaveNothing(draft));
   return own ?? null;
 }
 
-/** The server has `text`: this browser lets go of it, unless the person has changed it since. */
-function release(projectId: string, text: string): void {
-  if (startTextOf(projectId).trim() === text.trim()) clearStartText(projectId);
-}
-
 /**
- * A POST whose answer never came: a new draft of mine in the state says it arrived. A running or
- * finished one takes the held text; one that gave nothing is told apart by the text it gives back.
+ * What follows from a state the server sent: my requests and texts are settled, and a draft newer
+ * than the protocol on screen makes the page read it again.
  */
-function settleSent(projectId: string, {draft}: ProtocolDraftState): void {
-  const sent = sentTextOf(projectId);
-  if (!sent || !draft?.mine || draft.id === sent.before) return;
-  if (gaveNothing(draft)) {
-    if (draft.input_text?.trim() !== sent.text.trim()) return;
-  } else {
-    // Nothing was read before sending: a finished draft could be an old one.
-    if (draft.status === 'done' && sent.before === undefined) return;
-    release(projectId, sent.text);
+function followState(queryClient: QueryClient, projectId: string, userId: string | undefined, state: ProtocolDraftState): void {
+  settleDrafts(projectId, state);
+  const version = state.draft?.version;
+  const documentKey = protocolKeys.document(projectId);
+  const shown = queryClient.getQueryData<ProtocolRead>(documentKey);
+  if (shown && version != null && version > (shown.version ?? 0)) {
+    void queryClient.invalidateQueries({queryKey: documentKey});
+    void invalidateProtocol(queryClient, projectId, userId);
   }
-  forgetSentText(projectId);
 }
 
-/**
- * One state read, and what follows from it: a sent text is settled, the text of my draft that gave
- * nothing goes back to the box, and a draft newer than the protocol on screen makes the page read it
- * again. A read cancelled meanwhile (another account, the page gone) is followed by nothing.
- */
+/** One state read. Cancelled meanwhile (another account, the page gone), nothing follows from it. */
 async function readDraft(
   queryClient: QueryClient,
   projectId: string,
@@ -62,17 +49,7 @@ async function readDraft(
 ): Promise<ProtocolDraftState> {
   const result = await fetchDraft(projectId);
   if (!result.ok) throw result.error;
-  if (signal.aborted) return result.data;
-  settleSent(projectId, result.data);
-  const mine = myEndedDraft(result.data);
-  if (mine?.input_text) returnStartText(projectId, mine.id, mine.input_text);
-  const version = result.data.draft?.version;
-  const documentKey = protocolKeys.document(projectId);
-  const shown = queryClient.getQueryData<ProtocolRead>(documentKey);
-  if (shown && version != null && version > (shown.version ?? 0)) {
-    void queryClient.invalidateQueries({queryKey: documentKey});
-    void invalidateProtocol(queryClient, projectId, userId);
-  }
+  if (!signal.aborted) followState(queryClient, projectId, userId, result.data);
   return result.data;
 }
 
@@ -103,57 +80,54 @@ export function useProtocolDraft(projectId: string, enabled: boolean): UseQueryR
 export class DraftRefused extends Error {
   constructor(
     readonly why: 'tooMany' | 'notStarted' | NonNullable<ProtocolDraftState['engine_problem']> | null,
-    /** The POST may still have arrived: a later read can prove it and take the refusal back. */
-    readonly unknown: boolean,
+    /** A later read can still name this request's draft, and so take the refusal back. */
+    readonly requestId: string,
   ) {
     super('draft refused');
   }
 }
 
-async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined, text: string) {
+/** Sends the text held for the project, under that text's id. */
+async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined) {
   const options = readOptions(queryClient, projectId, userId);
   const {queryKey} = options;
-  const known = queryClient.getQueryData<ProtocolDraftState>(queryKey);
-  noteSentText(projectId, {text, before: known ? (known.draft?.id ?? null) : undefined});
-  const result = await startDraft(projectId, text);
+  const text = startTextOf(projectId);
+  const id = requestIdOf(projectId, text);
+  const result = await startDraft(projectId, {text, request_id: id});
   // A read already on its way would put the old state back.
   await queryClient.cancelQueries({queryKey});
   if (result.ok) {
-    forgetSentText(projectId);
+    followState(queryClient, projectId, userId, result.data);
     queryClient.setQueryData(queryKey, result.data);
-    // The server has the text now, so this browser lets go of it: leaving asks nothing.
-    const {draft} = result.data;
-    if (draft?.mine && draft.input_text) returnStartText(projectId, draft.id, draft.input_text);
-    else release(projectId, text);
     return result.data;
   }
   const status = result.error instanceof ApiError ? result.error.status : 0;
-  // No answer, or a server that broke: the draft may exist. Anything else is a plain no.
-  const unknown = status === 0 || status === 408 || status >= 500;
-  if (!unknown) forgetSentText(projectId);
-  if (!unknown && status !== 409) throw new DraftRefused(status === 429 ? 'tooMany' : 'notStarted', false);
-  // Look before saying anything.
+  const look = status === 0 || status === 408 || status === 409 || status >= 500;
+  if (!look) throw new DraftRefused(status === 429 ? 'tooMany' : 'notStarted', id);
+  // The draft may exist, or another one does: look before saying anything.
   const state = await queryClient.fetchQuery(options).catch(() => null);
-  if (unknown && state && !sentTextOf(projectId)) return state;
-  if (status === 409 && state?.draft?.status === 'running') throw new DraftRefused(null, false);
-  if (status === 409 && state?.engine_problem) throw new DraftRefused(state.engine_problem, false);
-  throw new DraftRefused('notStarted', unknown);
+  if ([state?.draft, state?.kept].some((draft) => draft?.request_id === id)) return state;
+  if (status === 409 && state?.draft?.status === 'running') throw new DraftRefused(null, id);
+  throw new DraftRefused((status === 409 && state?.engine_problem) || 'notStarted', id);
 }
 
-export function useStartDraft(projectId: string): UseMutationResult<ProtocolDraftState, Error, string> {
+export function useStartDraft(projectId: string): UseMutationResult<ProtocolDraftState | null, Error, void> {
   const queryClient = useQueryClient();
   const {user} = useAuth();
-  return useMutation<ProtocolDraftState, Error, string>({
-    mutationFn: (text) => sendDraft(queryClient, projectId, user?.id, text),
+  return useMutation<ProtocolDraftState | null, Error, void>({
+    mutationFn: () => sendDraft(queryClient, projectId, user?.id),
     networkMode: 'always',
   });
 }
 
-/** Whether the page's last read of the protocol failed. It only looks: the page owns that read. */
+/** Whether the page's last read of the protocol failed, and no other is on its way. It only looks: the page owns that read. */
 export function useDocumentReadFailed(projectId: string): boolean {
   const queryClient = useQueryClient();
   const subscribe = useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(notify), [queryClient]);
-  return useSyncExternalStore(subscribe, () => queryClient.getQueryState(protocolKeys.document(projectId))?.status === 'error');
+  return useSyncExternalStore(subscribe, () => {
+    const read = queryClient.getQueryState(protocolKeys.document(projectId));
+    return read?.status === 'error' && read.fetchStatus === 'idle';
+  });
 }
 
 /** Where focus lands when a wait that held it is over. */

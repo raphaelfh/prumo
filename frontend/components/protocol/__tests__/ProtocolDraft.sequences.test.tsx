@@ -12,6 +12,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
+import {protocolKeys} from '@/lib/query-keys/protocol';
 import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
@@ -23,6 +24,7 @@ const WAIT = /This can take up to 5 minutes./;
 const NOT_STARTED = 'Could not start the draft. Your text is kept.';
 const TOOK_LONG = 'The AI took too long. Your text is kept. You can start over.';
 const SOMEONE = 'Someone started this protocol while you were writing. Your text is kept.';
+const RUNNING = 'The AI is drafting the empty fields. What you fill in stays.';
 const DONE = /^Drafted with AI: 2 fields/;
 const realSetItem = localStorage.setItem;
 const storage = (setItem: Storage['setItem']) => Object.defineProperty(localStorage, 'setItem', {value: setItem, configurable: true, writable: true});
@@ -43,7 +45,8 @@ function land({page, fake}: Page, over: Parameters<typeof aDraft>[0] = {}) {
   page.externalWrite({review_title: 'AI title', condition_studied: 'AI condition'});
   fake.state = draftState({draft: aDraft({status: 'done', version: page.versions(), filled: ['review_title', 'condition_studied'], ...over})});
 }
-const failedDraft = (input_text = TEXT) => aDraft({status: 'failed', error_code: 'TIMEOUT', input_text});
+const failedDraft = (input_text = TEXT, over: Parameters<typeof aDraft>[0] = {}) =>
+  aDraft({status: 'failed', error_code: 'TIMEOUT', input_text, ...over});
 const ready = () => waitFor(() => expect(draftButton()).toBeEnabled());
 async function send(text = TEXT) {
   await typeIn(text);
@@ -57,7 +60,7 @@ describe('a POST whose answer never comes', () => {
     '%s, but the draft runs: the wait, no sentence, the text is the server\'s',
     async (_name, answer) => {
       const view = mountDraft({prepare: (f) => (f.post = answer)});
-      view.fake.onPost = () => (view.fake.state = draftState({draft: aDraft()}));
+      view.fake.onPost = ({request_id}) => (view.fake.state = draftState({draft: aDraft({request_id})}));
       await send();
       expect(await screen.findByText(WAIT)).toBeInTheDocument();
       expect(screen.queryByText(NOT_STARTED)).toBeNull();
@@ -74,7 +77,7 @@ describe('a POST whose answer never comes', () => {
     const view = mountDraft({prepare: (f) => (f.post = 'offline')});
     await send();
     expect(await screen.findByText(NOT_STARTED)).toBeInTheDocument();
-    view.fake.state = draftState({draft: aDraft()});
+    view.fake.state = draftState({draft: aDraft({request_id: view.fake.posts[0].request_id})});
     await act(() => view.reread());
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
     expect(startTextOf('p1')).toBe('');
@@ -83,7 +86,7 @@ describe('a POST whose answer never comes', () => {
   it('then the draft fails with my text: one sentence, and clearing it keeps it gone', async () => {
     const view = mountDraft({prepare: (f) => (f.post = 'offline')});
     await send();
-    view.fake.state = draftState({draft: failedDraft()});
+    view.fake.state = draftState({draft: failedDraft(TEXT, {request_id: view.fake.posts[0].request_id})});
     await act(() => view.reread());
     expect(await screen.findByText(TOOK_LONG)).toBeInTheDocument();
     expect(screen.queryByText(NOT_STARTED)).toBeNull();
@@ -106,9 +109,10 @@ describe('a POST whose answer never comes', () => {
     let release = () => {};
     const view = mountDraft();
     server.use(
-      http.post('*/api/v1/projects/p1/protocol/draft', async () => {
+      http.post('*/api/v1/projects/p1/protocol/draft', async ({request}) => {
+        const {request_id} = (await request.json()) as {request_id: string};
         await new Promise<void>((resolve) => (release = resolve));
-        view.fake.state = draftState({draft: aDraft()});
+        view.fake.state = draftState({draft: aDraft({request_id})});
         return HttpResponse.json({ok: true, data: view.fake.state}, {status: 202});
       }),
     );
@@ -124,6 +128,186 @@ describe('a POST whose answer never comes', () => {
     expect(screen.queryByText(SOMEONE)).toBeNull();
     expect(screen.getByText('Your text is kept.')).toBeInTheDocument();
     expect(startTextOf('p1')).toBe(`${TEXT} More`);
+  });
+});
+
+describe('one request id per text', () => {
+  const lost = async (view: Page, text = TEXT) => {
+    view.fake.post = 'offline';
+    view.fake.failReads = true;
+    await send(text);
+    await screen.findByText(NOT_STARTED);
+    view.fake.failReads = false;
+    view.fake.post = null;
+  };
+
+  it('answer and look both lost, the draft runs, the same text again: the same id, no refusal', async () => {
+    const view = mountDraft();
+    await lost(view);
+    const [{request_id}] = view.fake.posts;
+    view.fake.state = draftState({draft: aDraft({request_id})});
+    await userEvent.click(draftButton());
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    expect(view.fake.posts).toEqual([{text: TEXT, request_id}, {text: TEXT, request_id}]);
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.queryByText('Your text is kept.')).toBeNull();
+  });
+
+  it('the same, and the run is already over: the text is not offered again', async () => {
+    const view = mountDraft();
+    await lost(view);
+    const [{request_id}] = view.fake.posts;
+    land(view, {request_id});
+    await userEvent.click(draftButton());
+    expect(await screen.findByText(DONE)).toBeInTheDocument();
+    expect(view.fake.posts[1].request_id).toBe(request_id);
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.queryByRole('button', {name: 'Draft the empty fields'})).toBeNull();
+  });
+
+  it('the protocol has moved on since: the answer still names my draft, and the text goes', async () => {
+    keepStartText('p1', TEXT);
+    const view = mountDraft({empty: false, values: {review_title: 'Old'}, prepare: (f) => (f.post = 'offline')});
+    const again = () => screen.findByRole('button', {name: 'Draft the empty fields'});
+    await userEvent.click(await again());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NOT_STARTED));
+    view.fake.post = null;
+    view.fake.onPost = ({request_id}) =>
+      (view.fake.state = draftState({kept: aDraft({request_id, status: 'done', version: 1, filled: ['review_title']})}));
+    await userEvent.click(await again());
+    await waitFor(() => expect(startTextOf('p1')).toBe(''));
+    expect(screen.queryByRole('button', {name: 'Dismiss'})).toBeNull();
+    // The click is answered: a colleague's later draft does not take the focus from where I type.
+    const question = screen.getByLabelText('Review question');
+    act(() => question.focus());
+    view.fake.state = draftState({draft: aDraft({mine: false})});
+    await act(() => view.reread());
+    await screen.findByText(RUNNING);
+    expect(question).toHaveFocus();
+  });
+
+  it('after a 409 the same text keeps its id, a changed one gets its own, and the first is still known', async () => {
+    const view = mountDraft({prepare: (f) => (f.post = {status: 409})});
+    await send();
+    await screen.findByText(NOT_STARTED);
+    for (const text of [TEXT, `${TEXT} More`, TEXT]) {
+      const {length} = view.fake.posts;
+      await send(text);
+      await waitFor(() => expect(view.fake.posts).toHaveLength(length + 1));
+      await screen.findByText(NOT_STARTED);
+    }
+    const [first, same, changed, back] = view.fake.posts.map((post) => post.request_id);
+    expect([same, back]).toEqual([first, first]);
+    expect(changed).not.toBe(first);
+  });
+
+  it('another draft of mine proves nothing about the text I sent', async () => {
+    const view = mountDraft();
+    view.fake.post = {status: 502};
+    view.fake.onPost = () => (view.fake.state = draftState({draft: aDraft()}));
+    await send();
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    expect(startTextOf('p1')).toBe(TEXT);
+    view.fake.state = draftState({draft: failedDraft('Text of my other device')});
+    await act(() => view.reread());
+    expect(await box()).toHaveValue(TEXT);
+    expect(screen.queryByText(TOOK_LONG)).toBeNull();
+    expect(screen.getByText(NOT_STARTED)).toBeInTheDocument();
+  });
+
+  it('starting over after a failure is a new request', async () => {
+    const view = mountDraft();
+    await send();
+    await screen.findByText(WAIT);
+    const [{request_id}] = view.fake.posts;
+    view.fake.state = draftState({draft: failedDraft(TEXT, {request_id})});
+    await act(() => view.reread());
+    await screen.findByText(TOOK_LONG);
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(view.fake.posts[1].text).toBe(TEXT);
+    expect(view.fake.posts[1].request_id).not.toBe(request_id);
+  });
+
+  it.each([true, false])('another tab started the same returned text over (empty protocol: %s): this one lets go of it', async (empty) => {
+    const failed = failedDraft();
+    const view = mountDraft({empty, values: empty ? {} : {review_title: 'Old'}, state: {draft: failed}});
+    await screen.findByText(TOOK_LONG);
+    // Both tabs ask for the start over of a failed draft under that draft's own id.
+    view.fake.state = draftState({draft: aDraft({request_id: failed.id})});
+    await act(() => view.reread());
+    await waitFor(() => expect(startTextOf('p1')).toBe(''));
+    land(view, {request_id: failed.id});
+    await act(() => view.reread());
+    expect(await screen.findByText(DONE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Draft the empty fields'})).toBeNull();
+  });
+
+  it('another tab started it over twice while I looked away: my click finds the last run, not a third', async () => {
+    const failed = failedDraft();
+    const view = mountDraft({state: {draft: failed}});
+    await screen.findByText(TOOK_LONG);
+    const second = failedDraft(TEXT, {request_id: failed.id});
+    view.fake.onPost = () => (view.fake.state = draftState({draft: aDraft({request_id: second.id}), kept: second}));
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.queryByText('Your text is kept.')).toBeNull();
+  });
+
+  it('two tabs start the same returned text over: one request', async () => {
+    const failed = failedDraft();
+    const view = mountDraft({state: {draft: failed}});
+    await screen.findByText(TOOK_LONG);
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(view.fake.posts).toEqual([{text: TEXT, request_id: failed.id}]);
+  });
+});
+
+describe('a text that comes back to the box', () => {
+  /** My draft failed; the first read is late, so I type and clear before its text arrives. */
+  async function returnedAfterTyping() {
+    const view = mountDraft({state: {draft: failedDraft('Sent S')}, prepare: (f) => (f.failReads = true)});
+    await userEvent.type(await box(), 'Mine');
+    view.fake.failReads = false;
+    await act(() => view.reread());
+    await pause();
+    return view;
+  }
+
+  it('what is typed after it is kept and sent', async () => {
+    const view = await returnedAfterTyping();
+    await userEvent.clear(await box());
+    await act(() => view.reread());
+    await waitFor(async () => expect(await box()).toHaveValue('Sent S'));
+    await userEvent.type(await box(), ' and a new idea');
+    expect(await box()).toHaveValue('Sent S and a new idea');
+    expect(startTextOf('p1')).toBe('Sent S and a new idea');
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(view.fake.posts.map((post) => post.text)).toEqual(['Sent S and a new idea']);
+  });
+
+  it('its sentence is not said over another text, nor over an edited one', async () => {
+    const view = await returnedAfterTyping();
+    expect(await box()).toHaveValue('Mine');
+    expect(screen.queryByText(TOOK_LONG)).toBeNull();
+    await userEvent.clear(await box());
+    await act(() => view.reread());
+    expect(await screen.findByText(TOOK_LONG)).toBeInTheDocument();
+    await userEvent.type(await box(), '!');
+    expect(screen.queryByText(TOOK_LONG)).toBeNull();
+  });
+
+  it('an edited one that is then cleared does not come back', async () => {
+    const view = mountDraft({state: {draft: failedDraft()}});
+    await screen.findByText(TOOK_LONG);
+    await userEvent.type(await box(), '!');
+    await typeIn('');
+    await act(() => view.reread());
+    await pause();
+    expect(await box()).toHaveValue('');
   });
 });
 
@@ -166,6 +350,42 @@ describe('the draft is done and the page has not read it yet', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', {name: 'Check again'}));
     expect(await screen.findByText(DONE)).toBeInTheDocument();
+  });
+});
+
+describe('an earlier read of the protocol failed, and the one that brings the draft is on its way', () => {
+  const UNREAD = 'The draft is in, but the page could not read it.';
+  const DOC = '*/api/v1/projects/p1/protocol';
+
+  it.each([true, false])('says nothing went wrong until that read fails, and checks again (empty protocol: %s)', async (empty) => {
+    const view = mountDraft({empty, values: empty ? {} : {review_title: 'Old'}, state: {draft: aDraft()}});
+    await screen.findByText(empty ? WAIT : RUNNING);
+    let fail = true;
+    let release = () => {};
+    let held = Promise.resolve();
+    server.use(http.get(DOC, async () => {
+      await held;
+      return fail
+        ? HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 500})
+        : HttpResponse.json({ok: true, data: view.page.read()});
+    }));
+    await act(() => view.queryClient.refetchQueries({queryKey: protocolKeys.document('p1')}));
+    held = new Promise<void>((resolve) => (release = resolve));
+    land(view);
+    await act(() => view.reread());
+    await pause();
+    expect(screen.queryByText(UNREAD)).toBeNull();
+    expect(screen.getByText(empty ? WAIT : RUNNING)).toBeInTheDocument();
+    release();
+    expect(await screen.findByText(UNREAD)).toBeInTheDocument();
+
+    held = new Promise<void>((resolve) => (release = resolve));
+    fail = false;
+    await userEvent.click(screen.getByRole('button', {name: 'Check again'}));
+    await waitFor(() => expect(screen.getByText(empty ? WAIT : RUNNING)).toHaveFocus());
+    release();
+    const line = await screen.findByText(DONE);
+    await waitFor(() => expect(line).toHaveFocus());
   });
 });
 

@@ -1,4 +1,4 @@
-"""``protocol_drafts`` (migration 0106): checked shapes, one open draft, cascade, API-only.
+"""``protocol_drafts`` (migration 0106): checked shapes, one open draft, one per request, cascade, API-only.
 
 Every statement is raw SQL on purpose: the table is the contract, not the model.
 """
@@ -6,7 +6,7 @@ Every statement is raw SQL on purpose: the table is the contract, not the model.
 from __future__ import annotations
 
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -21,9 +21,9 @@ _TABLE = "public.protocol_drafts"
 
 _INSERT = text(
     "INSERT INTO public.protocol_drafts "
-    "(id, project_id, created_by, source, input_text, engine, prompt, seen_version, deadline, "
+    "(id, project_id, created_by, request_id, source, input_text, engine, prompt, seen_version, deadline, "
     "finished_at, outcome, error_code, result, generation_snapshot) "
-    "VALUES (gen_random_uuid(), :project_id, :created_by, :source, :input_text, "
+    "VALUES (gen_random_uuid(), :project_id, :created_by, :request_id, :source, :input_text, "
     "'{}'::jsonb, '{}'::jsonb, 0, clock_timestamp(), "
     "CASE WHEN :finished THEN clock_timestamp() END, :outcome, :error_code, "
     "CAST(:result AS jsonb), CAST(:snapshot AS jsonb))"
@@ -35,6 +35,7 @@ async def _insert(db: AsyncSession, project_id: UUID, **over: Any) -> None:
     params: dict[str, Any] = {
         "project_id": str(project_id),
         "created_by": str(SEED.primary_profile),
+        "request_id": str(uuid4()),
         "source": "idea",
         "input_text": "a question",
         "finished": False,
@@ -124,6 +125,21 @@ async def test_only_one_open_draft_per_project(db_session: AsyncSession) -> None
     await _insert(db_session, other_id)
     await _insert(db_session, project_id, **_DONE)
     assert await _count(db_session, project_id) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_request_makes_one_draft_per_project_and_author(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    other_id = await make_project(db_session)
+    same = {**_DONE, "request_id": str(uuid4())}
+    await _insert(db_session, project_id, **same)
+
+    with pytest.raises(IntegrityError, match="uq_protocol_drafts_request"):
+        async with db_session.begin_nested():
+            await _insert(db_session, project_id, **same)
+
+    await _insert(db_session, project_id, **same, created_by=str(SEED.reviewer_profile))
+    await _insert(db_session, other_id, **same)
 
 
 @pytest.mark.asyncio

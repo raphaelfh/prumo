@@ -63,7 +63,7 @@ describe('the start box: asking for a draft', () => {
     const wait = await screen.findByText(WAIT);
     expect(wait).toHaveTextContent('Drafting your protocol.');
     await waitFor(() => expect(wait).toHaveFocus());
-    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
     expect(screen.queryByLabelText('Your question or idea')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
     expect(startTextOf('p1')).toBe('');
@@ -200,7 +200,7 @@ describe('the start box: a draft that gave nothing', () => {
     await waitFor(async () => expect(await box()).toHaveValue('Do statins help?'));
     await userEvent.click(draftButton());
     await screen.findByText(WAIT);
-    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
   });
 
   it('a failed draft brings the text back after a reload', async () => {

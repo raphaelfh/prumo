@@ -9,6 +9,8 @@
  */
 import {create} from 'zustand';
 
+import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
+
 /** How many dropped drafts this browser remembers: the server offers a text for 7 days only. */
 const REMEMBERED = 50;
 const DISMISSED_KEY = 'prumo:protocol-draft-dismissed';
@@ -66,19 +68,19 @@ function dismiss(draftId: string): void {
 
 const isDismissed = (draftId: string): boolean => merged(useDismissedDrafts.getState().ownerId).includes(draftId);
 
-/** A text on its way to the server whose arrival is not yet known. */
-export interface SentText {
+/** A text and the id it is, or will be, sent under. */
+interface SentText {
   text: string;
-  /** The latest draft when it was sent: null for none, undefined when the state had not been read. */
-  before: string | null | undefined;
+  id: string;
 }
 
 interface StartTextState {
   /** The text by project id; a project with no entry has none. */
   texts: Record<string, string>;
-  /** The draft whose text was last given back, by project id. */
-  returned: Record<string, string>;
-  sent: Record<string, SentText>;
+  /** The draft whose text was last given back, and that text, until it is dropped. */
+  returned: Record<string, {draftId: string; text: string}>;
+  /** The requests by project id, each kept until the server names a draft it made. */
+  sent: Record<string, SentText[]>;
   set: (projectId: string, text: string) => void;
   clear: (projectId: string) => void;
 }
@@ -87,9 +89,9 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
   const drop = (projectId: string) => {
     const {texts, returned} = get();
     if (texts[projectId] === undefined) return;
-    set({texts: withoutKey(texts, projectId)});
+    set({texts: withoutKey(texts, projectId), returned: withoutKey(returned, projectId)});
     // A draft's own text: that draft does not give it back again.
-    if (returned[projectId]) dismiss(returned[projectId]);
+    if (returned[projectId]) dismiss(returned[projectId].draftId);
   };
   return {
     texts: {},
@@ -123,40 +125,63 @@ export const clearAllStartText = (): void => {
 export const anyStartText = (): boolean => Object.keys(useStartTextStore.getState().texts).length > 0;
 export const useAnyStartText = (): boolean => useStartTextStore((state) => Object.keys(state.texts).length > 0);
 
+/** The id to send this text under: one per text, so sending it again can never pay for a second run. */
+export function requestIdOf(projectId: string, text: string): string {
+  const requests = useStartTextStore.getState().sent[projectId] ?? [];
+  const known = requests.find((request) => request.text === text);
+  if (known) return known.id;
+  const id = crypto.randomUUID();
+  keepRequests(projectId, [...requests, {text, id}]);
+  return id;
+}
+
+function keepRequests(projectId: string, requests: SentText[]): void {
+  useStartTextStore.setState((state) => ({sent: {...state.sent, [projectId]: requests}}));
+}
+
+/** Whether no draft of this request has been seen yet. */
+export const useUnsettled = (projectId: string, requestId: string | undefined): boolean =>
+  useStartTextStore((state) => (state.sent[projectId] ?? []).some((request) => request.id === requestId));
+
+export const gaveNothing = (draft: ProtocolDraft): boolean => draft.status === 'failed' || draft.status === 'nothing';
+
 /**
- * A draft's text comes back to the box: once per draft, and never over another text. A held text
- * that is the same is that draft's from now on.
+ * What the server says of my drafts. The one a request made settles that request: running or done,
+ * the server has the text and this browser lets go of it. One that gave nothing gives its text back,
+ * once, and never over another text.
  */
-export const returnStartText = (projectId: string, draftId: string, text: string): void => {
-  const {texts, returned} = useStartTextStore.getState();
-  if (returned[projectId] === draftId || isDismissed(draftId)) return;
+export function settleDrafts(projectId: string, state: ProtocolDraftState): void {
+  // `kept` is the older: its text may already have been started over by `draft`, in another tab.
+  for (const draft of [state.kept, state.draft]) if (draft?.mine) settle(projectId, draft);
+}
+
+function settle(projectId: string, draft: ProtocolDraft): void {
+  const {texts, returned, sent} = useStartTextStore.getState();
+  const requests = sent[projectId] ?? [];
+  const request = requests.find(({id}) => id === draft.request_id);
+  const others = requests.filter((other) => other !== request);
   const held = texts[projectId];
-  if (held !== undefined && held.trim() !== text.trim()) return;
+  if (request) keepRequests(projectId, others);
+  if (!gaveNothing(draft)) {
+    if (request && held === request.text) clearStartText(projectId);
+    return;
+  }
+  if (held !== undefined && held !== request?.text) return;
+  if (held === undefined && isDismissed(draft.id)) return;
+  const text = held ?? draft.input_text;
+  if (text === null) return;
   useStartTextStore.setState({
-    texts: {...texts, [projectId]: held ?? text},
-    returned: {...returned, [projectId]: draftId},
+    texts: {...texts, [projectId]: text},
+    returned: {...returned, [projectId]: {draftId: draft.id, text}},
   });
-};
+  // Starting over is a new request, under the failed draft's own id: another tab that was given the
+  // same text asks under it too, so both make one run and each knows the other's.
+  keepRequests(projectId, [...others, {text, id: draft.id}]);
+}
 
-export const noteSentText = (projectId: string, sent: SentText): void => {
-  useStartTextStore.setState((state) => ({sent: {...state.sent, [projectId]: sent}}));
-};
-export const forgetSentText = (projectId: string): void => {
-  useStartTextStore.setState((state) => ({sent: withoutKey(state.sent, projectId)}));
-};
-export const sentTextOf = (projectId: string): SentText | undefined => useStartTextStore.getState().sent[projectId];
-/** Whether a POST's outcome is still unknown. */
-export const useUnsettledText = (projectId: string): boolean => useStartTextStore((state) => state.sent[projectId] !== undefined);
-
-/** The draft whose text came back, or ''. */
-export const useReturnedDraft = (projectId: string): string => useStartTextStore((state) => state.returned[projectId] ?? '');
-
-/** Whether the person already used or cleared this draft's text. */
-export const useDraftDismissed = (draftId: string): boolean => useDismissedDrafts((state) => state.ids.includes(draftId));
-
-// Another tab of this browser wrote its list: take it in.
-window.addEventListener('storage', (event) => {
-  if (event.key !== DISMISSED_KEY) return;
-  const {ownerId} = useDismissedDrafts.getState();
-  useDismissedDrafts.setState({ids: merged(ownerId)});
-});
+/** The draft whose text is held, word for word as it came back, or ''. */
+export const useReturnedDraft = (projectId: string): string =>
+  useStartTextStore((state) => {
+    const returned = state.returned[projectId];
+    return returned && state.texts[projectId] === returned.text ? returned.draftId : '';
+  });

@@ -20,11 +20,12 @@ import {
   clearAllStartText,
   clearStartText,
   keepStartText,
-  returnStartText,
+  requestIdOf,
+  settleDrafts,
   startTextOf,
   useDismissedDrafts,
 } from '@/stores/protocolStartText';
-import {aDraft, serveDraft} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState, serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -33,6 +34,10 @@ function client() {
   const wrapper = ({children}: {children: ReactNode}) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return {queryClient, wrapper};
 }
+
+/** The state read shows my draft `id`, which gave nothing, with its text. */
+const giveBack = (id: string, input_text: string) =>
+  settleDrafts('p1', draftState({draft: aDraft({id, status: 'failed', error_code: 'TIMEOUT', input_text})}));
 
 beforeEach(() => clearAllStartText());
 afterEach(() => vi.useRealTimers());
@@ -137,15 +142,15 @@ describe('useProtocolDraft', () => {
 
   it('gives a text back once per draft, never over a text that is held', () => {
     keepStartText('p1', 'Typed now');
-    returnStartText('p1', 'd1', 'Sent before');
+    giveBack('d1', 'Sent before');
     expect(startTextOf('p1')).toBe('Typed now');
     keepStartText('p1', '');
-    returnStartText('p1', 'd1', 'Sent before');
+    giveBack('d1', 'Sent before');
     expect(startTextOf('p1')).toBe('Sent before');
     clearStartText('p1');
-    returnStartText('p1', 'd1', 'Sent before');
+    giveBack('d1', 'Sent before');
     expect(startTextOf('p1')).toBe('');
-    returnStartText('p1', 'd2', 'Sent again');
+    giveBack('d2', 'Sent again');
     expect(startTextOf('p1')).toBe('Sent again');
   });
 
@@ -169,12 +174,12 @@ describe('useProtocolDraft', () => {
 describe('the drafts whose text was dropped', () => {
   const KEY = 'prumo:protocol-draft-dismissed';
   const drop = (id: string) => {
-    returnStartText('p1', id, 'Sent');
+    giveBack(id, 'Sent');
     keepStartText('p1', '');
   };
   const comesBack = (id: string) => {
     clearAllStartText();
-    returnStartText('p1', id, 'Sent');
+    giveBack(id, 'Sent');
     return startTextOf('p1') === 'Sent';
   };
   beforeEach(() => useDismissedDrafts.setState({ownerId: null, ids: []}));
@@ -191,6 +196,16 @@ describe('the drafts whose text was dropped', () => {
     expect(comesBack('dropped')).toBe(false);
     adoptDraftOwner('u2');
     expect(useDismissedDrafts.getState().ids).toEqual([]);
+  });
+
+  it('do not cut a text still held here from its draft, when another tab dropped it', () => {
+    adoptDraftOwner('u1');
+    giveBack('first', 'Sent');
+    localStorage.setItem(KEY, JSON.stringify({ownerId: 'u1', ids: ['second']}));
+    const second = aDraft({id: 'second', request_id: 'first', status: 'failed', error_code: 'TIMEOUT', input_text: 'Sent'});
+    settleDrafts('p1', draftState({draft: second}));
+    expect(startTextOf('p1')).toBe('Sent');
+    expect(requestIdOf('p1', 'Sent')).toBe('second');
   });
 
   it('merge with what another tab wrote, and stay bounded', () => {

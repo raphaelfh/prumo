@@ -54,21 +54,32 @@ async def start_protocol_draft(
     db: DbSession,
     manager: UUID = Depends(require_project_manager),
 ) -> JSONResponse | ApiResponse[ProtocolDraftState]:
-    """Keep the text as a draft and queue the run that fills the empty protocol fields."""
+    """Keep the text as a draft and queue the run that fills the empty protocol fields.
+
+    The same ``request_id`` again answers with the draft it already made.
+    """
     trace_id = getattr(request.state, "trace_id", None)
     engine = await assert_ai_kickoff(
         db, project_id=project_id, current_user_sub=manager, role="manager"
     )
     try:
-        draft_id = await start_draft(db, project_id, user_id=manager, text=body.text, engine=engine)
+        draft_id = await start_draft(
+            db,
+            project_id,
+            user_id=manager,
+            request_id=body.request_id,
+            text=body.text,
+            engine=engine,
+        )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))
-    await db.commit()
-    if not kick_protocol_draft(draft_id):
-        await close_unqueued(db, project_id, draft_id)
+    if draft_id is not None:  # None: this request already made its draft
         await db.commit()
-        return queue_unavailable_response(str(trace_id))
-    state = await draft_state(db, project_id, user_id=manager)
+        if not kick_protocol_draft(draft_id):
+            await close_unqueued(db, project_id, draft_id)
+            await db.commit()
+            return queue_unavailable_response(str(trace_id))
+    state = await draft_state(db, project_id, user_id=manager, request_id=body.request_id)
     return ApiResponse.success(state, trace_id=trace_id)
 
 
