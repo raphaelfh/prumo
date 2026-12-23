@@ -3,7 +3,7 @@
 The claim is committed before anything else and succeeds once, so a second delivery of
 the task finds nothing to do. The version, the filled fields and the draft's result are
 one transaction, under the project row lock every protocol writer takes: only a field
-that is still empty there is written. A process that dies after the claim leaves an open
+that is empty there, and that nobody changed since the start, is written. A process that dies after the claim leaves an open
 draft, which reads as stopped at its deadline; nobody runs it again.
 
 The pasted text and the reply are private. An error can quote both, so a failure is
@@ -102,6 +102,7 @@ class _Request:
     text: str
     engine: Mapping[str, Any]
     prompt: Mapping[str, Any]
+    seen_version: int  # the latest protocol version at the start
 
 
 @dataclass(slots=True)
@@ -110,6 +111,10 @@ class _Trace:
 
     snapshot: Callable[[LlmUsage], dict[str, Any]] | None = None  # set once the call begins
     usage: LlmUsage | None = None  # set once it answered
+
+    @property
+    def calling(self) -> bool:
+        return self.snapshot is not None and self.usage is None
 
 
 async def run_protocol_draft(
@@ -135,6 +140,7 @@ async def run_protocol_draft(
         text=draft.input_text,
         engine=draft.engine,
         prompt=draft.prompt,
+        seen_version=draft.seen_version,
     )
     trace = _Trace()
     try:
@@ -145,7 +151,7 @@ async def run_protocol_draft(
         filled = await _write(db, request, trace, values, skipped)
         await db.commit()
     except Exception as error:
-        code, error_type, spent = _code_of(error), type(error).__name__, _spent(error)
+        code, error_type, spent = _code_of(error, trace), type(error).__name__, _spent(error)
     else:
         logger.info(
             "protocol_draft.finished",
@@ -233,7 +239,7 @@ async def _write(
         if not await viewer_is_manager(db, request.project_id, request.user_id):
             raise _GivenUpError("ACCESS_LOST")
         state = await live_state(db, request.project_id)
-        edits = _still_empty(state, values)
+        edits = _still_empty(state, values, request.seen_version)
         if edits:
             await write_project_columns(
                 db, state.project, columns=merged_columns(state.snapshot, edits)
@@ -261,34 +267,41 @@ async def _write(
 
 
 def _still_empty(
-    state: LiveState, values: Mapping[str, ProtocolFieldValue]
+    state: LiveState, values: Mapping[str, ProtocolFieldValue], seen_version: int
 ) -> dict[str, ProtocolFieldValue]:
     """The ``values`` whose field is empty in ``state`` and that would change it.
 
+    A field changed after ``seen_version``, or outside the versions, is left as it is:
+    somebody who emptied it meanwhile meant it to be empty.
+
     A choice can hold a value nobody chose, so it is empty only while nothing says
-    somebody did: no version changed it, nothing outside the versions did, and a new
-    project starts with that value.
+    somebody did: no version changed it, and a new project starts with that value.
     """
     current = field_values(state.snapshot)
     changed = {key for version in state.history for key in version.changed_fields}
-    set_by_someone = changed.union(state.stale)
+    meanwhile = {
+        key
+        for version in state.history
+        if version.number > seen_version
+        for key in version.changed_fields
+    }.union(state.stale)
     edits: dict[str, ProtocolFieldValue] = {}
     for field in PROTOCOL_FIELDS:
-        if field.key not in values or values[field.key] == current[field.key]:
-            continue
         stored = current[field.key]
-        chosen = field.key in set_by_someone or stored not in _UNCHOSEN.get(field.key, ("",))
+        if field.key not in values or field.key in meanwhile or values[field.key] == stored:
+            continue
+        chosen = field.key in changed or stored not in _UNCHOSEN.get(field.key, ("",))
         if field_is_empty(field, stored, was_set=chosen):
             edits[field.key] = values[field.key]
     return edits
 
 
-def _code_of(error: Exception) -> DraftErrorCode:
+def _code_of(error: Exception, trace: _Trace) -> DraftErrorCode:
     if isinstance(error, _GivenUpError):
         return error.code
     if isinstance(error, (UnexpectedModelBehavior, UsageLimitExceeded)):
         return "INVALID_OUTPUT"
-    if _timed_out(error):
+    if trace.calling and _timed_out(error):  # not a slow database before or after it
         return "TIMEOUT"
     code = classify_extraction_error(error)[0].value
     return next((problem for problem in _ENGINE_PROBLEMS if problem == code), "DRAFT_FAILED")

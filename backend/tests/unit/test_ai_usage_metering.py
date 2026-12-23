@@ -463,3 +463,44 @@ async def test_the_wait_for_a_given_up_write_is_bounded(monkeypatch: pytest.Monk
 
     assert task.cancelled()
     sink.release.set()
+
+
+async def test_a_cancel_while_a_write_is_given_up_keeps_the_usage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
+    calling, letting_go = asyncio.Event(), asyncio.Event()
+
+    async def llm(**_kwargs: Any) -> tuple[str, LlmUsage]:
+        calling.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError as cancel:
+            attach_failed_usage(cancel, LlmUsage(100, 7, ["resp-1"]))
+            raise
+        raise AssertionError("unreachable")
+
+    class Sink(_StuckSink):
+        async def record(self, *_args: Any, **_kwargs: Any) -> None:
+            try:
+                await super().record()
+            except asyncio.CancelledError:
+                letting_go.set()
+                await asyncio.sleep(0.05)
+                raise
+
+    task = asyncio.create_task(_call(metered(llm, Sink(), _ctx)))
+
+    with capture_logs() as logs:
+        async with asyncio.timeout(5):
+            await calling.wait()
+            task.cancel()
+            await letting_go.wait()
+            task.cancel()
+            await asyncio.wait([task])
+
+    assert task.cancelled()
+    with pytest.raises(asyncio.CancelledError) as raised:
+        task.result()
+    assert failed_usage(raised.value) == LlmUsage(100, 7, ["resp-1"])
+    assert [e["event"] for e in logs] == ["usage_ledger_write_failed"]

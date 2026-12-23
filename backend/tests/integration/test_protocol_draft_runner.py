@@ -40,6 +40,7 @@ from app.services.llm_connection_service import ConnectionUnavailableError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_page_service import ProtocolConflictError, read_protocol, save_protocol
+from app.services.protocol_version_service import latest_version_number
 from app.worker import _model
 from app.worker.tasks.protocol_draft_tasks import run_protocol_draft_task
 from tests.fakes.recorded_llm import RecordedLlm
@@ -104,7 +105,7 @@ async def _start(sessions: Sessions, pid: UUID, body: str = _QUESTION) -> UUID:
                 "version": prompt.VERSION,
                 "system_prompt": prompt.system_prompt(source),
             },
-            seen_version=0,
+            seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )
         await db.commit()
@@ -371,6 +372,82 @@ async def test_a_stored_status_without_a_history_is_kept(
     assert page.document.protocol_metadata.review_status == "completed"
 
 
+_PROTOCOL = "Review status: ongoing\n" + "We study walking after a stroke. " * 40
+_FULL_REPLY: dict[str, Any] = {
+    "review_title": "Drafted title",
+    "review_rationale": "Drafted rationale",
+    "review_keywords": ["drafted"],
+    "protocol_metadata__review_status": "ongoing",
+    "condition_studied": "Stroke",
+}
+_WRONG: dict[str, Any] = {
+    "review_title": "Wrong",
+    "review_rationale": "Wrong",
+    "review_keywords": ["wrong"],
+    "protocol_metadata": {"review_status": "completed_not_published"},
+}
+_EMPTIED: dict[str, Any] = {
+    "review_title": "",
+    "review_rationale": "",
+    "review_keywords": [],
+    "protocol_metadata": {"review_status": ""},
+}
+
+
+@pytest.mark.parametrize("how", ["saved", "outside"])
+async def test_a_field_emptied_while_the_model_was_answering_stays_empty(
+    session_factory: Sessions, project_id: UUID, how: str
+) -> None:
+    """Somebody took a wrong text out: that is a choice, not a gap to fill."""
+    await _save(session_factory, project_id, 1, _WRONG)
+    draft_id = await _start(session_factory, project_id, _PROTOCOL)
+
+    async def empty(_call: Any) -> None:
+        if how == "saved":
+            await _save(session_factory, project_id, 2, _EMPTIED)
+        else:
+            await _sql(
+                session_factory,
+                "UPDATE projects SET review_title = '', review_rationale = NULL, "
+                "review_keywords = '[]', protocol_metadata = '{}' WHERE id = :id",
+                id=str(project_id),
+            )
+
+    await _run(session_factory, draft_id, RecordedLlm(draft=_FULL_REPLY, during=empty))
+
+    row = await _draft(session_factory, draft_id)
+    assert row["filled"] == ["condition_studied"]
+    assert set(row["result"]["values"]) == {
+        "review_title",
+        "review_rationale",
+        "review_keywords",
+        "protocol_metadata.review_status",
+        "condition_studied",
+    }
+    document = (await _page(session_factory, project_id)).document
+    assert (document.review_title or "", document.review_rationale or "") == ("", "")
+    assert document.review_keywords == []
+    assert not document.protocol_metadata.review_status
+
+
+async def test_a_field_emptied_before_the_start_is_filled(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _save(session_factory, project_id, 1, _WRONG)
+    await _save(session_factory, project_id, 2, _EMPTIED)
+    draft_id = await _start(session_factory, project_id, _PROTOCOL)
+
+    await _run(session_factory, draft_id, RecordedLlm(draft=_FULL_REPLY))
+
+    assert set((await _draft(session_factory, draft_id))["filled"]) == {
+        "review_title",
+        "review_rationale",
+        "review_keywords",
+        "protocol_metadata.review_status",
+        "condition_studied",
+    }
+
+
 async def test_a_colleague_saving_during_the_write_waits_and_merges(
     session_factory: Sessions, project_id: UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -485,6 +562,24 @@ async def test_a_draft_that_waited_too_long_is_never_taken(
     assert (await _draft(session_factory, draft_id))["claimed_at"] is None
 
 
+async def test_a_draft_closed_as_unqueued_is_never_taken(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    """The enqueue reported a failure, but the message had gone through."""
+    draft_id = await _start(session_factory, project_id)
+    async with session_factory() as db:
+        await service.close_unqueued(db, project_id, draft_id)
+        await db.commit()
+    llm = RecordedLlm(draft=_REPLY)
+
+    await _run(session_factory, draft_id, llm)
+
+    assert llm.calls == []
+    row = await _draft(session_factory, draft_id)
+    assert (row["claimed_at"], row["error_code"]) == (None, "STOPPED")
+    assert await _versions(session_factory, project_id) == []
+
+
 async def test_the_claim_sets_one_deadline_of_330_seconds(
     session_factory: Sessions, project_id: UUID
 ) -> None:
@@ -570,6 +665,28 @@ async def test_a_failed_call_fails_the_draft_and_leaves_the_protocol_alone(
     assert row["generation_snapshot"]["usage"]["prompt_tokens"] == 100
     assert [e.outcome for e in sink.entries] == ["failed"]
     assert await _versions(session_factory, project_id) == []
+
+
+@pytest.mark.parametrize("where", ["before_the_call", "in_the_write"])
+async def test_a_timeout_that_is_not_the_calls_is_a_plain_failure(
+    session_factory: Sessions, project_id: UUID, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    draft_id = await _start(session_factory, project_id)
+    slow_database = TimeoutError("connect")
+
+    async def time_out(*_args: Any, **_kwargs: Any) -> None:
+        raise slow_database
+
+    if where == "in_the_write":
+        monkeypatch.setattr(runner, "write_project_columns", time_out)
+    await _run(
+        session_factory,
+        draft_id,
+        RecordedLlm(draft=_REPLY),
+        engine_error=slow_database if where == "before_the_call" else None,
+    )
+
+    assert (await _draft(session_factory, draft_id))["error_code"] == "DRAFT_FAILED"
 
 
 async def test_an_answer_without_its_ledger_row_is_not_written(

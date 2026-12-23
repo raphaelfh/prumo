@@ -86,6 +86,12 @@ def test_the_task_limit_is_above_the_run_and_below_redelivery() -> None:
     assert task.max_retries == 0
 
 
+def test_a_worker_lost_before_the_claim_gets_its_message_again() -> None:
+    """Acknowledged late: the claim, not the broker, makes the run happen once."""
+    task = tasks.run_protocol_draft_task
+    assert (task.acks_late, task.reject_on_worker_lost) == (True, True)
+
+
 async def test_model_for_resolves_the_key_and_reports_its_scope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
