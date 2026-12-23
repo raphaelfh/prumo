@@ -54,8 +54,8 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
 }) => {
   const {sidebarCollapsed, toggleSidebar} = useSidebar();
   const navigate = useGuardedNavigate();
-  const {pathname} = useLocation();
-  const groups = deriveSidebarNav({projectId, activeTab, pathname});
+  const {pathname, search} = useLocation();
+  const groups = deriveSidebarNav({projectId, activeTab, pathname, search});
 
   return (
     <ResizablePanel

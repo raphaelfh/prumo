@@ -13,7 +13,7 @@ const flatEntries = (groups: SidebarNavGroup[]) =>
 
 describe('deriveSidebarNav', () => {
   it('yields one WORKSPACE group when no project is open', () => {
-    const groups = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/'});
+    const groups = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/', search: ''});
 
     expect(groups).toHaveLength(1);
     expect(groups[0].title).toBe(workspaceSectionTitle);
@@ -22,14 +22,14 @@ describe('deriveSidebarNav', () => {
   });
 
   it('marks the workspace destination that matches the pathname', () => {
-    const onSettings = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/settings'});
+    const onSettings = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/settings', search: ''});
 
     expect(flatEntries(onSettings).find((i) => i.id === 'settings')?.active).toBe(true);
     expect(flatEntries(onSettings).find((i) => i.id === 'hub')?.active).toBe(false);
   });
 
   it('gives the hub a G-sequence letter and Settings none', () => {
-    const groups = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/'});
+    const groups = deriveSidebarNav({projectId: null, activeTab: '', pathname: '/', search: ''});
 
     expect(flatEntries(groups).find((i) => i.id === 'hub')?.shortcut).toBe('H');
     // `⌘,` is owned by useGlobalShortcuts, not by this rail — no chip.
@@ -37,10 +37,11 @@ describe('deriveSidebarNav', () => {
   });
 
   it('yields the project sections, with `?tab=` paths, when a project is open', () => {
-    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'extraction', pathname: '/projects/p1'});
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'extraction', pathname: '/projects/p1', search: ''});
 
     const items = flatEntries(groups);
-    expect(items).toHaveLength(sidebarItems.length);
+    // Every section, and the one view of a section that has its own entry.
+    expect(items).toHaveLength(sidebarItems.length + 1);
     expect(items.find((i) => i.id === 'extraction')?.path).toBe('/projects/p1?tab=extraction');
     expect(items.find((i) => i.id === 'extraction')?.active).toBe(true);
     expect(items.find((i) => i.id === 'articles')?.active).toBe(false);
@@ -49,26 +50,31 @@ describe('deriveSidebarNav', () => {
   });
 
   it('keeps every project item on the G prefix', () => {
-    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1'});
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
-    expect(flatEntries(groups).every((i) => typeof i.shortcut === 'string')).toBe(true);
+    // The board is a view, not a section: the spec keeps `G P` for Protocol and names no other.
+    const sections = flatEntries(groups).filter((i) => i.id !== 'protocol-board');
+    expect(sections.every((i) => typeof i.shortcut === 'string')).toBe(true);
   });
 
-  it('nests Protocol under Planning & Protocol, open, with nothing else listed', () => {
-    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1'});
+  it('nests Protocol and Criteria board under Planning & Protocol, open', () => {
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
     expect(groups[0].items.map((i) => i.id)).toEqual(['overview', 'planning', 'settings']);
     const planning = groups[0].items[1];
     expect('children' in planning).toBe(true);
     if (!('children' in planning)) throw new Error('planning is not a group');
     expect(planning.label).toBe('Planning & Protocol');
-    expect(planning.children.map((c) => c.id)).toEqual(['protocol']);
-    expect(planning.children[0].path).toBe('/projects/p1?tab=protocol');
-    expect(planning.children[0].shortcut).toBe('P');
+    expect(planning.children.map((c) => c.id)).toEqual(['protocol', 'protocol-board']);
+    expect(planning.children.map((c) => c.path)).toEqual([
+      '/projects/p1?tab=protocol',
+      '/projects/p1?tab=protocol&protocolTab=board',
+    ]);
+    expect(planning.children.map((c) => c.shortcut)).toEqual(['P', undefined]);
   });
 
   it('marks the child, never the group, as active', () => {
-    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1'});
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search: ''});
 
     const planning = groups[0].items[1];
     if (!('children' in planning)) throw new Error('planning is not a group');
@@ -77,7 +83,30 @@ describe('deriveSidebarNav', () => {
     expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual(['protocol']);
   });
 
-  it('keeps every section routable', () => {
+  it.each([
+    ['', 'protocol'],
+    ['?tab=protocol', 'protocol'],
+    ['?tab=protocol&protocolTab=document', 'protocol'],
+    ['?tab=protocol&protocolTab=nonsense', 'protocol'],
+    ['?tab=protocol&protocolTab=board', 'protocol-board'],
+  ])('with %s the one active entry is %s', (search, id) => {
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search});
+
+    expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual([id]);
+  });
+
+  it('a leftover protocolTab marks nothing on another section', () => {
+    const groups = deriveSidebarNav({
+      projectId: 'p1',
+      activeTab: 'articles',
+      pathname: '/projects/p1',
+      search: '?tab=articles&protocolTab=board',
+    });
+
+    expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual(['articles']);
+  });
+
+  it('keeps every section routable: the board is not a section of its own', () => {
     expect(sidebarItems.map((i) => i.id)).toEqual([
       'overview',
       'protocol',

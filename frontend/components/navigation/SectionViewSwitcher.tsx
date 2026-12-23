@@ -2,7 +2,7 @@ import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
-import { defaultSectionView, getSectionViews } from '@/components/layout/sectionViews';
+import { getSectionViews, viewFromUrl } from '@/components/layout/sectionViews';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -24,9 +24,7 @@ export function SectionViewSwitcher() {
   if (views.length === 0) return null;
 
   const urlParam = views[0].urlParam;
-  const fromUrl = searchParams.get(urlParam);
-  const active = views.some((v) => v.value === fromUrl) ? (fromUrl as string) : defaultSectionView(views).value;
-  const activeLabel = views.find((v) => v.value === active)?.label ?? defaultSectionView(views).label;
+  const { value: active, label: activeLabel } = viewFromUrl(views, searchParams);
 
   const select = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -41,7 +39,9 @@ export function SectionViewSwitcher() {
         ? t('navigation', 'viewsScreeningAria')
         : section === 'prisma'
           ? t('navigation', 'viewsReportingAria')
-          : t('navigation', 'viewsExtractionAria');
+          : section === 'protocol'
+            ? t('navigation', 'viewsProtocolAria')
+            : t('navigation', 'viewsExtractionAria');
 
   return (
     <>
@@ -71,7 +71,7 @@ export function SectionViewSwitcher() {
       <div className="@[34rem]/headerbar:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="gap-1.5">
+            <Button size="xs" variant="outline" className="gap-1.5">
               {activeLabel}
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
