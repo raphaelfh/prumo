@@ -68,6 +68,14 @@ _CRITERIA = {
 }
 
 _WORDING = {
+    "review_title": (
+        "Title of the review: what is evaluated, in whom, for which outcome when there is one, "
+        "and the design."
+    ),
+    "protocol_metadata.additional_info": (
+        "Anything else the protocol says that fits no other field, except how far the review "
+        "has got."
+    ),
     **{
         f"picots.{slot}.inclusion": f"Inclusion criteria about {noun}: what a study must have."
         for slot, noun in _CRITERIA.items()
@@ -143,6 +151,12 @@ def test_a_hint_says_what_its_field_takes(key: str) -> None:
 @pytest.mark.parametrize(
     ("source", "rule"),
     [
+        ("idea", "in whom and, when there is one, for which outcome"),
+        (
+            "idea",
+            "- when the question has outcomes, those that matter to patients or decision makers, "
+            "the most important first, with how or when",
+        ),
         ("idea", "the comparison when there is one, and the outcome when there is one;"),
         (
             "idea",

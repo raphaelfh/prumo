@@ -38,10 +38,10 @@ Eligibility criteria:
 _TASKS: dict[_Source, str] = {
     "idea": """The text is a question or an idea. Propose:
 - a review question in one sentence that names the population, what is evaluated, the comparison when there is one, and the outcome when there is one;
-- a title that says what is evaluated, in whom and for which outcome, and ends by naming the design ("a systematic review");
+- a title that says what is evaluated, in whom and, when there is one, for which outcome, and ends by naming the design ("a systematic review");
 - the review type, the condition, and three to eight keywords, with synonyms used in bibliographic databases;
 - a description for each element the question supports, and criteria only where they help to decide: at most four inclusion and four exclusion per element, often none. Leave the other lists empty;
-- outcomes that matter to patients or decision makers, the most important first, with how or when they are measured only when that is usual;
+- when the question has outcomes, those that matter to patients or decision makers, the most important first, with how or when they are measured only when that is usual;
 - the study designs that can answer the question.
 Propose a number, such as an age or a follow-up time, only when the question implies it or it is the usual definition.
 If the text does not contain a topic a review could be about, leave every field empty.""",
@@ -100,7 +100,7 @@ def _metadata(**hints: str) -> dict[str, str]:
 
 
 FIELD_HINTS: dict[str, str] = {
-    "review_title": "Title of the review: what is evaluated, in whom, for which outcome, and the design.",
+    "review_title": "Title of the review: what is evaluated, in whom, for which outcome when there is one, and the design.",
     "review_type": (
         "The kind of review: interventional (effects of an intervention); predictive_model "
         "(models that estimate a person's risk of a present or future condition, and their "
@@ -218,7 +218,11 @@ FIELD_HINTS: dict[str, str] = {
         same_author_existing_review=_fact(
             "An existing review on the topic by the same authors", 2000
         ),
-        additional_info=_text("Anything else the protocol says that fits no other field", 4000),
+        additional_info=_text(
+            "Anything else the protocol says that fits no other field, except how far the review "
+            "has got",
+            4000,
+        ),
     ),
 }
 
