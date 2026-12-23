@@ -62,6 +62,14 @@ describe('McpClientSnippetSelector', () => {
     expect(screen.queryByText(/Settings > Connectors/)).toBeNull();
   });
 
+  it('claude-ai: says who adds it on a team plan, and when the phone app shows it', async () => {
+    render(<McpClientSnippetSelector token={TOKEN} clients={CLIENT_IDS} />);
+    await userEvent.click(screen.getByRole('radio', {name: t('personalAccessTokens', 'chipClaudeAi')}));
+
+    expect(screen.getByText(/On a Team or Enterprise plan, an owner adds the connector first/)).toBeInTheDocument();
+    expect(screen.getByText(/the mobile app shows it at its next sign-in/)).toBeInTheDocument();
+  });
+
   it('offers no claude-ai chip when only token clients are passed', () => {
     render(<McpClientSnippetSelector token={TOKEN} clients={TOKEN_CLIENT_IDS} />);
     expect(screen.queryByRole('radio', {name: t('personalAccessTokens', 'chipClaudeAi')})).not.toBeInTheDocument();
