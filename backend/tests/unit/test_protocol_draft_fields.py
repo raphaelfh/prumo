@@ -150,10 +150,10 @@ def test_a_fact_not_in_the_text_is_left_out_and_named_and_the_rest_stays() -> No
             "protocol_metadata.funding": "National Science Fund",
             "protocol_metadata.registration_id": "CRD42026000001",
             "protocol_metadata.start_date": "3 April 2026",
-            "protocol_metadata.review_status": "The review is ongoing",
+            "protocol_metadata.review_status": "Ongoing",
         },
         source="protocol",
-        text="PROSPERO CRD42026000001. Start: 3 April 2026. The review is ongoing.",
+        text="PROSPERO CRD42026000001. Start: 3 April 2026.\nReview status: Ongoing",
     )
     assert values == {
         "protocol_metadata.registration_id": "CRD42026000001",

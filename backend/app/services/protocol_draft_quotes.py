@@ -3,8 +3,8 @@
 The words must stand in the text, both sides folded the same way (Unicode form,
 invisible marks, case, curly quotes, dashes, white space). That proves they were
 written, not that they are about the field they are put in. A review status is
-stricter: it must follow "review" or "status", in English, Portuguese or Spanish.
-Everything here fails closed: a fact it cannot find is left out.
+stricter: it must stand alone under its label, as a form or a table states it, in
+English, Portuguese or Spanish. Everything here fails closed: a fact it cannot find is left out.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ _PUNCTUATION = str.maketrans(
 # slash of an address, the comma of a number) does not end one: without this a
 # shortened number, address or name would pass.
 _JOINERS = r"[.\-_/@+?#=&%]"
-# A registry number is also read off the end of a link or after "ID=".
+# A registry number or DOI is also read off the end of a link or after "ID=".
 _ID_JOINERS_BEFORE = r"[.\-_@+?#&%]"
 _WORD_END = rf"(?!\w)(?!{_JOINERS}\w)(?!(?<=\d),\d)"
 
@@ -47,7 +47,9 @@ _WORD_END = rf"(?!\w)(?!{_JOINERS}\w)(?!(?<=\d),\d)"
 _TAIL = r"""[/.,;:!?)\]}>"']*"""
 _LINK_END = (
     rf"(?!{_TAIL}[^\s/.,;:!?)\]}}>\"'])"
-    rf"(?!{_TAIL}(?<=[/\-_=?&#%])\n)"
+    rf"(?!{_TAIL}(?<=[\-_=?&#%])\n)"
+    # After "/" a line of words is prose; a single run is the rest of the link.
+    rf"(?!{_TAIL}(?<=/)\n\S+(?![^\n]))"
     rf"(?!{_TAIL}\n[/?&=#_.\-:~%]\S)"
 )
 
@@ -95,67 +97,56 @@ _DATE_KEYS = frozenset(
 _DIGIT_KEYS = _DATE_KEYS | {_REGISTRATION_KEY}
 
 _STATUS_KEY = "protocol_metadata.review_status"
-# Keys without commas. "Completed" alone, in any language, says nothing about
+# Without commas. "Completed" alone, in any language, says nothing about
 # publication, and no status means "not started": both are left out.
+_STATUS_WORDS: dict[ReviewStatusValue, tuple[str, ...]] = {
+    "ongoing": ("ongoing", "in progress", "em andamento", "em curso", "en curso", "en progreso"),
+    "completed_not_published": (
+        "completed not published",
+        "completed but not published",
+        "concluída não publicada",
+        "concluída mas não publicada",
+        "concluida no publicada",
+        "concluida pero no publicada",
+        "finalizada no publicada",
+        "finalizada pero no publicada",
+        "completada no publicada",
+        "completada y no publicada",
+        "completada pero no publicada",
+    ),
+    "completed_published": (
+        "completed and published",
+        "completed published",
+        "concluída e publicada",
+        "concluida y publicada",
+        "finalizada y publicada",
+        "completada y publicada",
+    ),
+    "completed_published_being_updated": (
+        "published and being updated",
+        "completed published and being updated",
+    ),
+    "discontinued": ("discontinued", "interrompida", "interrumpida", "descontinuada"),
+}
+# A form that says "Status:" may answer in the masculine.
+_FEMININE = re.compile(
+    r"(conclu[ií]d|finalizad|completad|publicad|interrompid|interrumpid|descontinuad)a\b"
+)
 _STATUS_PHRASES: dict[str, ReviewStatusValue] = {
-    "ongoing": "ongoing",
-    "in progress": "ongoing",
-    "em andamento": "ongoing",
-    "en curso": "ongoing",
-    "completed not published": "completed_not_published",
-    "completed but not published": "completed_not_published",
-    "concluída não publicada": "completed_not_published",
-    "concluída mas não publicada": "completed_not_published",
-    "concluida no publicada": "completed_not_published",
-    "concluida pero no publicada": "completed_not_published",
-    "finalizada no publicada": "completed_not_published",
-    "finalizada pero no publicada": "completed_not_published",
-    "completed and published": "completed_published",
-    "completed published": "completed_published",
-    "concluída e publicada": "completed_published",
-    "concluida y publicada": "completed_published",
-    "finalizada y publicada": "completed_published",
-    "published and being updated": "completed_published_being_updated",
-    "completed published and being updated": "completed_published_being_updated",
-    "discontinued": "discontinued",
-    "interrompida": "discontinued",
-    "interrumpida": "discontinued",
+    form: status
+    for status, phrases in _STATUS_WORDS.items()
+    for phrase in phrases
+    for form in (phrase, _FEMININE.sub(r"\1o", phrase))
 }
 
-# What introduces a status: "review" or "status", a linking verb or a mark.
-_STATUS_LEAD = (
-    r"(?:review|revisão|revisión|status|situação|estado)(?: status)?"
-    r"(?: (?:is|was|has been|é|está|foi|encontra-se|se encontra|es|fue|ha sido|se encuentra))?"
-    r"(?: ?: ?| - | )(?:review )?"
+_REVIEW_KIND = r"(?: (?:sistemática|de escopo|de alcance))?"
+_STATUS_LABEL = (
+    r"(?:(?:systematic )?review status|status(?: of the (?:systematic )?review)?"
+    rf"|(?:status|situação) da revisão{_REVIEW_KIND}|estado de la revisión{_REVIEW_KIND})"
 )
-_VALUE_LEAD = re.compile(rf"(?:(?:the|this|a|la|esta) )?{_STATUS_LEAD}")
-# No review at all, or "review" as a verb.
-_NOT_A_STATUS_BEFORE = "".join(
-    rf"(?<!\b{words} )"
-    for words in (
-        "no",
-        "no other",
-        "not a",
-        "não há",
-        "nenhuma",
-        "ninguna",
-        "no hay",
-        "sem",
-        "sin",
-        "will",
-        "to",
-        "we",
-    )
-)
-# The longer status it was cut from, or the noun the word describes.
-_NOT_A_STATUS_AFTER = (
-    r"(?!,? (?:and being updated|e em atualização|e sendo atualizada"
-    r"|y en actualización|y siendo actualizada))"
-    r"(?!,? (?:and|or) (?:completed|unpublished|published|planned)\b)"
-    r"(?! (?:(?:clinical|randomi[sz]ed|registered) )?"
-    r"(?:trials?|rcts?|studies|study|reviews?|research|treatment|recruitment"
-    r"|ensaios|estudos|tratamento|ensayos|estudios|tratamiento)\b)"
-)
+# The label with its answer in the same cell, or alone in the cell before it.
+_LABEL_AND_ANSWER = re.compile(rf"{_STATUS_LABEL}(?: ?:| -) ?(?P<answer>.+)")
+_LABEL_ALONE = re.compile(rf"{_STATUS_LABEL}(?: ?:| -)?")
 
 
 def _fold(raw: str, *, casefold: bool = True) -> str:
@@ -167,16 +158,34 @@ def _fold(raw: str, *, casefold: bool = True) -> str:
     return " ".join(plain.translate(_PUNCTUATION).split())
 
 
+def _phrase(answer: str) -> str:
+    """A folded answer as the table spells it; PROSPERO writes "Review Ongoing"."""
+    return answer.removeprefix("review ").rstrip(".").replace(",", "")
+
+
 def _status(folded: str, text: str) -> ReviewStatusValue | None:
-    lead = _VALUE_LEAD.match(folded)
-    phrase = folded[lead.end() if lead else 0 :].rstrip(".")
-    status = _STATUS_PHRASES.get(phrase.replace(",", ""))
+    """The status of ``folded``, when a label of the text is answered by exactly it."""
+    labelled = _LABEL_AND_ANSWER.fullmatch(folded)
+    wanted = _phrase(labelled["answer"] if labelled else folded)
+    status = _STATUS_PHRASES.get(wanted)
     if status is None:
         return None
-    pattern = (
-        rf"{_NOT_A_STATUS_BEFORE}\b{_STATUS_LEAD}{re.escape(phrase)}(?!\w){_NOT_A_STATUS_AFTER}"
-    )
-    return status if re.search(pattern, text) else None
+    cells = [
+        cell
+        for line in text.splitlines()
+        for part in re.split(r"[\t|]", line)
+        if (cell := _fold(part))
+    ]
+    for cell, following in zip(cells, [*cells[1:], ""], strict=True):
+        if match := _LABEL_AND_ANSWER.fullmatch(cell):
+            answer = match["answer"]
+        elif _LABEL_ALONE.fullmatch(cell):
+            answer = following
+        else:
+            continue
+        if _phrase(answer) == wanted:
+            return status
+    return None
 
 
 def _written(key: str, value: str, text: str) -> bool:
@@ -193,7 +202,9 @@ def _written(key: str, value: str, text: str) -> bool:
         haystack, end = _fold(text, casefold=not capitals), _WORD_END
     if needle not in haystack:  # cheap, before a pattern is built from the value
         return False
-    joiners = _ID_JOINERS_BEFORE if key == _REGISTRATION_KEY else _JOINERS
+    # Digits after "/" or "=" are a piece of a path or a fraction, not a number.
+    names_itself = needle[0].isalpha() or needle.startswith("10.")
+    joiners = _ID_JOINERS_BEFORE if key == _REGISTRATION_KEY and names_itself else _JOINERS
     start = rf"(?<!\w)(?<!\w{joiners})(?<!\d,(?=\d))"
     return re.search(f"{start}{re.escape(needle)}{end}", haystack) is not None
 
@@ -232,7 +243,7 @@ def quoted_fact(key: str, value: str, text: str) -> str | None:
     """What to store for ``value``, or ``None``: it is not in ``text``."""
     folded = _fold(value)
     if key == _STATUS_KEY:
-        return _status(folded, _fold(text))
+        return _status(folded, text)
     if key in _DIGIT_KEYS and not any(char.isdigit() for char in folded):
         return None
     if key == _EMAIL_KEY and "@" not in folded:

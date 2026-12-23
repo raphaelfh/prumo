@@ -73,137 +73,6 @@ CASES = {
     "a day cut from another": (D, "2026-04-03", "Start: 13 April 2026", None),
     "a numeric date cut short": (D, "4/2026", "Start: 13/4/2026", None),
     "inside a longer number": (D, "2026-04-03", "Ref 7.13.04.2026-04-031", None),
-    "a status": (STATUS, "ongoing", "The review is ongoing.", "ongoing"),
-    "a status with its lead": (STATUS, "Review in progress", "Review in progress", "ongoing"),
-    "a longer status": (
-        STATUS,
-        "completed but not published",
-        "The review is completed but not published",
-        "completed_not_published",
-    ),
-    "a status the text does not state": (STATUS, "discontinued", "The review is ongoing.", None),
-    "completed alone": (STATUS, "completed", "Screening was completed.", None),
-    "status: review is": (STATUS, "ongoing", "The review is ongoing.", "ongoing"),
-    "status: after the label": (STATUS, "ongoing", "Review status: ongoing", "ongoing"),
-    "status: table cell": (
-        STATUS,
-        "Review Ongoing",
-        "Review status\tReview Ongoing\tCountry",
-        "ongoing",
-    ),
-    "status: bare lead": (STATUS, "Review in progress", "Review in progress", "ongoing"),
-    "status: this review": (STATUS, "This review is ongoing", "This review is ongoing", "ongoing"),
-    "status: value with a dot": (STATUS, "ongoing.", "Status: ongoing.", "ongoing"),
-    "status: after a dash": (STATUS, "ongoing", "Status - ongoing", "ongoing"),
-    "status: with a comma": (
-        STATUS,
-        "completed, not published",
-        "The review is completed, not published",
-        "completed_not_published",
-    ),
-    "status: was": (STATUS, "discontinued", "This review was discontinued", "discontinued"),
-    "status: has been": (
-        STATUS,
-        "discontinued",
-        "The review has been discontinued.",
-        "discontinued",
-    ),
-    "status: being updated": (
-        STATUS,
-        "published and being updated",
-        "Review published and being updated",
-        "completed_published_being_updated",
-    ),
-    "status: negated": (STATUS, "ongoing", "The review is not ongoing.", None),
-    "status: negated before": (STATUS, "ongoing", "No review is ongoing.", None),
-    "status: negated value": (STATUS, "not ongoing", "The review is not ongoing.", None),
-    "status: ongoing trials": (
-        STATUS,
-        "ongoing",
-        "We will search registers for ongoing trials.",
-        None,
-    ),
-    "status: review as a verb": (STATUS, "ongoing", "We will review ongoing trials", None),
-    "status: review clinical trials": (
-        STATUS,
-        "ongoing",
-        "We review ongoing clinical trials",
-        None,
-    ),
-    "status: before a noun": (STATUS, "ongoing", "Trial status: ongoing studies were listed", None),
-    "status: ongoing and completed": (
-        STATUS,
-        "ongoing",
-        "Aim of the review: ongoing and completed work",
-        None,
-    ),
-    "status: treatment": (STATUS, "discontinued", "participants who discontinued treatment", None),
-    "status: trials in progress": (STATUS, "in progress", "trials in progress", None),
-    "status: trials completed": (
-        STATUS,
-        "completed and published",
-        "Trials completed and published before 2020",
-        None,
-    ),
-    "status: cut before updated": (
-        STATUS,
-        "completed published",
-        "Review Completed published and being updated",
-        None,
-    ),
-    "status: cut before updated, and": (
-        STATUS,
-        "completed and published",
-        "The review is completed and published and being updated",
-        None,
-    ),
-    "status: not completed": (
-        STATUS,
-        "completed and published",
-        "The review is not completed and published",
-        None,
-    ),
-    "status: pt": (STATUS, "em andamento", "Status: em andamento", "ongoing"),
-    "status: pt review": (STATUS, "em andamento", "A revisão está em andamento.", "ongoing"),
-    "status: pt label": (STATUS, "Em andamento", "Situação da revisão: Em andamento", "ongoing"),
-    "status: pt stopped": (STATUS, "interrompida", "A revisão foi interrompida.", "discontinued"),
-    "status: pt published": (
-        STATUS,
-        "concluída e publicada",
-        "Situação: concluída e publicada",
-        "completed_published",
-    ),
-    "status: pt unpublished": (
-        STATUS,
-        "concluída, não publicada",
-        "A revisão está concluída, não publicada.",
-        "completed_not_published",
-    ),
-    "status: pt negated": (STATUS, "em andamento", "A revisão não está em andamento.", None),
-    "status: pt none": (STATUS, "em andamento", "Não há revisão em andamento sobre o tema.", None),
-    "status: pt studies": (STATUS, "em andamento", "Buscaremos estudos em andamento.", None),
-    "status: pt treatment": (STATUS, "interrompida", "pacientes com terapia interrompida", None),
-    "status: pt completed alone": (STATUS, "concluída", "A revisão foi concluída.", None),
-    "status: pt not started": (STATUS, "não iniciada", "Situação: não iniciada", None),
-    "status: es": (STATUS, "en curso", "La revisión está en curso.", "ongoing"),
-    "status: es label": (STATUS, "en curso", "Estado de la revisión: en curso", "ongoing"),
-    "status: es stopped": (STATUS, "interrumpida", "La revisión fue interrumpida.", "discontinued"),
-    "status: es published": (
-        STATUS,
-        "finalizada y publicada",
-        "Estado: finalizada y publicada",
-        "completed_published",
-    ),
-    "status: es unpublished": (
-        STATUS,
-        "concluida pero no publicada",
-        "La revisión está concluida pero no publicada",
-        "completed_not_published",
-    ),
-    "status: es negated": (STATUS, "en curso", "La revisión no está en curso.", None),
-    "status: es studies": (STATUS, "en curso", "Buscaremos estudios en curso.", None),
-    "status: es completed alone": (STATUS, "concluida", "La revisión fue concluida.", None),
-    "status: es not started": (STATUS, "no iniciada", "Estado: no iniciada", None),
     "a right-to-left mark in a name": (C, "Ana Lima", "Contact: Ana\u200f Lima", "Ana Lima"),
     "a byte order mark inside": (C, "Ana Lima", "Ana\ufeff Lima", "Ana Lima"),
     "a soft hyphen in a word": (
@@ -265,6 +134,26 @@ CASES = {
         "https://x.org/a\n/b",
         None,
     ),
+    "digits after a slash": (R_ID, "0123", "Protocol 2025/0123", None),
+    "a grant number after a slash": (R_ID, "345", "Grant 12/345", None),
+    "a DOI after its host": (
+        R_ID,
+        "10.17605/OSF.IO/ABCD",
+        "https://doi.org/10.17605/OSF.IO/ABCD",
+        "10.17605/OSF.IO/ABCD",
+    ),
+    "a link ending in a slash before a line of words": (
+        U,
+        "https://osf.io/abcd/",
+        "Protocol: https://osf.io/abcd/\nFunding: Health Fund",
+        "https://osf.io/abcd/",
+    ),
+    "a link without its slash before a line of words": (
+        U,
+        "https://osf.io/abcd",
+        "https://osf.io/abcd/\nFunding: Health Fund",
+        "https://osf.io/abcd",
+    ),
 }
 
 
@@ -278,3 +167,133 @@ def test_an_absent_fact_in_a_long_repetitive_text_is_cheap() -> None:
     started = time.perf_counter()
     assert quoted_fact(F, value, text) is None
     assert time.perf_counter() - started < 0.25
+
+
+# (value, the text, the stored status)
+STATUSES = {
+    "PROSPERO's own form": ("Review Ongoing", "Review status\tReview Ongoing\tCountry", "ongoing"),
+    "on the next line": ("Ongoing", "Review status\nOngoing", "ongoing"),
+    "after a blank line": ("Ongoing", "Review status:\n\nOngoing\nCountry: Brazil", "ongoing"),
+    "after a colon": ("ongoing", "Review status: ongoing", "ongoing"),
+    "after a dash": ("ongoing", "Status – ongoing", "ongoing"),
+    "with a dot": ("ongoing.", "Status: ongoing.", "ongoing"),
+    "in a pipe table": ("ongoing", "| Status | ongoing |", "ongoing"),
+    "status of the review": ("ongoing", "Status of the review: ongoing", "ongoing"),
+    "status of the systematic review": (
+        "ongoing",
+        "Status of the systematic review: ongoing",
+        "ongoing",
+    ),
+    "value with its label": ("Review status: ongoing", "Review status: ongoing", "ongoing"),
+    "with a comma": (
+        "completed, not published",
+        "Review status: completed, not published",
+        "completed_not_published",
+    ),
+    "being updated": (
+        "published and being updated",
+        "Status: published and being updated",
+        "completed_published_being_updated",
+    ),
+    "discontinued": ("discontinued", "Status: discontinued", "discontinued"),
+    "pt": ("em andamento", "Status da revisão\tEm andamento", "ongoing"),
+    "pt adjective": ("em andamento", "Status da revisão sistemática: em andamento", "ongoing"),
+    "pt situação": ("Em andamento", "Situação da revisão de escopo: Em andamento", "ongoing"),
+    "pt decomposed": ("em andamento", "Status da revisa\u0303o: em andamento", "ongoing"),
+    "pt em curso": ("em curso", "Status: em curso", "ongoing"),
+    "pt masculine": (
+        "Concluído e publicado",
+        "Status: Concluído e publicado",
+        "completed_published",
+    ),
+    "pt unpublished": (
+        "concluída, não publicada",
+        "Status da revisão: concluída, não publicada",
+        "completed_not_published",
+    ),
+    "pt stopped": ("interrompido", "Status: interrompido", "discontinued"),
+    "pt descontinuada": ("descontinuada", "Situação da revisão: descontinuada", "discontinued"),
+    "es": ("en curso", "Estado de la revisión: En curso", "ongoing"),
+    "es adjective": ("en progreso", "Estado de la revisión sistemática: en progreso", "ongoing"),
+    "es scoping": ("en curso", "Estado de la revisión de alcance - en curso", "ongoing"),
+    "es completada": (
+        "completada y publicada",
+        "Status: completada y publicada",
+        "completed_published",
+    ),
+    "es unpublished": (
+        "completada y no publicada",
+        "Status: completada y no publicada",
+        "completed_not_published",
+    ),
+    "es masculine": (
+        "finalizado, no publicado",
+        "Status: finalizado, no publicado",
+        "completed_not_published",
+    ),
+    "es stopped": ("interrumpida", "Estado de la revisión: interrumpida", "discontinued"),
+}
+
+
+@pytest.mark.parametrize(("value", "text", "stored"), STATUSES.values(), ids=STATUSES.keys())
+def test_a_status_under_its_label(value: str, text: str, stored: str) -> None:
+    assert quoted_fact(STATUS, value, text) == stored
+
+
+# (value, a text that states no status under a label)
+NO_STATUS = {
+    "prose": ("ongoing", "The review is ongoing."),
+    "prose with adjective": ("ongoing", "This systematic review is ongoing."),
+    "prose passive": ("completed and published", "The review has been completed and published."),
+    "prose pt": ("em andamento", "A revisão está em andamento."),
+    "prose es": ("en curso", "La revisión está en curso."),
+    "bare lead": ("Review in progress", "Review in progress"),
+    "negated": ("ongoing", "The review is not ongoing."),
+    "no review": ("ongoing", "No systematic review is ongoing on this topic."),
+    "no similar review": ("in progress", "We found no similar review in progress."),
+    "another review": ("ongoing", "A similar Cochrane review is ongoing."),
+    "no review in progress": ("in progress", "There is no review in progress"),
+    "neither": ("ongoing", "Neither review is ongoing"),
+    "no longer": ("ongoing", "The review is no longer ongoing"),
+    "review ongoing evidence": ("ongoing", "Review ongoing evidence"),
+    "review as a verb": ("ongoing", "We will review ongoing trials"),
+    "ongoing trials": ("ongoing", "We will search registers for ongoing trials."),
+    "treatment": ("discontinued", "participants who discontinued treatment"),
+    "trials in progress": ("in progress", "trials in progress"),
+    "trials completed": ("completed and published", "Trials completed and published before 2020"),
+    "cut before updated": ("completed published", "Review Completed published and being updated"),
+    "pt none": ("em andamento", "Não encontramos revisão em andamento sobre o tema."),
+    "pt another group": ("em andamento", "A revisão está em andamento por outro grupo"),
+    "pt updating": (
+        "concluída e publicada",
+        "A revisão foi concluída e publicada e está em atualização",
+    ),
+    "pt studies": ("em andamento", "Buscaremos estudos em andamento."),
+    "es none": ("en curso", "No se identificó una revisión en curso"),
+    "es negated": ("interrumpida", "La revisión no fue interrumpida"),
+    "recruitment status": ("ongoing", "Recruitment status: ongoing"),
+    "trial status": ("completed and published", "Trial status: completed and published"),
+    "review stage": ("ongoing", "Review stage: ongoing"),
+    "bare situação": ("em andamento", "Situação: em andamento"),
+    "label inside a line": ("ongoing", "Funding: none. Status: ongoing"),
+    "either of two": ("ongoing", "Status: ongoing or completed"),
+    "the whole choice list": (
+        "ongoing",
+        "Review status: Ongoing / Completed not published / Discontinued",
+    ),
+    "more after a comma": ("em andamento", "Status: em andamento, ensaios clínicos"),
+    "studies after it": ("ongoing", "Status: ongoing studies were listed"),
+    "negated value": ("not ongoing", "Status: not ongoing"),
+    "another cell follows": ("ongoing", "Status\tCountry\nongoing\tBrazil"),
+    "not the stated one": ("discontinued", "Review status: ongoing"),
+    "completed alone": ("completed", "Status: completed"),
+    "pt completed alone": ("concluída", "Status: concluída"),
+    "es completed alone": ("concluida", "Status: concluida"),
+    "pt not started": ("não iniciada", "Status: não iniciada"),
+    "es not started": ("no iniciada", "Status: no iniciada"),
+}
+
+
+@pytest.mark.parametrize(("value", "text"), NO_STATUS.values(), ids=NO_STATUS.keys())
+def test_a_status_no_label_states(value: str, text: str) -> None:
+    assert quoted_fact(STATUS, value, text) is None
