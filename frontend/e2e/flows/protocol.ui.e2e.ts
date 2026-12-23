@@ -44,7 +44,7 @@ async function createProject(page: Page, label: string): Promise<string> {
 
 async function openProtocol(page: Page): Promise<void> {
   // A cold dev server compiles the project route on its first visit.
-  await expect(page.getByTestId("app-shell").getByRole("button", { name: "Protocol", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("app-shell").getByRole("button", { name: /^Research question/ })).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("g");
   await page.keyboard.press("p");
   await expect(page).toHaveURL(/tab=protocol/);

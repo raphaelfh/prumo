@@ -11,7 +11,7 @@
  */
 import {useKeyboardShortcuts, type Binding} from './useKeyboardShortcuts';
 import {useGuardedNavigate} from './useLeaveGuard';
-import {sidebarItems} from '@/components/layout/sidebarConfig';
+import {deriveSidebarNav, isNestEntry} from '@/components/layout/sidebarConfig';
 
 interface UseNavigationShortcutsOptions {
   /** Null on `/` and `/settings`: project bindings are not registered. */
@@ -35,12 +35,13 @@ export function useNavigationShortcuts({
   const projectBindings: Binding[] = projectId === null
     ? []
     : [
-        ...sidebarItems.map((item): Binding => ({
-          type: 'sequence',
-          prefix: 'g',
-          key: item.shortcut.toLowerCase(),
-          handler: () => navigate(`/projects/${projectId}?tab=${item.id}`),
-        })),
+        ...deriveSidebarNav({projectId, activeTab: '', pathname: '', search: ''})
+          .flatMap((group) => group.items.flatMap((item) => (isNestEntry(item) ? item.children : [item])))
+          .flatMap(({shortcut, path, state}): Binding[] =>
+            shortcut === undefined
+              ? []
+              : [{type: 'sequence', prefix: 'g', key: shortcut.toLowerCase(), handler: () => navigate(path, {state})}],
+          ),
         {type: 'sequence', prefix: 'g', key: 's', handler: onOpenProjectSwitcher},
       ];
 

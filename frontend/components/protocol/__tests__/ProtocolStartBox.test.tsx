@@ -2,6 +2,7 @@
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -25,7 +26,7 @@ const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
 const WAIT = /This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays./;
 const KEEPS = 'Your text is kept. You can start over.';
 
-const HINT = /^Write a question, an idea, or paste your protocol./;
+const HINT = /^Write a question or an idea in plain language./;
 const spinner = (wait: HTMLElement) => wait.parentElement?.querySelector('svg.animate-spin');
 
 describe('the start box: asking for a draft', () => {
@@ -33,9 +34,10 @@ describe('the start box: asking for a draft', () => {
     mountDraft();
     expect(
       await screen.findByText(
-        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to the AI service that writes the draft.",
+        "Write a question or an idea in plain language. The AI drafts the protocol from it, and you review and change everything.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText('Your text goes to the AI service that writes the draft.')).toBeInTheDocument();
   });
 
   it.each([true, false])('while a draft runs (mine: %s): a quiet moving sign, and no hint for a box that is gone', async (mine) => {
@@ -188,6 +190,21 @@ describe('the start box: asking for a draft', () => {
     expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
   });
 
+  it('with an engine too, Connect Claude is one of the other ways, once', async () => {
+    mountDraft();
+    await ready();
+    await userEvent.click(screen.getByRole('button', {name: 'Connect Claude'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+  });
+
+  it('an example names its kind, fills the box and gives way to the text', async () => {
+    mountDraft();
+    await userEvent.click(await screen.findByRole('button', {name: /^Intervention\s*:\s*In adults with chronic low back pain/}));
+    expect((await box() as HTMLTextAreaElement).value).toMatch(/^In adults with chronic low back pain/);
+    expect(await box()).toHaveFocus();
+    expect(screen.queryByRole('button', {name: /^Diagnostic/})).toBeNull();
+  });
+
   it('Connect Claude leaves no page behind: Back does not open the dialog again', async () => {
     mountDraft({state: {engine_problem: 'MISSING_API_KEY'}});
     await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
@@ -207,6 +224,26 @@ describe('the start box: asking for a draft', () => {
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(await box()).toHaveValue('Do statins help?');
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a refusal that comes after the document was opened is still said', async () => {
+    let refuse = () => undefined as void;
+    const wait = new Promise<void>((resolve) => (refuse = resolve));
+    mountDraft();
+    await typeIn('Do statins help?');
+    await ready();
+    server.use(
+      http.post('*/api/v1/projects/p1/protocol/draft', async () => {
+        await wait;
+        return HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 429});
+      }),
+    );
+    await userEvent.click(draftButton());
+    await userEvent.click(fillButton());
+    expect(await screen.findByLabelText('Title')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    refuse();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many requests. Wait a minute and try again.'));
   });
 
   it('a 409 because a colleague just started: reads the state, says who, keeps my text', async () => {

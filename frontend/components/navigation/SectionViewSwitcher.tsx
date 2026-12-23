@@ -39,9 +39,7 @@ export function SectionViewSwitcher() {
         ? t('navigation', 'viewsScreeningAria')
         : section === 'prisma'
           ? t('navigation', 'viewsReportingAria')
-          : section === 'protocol'
-            ? t('navigation', 'viewsProtocolAria')
-            : t('navigation', 'viewsExtractionAria');
+          : t('navigation', 'viewsExtractionAria');
 
   return (
     <>

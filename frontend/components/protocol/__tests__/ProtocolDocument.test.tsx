@@ -283,7 +283,7 @@ describe('ProtocolDocument', () => {
 
   it('shows chapters and the title by size, and no grip or minimum height on short answers', () => {
     mount();
-    expect(screen.getByRole('heading', {level: 2, name: 'Methods'})).toHaveClass('text-xl', 'font-semibold');
+    expect(screen.getByRole('heading', {level: 2, name: 'Methods'})).toHaveClass('text-lg', 'font-semibold');
     expect(screen.getByLabelText('Title')).toHaveClass('text-2xl', 'font-semibold');
     expect(region('Methods')).toHaveClass('py-10');
     const shortAnswer = screen.getByLabelText('Study selection');

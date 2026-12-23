@@ -81,7 +81,6 @@ export const navigation = {
     viewsQualityAria: 'Quality assessment views',
     viewsScreeningAria: 'Screening views',
     viewsReportingAria: 'Reporting views',
-    viewsProtocolAria: 'Protocol views',
     sectionDescriptionExtraction: 'Extract structured data using standard templates',
     sectionDescriptionReporting: 'Report the review: flow diagram, methods text and audit log',
     sectionDescriptionQuality: 'Assess article quality with PROBAST, QUADAS-2, and other risk-of-bias tools',

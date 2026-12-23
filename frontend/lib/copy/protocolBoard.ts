@@ -3,7 +3,8 @@
  */
 export const protocolBoard = {
     viewDocument: 'Document',
-    viewBoard: 'Board',
+    viewBoard: 'Criteria board',
+    viewsLabel: 'Research question views',
 
     boardLabel: 'Criteria by element',
     notDescribed: 'Not described yet',

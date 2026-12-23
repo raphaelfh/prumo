@@ -56,7 +56,7 @@ const moveButton = (page: Page, name: string): Locator => page.getByRole("button
 /** The sentence the toast says after a move: its one voice. */
 const moved = (page: Page, text: string, to: string): Locator =>
   page.locator("[data-sonner-toast]").getByText(`Moved “${text}” to ${to}`, { exact: true });
-const viewTab = (page: Page, name: "Document" | "Board"): Locator => page.getByRole("tab", { name, exact: true });
+const viewTab = (page: Page, name: "Document" | "Criteria board"): Locator => page.getByRole("tab", { name, exact: true });
 const saveDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Save changes" });
 const changeOf = (page: Page, field: string): Locator =>
   saveDialog(page).getByRole("listitem").filter({ has: page.getByText(field, { exact: true }) });
@@ -349,10 +349,10 @@ test.describe("Criteria board", () => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "keyboard", [["include", "Population", "Adults"]]);
     await page.goto(documentUrl(projectId));
-    const rail = page.getByTestId("app-shell").getByRole("button", { name: "Criteria board", exact: true });
-    await tabTo(page, rail);
+    await tabTo(page, viewTab(page, "Criteria board"));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/protocolTab=board/);
+    await expect(viewTab(page, "Criteria board")).toBeFocused();
 
     await tabTo(page, moveButton(page, "Population: Include 1"));
     await page.keyboard.press("Enter");
@@ -420,7 +420,7 @@ test.describe("Criteria board", () => {
     await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
     await addCriterion(page, "include", "Population", "From the document");
 
-    await viewTab(page, "Board").click();
+    await viewTab(page, "Criteria board").click();
     await expect(criterion(page, "Population: Include 1")).toHaveValue("From the document");
     await expect(ask).toHaveCount(0);
     await addCriterion(page, "exclude", OUTCOMES, "From the board");
@@ -430,7 +430,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("From the board");
     await expect(ask).toHaveCount(0);
 
-    await viewTab(page, "Board").click();
+    await viewTab(page, "Criteria board").click();
     await page.getByTestId("app-shell").getByRole("button", { name: "Overview", exact: true }).click();
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: "Keep editing" }).click();
@@ -447,9 +447,9 @@ test.describe("Criteria board", () => {
       const header = page.locator("header");
       const total = header.getByRole("button", { name: /^\d+ left$/ });
 
-      for (const view of ["Document", "Board"] as const) {
-        const viewMenu = header.getByRole("button", { name: view, exact: true });
-        await expect(viewMenu).toBeVisible();
+      for (const view of ["Document", "Criteria board"] as const) {
+        await expect(viewTab(page, view)).toHaveAttribute("aria-selected", "true");
+        await expect(viewTab(page, view)).toBeVisible();
         await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
         expect(await barFaults(page, { wholeCrumbs: true }), `${view} at ${width}px`).toEqual([]);
         await expectNoSidewaysScroll(page, view);
@@ -462,15 +462,14 @@ test.describe("Criteria board", () => {
         await page.keyboard.press("Escape");
         await expect(items).toHaveCount(0);
         if (view === "Document") {
-          await viewMenu.click();
-          await page.getByRole("menuitem", { name: "Board" }).click();
+          await viewTab(page, "Criteria board").click();
           await expect(column(page, "Population")).toBeVisible();
         }
       }
     });
   }
 
-  test("the bar at 544, 768, 1088 and 1440px holds pills, total, Versions and Save without overlap", async ({ page }) => {
+  test("the bar at 544, 768, 1088 and 1440px holds total, Versions and Save without overlap", async ({ page }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "bar desktop");
     await openBoard(page, projectId);
@@ -480,8 +479,8 @@ test.describe("Criteria board", () => {
     for (const bar of [544, 768, 1088, 1440]) {
       await page.setViewportSize({ width: bar, height: 800 });
       await expect.poll(async () => (await header.boundingBox())!.width, { message: `window of ${bar}px` }).toBe(bar);
-      await expect(header.getByRole("tab", { name: "Document" })).toBeVisible();
-      await expect(header.getByRole("tab", { name: "Board" })).toBeVisible();
+      await expect(viewTab(page, "Document")).toBeVisible();
+      await expect(viewTab(page, "Criteria board")).toBeVisible();
       await expect(header.getByRole("button", { name: /^\d+ left$/ })).toBeVisible();
       await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
       if (bar >= 1440) {
@@ -501,18 +500,18 @@ test.describe("Criteria board", () => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "sidebar");
     await openBoard(page, projectId);
-    const rail = page.getByTestId("app-shell").getByRole("button", { name: "Criteria board", exact: true });
+    const rail = page.getByTestId("app-shell").getByRole("button", { name: /^Research question/ });
     await expect(rail).toHaveAttribute("aria-current", "page");
     const handle = page.getByRole("separator").first();
     const controlled = await handle.getAttribute("aria-controls");
     await expect(page.locator(`[id="${controlled}"]`)).toHaveCount(1);
-    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: "Criteria board" })).toBeVisible();
+    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: /^Registration\s*, \d+ left$/ })).toBeVisible();
     await scanBoth(page, "sidebar", [`[id="${controlled}"]`], ["color-contrast"]);
 
     await page.setViewportSize({ width: 360, height: 740 });
     await page.getByRole("button", { name: "Open menu" }).click();
     const drawer = page.getByRole("dialog");
-    await expect(drawer.getByRole("button", { name: "Criteria board", exact: true })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /^Research question/ })).toBeVisible();
     await scanBoth(page, "drawer", ['[role="dialog"]'], ["color-contrast"]);
   });
 

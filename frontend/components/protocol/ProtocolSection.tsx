@@ -4,7 +4,9 @@ import {useEffect, useId, useState} from 'react';
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
 import {CriteriaPair} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
+import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
+import {ProtocolViewTabs} from '@/components/protocol/ProtocolViewTabs';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {REVEAL_FIELD} from '@/hooks/protocol/useGoToField';
@@ -23,14 +25,6 @@ import {
   type ProtocolSectionId,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-
-export const SECTION_TITLES = {
-  question: 'sectionQuestion',
-  eligibility: 'sectionEligibility',
-  searches: 'sectionSearches',
-  methods: 'sectionMethods',
-  registration: 'sectionRegistration',
-} as const satisfies Record<ProtocolSectionId, string>;
 
 const keysOf = (section: ProtocolSectionId) => PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section);
 const SWITCH_TO_AI: ProtocolFieldKey = 'picots_enabled';
@@ -57,7 +51,7 @@ function blocksOf(keys: ProtocolFieldKey[]): Block[] {
 /** What the section says about the AI: true to the switch as it is now, typed and not yet saved included. */
 function EligibilityIntro({doc}: {doc: ProtocolDocumentApi}) {
   const on = useProtocolFact(doc, (edits, ledger) => (SWITCH_TO_AI in edits ? edits[SWITCH_TO_AI] : readValue(ledger.read.document, SWITCH_TO_AI)) === true);
-  return <p className="text-[13px] text-muted-foreground">{t('protocol', on ? 'eligibilityIntro' : 'eligibilityIntroOff')}</p>;
+  return t('protocol', on ? 'eligibilityIntro' : 'eligibilityIntroOff');
 }
 
 const filledRare = (read: ProtocolRead, keys: ProtocolFieldKey[]): ProtocolFieldKey[] =>
@@ -108,6 +102,7 @@ export function ProtocolSection({
 }) {
   const {read} = doc.ledger;
   const headingId = useId();
+  const {icon: Icon, title, intro} = PROTOCOL_OUTLINE.find(({id}) => id === section) ?? PROTOCOL_OUTLINE[0];
   const keys = keysOf(section);
   // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
   // the page is open, a save included. It moves on the next visit.
@@ -131,13 +126,20 @@ export function ProtocolSection({
       tabIndex={-1}
       className="scroll-mt-4 space-y-6 py-10 outline-hidden first:pt-0"
     >
-      <h2 id={headingId} className="text-xl font-semibold text-foreground">
-        {t('protocol', SECTION_TITLES[section])}
-      </h2>
-      {section === 'eligibility' && <EligibilityIntro doc={doc} />}
-      {section === 'registration' && (
-        <p className="text-[13px] text-muted-foreground">{t('protocol', 'registrationIntro')}</p>
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+          <Icon className="h-4 w-4" strokeWidth={1.5} />
+        </span>
+        <div className="min-w-0 flex-1 basis-56">
+          <h2 id={headingId} className="text-lg font-semibold text-foreground">
+            {t('protocol', title)}
+          </h2>
+          <p className="text-[13px] text-muted-foreground">
+            {section === 'eligibility' ? <EligibilityIntro doc={doc} /> : t('protocol', intro)}
+          </p>
+        </div>
+        {section === 'question' && <ProtocolViewTabs />}
+      </div>
       <Fields doc={doc} keys={shown} />
       {hidden.length > 0 && (
         <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">

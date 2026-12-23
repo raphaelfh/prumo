@@ -68,8 +68,12 @@ A nested group (Planning & Protocol) is a label: always open, never a button, wi
 icon, hover or collapsed state. It is small muted text in sentence case
 (`text-[11px] font-medium text-muted-foreground`), and its children are ordinary nav items (§4)
 hung on a hairline under it (`border-l border-border`). The child whose view is shown carries the
-active state; the group never does. A nested child may open a view of a section (Criteria board is
-a view of Protocol); the section's own entry is then active only while its default view shows. A group with one child still renders as a
+active state; the group never does. The children of Planning & Protocol are the five sections of the
+protocol document: `?tab=protocol` stays one routable section with one shortcut (`G P`, on Research
+question). While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
+is on screen and how many needed fields each has left (`SectionStatus`, in the place of the shortcut). The
+Criteria board is not an entry: it is a view of Research question, chosen at the top of that section
+(`ProtocolViewTabs`). A group with one child still renders as a
 group, so the next child needs no layout change. Nothing is listed in it before it works.
 
 ## 5. Section title rules

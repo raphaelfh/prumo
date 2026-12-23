@@ -111,7 +111,7 @@ async function createProject(page: Page, label: string): Promise<string> {
 
 async function openProtocol(page: Page): Promise<void> {
   // A cold dev server compiles the project route on its first visit.
-  await expect(page.getByTestId("app-shell").getByRole("button", { name: "Protocol", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("app-shell").getByRole("button", { name: /^Research question/ })).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("g");
   await page.keyboard.press("p");
   await expect(page).toHaveURL(/tab=protocol/);
@@ -205,6 +205,23 @@ test.describe("Protocol draft", () => {
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue(DRAFTED.review_title);
     await expect(page.getByLabel("Condition", { exact: true })).toHaveValue(DRAFTED.condition_studied);
     expect(server.posts).toHaveLength(1);
+  });
+
+  test("a section of the sidebar opens the document there, and the same one again scrolls back", async ({ page }) => {
+    await draftRoute(page);
+    await loginViaUi(page);
+    await createProject(page, "sections");
+    await openProtocol(page);
+    const entry = (name: RegExp) => page.getByTestId("app-shell").getByRole("complementary").getByRole("button", { name });
+    await entry(/^Methods/).click();
+    const methods = page.getByRole("region", { name: "Methods", exact: true });
+    await expect(methods).toBeInViewport();
+    await expect(entry(/^Methods/)).toHaveAttribute("aria-current", "page");
+    await page.getByRole("region", { name: "Research question", exact: true }).scrollIntoViewIfNeeded();
+    await expect(entry(/^Research question/)).toHaveAttribute("aria-current", "page");
+    await entry(/^Methods/).click();
+    await expect(entry(/^Methods/)).toHaveAttribute("aria-current", "page");
+    await expect(methods).toBeInViewport();
   });
 
   test("leaving during the draft and coming back shows the result", async ({ page }) => {

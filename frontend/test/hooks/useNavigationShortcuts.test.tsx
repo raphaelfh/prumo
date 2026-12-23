@@ -93,7 +93,7 @@ describe('useNavigationShortcuts', () => {
 
     await userEvent.keyboard('gp');
 
-    expect(nav.url()).toBe('/projects/p1?tab=protocol');
+    expect(nav.url()).toBe('/projects/p1?tab=protocol&section=overview');
   });
 
   it('G S opens the project switcher when a project id matched', async () => {

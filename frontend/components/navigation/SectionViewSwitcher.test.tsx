@@ -38,26 +38,15 @@ describe('SectionViewSwitcher', () => {
     expect(screen.getByTestId('search').textContent).toContain('extractionTab=dashboard');
   });
 
-
-  it('switches the Protocol tab between Document and Board and keeps the rest of the address', async () => {
-    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
-    render(
-      <MemoryRouter initialEntries={['/projects/p1?tab=protocol&section=methods']}>
-        <SectionViewSwitcher />
-        <Search />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole('tablist', { name: 'viewsProtocolAria' })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['viewDocument', 'viewBoard']);
-    await userEvent.click(screen.getByRole('tab', { name: 'viewBoard' }));
-    expect(screen.getByTestId('search').textContent).toContain('protocolTab=board');
-    expect(screen.getByTestId('search').textContent).toContain('section=methods');
-    expect(screen.getByRole('tab', { name: 'viewBoard' })).toHaveAttribute('aria-selected', 'true');
-  });
-
   it('renders nothing for a section without views', () => {
     roleMock.mockReturnValue({ isManager: false, role: null, loading: false });
     const { container } = renderWith('articles');
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders nothing on Protocol: its board is a choice in the page', () => {
+    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+    const { container } = renderWith('protocol');
     expect(container).toBeEmptyDOMElement();
   });
 

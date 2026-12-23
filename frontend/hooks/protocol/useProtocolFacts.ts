@@ -1,7 +1,7 @@
 import {useCallback, useSyncExternalStore} from 'react';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import type {Edits} from '@/lib/protocol/fields';
+import {openNeeds, type Edits, type ProtocolSectionId} from '@/lib/protocol/fields';
 import {editsIn, type Ledger} from '@/lib/protocol/ledger';
 
 /**
@@ -19,6 +19,25 @@ export function useProtocolFact<P extends string | number | boolean>(
     [form],
   );
   return useSyncExternalStore(subscribe, () => select(editsIn(form.getValues(), ledger), ledger));
+}
+
+const SECTION_IDS = ['question', 'eligibility', 'searches', 'methods', 'registration'] as const satisfies readonly ProtocolSectionId[];
+
+/** Per section, how many needed fields are still open, counting what is typed and not yet saved. */
+export function useSectionsLeft(doc: ProtocolDocumentApi): Record<ProtocolSectionId, number> {
+  // One string, so that a keystroke that changes no count renders nothing.
+  const counts = useProtocolFact(doc, (edits, ledger) => {
+    const open = openNeeds(edits, ledger.read);
+    return SECTION_IDS.map((id) => open.filter((need) => need.section === id).length).join(',');
+  }).split(',');
+  const at = (id: ProtocolSectionId) => Number(counts[SECTION_IDS.indexOf(id)]);
+  return {
+    question: at('question'),
+    eligibility: at('eligibility'),
+    searches: at('searches'),
+    methods: at('methods'),
+    registration: at('registration'),
+  };
 }
 
 export const isDirty = (edits: Edits): boolean => Object.keys(edits).length > 0;
