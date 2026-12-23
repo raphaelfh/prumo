@@ -10,6 +10,8 @@ export function useMethodsFacts(projectId: string) {
     enabled: Boolean(projectId),
     // An import or a decision made elsewhere never reaches this cache.
     refetchOnMount: 'always',
+    // Read again with the protocol when the tab comes back: the Methods text compares the two.
+    refetchOnWindowFocus: 'always',
     queryFn: async (): Promise<MethodsFactsRead> => {
       const result = await fetchMethodsFacts(projectId);
       if (!result.ok) throw result.error;

@@ -1,8 +1,8 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {screeningKeys} from '@/lib/query-keys/screening';
@@ -63,6 +63,17 @@ function held(answer: () => Response) {
   };
 }
 
+/** The app's own defaults (App.tsx): nothing is read again on focus unless a query asks for it. */
+const appClient = () =>
+  new QueryClient({defaultOptions: {queries: {staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false, retry: false}}});
+
+/** The person leaves the tab and comes back. */
+const comeBack = () =>
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+
 const KEY = {
   engine: {provider: 'openai', model: 'gpt-x'}, prompt: {name: 'ta', version: '1', protocol_revision: 2},
   first_run_at: '2026-12-01T00:00:00Z', last_run_at: '2026-12-02T00:00:00Z',
@@ -92,6 +103,8 @@ beforeEach(() => {
     http.get(PROTOCOL_URL, () => answerProtocol(null)),
   );
 });
+
+afterEach(() => focusManager.setFocused(undefined));
 
 describe('MethodsView', () => {
   it('renders the draft from stored facts, flags it as a draft and copies it', async () => {
@@ -159,7 +172,9 @@ describe('MethodsView', () => {
       http.get(PROTOCOL_URL, () => answerProtocol(BEGAN)),
     );
     view();
-    const sentence = `${P} 1 change, on Dec 5, 2026. Changes before Dec 4, 2026 were not recorded.`;
+    const sentence =
+      `${P} 1 change, on Dec 5, 2026 (UTC). ` +
+      'Recording of changes began during Dec 4, 2026 (UTC); changes made before then were not recorded.';
     expect(await screen.findByText(sentence, {exact: false})).toBeInTheDocument();
     await user.click(screen.getByRole('button', COPY));
     expect(copy).toHaveBeenCalledWith(expect.stringContaining(sentence));
@@ -248,6 +263,43 @@ describe('MethodsView', () => {
     expect(await screen.findByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /try again/i})).toBeNull();
     again.release();
+    expect(await screen.findByText(new RegExp('1 change, on Dec 5'))).toBeInTheDocument();
+  });
+
+  it('shows the new sentence, not an error, when screening began while the person was away', async () => {
+    let began = false;
+    const protocol = held(() => answerProtocol(BEGAN));
+    server.use(
+      http.get(URL_, () => answerFacts(began ? ONE_CHANGE : null)),
+      http.get(PROTOCOL_URL, () => (began ? protocol.handler() : answerProtocol(null))),
+    );
+    view(appClient());
+    await screen.findByRole('button', COPY);
+    began = true;
+    comeBack();
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('button', COPY)).toBeNull();
+    protocol.release();
+    expect(await screen.findByText(new RegExp('1 change, on Dec 5'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /try again/i})).toBeNull();
+  });
+
+  it('never leaves "none." to be copied after eligibility changed while the person was away', async () => {
+    let changed = false;
+    const facts = held(() => answerFacts(ONE_CHANGE));
+    const none = {count: 0, dates: [], recorded_from: '2026-11-01T00:00:00Z'};
+    server.use(
+      http.get(URL_, () => (changed ? facts.handler() : answerFacts(none))),
+      http.get(PROTOCOL_URL, () => answerProtocol(BEGAN)),
+    );
+    view(appClient());
+    expect(await screen.findByText(new RegExp('screening began: none\\.'))).toBeInTheDocument();
+    changed = true;
+    comeBack();
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('button', COPY)).toBeNull();
+    expect(screen.queryByText(new RegExp('screening began: none'))).toBeNull();
+    facts.release();
     expect(await screen.findByText(new RegExp('1 change, on Dec 5'))).toBeInTheDocument();
   });
 });

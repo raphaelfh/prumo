@@ -102,6 +102,8 @@ const BEGAN = '2026-11-20T10:00:00Z';
 const EARLY = '2026-11-01T00:00:00Z';
 const LATE = '2026-12-04T09:00:00Z';
 const P = 'Changes to eligibility (criteria and PICOTS) after screening began: ';
+const recordingBegan = (day: string) =>
+  `Recording of changes began during ${day} (UTC); changes made before then were not recorded.`;
 
 function changes(count: number, dates: string[], recorded_from: string | null, began = BEGAN) {
   const facts = {...FACTS, eligibility_changes_after_screening: {count, dates, recorded_from}};
@@ -115,15 +117,17 @@ const line = (...args: Parameters<typeof changes>) =>
 
 const STATES: [string, number, string[], string | null, string][] = [
   ['none', 0, [], EARLY, 'none.'],
-  ['one', 1, ['2026-12-05T09:00:00Z'], EARLY, '1 change, on Dec 5, 2026.'],
+  ['one', 1, ['2026-12-05T09:00:00Z'], EARLY, '1 change, on Dec 5, 2026 (UTC).'],
   ['several, a shared day named once', 3,
     ['2026-12-05T09:00:00Z', '2026-12-05T11:00:00Z', '2026-12-09T09:00:00Z'], EARLY,
-    '3 changes, on Dec 5, 2026; Dec 9, 2026.'],
-  ['history starts late, none', 0, [], LATE, 'none recorded. Changes before Dec 4, 2026 were not recorded.'],
+    '3 changes, on Dec 5, 2026; Dec 9, 2026 (UTC).'],
+  ['history starts late, none', 0, [], LATE, `none recorded. ${recordingBegan('Dec 4, 2026')}`],
   ['history starts late, one', 1, ['2026-12-05T09:00:00Z'], LATE,
-    '1 change, on Dec 5, 2026. Changes before Dec 4, 2026 were not recorded.'],
+    `1 change, on Dec 5, 2026 (UTC). ${recordingBegan('Dec 4, 2026')}`],
   ['history starts late, several', 2, ['2026-12-05T09:00:00Z', '2026-12-09T09:00:00Z'], LATE,
-    '2 changes, on Dec 5, 2026; Dec 9, 2026. Changes before Dec 4, 2026 were not recorded.'],
+    `2 changes, on Dec 5, 2026; Dec 9, 2026 (UTC). ${recordingBegan('Dec 4, 2026')}`],
+  ['history starts later on the day screening began', 0, [], '2026-11-20T15:00:00Z',
+    `none recorded. ${recordingBegan('Nov 20, 2026')}`],
   ['no history', 0, [], null, 'not recorded.'],
 ];
 
@@ -155,7 +159,8 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   it.each(STATES)('%s: never dates the start of screening, nor speaks of decisions or people', (_n, count, dates, from) => {
     const sentence = line(count, dates, from);
     expect(sentence).toBeDefined();
-    expect(sentence).not.toContain('Nov 20, 2026');
+    // The day recording began may be the day screening began; no other part may name it.
+    expect(sentence?.replace(/Recording of changes began during [^;]+;/, '')).not.toContain('Nov 20, 2026');
     expect(sentence).not.toMatch(/decision|reviewer|record(s)? screened|by /i);
   });
 });

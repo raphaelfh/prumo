@@ -3,8 +3,8 @@
  * for the author to edit. The AI sentence is the PRISMA tab's statement (one
  * owner), limited to provenance and purpose for every role, and claims nothing
  * until both AI reads succeed: a failed read is an error, never "no AI used".
- * The protocol read says when screening began; the text waits until it and the
- * facts are both fresh and agree on whether it has.
+ * The protocol read says when screening began. The text and Copy are held while
+ * it or the facts are being read, and until both agree on whether it has.
  */
 import {useId} from 'react';
 import {Check, Copy} from 'lucide-react';
@@ -33,11 +33,11 @@ export function MethodsView({projectId}: {projectId: string}) {
     facts.isSuccess &&
     protocol.isSuccess &&
     (facts.data.eligibility_changes_after_screening === null) !== (protocol.data.screening_began_at === null);
-  // A copy cached before screening began would read as complete without the sentence, so wait for this visit's reads.
-  const renewing = !facts.isFetchedAfterMount || !protocol.isFetchedAfterMount;
-  const unsettled = apart && (facts.isFetching || protocol.isFetching);
+  // A cached copy of either could be out of date, so wait for this visit's reads and for any read in flight.
+  const renewing =
+    !facts.isFetchedAfterMount || !protocol.isFetchedAfterMount || facts.isFetching || protocol.isFetching;
 
-  if (facts.isError || protocol.isError || aiState.isError || calibration.isError || (apart && !renewing && !unsettled)) {
+  if (facts.isError || protocol.isError || aiState.isError || calibration.isError || (apart && !renewing)) {
     const retry = () => {
       if (facts.isError || apart) void facts.refetch();
       if (protocol.isError || apart) void protocol.refetch();
@@ -46,7 +46,7 @@ export function MethodsView({projectId}: {projectId: string}) {
     };
     return <ErrorState message={t('reporting', 'methodsError')} onRetry={retry} />;
   }
-  if (!facts.isSuccess || !protocol.isSuccess || !aiState.isSuccess || !calibration.isSuccess || renewing || unsettled) {
+  if (!facts.isSuccess || !protocol.isSuccess || !aiState.isSuccess || !calibration.isSuccess || renewing) {
     return (
       <section role="status" aria-busy="true" aria-label={t('reporting', 'methodsLoading')} className="flex flex-col gap-2 p-4">
         <Skeleton className="h-6 w-48" />
