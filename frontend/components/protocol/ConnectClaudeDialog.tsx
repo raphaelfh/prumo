@@ -5,12 +5,15 @@
  * person comes back from the Claude tab. Every link opens a new tab, so none can
  * lose protocol text that is not saved.
  */
-import {Check, Info} from 'lucide-react';
+import {Check, ChevronRight, Info} from 'lucide-react';
 import type {ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
+import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {COARSE_HIT} from '@/components/ui/touch';
 import {CopyBlock} from '@/components/user/CopyBlock';
+import {useIsPhone} from '@/hooks/use-mobile';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
@@ -34,17 +37,20 @@ const Step = ({title, children}: {title: string; children: ReactNode}) => (
   </li>
 );
 
-function SetUpSteps() {
-  const serverUrl = mcpServerUrl();
+const PhoneLine = () => <p className="text-muted-foreground">{t('connectedApps', 'claudePhone')}</p>;
+
+/** The exceptions to the one button: by hand, a plan where an owner adds it, a phone. */
+function OtherWays({serverUrl, isPhone}: {serverUrl: string; isPhone: boolean}) {
   return (
-    <ol className="list-decimal space-y-4 pl-5">
-      <Step title={t('connectedApps', 'claudeStepAdd')}>
-        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAddBody')}</p>
-        <Button asChild size="sm">
-          <a href={addConnectorUrl(serverUrl, false)} {...NEW_TAB}>
-            {t('connectedApps', 'claudeOpen')}
-          </a>
-        </Button>
+    // Claude reaches only an https address: with any other the link leads nowhere, so this starts open.
+    <Collapsible defaultOpen={!serverUrl.startsWith('https://')} className="space-y-2">
+      <CollapsibleTrigger
+        className={`group relative flex items-center gap-1 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
+      >
+        <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
+        {t('connectedApps', 'claudeOtherWays')}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2">
         <p className="text-muted-foreground">{t('connectedApps', 'claudeByHand')}</p>
         <CopyBlock label={t('connectedApps', 'claudeAddress')} code={serverUrl} copyAriaLabel={t('connectedApps', 'claudeCopyAddress')} />
         <p className="text-muted-foreground">
@@ -53,7 +59,27 @@ function SetUpSteps() {
             {t('connectedApps', 'claudeTeamLink')}
           </a>
         </p>
-        <p className="text-muted-foreground">{t('connectedApps', 'claudePhone')}</p>
+        {!isPhone && <PhoneLine />}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function SetUpSteps() {
+  const serverUrl = mcpServerUrl();
+  const isPhone = useIsPhone();
+  return (
+    <ol className="list-decimal space-y-4 pl-5">
+      <Step title={t('connectedApps', 'claudeStepAdd')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAddBody')}</p>
+        {/* Opening Claude here is not the way on a phone, so that comes before the button. */}
+        {isPhone && <PhoneLine />}
+        <Button asChild size="sm">
+          <a href={addConnectorUrl(serverUrl, false)} {...NEW_TAB}>
+            {t('connectedApps', 'claudeOpen')}
+          </a>
+        </Button>
+        <OtherWays serverUrl={serverUrl} isPhone={isPhone} />
       </Step>
       <Step title={t('connectedApps', 'claudeStepAllow')}>
         <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAllowBody')}</p>
@@ -161,6 +187,8 @@ function ConnectClaudeBody({project}: {project: Project}) {
             <a className={TEXT_LINK} href="/settings?tab=integrations" {...NEW_TAB}>
               {t('connectedApps', 'claudeOtherLink')}
             </a>
+            {'. '}
+            {t('connectedApps', 'claudeOtherScope')}
           </p>
         </div>
       </DialogBody>

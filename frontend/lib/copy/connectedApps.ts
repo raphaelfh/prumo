@@ -30,6 +30,7 @@ export const connectedApps = {
     claudeStepAdd: 'Add prumo in Claude',
     claudeStepAddBody: 'Claude opens in a new tab with the name and address filled in. Choose Continue or Add, then Connect.',
     claudeOpen: 'Open Claude',
+    claudeOtherWays: 'Other ways to add it',
     claudeByHand:
         'Or add it yourself: in Claude, open Customize, then Connectors, choose Add, then Add custom connector, and paste this address.',
     claudeAddress: 'prumo address',
@@ -62,6 +63,7 @@ export const connectedApps = {
         'Use prumo. Help me write the review question and the eligibility criteria of my project "{{name}}" (project id {{id}}). Ask me one thing at a time, show me the full text, and save it after I say yes.',
     claudeWrites:
         'What Claude writes is saved at once as a new version. In Versions it reads "Written by an AI agent", with the name of the connection, and you can restore an earlier version.',
-    claudeOther: 'Another app, or a personal access token? Those are not checked here.',
+    claudeOther: 'Another app? See',
     claudeOtherLink: 'Settings, Integrations',
+    claudeOtherScope: 'Only sign-in connections are checked here.',
 } as const;

@@ -45,6 +45,15 @@ function connections(...answers: (OAuthConnectionRead[] | 'fail')[]) {
   return () => calls;
 }
 
+const otherWays = () => screen.getByRole('button', {name: 'Other ways to add it'});
+const PHONE_LINE = 'On a phone: do this once on a computer. The Claude app has it the next time you sign in there.';
+const matchMedia = window.matchMedia;
+
+/** A phone-sized screen: every media query of the phone hook matches. */
+function onPhone() {
+  window.matchMedia = (query) => ({...matchMedia(query), matches: query.includes('max-width: 639px')});
+}
+
 function mount() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
@@ -69,24 +78,63 @@ beforeEach(() => vi.stubEnv('VITE_API_URL', 'https://api.test'));
 afterEach(() => {
   vi.stubEnv('VITE_API_URL', '');
   focusManager.setFocused(undefined);
+  window.matchMedia = matchMedia;
 });
 
 describe('ConnectClaudeDialog', () => {
-  it('none: offers the prefilled link, the address to copy, the box to tick and the owner link', async () => {
+  it('none: shows the three steps and the one button, with the other ways closed', async () => {
     connections([]);
-    const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
     mount();
 
     await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
     expect(screen.getByRole('link', {name: 'Open Claude'})).toHaveAttribute('href', addConnectorUrl(SERVER, false));
-    expect(screen.getByRole('link', {name: "Open the owner's page"})).toHaveAttribute('href', addConnectorUrl(SERVER, true));
     expect(screen.getByText('Sign in to prumo and tick "Edit project setup"')).toBeInTheDocument();
-    expect(screen.getByText(SERVER)).toBeInTheDocument();
+    expect(otherWays()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(SERVER)).toBeNull();
+    expect(screen.queryByRole('link', {name: "Open the owner's page"})).toBeNull();
+    expect(screen.queryByText(PHONE_LINE)).toBeNull();
     expect(requestButtons()).toHaveLength(0);
+  });
 
+  it('the other ways: the address to copy, the owner link and the phone line', async () => {
+    connections([]);
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+
+    await user.click(otherWays());
+
+    expect(screen.getByRole('link', {name: "Open the owner's page"})).toHaveAttribute('href', addConnectorUrl(SERVER, true));
+    expect(screen.getByText(/Or add it yourself/)).toBeInTheDocument();
+    expect(screen.getByText(SERVER)).toBeInTheDocument();
+    expect(screen.getAllByText(PHONE_LINE)).toHaveLength(1);
     await user.click(screen.getByRole('button', {name: 'Copy address'}));
     expect(writeText).toHaveBeenCalledWith(SERVER);
+  });
+
+  it('on a phone says so above the button, without opening anything', async () => {
+    onPhone();
+    connections([]);
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+
+    const line = screen.getByText(PHONE_LINE);
+    const open = screen.getByRole('link', {name: 'Open Claude'});
+    expect(line.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(otherWays());
+    expect(screen.getAllByText(PHONE_LINE)).toHaveLength(1);
+  });
+
+  it('opens the other ways when Claude cannot reach the address the link would carry', async () => {
+    vi.stubEnv('VITE_API_URL', '');
+    connections([]);
+    mount();
+
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+    expect(otherWays()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', {name: 'Copy address'})).toBeInTheDocument();
   });
 
   it('editing: names the connection, hides the set-up steps and offers two requests with the project name', async () => {
@@ -255,13 +303,17 @@ describe('ConnectClaudeDialog', () => {
     mount();
 
     await waitFor(() => expect(status()).toHaveTextContent(line));
-    expect(screen.getByRole('link', {name: 'Settings, Integrations'})).toHaveAttribute('href', '/settings?tab=integrations');
+    const link = screen.getByRole('link', {name: 'Settings, Integrations'});
+    expect(link).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(link.closest('p')).toHaveTextContent('Another app? See Settings, Integrations. Only sign-in connections are checked here.');
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/token/i);
   });
 
   it.each(STATES)('%s: every link opens a new tab', async (_name, rows, line) => {
     connections(rows);
     mount();
     await waitFor(() => expect(status()).toHaveTextContent(line));
+    if (rows.length === 0) await userEvent.click(otherWays());
 
     for (const link of screen.getAllByRole('link')) {
       expect(link).toHaveAttribute('target', '_blank');
