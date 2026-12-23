@@ -16,7 +16,7 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -48,6 +48,9 @@ class TokenPayload(BaseModel):
 
     Contains the standard Supabase Auth claims.
     """
+
+    # The claims are built by hand from a dict: an error must not quote one.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     sub: str  # User ID (UUID)
     email: str | None = None
