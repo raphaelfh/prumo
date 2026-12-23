@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from app.core.config import Settings, settings
 from app.llm.registry import REGISTRY, global_key_for
@@ -54,6 +55,55 @@ def test_the_defaults_of_a_draft() -> None:
     assert fields["PROTOCOL_DRAFT_DAILY_LIMIT"].default == 10
 
 
+_LIMIT, _MODEL, _EFFORT = (
+    "PROTOCOL_DRAFT_DAILY_LIMIT",
+    "PROTOCOL_DRAFT_MODEL",
+    "PROTOCOL_DRAFT_EFFORT",
+)
+
+
+@pytest.mark.parametrize("empty", ["", "  \t"])
+def test_an_empty_draft_setting_is_a_setting_that_is_not_there(
+    monkeypatch: pytest.MonkeyPatch, empty: str
+) -> None:
+    for name in (_NAME, _LIMIT, _MODEL, _EFFORT):
+        monkeypatch.setenv(name, empty)
+
+    read = Settings()  # type: ignore[call-arg]
+
+    assert [getattr(read, name) for name in (_NAME, _LIMIT, _MODEL, _EFFORT)] == [
+        None,
+        10,
+        "claude-sonnet-5-6",
+        "low",
+    ]
+
+
+def test_the_spaces_around_a_draft_setting_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    written = {_NAME: f" {_KEY}\n", _LIMIT: " 5 ", _MODEL: " claude-opus-5 ", _EFFORT: "\thigh "}
+    for name, value in written.items():
+        monkeypatch.setenv(name, value)
+
+    read = Settings()  # type: ignore[call-arg]
+
+    assert [getattr(read, name) for name in written] == [_KEY, 5, "claude-opus-5", "high"]
+
+
+@pytest.mark.parametrize("wrong", ["{{environment.X}}", "${X}", '"sk-quoted"', "sk-two keys"])
+def test_a_key_that_cannot_be_one_is_refused_and_never_shown(
+    monkeypatch: pytest.MonkeyPatch, wrong: str
+) -> None:
+    monkeypatch.setenv(_NAME, wrong)
+
+    with pytest.raises(ValidationError) as refused:
+        Settings()  # type: ignore[call-arg]
+
+    assert _NAME in str(refused.value)
+    assert wrong not in str(refused.value) + repr(refused.value)
+
+
+# What a Coolify reference reads as when nothing resolves it.
+_UNRESOLVED = "{{environment.X}}"
 _BOOTS = {
     "web": "import app.main",
     # What ``celery worker`` runs before it takes a task: its loader imports every task.
@@ -65,10 +115,15 @@ _BOOTS = {
 @pytest.mark.parametrize(
     ("name", "value", "boots"),
     [
-        ("PROTOCOL_DRAFT_MODEL", "claude-sonnet-5-6", True),
-        ("PROTOCOL_DRAFT_MODEL", "claude-typo", False),
-        ("PROTOCOL_DRAFT_EFFORT", "max", True),
-        ("PROTOCOL_DRAFT_EFFORT", "lowest", False),
+        (_MODEL, "", True),
+        (_MODEL, "claude-typo", False),
+        (_MODEL, _UNRESOLVED, False),
+        (_EFFORT, "max", True),
+        (_EFFORT, "lowest", False),
+        (_EFFORT, _UNRESOLVED, False),
+        (_LIMIT, "-97531", False),
+        (_LIMIT, _UNRESOLVED, False),
+        (_NAME, _UNRESOLVED, False),
     ],
 )
 def test_a_service_with_a_wrong_draft_setting_does_not_boot(
@@ -86,3 +141,4 @@ def test_a_service_with_a_wrong_draft_setting_does_not_boot(
     assert (process.returncode == 0) is boots, process.stderr[-2_000:]
     if not boots:
         assert name in process.stderr
+        assert value not in process.stderr

@@ -15,6 +15,19 @@ _LINEAR_TEAM_ID_UUID_RE = re.compile(
     re.IGNORECASE,
 )
 
+_API_KEY_RE = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def validate_api_key(value: str | None) -> str | None:
+    """Fail fast on a key that cannot be one: quotes, spaces inside, or a reference that
+    nothing resolved (``{{environment.X}}``). The message never holds the value."""
+    if value is not None and not _API_KEY_RE.fullmatch(value):
+        raise ValueError(
+            "not an API key: it may hold only letters, digits, '_', '-' and '.' "
+            "(is it a reference that was not resolved?)"
+        )
+    return value
+
 
 def validate_linear_team_id(value: str | None) -> str | None:
     """Fail fast if ``LINEAR_TEAM_ID`` is set but is not a Linear team UUID.

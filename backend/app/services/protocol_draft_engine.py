@@ -46,8 +46,7 @@ def _deployment_key() -> str | None:
     """The deployment's key for drafts; ``None`` when it has none or the limit is 0."""
     if settings.PROTOCOL_DRAFT_DAILY_LIMIT < 1:
         return None
-    # Stripped: a header refuses a line break, and its error would quote the key.
-    return (settings.PROTOCOL_DRAFT_ANTHROPIC_API_KEY or "").strip() or None
+    return settings.PROTOCOL_DRAFT_ANTHROPIC_API_KEY
 
 
 async def draft_engine(db: AsyncSession, *, project_id: UUID, user_id: UUID) -> DraftEngine:

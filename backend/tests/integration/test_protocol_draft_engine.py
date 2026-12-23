@@ -131,10 +131,9 @@ async def test_with_no_own_key_the_draft_runs_on_the_deployments_claude_key(
         ({}, 10),
         ({"OPENAI_API_KEY": "sk-openai"}, 10),
         ({"ANTHROPIC_API_KEY": "sk-everybody"}, 10),
-        ({"PROTOCOL_DRAFT_ANTHROPIC_API_KEY": " \n"}, 10),
         ({"PROTOCOL_DRAFT_ANTHROPIC_API_KEY": "sk-deployment"}, 0),
     ],
-    ids=["no_key", "an_openai_key", "the_claude_key_of_the_rest", "blank", "switched_off"],
+    ids=["no_key", "an_openai_key", "the_claude_key_of_the_rest", "switched_off"],
 )
 async def test_without_a_claude_key_it_may_use_a_draft_is_refused(
     db_session: AsyncSession,
