@@ -77,6 +77,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
       {word}
       <div className="relative min-w-0 flex-1">
         <Textarea
+          grip={false}
           id={criterionId(fieldKey, index)}
           size="sm"
           className={cn(room, SIDE_TINT[side])}
@@ -140,6 +141,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
         <div className="flex items-start gap-2">
           {word}
           <Textarea
+            grip={false}
             id={id}
             data-add-row
             size="sm"

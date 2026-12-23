@@ -55,6 +55,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
               {t('protocolStart', 'label')}
             </Label>
             <Textarea
+              grip={false}
               id="protocol-start-question"
               className="min-h-32"
               aria-invalid={error ? true : undefined}
