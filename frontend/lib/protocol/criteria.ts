@@ -69,13 +69,17 @@ export interface CriterionMove {
 /** `already`: that list holds the same text, so nothing moves: merging the two copies cannot be made safe. */
 export type MoveResult = CriterionMove | {already: ProtocolFieldKey; text: string};
 
-/** Null for the same column, a blank row or an index that is gone. The side is that of `from`. */
+/**
+ * Null for the same column, a blank row or an index that is gone. The side is that of `from`.
+ * `at`: the place to take there, for a move being undone; without it, the place the stored list gives.
+ */
 export function moveCriterion(
   values: ProtocolDocument,
   stored: ProtocolDocument,
   from: ProtocolFieldKey,
   index: number,
   to: ColumnId,
+  at?: number,
 ): MoveResult | null {
   const home = columnOf(from);
   const away = CRITERIA_COLUMNS.find((column) => column.id === to);
@@ -86,7 +90,8 @@ export function moveCriterion(
   const toKey = from === home.inclusion ? away.inclusion : away.exclusion;
   const there = readValue(values, toKey) as string[];
   if (listItems(there).includes(text)) return {already: toKey, text};
-  const target = placeBack(there, item, readValue(stored, toKey) as string[]);
+  const target =
+    at === undefined ? placeBack(there, item, readValue(stored, toKey) as string[]) : [...there.slice(0, at), item, ...there.slice(at)];
   return {
     text,
     from,

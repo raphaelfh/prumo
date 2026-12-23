@@ -1,4 +1,4 @@
-import {useEffect, useId, useState, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
 import {toast} from 'sonner';
 
 import {AiLimitWarning} from '@/components/protocol/AiContextPreview';
@@ -11,14 +11,31 @@ import {applyMove} from '@/hooks/protocol/applyMove';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
-import {CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
+import {columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
 import {fieldId, fieldLabel, ownerLabel, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
-/** What takes the focus after a move, and where its cursor stands. Nothing when the focus stays. */
+/** What takes the focus after a move, where its cursor stands, and whether the pane may scroll to it. */
 interface Focus {
-  focusId?: string;
+  focusId: string;
   selection?: {start: number; end: number; direction: 'forward' | 'backward' | 'none'};
+  keepView: boolean;
+}
+
+function placeFocus({focusId, selection, keepView}: Focus): void {
+  const element = document.getElementById(focusId);
+  element?.focus({preventScroll: keepView});
+  if (selection && element instanceof HTMLTextAreaElement) {
+    element.setSelectionRange(selection.start, selection.end, selection.direction);
+  }
+}
+
+/** Where a move by pointer leaves the focus: the row now in the moved one's place, else the side's Add. */
+function inItsPlace({from, source}: CriterionMove, taken: number): Focus {
+  const next = source[taken];
+  const focusId =
+    next === undefined ? fieldId(from) : next.trim() ? moveButtonId(from, taken) : removeButtonId(from, taken);
+  return {focusId, keepView: true};
 }
 
 /** What of a row can hold the focus: the criterion's text box and its two buttons. */
@@ -27,8 +44,9 @@ const ROW_CONTROLS = [criterionId, moveButtonId, removeButtonId];
 /**
  * The rows of both lists are renumbered by a move. Focus on a criterion's row stays with the criterion,
  * where it is afterwards: typed text, or a key press, must never go to the neighbour that took its row.
+ * Null when no row had the focus.
  */
-function focusAfter(held: Element | null, {from, to, index}: CriterionMove, taken: number): Focus {
+function focusAfter(held: Element | null, {from, to, index}: CriterionMove, taken: number): Focus | null {
   for (const idOf of held ? ROW_CONTROLS : []) {
     const rowIn = (key: ProtocolFieldKey) => {
       const prefix = idOf(key, 0).slice(0, -1);
@@ -41,10 +59,11 @@ function focusAfter(held: Element | null, {from, to, index}: CriterionMove, take
     else if (!Number.isNaN(source)) focusId = idOf(from, source > taken ? source - 1 : source);
     else if (!Number.isNaN(target)) focusId = idOf(to, target >= index ? target + 1 : target);
     else continue;
-    if (!(held instanceof HTMLTextAreaElement)) return {focusId};
-    return {focusId, selection: {start: held.selectionStart, end: held.selectionEnd, direction: held.selectionDirection}};
+    if (!(held instanceof HTMLTextAreaElement)) return {focusId, keepView: true};
+    const selection = {start: held.selectionStart, end: held.selectionEnd, direction: held.selectionDirection};
+    return {focusId, selection, keepView: true};
   }
-  return {};
+  return null;
 }
 
 /** An element's description, read here and edited in the document. */
@@ -92,36 +111,71 @@ function Column({
  */
 export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
   const {can_edit: canEdit, labels, preview} = doc.ledger.read;
-  // What the last move said, and what takes the focus after it. A new object each time.
-  const [after, setAfter] = useState<(Focus & {id: number; message: string}) | null>(null);
+  // The focus to place once the rows are drawn again: after a drop or an Undo (the menu places its own).
+  const [pending, setPending] = useState<Focus | null>(null);
   useEffect(() => {
-    if (!after?.focusId) return;
-    const {focusId, selection} = after;
-    // A frame later: the effect runs while the menu that moved is still open, and holds the focus in.
-    const frame = requestAnimationFrame(() => {
-      const element = document.getElementById(focusId);
-      element?.focus();
-      if (selection && element instanceof HTMLTextAreaElement) {
-        element.setSelectionRange(selection.start, selection.end, selection.direction);
-      }
-    });
+    if (!pending) return;
+    const frame = requestAnimationFrame(() => placeFocus(pending));
     return () => cancelAnimationFrame(frame);
-  }, [after]);
+  }, [pending]);
 
-  /** The one move, of the menu and of a drop; each says where the focus goes. */
-  const move = (from: ProtocolFieldKey, index: number, to: ColumnId, focus: (moved: CriterionMove) => Focus): boolean => {
-    const result = applyMove(doc, from, index, to);
-    if (!result) return false;
+  // The toast is the one voice of a move. A new one each time, so the same words are said again.
+  const toasts = useRef(0);
+  const shown = useRef<string | null>(null);
+  const say = (message: string, action?: {label: string; onClick: (event: {detail: number}) => void}) => {
+    if (shown.current) toast.dismiss(shown.current);
+    shown.current = `protocol-move-${(toasts.current += 1)}`;
+    toast.success(message, {id: shown.current, duration: 8000, ...(action ? {action} : {})});
+  };
+  // Over another view there is nothing an Undo could show.
+  useEffect(
+    () => () => {
+      if (shown.current) toast.dismiss(shown.current);
+    },
+    [],
+  );
+  const said = (key: 'moved' | 'movedBack', {text, to}: CriterionMove) =>
+    fillCopy(t('protocolBoard', key), {text, label: fieldLabel(to, labels)});
+  const gone = (text: string, from: ProtocolFieldKey) =>
+    void toast.info(fillCopy(t('protocolBoard', 'gone'), {text, label: fieldLabel(from, labels)}));
+
+  /** The one write of a move; null, and a word why, when nothing moved. */
+  const move = (from: ProtocolFieldKey, index: number, to: ColumnId, at?: number): CriterionMove | null => {
+    const result = applyMove(doc, from, index, to, at);
+    if (!result) return null;
     if ('already' in result) {
       toast.info(fillCopy(t('protocolBoard', 'alreadyThere'), {text: result.text, label: fieldLabel(result.already, labels)}));
-      return false;
+      return null;
     }
-    setAfter((last) => ({
-      id: (last?.id ?? 0) + 1,
-      message: fillCopy(t('protocolBoard', 'moved'), {text: result.text, label: fieldLabel(result.to, labels)}),
-      ...focus(result),
-    }));
-    return true;
+    return result;
+  };
+
+  /** Back to the list and the place it left, unless it was changed or removed since. */
+  const undo = ({text, from, to}: CriterionMove, at: number, byKeyboard: boolean) => {
+    const now = (readValue(doc.form.getValues(), to) as string[]).findIndex((item) => item.trim() === text);
+    const home = columnOf(from);
+    if (now < 0 || !home) return gone(text, to);
+    const back = move(to, now, home.id, at);
+    if (!back) return;
+    say(said('movedBack', back));
+    setPending({focusId: moveButtonId(back.to, back.index), keepView: !byKeyboard});
+  };
+  // The toast outlives the render that made it: its Undo must see the page as it is when pressed.
+  const latestUndo = useRef(undo);
+  useEffect(() => {
+    latestUndo.current = undo;
+  });
+
+  /** A move by menu or drop, offered back. */
+  const moveAndOffer = (from: ProtocolFieldKey, index: number, to: ColumnId): CriterionMove | null => {
+    const moved = move(from, index, to);
+    if (moved) {
+      say(said('moved', moved), {
+        label: t('protocolBoard', 'undo'),
+        onClick: (event) => latestUndo.current(moved, index, event.detail === 0),
+      });
+    }
+    return moved;
   };
 
   const drop = (from: ProtocolFieldKey, index: number, to: ColumnId, text: string) => {
@@ -129,13 +183,13 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
     const list = readValue(doc.form.getValues(), from) as string[];
     const carried = (item: string | undefined) => item?.trim() === text.trim();
     const at = carried(list[index]) ? index : list.findIndex(carried);
-    if (at < 0) {
-      toast.info(fillCopy(t('protocolBoard', 'gone'), {text: text.trim(), label: fieldLabel(from, labels)}));
-      return;
-    }
+    if (at < 0) return gone(text.trim(), from);
     // Read before the move renumbers the rows.
     const held = document.activeElement;
-    move(from, at, to, (moved) => focusAfter(held, moved, at));
+    const moved = moveAndOffer(from, at, to);
+    if (!moved) return;
+    const focus = focusAfter(held, moved, at) ?? (!held || held === document.body ? inItsPlace(moved, at) : null);
+    if (focus) setPending(focus);
   };
 
   const row = (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => {
@@ -153,7 +207,15 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
                 index={index}
                 name={name}
                 disabled={!text.trim()}
-                onMove={(to) => move(fieldKey, index, to, (moved) => ({focusId: moveButtonId(moved.to, moved.index)}))}
+                onMove={(to, byPointer) => {
+                  const moved = moveAndOffer(fieldKey, index, to);
+                  if (!moved) return null;
+                  // A pointer is working down a column and stays there; a keyboard goes with the criterion.
+                  const focus = byPointer
+                    ? inItsPlace(moved, index)
+                    : {focusId: moveButtonId(moved.to, moved.index), keepView: false};
+                  return () => placeFocus(focus);
+                }}
               />
             </div>
           </>,
@@ -167,11 +229,6 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
       <div className="px-4 pt-3 empty:hidden">
         <AiLimitWarning preview={preview} />
       </div>
-      {/* Explicit aria-live: the menu that hides the rest of the page while it closes leaves this one. */}
-      <p role="status" aria-live="polite" className="sr-only">
-        {/* Keyed: the same sentence twice is still a change to announce. */}
-        <span key={after?.id}>{after?.message}</span>
-      </p>
       <BoardDragContext onMove={drop}>
         <div
           role="region"

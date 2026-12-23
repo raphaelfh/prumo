@@ -9,10 +9,16 @@ import {readValue, sameValue, type FieldValue, type ProtocolFieldKey} from '@/li
  * the destination first would leave both lists as stored for that moment, the second write would land
  * on the newer read unseen, so the source is written first.
  */
-export function applyMove(doc: ProtocolDocumentApi, from: ProtocolFieldKey, index: number, to: ColumnId): MoveResult | null {
+export function applyMove(
+  doc: ProtocolDocumentApi,
+  from: ProtocolFieldKey,
+  index: number,
+  to: ColumnId,
+  at?: number,
+): MoveResult | null {
   const values = doc.form.getValues();
   const stored = doc.ledger.read.document;
-  const result = moveCriterion(values, stored, from, index, to);
+  const result = moveCriterion(values, stored, from, index, to, at);
   if (!result || 'already' in result) return result;
   const writes: [ProtocolFieldKey, string[]][] = [
     [result.to, result.target],

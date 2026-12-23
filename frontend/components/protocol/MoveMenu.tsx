@@ -28,14 +28,15 @@ export function MoveMenu({
   index: number;
   name: string;
   disabled: boolean;
-  /** True when it moved. */
-  onMove: (to: ColumnId) => boolean;
+  /** When it moved: what places the focus, to be run once the menu has closed. */
+  onMove: (to: ColumnId, byPointer: boolean) => (() => void) | null;
 }) {
   const home = columnOf(from);
-  const moved = useRef(false);
+  const place = useRef<(() => void) | null>(null);
+  const byPointer = useRef(false);
   const label = t('protocolBoard', 'moveTo');
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={() => (byPointer.current = false)}>
       <DropdownMenuTrigger asChild>
         <IconButton
           id={moveButtonId(from, index)}
@@ -54,11 +55,13 @@ export function MoveMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        // Here the menu is gone. Until then, a pointer leaving an item takes the focus back into it.
         onCloseAutoFocus={(event) => {
-          // After a move the board puts the focus on the criterion where it went, not back here.
-          if (!moved.current) return;
-          moved.current = false;
+          const run = place.current;
+          if (!run) return;
+          place.current = null;
           event.preventDefault();
+          run();
         }}
       >
         <DropdownMenuLabel className="text-[13px] font-normal text-muted-foreground">
@@ -68,8 +71,11 @@ export function MoveMenu({
           <DropdownMenuItem
             key={column.id}
             className="[@media(pointer:coarse)]:min-h-11"
+            // A screen reader and the keyboard choose with no pointer event.
+            onPointerUp={() => (byPointer.current = true)}
+            onKeyDown={() => (byPointer.current = false)}
             onSelect={() => {
-              moved.current = onMove(column.id);
+              place.current = onMove(column.id, byPointer.current);
             }}
           >
             <ElementLabel slot={column.slot} label={ownerLabel(column.inclusion, doc.ledger.read.labels)} />

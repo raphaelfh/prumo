@@ -14,7 +14,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
-vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn()}}));
 
 /** What the board gave DndContext, which still runs. */
 const dnd = vi.hoisted(() => ({props: null as unknown}));
@@ -90,8 +90,8 @@ function drop(fieldKey: ProtocolFieldKey, index: number, to: ColumnId) {
   act(() => props().onDragEnd?.(dropEvent(fieldKey, index, to, value)));
 }
 const box = (name: string) => screen.getByRole('textbox', {name}) as HTMLTextAreaElement;
-/** The board's live region; dnd-kit's own, silent, comes after it in the page. */
-const said = () => screen.getAllByRole('status')[0];
+/** What the last toast said: the one voice of a move. */
+const said = () => vi.mocked(toast.success).mock.calls.at(-1)?.[0];
 const grips = () => [...document.querySelectorAll<HTMLElement>('[data-grip]')];
 /** Past the frame in which the board places the focus. */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
@@ -180,7 +180,7 @@ describe('the board', () => {
     const {edits} = mount({'picots.population.exclusion': ['Children']});
     drop('picots.population.exclusion', 0, 'outcomes');
     expect(edits()).toEqual({'picots.population.exclusion': [], 'picots.outcomes.exclusion': ['Children']});
-    expect(said()).toHaveTextContent('Moved “Children” to Outcomes: Exclude');
+    expect(said()).toBe('Moved “Children” to Outcomes: Exclude');
   });
 
   it('leaves the focus where it was after a drop', async () => {
@@ -190,6 +190,13 @@ describe('the board', () => {
     drop(POP, 1, 'outcomes');
     await settle();
     expect(elsewhere).toHaveFocus();
+  });
+
+  it('puts the focus on the row that took the place when nothing had it', async () => {
+    mount();
+    drop(POP, 0, 'outcomes');
+    await settle();
+    expect(screen.getByRole('button', {name: 'Move to… Population: Include 1'})).toHaveFocus();
   });
 
   it.each([

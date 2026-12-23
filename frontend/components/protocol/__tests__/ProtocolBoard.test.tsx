@@ -13,7 +13,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
-vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn()}}));
 
 /** Every render of a field's control, by the field. */
 const renders = vi.hoisted(() => [] as string[]);
@@ -77,12 +77,129 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
 }
 
 const column = (name: string) => within(screen.getByRole('region', {name}));
-/** The board's live region; dnd-kit's own, silent, comes after it in the page. */
-const said = () => screen.getAllByRole('status')[0];
+/** What the last toast said: the one voice of a move. */
+const said = () => vi.mocked(toast.success).mock.calls.at(-1)?.[0];
 const moveButton = (name: string) => screen.getByRole('button', {name: `Move to… ${name}`});
 const view = async (url: string) => act(async () => void (await probe.navigate?.(url)));
 const saveOnBoard = async () => act(async () => void (await probe.doc?.save('')));
 const POPULATION = {'picots.population.inclusion': ['Adults', 'Stroke']};
+
+/** Past the menu's own return of focus and the frame the board waits for. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+/** A move chosen with the mouse. */
+async function pointerMove(name: string, to: string) {
+  await userEvent.click(moveButton(name));
+  await userEvent.click(await screen.findByRole('menuitem', {name: to}));
+  await settle();
+}
+/** A move chosen with the keyboard: the first item of the menu. */
+async function keyboardMove(name: string) {
+  moveButton(name).focus();
+  await userEvent.keyboard('{Enter}');
+  await screen.findByRole('menu');
+  await userEvent.keyboard('{Enter}');
+  await settle();
+}
+/** The Undo of the last toast, pressed with the mouse or (`detail` 0) the keyboard. */
+const undo = async (detail = 1) => {
+  const options = vi.mocked(toast.success).mock.calls.at(-1)?.[1] as {action: {label: string; onClick(event: {detail: number}): void}};
+  expect(options.action.label).toBe('Undo');
+  act(() => options.action.onClick({detail}));
+  await settle();
+};
+const THREE = {'picots.population.inclusion': ['Adults', 'Stroke', 'Elderly']};
+
+describe('a move made with the pointer leaves the view where it is', () => {
+  it.each([
+    ['from a text box', true],
+    ['from nowhere', false],
+  ])('puts the focus on the row that took the place, without scrolling (%s)', async (_name, typing) => {
+    mount(THREE);
+    if (typing) await userEvent.click(screen.getByDisplayValue('Adults'));
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    onTestFinished(() => focus.mockRestore());
+    await pointerMove('Population: Include 2', 'Outcomes');
+    expect(moveButton('Population: Include 2')).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({preventScroll: true});
+  });
+
+  it('puts the focus on the Add button of the side when no row takes the place', async () => {
+    mount(THREE);
+    await pointerMove('Population: Include 3', 'Outcomes');
+    expect(column('Population').getByRole('button', {name: 'Add include criterion for Population'})).toHaveFocus();
+  });
+
+  it('follows the criterion when the keyboard moved it', async () => {
+    mount(THREE);
+    await keyboardMove('Population: Include 1');
+    expect(moveButton('Index models: Include 1')).toHaveFocus();
+  });
+});
+
+describe('the toast of a move', () => {
+  it('says the move once, with Undo, and the board has no second voice', async () => {
+    mount(THREE);
+    await pointerMove('Population: Include 1', 'Outcomes');
+    expect(toast.success).toHaveBeenLastCalledWith('Moved “Adults” to Outcomes: Include', expect.objectContaining({action: expect.anything()}));
+    for (const region of screen.queryAllByRole('status')) expect(region).not.toHaveTextContent('Moved');
+  });
+
+  it('is one at a time: the next move replaces it, and is said even in the same words', async () => {
+    mount(THREE);
+    const ids = () => vi.mocked(toast.success).mock.calls.map((call) => (call[1] as {id: string}).id);
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.dismiss).mockClear();
+    await pointerMove('Population: Include 1', 'Outcomes');
+    await pointerMove('Population: Include 1', 'Outcomes');
+    const [first, second] = ids();
+    expect(second).not.toBe(first);
+    expect(toast.dismiss).toHaveBeenLastCalledWith(first);
+  });
+
+  it.each([
+    ['pointer', 1],
+    ['keyboard', 0],
+  ])('Undo puts the criterion back in its place and says so (%s)', async (_name, detail) => {
+    const {edits} = mount(THREE);
+    await pointerMove('Population: Include 2', 'Outcomes');
+    await undo(detail);
+    expect(edits()).toEqual({});
+    expect(said()).toBe('Moved “Stroke” back to Population: Include');
+    expect(vi.mocked(toast.success).mock.calls.at(-1)?.[1]).not.toHaveProperty('action');
+    expect(moveButton('Population: Include 2')).toHaveFocus();
+  });
+
+  it('Undo keeps the place of a criterion that was never saved', async () => {
+    const {edits} = mount(THREE);
+    act(() => probe.doc?.form.setValue('picots.population.inclusion', ['New', 'Adults', 'Stroke', 'Elderly']));
+    await pointerMove('Population: Include 1', 'Outcomes');
+    await undo();
+    expect(edits()['picots.population.inclusion']).toEqual(['New', 'Adults', 'Stroke', 'Elderly']);
+  });
+
+  it.each([
+    ['reworded', ['Strokes']],
+    ['removed', [] as string[]],
+  ])('Undo of a criterion %s meanwhile says so and changes nothing', async (_name, now) => {
+    const {edits} = mount(THREE);
+    await pointerMove('Population: Include 2', 'Outcomes');
+    act(() => probe.doc?.form.setValue('picots.outcomes.inclusion', now));
+    const before = edits();
+    vi.mocked(toast.info).mockClear();
+    await undo();
+    expect(toast.info).toHaveBeenLastCalledWith('“Stroke” is no longer in Outcomes: Include. Nothing was moved.');
+    expect(edits()).toEqual(before);
+  });
+
+  it('goes with the board, so that no Undo is left over another view', async () => {
+    mount(THREE);
+    await pointerMove('Population: Include 1', 'Outcomes');
+    const {id} = vi.mocked(toast.success).mock.calls.at(-1)?.[1] as {id: string};
+    vi.mocked(toast.dismiss).mockClear();
+    await view(DOCUMENT);
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
+  });
+});
 
 describe('ProtocolBoard', () => {
   it('shows seven named columns, each with Include and Exclude, over the values of the document', () => {
@@ -190,7 +307,7 @@ describe('ProtocolBoard', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('menu');
     await userEvent.keyboard('{Enter}');
-    expect(said()).toHaveTextContent('Moved “Stroke” to Index models: Include');
+    expect(said()).toBe('Moved “Stroke” to Index models: Include');
     expect(edits()['picots.index_models.inclusion']).toEqual(['Stroke']);
     expect(edits()['picots.population.inclusion']).toEqual(['Adults']);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -205,7 +322,7 @@ describe('ProtocolBoard', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('menu');
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    expect(said()).toHaveTextContent('Moved “Adults” to Comparators: Include');
+    expect(said()).toBe('Moved “Adults” to Comparators: Include');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(moveButton('Comparators: Include 1')).toHaveFocus();
   });
@@ -221,10 +338,8 @@ describe('ProtocolBoard', () => {
 
   it('opens no tooltip on the focus a pointer move leaves', async () => {
     mount(POPULATION);
-    await userEvent.click(moveButton('Population: Include 2'));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'Outcomes'}));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(moveButton('Outcomes: Include 1')).toHaveFocus();
+    await pointerMove('Population: Include 1', 'Outcomes');
+    expect(moveButton('Population: Include 1')).toHaveFocus();
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
@@ -247,25 +362,6 @@ describe('ProtocolBoard', () => {
     expect(edits()).toEqual({});
   });
 
-  it('announces the same sentence again when the same move is made twice', async () => {
-    mount(POPULATION);
-    const toOutcomes = async () => {
-      await userEvent.click(moveButton('Population: Include 2'));
-      await userEvent.click(await screen.findByRole('menuitem', {name: 'Outcomes'}));
-    };
-    await toOutcomes();
-    const first = screen.getByText('Moved “Stroke” to Outcomes: Include');
-    act(() => {
-      probe.doc?.form.setValue('picots.outcomes.inclusion', []);
-      probe.doc?.form.setValue('picots.population.inclusion', ['Adults', 'Stroke']);
-    });
-    await toOutcomes();
-    // A new node inside the live region: a screen reader says it again.
-    const second = screen.getByText('Moved “Stroke” to Outcomes: Include');
-    expect(second).not.toBe(first);
-    expect(said()).toContainElement(second);
-  });
-
   it('scrolls an add row into view as it opens', async () => {
     mount(POPULATION);
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
@@ -281,7 +377,7 @@ describe('ProtocolBoard', () => {
     expect(await screen.findByText('Move to, still under Exclude')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('menuitem', {name: 'General criteria'}));
     expect(edits()).toEqual({'picots.population.exclusion': [], 'eligibility_criteria.exclusion': ['Children']});
-    expect(said()).toHaveTextContent('Moved “Children” to General criteria: Exclude');
+    expect(said()).toBe('Moved “Children” to General criteria: Exclude');
   });
 
   it('says so, in sight, when the destination already has the criterion, and moves nothing', async () => {
