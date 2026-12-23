@@ -187,17 +187,18 @@ def reply_tokens(provider: str, model_name: str) -> int | None:
     return within_maximum(provider, model_name, _CLAUDE_REPLY_TOKENS)
 
 
-#: How long a newer Claude model may take over one reply: ``_CLAUDE_REPLY_TOKENS`` do
-#: not fit the default. With one re-send, five requests stay under the hour after which
-#: the queue would deliver a task that still runs a second time (celery_app).
+#: The least a newer Claude model may take over one reply: ``_CLAUDE_REPLY_TOKENS`` do
+#: not fit the default. With one re-send, the longest single call stays under the
+#: queue's visibility timeout (celery_app). A task makes many calls, so this bounds none.
 _CLAUDE_TIMEOUT_S = 300.0
 _CLAUDE_SDK_RETRIES = 1
 
 
 def timeout_for(provider: str, model_name: str) -> float:
     """The seconds one request to this model may take when the call names none."""
-    newer = is_newer_claude(provider, model_name)
-    return _CLAUDE_TIMEOUT_S if newer else settings.LLM_TIMEOUT_SECONDS
+    if is_newer_claude(provider, model_name):
+        return max(_CLAUDE_TIMEOUT_S, settings.LLM_TIMEOUT_SECONDS)
+    return settings.LLM_TIMEOUT_SECONDS
 
 
 def sdk_retries_for(provider: str, model_name: str) -> int | None:

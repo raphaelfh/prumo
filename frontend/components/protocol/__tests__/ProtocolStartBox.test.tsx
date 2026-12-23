@@ -162,6 +162,7 @@ describe('the start box: asking for a draft', () => {
     await userEvent.click(screen.getByRole('button', {name: "Use the project's engine"}));
     expect(await screen.findByRole('button', {name: 'Draft my protocol'})).toBeEnabled();
     expect(cleared).toBe(1);
+    expect(await box()).toHaveFocus();
   });
 
   it('a change of engine that fails says so, and can be tried again', async () => {

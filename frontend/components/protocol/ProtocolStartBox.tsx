@@ -67,10 +67,12 @@ interface NoEngineProps {
   state: ProtocolDraftState;
   problem: keyof typeof WAY_ON;
   refused: boolean;
+  /** The engine is the project's again, and this block is about to go: focus moves to the text. */
+  onRepaired: () => void;
 }
 
 /** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
+function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProps) {
   const line = useRef<HTMLParagraphElement>(null);
   useRefusalFocus(line, refused);
   const [, setSearchParams] = useSearchParams();
@@ -78,10 +80,14 @@ function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
   const clearMine = useClearMyEngine(projectId);
   const wayOn = WAY_ON[problem];
   const backToProjectEngine = () => {
-    // The button goes once the page reads that a draft can start.
+    // The button is disabled while it waits, and would drop the focus.
     line.current?.focus();
     clearMine.mutate(undefined, {
-      onSuccess: () => void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)}),
+      onSuccess: () => {
+        // Not from somebody who went elsewhere meanwhile.
+        if (document.activeElement === line.current) onRepaired();
+        void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
+      },
     });
   };
   // The connect dialog opens on this; every other part of the address stays. Replaced, not added:
@@ -237,7 +243,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {refused}
         </p>
       )}
-      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} />}
+      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} onRepaired={() => form.setFocus('question')} />}
       <div className="flex flex-wrap items-center gap-2">
         {!engine && (
           <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>

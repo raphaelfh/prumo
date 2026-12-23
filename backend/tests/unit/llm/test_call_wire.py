@@ -153,7 +153,14 @@ def test_the_time_a_request_may_take(provider: str, name: str, seconds: float):
     assert timeout_for(provider, name) == seconds
 
 
-def test_the_longest_claude_call_ends_before_the_queue_delivers_its_task_again():
+def test_a_longer_time_the_deployment_sets_holds_for_every_model(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "LLM_TIMEOUT_SECONDS", 600.0)
+
+    assert timeout_for("anthropic", "claude-sonnet-5-6") == 600
+    assert timeout_for("openai", "gpt-5.6-luna") == 600
+
+
+def test_the_longest_single_claude_call_is_shorter_than_the_visibility_timeout():
     name = ("anthropic", "claude-sonnet-5-6")
     requests = DEFAULT_USAGE_LIMITS.request_limit or 0
     longest = requests * (1 + (sdk_retries_for(*name) or 0)) * timeout_for(*name)
