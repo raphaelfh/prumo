@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 owner: '@raphaelfh'
 adr_number: '0027'
 ---
@@ -35,7 +35,7 @@ Chosen option: **D**. `protocol_versions` holds the whole protocol (the raw colu
 
 - **One write path.** Every writer goes through `versioned_write`, which locks the project row, runs the write and cuts at most one version in the same transaction. A save that changes nothing makes no version. `write_project_columns` stays the only place that moves `protocol_revision`.
 - **Separate numbering.** `protocol_revision` moves for PICOTS, eligibility, study design, review type and the switch, at most once per transaction, always up. A version also exists for a funding or title edit, which must not restart AI runs or calibration, so the two numbers are different on purpose. A restore moves the counter forward when it changes a field the counter watches, never back.
-- **No approval step.** A version is a record, not a gate. A restore is cheaper than a confirmation nobody reads, and history says what happened, never that something was "approved". Origins are `edit`, `ai_draft`, `agent`, `restore`, `baseline` and `external`.
+- **No approval step.** A version is a record, not a gate. A restore is cheaper than a confirmation nobody reads, and history says what happened, never that something was "approved". Origins are `edit`, `ai_draft`, `agent`, `restore`, `baseline` and `external`. An AI draft writes through the same path, as an `ai_draft` version, and fills only empty fields.
 - **The starting point is made at the next change.** A project with no versions gets none when this ships. The first change keeps the stored protocol as version 1 (`baseline`) and the change as version 2, so nothing has to be backfilled and no old row is rewritten.
 - **An outside change is kept under its own origin.** If the live row differs from the latest snapshot (a change made by SQL or by older code), the next write first records that state as `external`, then its own version. A legacy-shaped value that is the same protocol in canonical form is not a change.
 - **The marks are derived.** Which text an AI wrote and nobody has touched since is folded from the versions' origins and changed fields (an `external` change forgets the mark; a restore brings back the marks of the version it copies). Nothing stores it.

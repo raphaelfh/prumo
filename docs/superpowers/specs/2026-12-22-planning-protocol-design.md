@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 owner: '@raphaelfh'
 ---
 
@@ -153,10 +153,17 @@ change.
 - **From a question or an idea** it drafts: title, review question, condition,
   keywords, review type, the PICOTS descriptions and criteria, and study designs.
   It writes no rationale, no method and no fact about the literature or the team,
-  because it would be inventing them **[call]**.
+  because it would be inventing them **[call]**. A text of 1,000 characters or
+  more is read as a protocol, a shorter one as a question or an idea. A value
+  longer than its field is left out and named, never cut.
 - **From a pasted protocol** it moves what the text says into the matching
   fields, as close to the original wording as the field allows, methods and
-  registration included. What the text does not say stays empty.
+  registration included. What the text does not say stays empty. Facts such as
+  dates, names, funding, status and the registration number are filled only when
+  they stand in the text word for word; a date in another written form counts
+  only when it can be read one way. A review status is read only from a labelled
+  entry. The review stage is not drafted: it is a set of states, not words, and
+  the page asks for it.
 - A field filled by an AI carries a small **AI draft** mark, one per field as
   defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
@@ -164,7 +171,9 @@ change.
 - It runs on the project's AI engine. With none set up, the button is replaced by
   a line that says so, with links to set one up, to connect Claude and to start
   by hand.
-- A failed draft keeps the typed text and offers another try.
+- A failed draft keeps the typed text and offers another try: the text comes
+  back to its author for seven days.
+- A draft is asked for under a request id, so a repeated click never runs twice.
 - The box takes up to 60,000 characters, about a 20-page protocol. Longer text is
   refused with that limit stated, never cut silently **[call]**.
 
@@ -286,7 +295,7 @@ a version.
 |---|---|
 | Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (a warning; today there is only a counter) |
 | Board | a column with no criteria; a move that fails to save behaves as any unsaved edit |
-| Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill |
+| Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill; checking for a running draft; that check failed |
 | Versions | loading; error; one version: loading, error, not found; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
 | Connect | checking; check failed; none, read-only, editing |
 | Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
