@@ -11,6 +11,7 @@ import {REVEAL_FIELD} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
+import {columnOf, type CriteriaColumn} from '@/lib/protocol/criteria';
 import {
   contentCount,
   PROTOCOL_FIELDS,
@@ -20,7 +21,6 @@ import {
   type ProtocolFieldKey,
   type ProtocolRead,
   type ProtocolSectionId,
-  type SlotKey,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
@@ -33,26 +33,22 @@ export const SECTION_TITLES = {
 } as const satisfies Record<ProtocolSectionId, string>;
 
 const keysOf = (section: ProtocolSectionId) => PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section);
-const GENERAL: ProtocolFieldKey[] = ['eligibility_criteria.inclusion', 'eligibility_criteria.exclusion'];
 const SWITCH_TO_AI: ProtocolFieldKey = 'picots_enabled';
 
-type Block = {kind: 'field'; key: ProtocolFieldKey} | {kind: 'slot'; slot: SlotKey} | {kind: 'general'};
+type Block = {kind: 'field'; key: ProtocolFieldKey} | {kind: 'column'; column: CriteriaColumn};
 
-/** Fields in page order; a PICOTS element and the general criteria are one block each. */
+/** Fields in page order; a criteria column (an element, or the general criteria) is one block. */
 function blocksOf(keys: ProtocolFieldKey[]): Block[] {
   const blocks: Block[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<CriteriaColumn>();
   for (const key of keys) {
-    const {slot} = PROTOCOL_FIELDS[key];
     if (key === SWITCH_TO_AI) continue;
-    if (slot) {
-      if (!seen.has(slot)) blocks.push({kind: 'slot', slot});
-      seen.add(slot);
-    } else if (GENERAL.includes(key)) {
-      if (!seen.has('general')) blocks.push({kind: 'general'});
-      seen.add('general');
-    } else {
+    const column = columnOf(key);
+    if (!column) {
       blocks.push({kind: 'field', key});
+    } else if (!seen.has(column)) {
+      blocks.push({kind: 'column', column});
+      seen.add(column);
     }
   }
   return blocks;
@@ -81,15 +77,13 @@ function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]
     <>
       {blocksOf(keys).map((block) => {
         if (block.kind === 'field') return <ProtocolField key={block.key} doc={doc} fieldKey={block.key} />;
-        const own = block.kind === 'slot' ? keys.filter((key) => PROTOCOL_FIELDS[key].slot === block.slot) : GENERAL;
-        const head = own.find((key) => PROTOCOL_FIELDS[key].control === 'prose');
-        const lists = own.filter((key) => key !== head);
+        const {id, description, inclusion, exclusion} = block.column;
         return (
-          <div key={block.kind === 'slot' ? block.slot : 'general'} className="space-y-3">
-            {block.kind === 'general' && <ElementLabel label={t('protocol', 'generalCriteria')} />}
-            {head && <ProtocolField doc={doc} fieldKey={head} />}
+          <div key={id} className="space-y-3">
+            {id === 'general' && <ElementLabel label={t('protocol', 'generalCriteria')} />}
+            {description && <ProtocolField doc={doc} fieldKey={description} />}
             <div className="border-l border-border/40 pl-4">
-              <CriteriaPair doc={doc} includeKey={lists[0]} excludeKey={lists[1]} />
+              <CriteriaPair doc={doc} includeKey={inclusion} excludeKey={exclusion} />
             </div>
           </div>
         );

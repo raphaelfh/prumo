@@ -87,7 +87,7 @@ describe('protocol fields', () => {
     const labels = {population: 'Population'};
     expect(fieldLabel('picots.population.description', labels)).toBe('Population');
     expect(fieldLabel('picots.population.inclusion', labels)).toBe('Population: Include');
-    expect(fieldLabel('eligibility_criteria.exclusion', labels)).toBe('Exclude');
+    expect(fieldLabel('eligibility_criteria.exclusion', labels)).toBe('General criteria: Exclude');
     expect(fieldId('protocol_metadata.funding')).toBe('protocol-protocol_metadata-funding');
   });
 });

@@ -9,18 +9,12 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
-import {fieldId, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, fieldLabel, ownerLabel, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 
 const isInclude = (key: ProtocolFieldKey): boolean => PROTOCOL_FIELDS[key].label === 'inclusionLabel';
 const TINT = {include: 'bg-success/10', exclude: 'bg-destructive/10'} as const;
-
-/** "Population: " for a PICOTS list, "General criteria: " for the general one. */
-function ownerOf(doc: ProtocolDocumentApi, key: ProtocolFieldKey): string {
-  const {slot} = PROTOCOL_FIELDS[key];
-  return slot ? (doc.ledger.read.labels[slot] ?? '') : t('protocol', 'generalCriteria');
-}
 
 function Word({children}: {children: string}) {
   return <span className="w-14 shrink-0 pt-1.5 text-[11px] font-medium text-foreground">{children}</span>;
@@ -48,7 +42,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
   const id = fieldId(fieldKey);
   const side = isInclude(fieldKey) ? 'include' : 'exclude';
   const own = t('protocolFields', spec.label);
-  const name = `${ownerOf(doc, fieldKey)}: ${own}`;
+  const name = fieldLabel(fieldKey, doc.ledger.read.labels);
   const note = describedBy(id, aiDraft, error);
   
   const onKey = (event: KeyboardEvent) => {
@@ -144,7 +138,7 @@ export function CriteriaPair({
 }) {
   const [adding, setAdding] = useState<'include' | 'exclude' | null>(null);
   const canEdit = doc.ledger.read.can_edit;
-  const owner = fillCopy(t('protocol', 'criterionOwner'), {label: ownerOf(doc, includeKey)});
+  const owner = fillCopy(t('protocol', 'criterionOwner'), {label: ownerLabel(includeKey, doc.ledger.read.labels)});
   const button = (side: 'include' | 'exclude', key: ProtocolFieldKey) =>
     adding === side ? null : (
       <Button

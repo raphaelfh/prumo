@@ -6,12 +6,19 @@
  * user did not see, and never let a text typed over one stored value land over another
  * without the user being asked. A save always carries the base of `ledger.read`, which is
  * the read the surviving edits were last answered against (ADR 0027, brief of Task 3).
+ *
+ * A second rule, for criteria: a move edits two lists, and each is answered on its own. When a
+ * newer read replaces the list the form showed a criterion in (theirs taken, or a list holding no
+ * edit), the removal from the other list must not be saved alone, which would delete it from both.
+ * The rule follows from the values: no record of moves.
  */
+import {CRITERIA_COLUMNS, placeBack} from '@/lib/protocol/criteria';
 import {
   applyEdits,
   editsOf,
   fieldsOf,
   isFieldKey,
+  listItems,
   readValue,
   sameValue,
   type Edits,
@@ -89,6 +96,27 @@ interface Change {
   asked?: Edits;
 }
 
+/**
+ * The surviving edits, with each criterion the form showed (`shown`) that would now be in no list of
+ * its side put back in the list of that side which stores it and from which an edit removed it.
+ */
+function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead): Edits {
+  const home = {...survivors};
+  const stored = (key: ProtocolFieldKey) => readValue(read.document, key) as string[];
+  const now = (key: ProtocolFieldKey) => (home[key] as string[] | undefined) ?? stored(key);
+  for (const side of ['inclusion', 'exclusion'] as const) {
+    const lists = CRITERIA_COLUMNS.map((column) => column[side]);
+    for (const item of lists.flatMap((list) => listItems(readValue(shown, list) as string[]))) {
+      if (lists.some((list) => listItems(now(list)).includes(item))) continue;
+      const from = lists.find((list) => list in home && listItems(stored(list)).includes(item));
+      if (!from) continue;
+      home[from] = placeBack(now(from), item, stored(from));
+      if (sameValue(home[from] as FieldValue, stored(from), from)) delete home[from];
+    }
+  }
+  return home;
+}
+
 function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: Change) {
   const waiting = new Set(ledger.clashes.map((clash) => clash.key as ProtocolFieldKey));
   const survivors: Edits = {};
@@ -113,9 +141,11 @@ function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: 
         : (ledger.kept.find((entry) => entry.key === key)?.current ?? readValue(ledger.read.document, key));
     if (again || !sameValue(seen, now, key)) clashes.push({key, current: now});
   }
+  const edited = bringHome(survivors, applyEdits(ledger.read.document, edits), read);
   return {
-    ledger: {...ledger, read, clashes, kept: [], refused: null},
-    values: applyEdits(read.document, survivors),
+    // A list brought back to what is stored has nothing left to ask.
+    ledger: {...ledger, read, clashes: clashes.filter(({key}) => key in edited), kept: [], refused: null},
+    values: applyEdits(read.document, edited),
   };
 }
 

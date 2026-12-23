@@ -520,7 +520,7 @@ describe('VersionsDialog', () => {
       await loaded();
       const text = within(row(/^v6\b/)).getByText(/^Changed:/).textContent as string;
       const shown = text.replace(/ and \d+ more$/, '');
-      for (const label of ['Population', 'Out: Include', 'Study designs', 'Exclude']) expect(shown).toContain(label);
+      for (const label of ['Population', 'Out: Include', 'Study designs', 'General criteria: Exclude']) expect(shown).toContain(label);
       expect(shown).not.toContain('Title'); // the others fold, the eligibility fields do not
       expect(text).toMatch(/ and 4 more$/); // the four that are not eligibility
       // all eligibility fields: nothing to fold

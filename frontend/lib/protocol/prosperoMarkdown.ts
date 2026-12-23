@@ -10,10 +10,10 @@ import {
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {t} from '@/lib/copy';
+import {CRITERIA_COLUMNS} from '@/lib/protocol/criteria';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 const NOT_SPECIFIED = '_Not specified_';
-const SLOTS = ['population', 'index_models', 'comparator_models', 'outcomes', 'timing', 'setting_and_intended_use'] as const;
 const PHASES = [
   ['pilot', 'Pilot work'],
   ['searching', 'Formal searching'],
@@ -55,10 +55,13 @@ export function prosperoMarkdown(document: ProtocolDocument, labels: Record<stri
     return cell(copy ? t('protocol', copy) : state);
   };
 
-  const picots = SLOTS.flatMap((slot) => {
-    const description = bodyText(text(`picots.${slot}.description` as ProtocolFieldKey));
-    const include = list(`picots.${slot}.inclusion` as ProtocolFieldKey);
-    const exclude = list(`picots.${slot}.exclusion` as ProtocolFieldKey);
+  const picots = CRITERIA_COLUMNS.flatMap((column) => {
+    const {slot} = column;
+    // The general criteria have their own heading below.
+    if (!slot || !column.description) return [];
+    const description = bodyText(text(column.description));
+    const include = list(column.inclusion);
+    const exclude = list(column.exclusion);
     return [
       `#### ${oneLine(labels[slot] ?? slot)}`,
       description || NOT_SPECIFIED,
