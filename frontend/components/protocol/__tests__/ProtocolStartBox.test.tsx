@@ -25,7 +25,7 @@ const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
 const WAIT = /This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays./;
 const KEEPS = 'Your text is kept. You can start over.';
 
-const HINT = /^Write a question, an idea, or paste your protocol./;
+const HINT = /^Write a question or an idea in plain language./;
 const spinner = (wait: HTMLElement) => wait.parentElement?.querySelector('svg.animate-spin');
 
 describe('the start box: asking for a draft', () => {
@@ -33,9 +33,10 @@ describe('the start box: asking for a draft', () => {
     mountDraft();
     expect(
       await screen.findByText(
-        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to the AI service that writes the draft.",
+        "Write a question or an idea in plain language. The AI drafts the protocol from it, and you review and change everything.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText('Your text goes to the AI service that writes the draft.')).toBeInTheDocument();
   });
 
   it.each([true, false])('while a draft runs (mine: %s): a quiet moving sign, and no hint for a box that is gone', async (mine) => {
@@ -186,6 +187,21 @@ describe('the start box: asking for a draft', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
     const search = new URLSearchParams(screen.getByTestId('where').textContent ?? '');
     expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
+  });
+
+  it('with an engine too, Connect Claude is one of the other ways, once', async () => {
+    mountDraft();
+    await ready();
+    await userEvent.click(screen.getByRole('button', {name: 'Connect Claude'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+  });
+
+  it('an example names its kind, fills the box and gives way to the text', async () => {
+    mountDraft();
+    await userEvent.click(await screen.findByRole('button', {name: /^Intervention\s*:\s*In adults with chronic low back pain/}));
+    expect((await box() as HTMLTextAreaElement).value).toMatch(/^In adults with chronic low back pain/);
+    expect(await box()).toHaveFocus();
+    expect(screen.queryByRole('button', {name: /^Diagnostic/})).toBeNull();
   });
 
   it('Connect Claude leaves no page behind: Back does not open the dialog again', async () => {

@@ -3,10 +3,10 @@
  * states, the start box, the notices, the header and the leave guard, as a person meets them.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
+import {MemoryRouter, useLocation, useNavigationType, type InitialEntry} from 'react-router';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -22,6 +22,7 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
 import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {useProtocolOutline} from '@/stores/protocolOutline';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
@@ -67,7 +68,7 @@ function Leave() {
   );
 }
 
-function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?: ProtocolRead; path?: string; failFirstRead?: boolean} = {}) {
+function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?: ProtocolRead; path?: string; entries?: InitialEntry[]; failFirstRead?: boolean} = {}) {
   const fake = createProtocolServer(options.values ?? {});
   server.use(...fake.handlers);
   if (options.read) server.use(answer(options.read));
@@ -84,7 +85,7 @@ function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?:
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[options.path ?? '/projects/p1?tab=protocol']}>
+      <MemoryRouter initialEntries={options.entries ?? [options.path ?? '/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
           <Slot />
           <ProtocolPage key="p1" projectId="p1" projectName="Heart study" />
@@ -157,6 +158,54 @@ describe('ProtocolPage: a link lands on its section', () => {
     await waitFor(() => expect(screen.getByRole('region', {name: 'Searches'})).toHaveFocus());
     await userEvent.click(screen.getByRole('button', {name: 'go methods'}));
     await waitFor(() => expect(screen.getByRole('region', {name: 'Methods'})).toHaveFocus());
+  });
+});
+
+describe('ProtocolPage: the sidebar beside it', () => {
+  it('is told what is left in each section, and forgets it when the page goes', async () => {
+    mount();
+    await title();
+    await waitFor(() => expect(useProtocolOutline.getState().left?.registration).toBeGreaterThan(0));
+    expect(useProtocolOutline.getState().active).toBe('question');
+    const before = useProtocolOutline.getState().left?.question ?? 0;
+    await edit('Title', 'A title');
+    await waitFor(() => expect(useProtocolOutline.getState().left?.question).toBe(before - 1));
+    cleanup();
+    expect(useProtocolOutline.getState()).toEqual({active: null, left: null});
+  });
+
+  it('is told nothing is counted on the start box', async () => {
+    mount({read: empty()});
+    await screen.findByRole('heading', {name: 'What do you want to find out?'});
+    expect(useProtocolOutline.getState()).toEqual({active: 'question', left: null});
+  });
+
+  const click = (section: string) => [{pathname: '/projects/p1', search: `?tab=protocol&section=${section}`, state: {goToSection: true}}];
+
+  it('a later section asked for on the start box opens the document there, with no word about a colleague', async () => {
+    mount({read: empty(), entries: click('methods')});
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Methods'})).toHaveFocus());
+    expect(screen.queryByText(/Someone started this protocol/)).toBeNull();
+  });
+
+  it('the research question asked for on the start box stays there', async () => {
+    mount({read: empty(), entries: click('overview')});
+    expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+  });
+
+  it('Criteria board and Document sit in the research question, and each opens with the focus', async () => {
+    mount({path: '/projects/p1?tab=protocol&section=methods'});
+    await title();
+    const tabs = () => screen.getByRole('tablist', {name: 'Research question views'});
+    expect(screen.getByRole('region', {name: 'Research question'})).toContainElement(tabs());
+    await userEvent.click(within(tabs()).getByRole('tab', {name: 'Criteria board'}));
+    await waitFor(() => expect(screen.getByRole('tab', {name: 'Criteria board', selected: true})).toHaveFocus());
+    expect(screen.getByTestId('where').textContent).toContain('protocolTab=board');
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', {name: 'Document'}));
+    expect(await title()).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Document', selected: true})).toHaveFocus();
+    expect(screen.getByTestId('where').textContent).not.toContain('protocolTab');
   });
 });
 

@@ -5,11 +5,12 @@
  * project rail, so an empty render cannot pass either group vacuously.
  */
 import {describe, expect, it, vi} from 'vitest';
-import {render, screen, within} from '@testing-library/react';
+import {act, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import {useProtocolOutline} from '@/stores/protocolOutline';
 import {ProjectSidebar} from './ProjectSidebar';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
@@ -88,7 +89,7 @@ describe('ProjectSidebar', () => {
     renderSidebar('p1', '/projects/p1?tab=protocol');
 
     const group = screen.getByRole('group', {name: 'navPlanning'});
-    expect(within(group).getByRole('button', {name: 'navProtocol'})).toBeInTheDocument();
+    expect(within(group).getByRole('button', {name: /^sectionQuestion/})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'navPlanning'})).toBeNull();
   });
 
@@ -108,13 +109,14 @@ describe('ProjectSidebar', () => {
     expect(target).toBe(screen.getByRole('complementary'));
   });
 
-  it('the board entry opens the board and is the current one there', async () => {
+  it('a protocol section opens there, and says what is left while its page is open', async () => {
+    useProtocolOutline.setState({active: 'question', left: {question: 0, eligibility: 4, searches: 1, methods: 2, registration: 7}});
     renderSidebar('p1', '/projects/p1?tab=protocol', 'protocol');
-    expect(screen.getByRole('button', {name: 'navProtocol'})).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(screen.getByRole('button', {name: 'navCriteriaBoard'}));
-    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=protocol&protocolTab=board');
-    expect(screen.getByRole('button', {name: 'navCriteriaBoard'})).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', {name: 'navProtocol'})).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', {name: 'sectionQuestion, outlineDone'})).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('button', {name: /^sectionMethods,\s*outlineLeft/}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=protocol&section=methods');
+    act(() => useProtocolOutline.setState({active: null, left: null}));
+    expect(screen.getByRole('button', {name: 'sectionMethods'})).toHaveAttribute('aria-current', 'page');
   });
 
   it('navigates a workspace destination by writing the URL', async () => {

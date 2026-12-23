@@ -218,7 +218,8 @@ describe('the toast of a move', () => {
 describe('ProtocolBoard', () => {
   it('shows seven named columns, each with Include and Exclude, over the values of the document', () => {
     mount({...POPULATION, 'eligibility_criteria.inclusion': ['In English']});
-    const headings = screen.getAllByRole('heading', {level: 2});
+    const [page, ...headings] = screen.getAllByRole('heading', {level: 2});
+    expect(page).toHaveTextContent('Research question');
     expect(headings).toHaveLength(7);
     COLUMNS.forEach((name, index) => {
       expect(screen.getByRole('region', {name})).toContainElement(headings[index]);

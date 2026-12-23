@@ -40,8 +40,8 @@ describe('deriveSidebarNav', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'extraction', pathname: '/projects/p1', search: ''});
 
     const items = flatEntries(groups);
-    // Every section, and the one view of a section that has its own entry.
-    expect(items).toHaveLength(sidebarItems.length + 1);
+    // Every section, Protocol as its five parts.
+    expect(items).toHaveLength(sidebarItems.length + 4);
     expect(items.find((i) => i.id === 'extraction')?.path).toBe('/projects/p1?tab=extraction');
     expect(items.find((i) => i.id === 'extraction')?.active).toBe(true);
     expect(items.find((i) => i.id === 'articles')?.active).toBe(false);
@@ -52,12 +52,16 @@ describe('deriveSidebarNav', () => {
   it('keeps every project item on the G prefix', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
-    // The board is a view, not a section: the spec keeps `G P` for Protocol and names no other.
-    const sections = flatEntries(groups).filter((i) => i.id !== 'protocol-board');
-    expect(sections.every((i) => typeof i.shortcut === 'string')).toBe(true);
+    // `G P` opens Protocol, which is its first part; the others have no letter.
+    expect(flatEntries(groups).filter((i) => i.shortcut === undefined).map((i) => i.id)).toEqual([
+      'protocol-eligibility',
+      'protocol-searches',
+      'protocol-methods',
+      'protocol-registration',
+    ]);
   });
 
-  it('nests Protocol and Criteria board under Planning & Protocol, open', () => {
+  it('nests the five sections of the protocol under Planning & Protocol, open', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
     expect(groups[0].items.map((i) => i.id)).toEqual(['overview', 'planning', 'settings']);
@@ -65,12 +69,13 @@ describe('deriveSidebarNav', () => {
     expect('children' in planning).toBe(true);
     if (!('children' in planning)) throw new Error('planning is not a group');
     expect(planning.label).toBe('Planning & Protocol');
-    expect(planning.children.map((c) => c.id)).toEqual(['protocol', 'protocol-board']);
-    expect(planning.children.map((c) => c.path)).toEqual([
-      '/projects/p1?tab=protocol',
-      '/projects/p1?tab=protocol&protocolTab=board',
+    expect(planning.children.map((c) => [c.label, c.path, c.shortcut])).toEqual([
+      ['Research question', '/projects/p1?tab=protocol&section=overview', 'P'],
+      ['Eligibility', '/projects/p1?tab=protocol&section=eligibility', undefined],
+      ['Searches', '/projects/p1?tab=protocol&section=searches', undefined],
+      ['Methods', '/projects/p1?tab=protocol&section=methods', undefined],
+      ['Registration', '/projects/p1?tab=protocol&section=registration', undefined],
     ]);
-    expect(planning.children.map((c) => c.shortcut)).toEqual(['P', undefined]);
   });
 
   it('marks the child, never the group, as active', () => {
@@ -80,19 +85,36 @@ describe('deriveSidebarNav', () => {
     if (!('children' in planning)) throw new Error('planning is not a group');
     expect(planning.children[0].active).toBe(true);
     expect('active' in planning).toBe(false);
-    expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual(['protocol']);
+    expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual(['protocol-question']);
   });
 
   it.each([
-    ['', 'protocol'],
-    ['?tab=protocol', 'protocol'],
-    ['?tab=protocol&protocolTab=document', 'protocol'],
-    ['?tab=protocol&protocolTab=nonsense', 'protocol'],
-    ['?tab=protocol&protocolTab=board', 'protocol-board'],
+    ['', 'protocol-question'],
+    ['?tab=protocol', 'protocol-question'],
+    ['?tab=protocol&section=methods', 'protocol-methods'],
+    ['?tab=protocol&section=nonsense', 'protocol-question'],
+    ['?tab=protocol&section=methods&protocolTab=board', 'protocol-question'],
   ])('with %s the one active entry is %s', (search, id) => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search});
 
     expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual([id]);
+  });
+
+  it('the open page has the last word: its section is marked and says what is left', () => {
+    const left = {question: 0, eligibility: 4, searches: 1, methods: 2, registration: 7};
+    const at = (activeTab: string) =>
+      flatEntries(
+        deriveSidebarNav({
+          projectId: 'p1',
+          activeTab,
+          pathname: '/projects/p1',
+          search: '?section=methods',
+          outline: {active: 'searches', left},
+        }),
+      );
+    expect(at('protocol').filter((i) => i.active).map((i) => i.id)).toEqual(['protocol-searches']);
+    expect(at('protocol').filter((i) => i.left !== undefined).map((i) => i.left)).toEqual([0, 4, 1, 2, 7]);
+    expect(at('articles').some((i) => i.left !== undefined)).toBe(false);
   });
 
   it('a leftover protocolTab marks nothing on another section', () => {
@@ -106,7 +128,7 @@ describe('deriveSidebarNav', () => {
     expect(flatEntries(groups).filter((i) => i.active).map((i) => i.id)).toEqual(['articles']);
   });
 
-  it('keeps every section routable: the board is not a section of its own', () => {
+  it('keeps every section routable: a part of the protocol is not a section of its own', () => {
     expect(sidebarItems.map((i) => i.id)).toEqual([
       'overview',
       'protocol',

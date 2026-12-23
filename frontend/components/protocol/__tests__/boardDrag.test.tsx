@@ -7,6 +7,7 @@ import {MouseSensor, type DndContextProps, type DragEndEvent, type DragStartEven
 import {act, fireEvent, render, renderHook, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {createElement} from 'react';
+import {MemoryRouter} from 'react-router';
 import {toast} from 'sonner';
 import {describe, expect, it, onTestFinished, vi} from 'vitest';
 
@@ -66,7 +67,9 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = THREE, over: Par
   }
   render(
     <QueryClientProvider client={queryClient}>
-      <Harness />
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   const form = () => (probe.doc as ProtocolDocumentApi).form;

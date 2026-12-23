@@ -204,7 +204,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
 
   const lead = ended
     ? endedSentence(ended, !running && !data?.engine_problem)
-    : t('protocolStart', draft?.mine ? 'draftTextKept' : 'textKept');
+    : t('protocolStart', draft?.mine || doc.ledger.started ? 'draftTextKept' : 'textKept');
 
   const draftable = data && !running && keptText.trim().length <= DRAFT_LIMIT;
   const canDraft = draftable && !data.engine_problem;

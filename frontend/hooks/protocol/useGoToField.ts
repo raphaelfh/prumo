@@ -1,8 +1,8 @@
 import {useLocation, useNavigate} from 'react-router';
 
-import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {fieldId, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {isBoard, VIEW_PARAM} from '@/lib/protocol/view';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 
 /** Asked of the sections: open whatever hides this field ("More details"). */
@@ -34,10 +34,10 @@ export function useGoToField(): (key: ProtocolFieldKey) => void {
   const navigate = useNavigate();
   return (key) => {
     const params = new URLSearchParams(location.search);
-    const onBoard = viewFromUrl(getSectionViews('protocol'), params).value === 'board';
+    const onBoard = isBoard(params);
     if (!document.getElementById(fieldId(key))) {
       if (onBoard) {
-        params.delete(getSectionViews('protocol')[0].urlParam);
+        params.delete(VIEW_PARAM);
         params.delete('section');
         // An entry of its own: Back returns to the board.
         navigate({search: params.toString()}, {state: {goToField: key}});

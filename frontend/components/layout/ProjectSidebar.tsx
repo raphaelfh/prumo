@@ -30,6 +30,7 @@ import {SidebarNavNest} from './SidebarNavNest';
 import {SidebarFooter} from './SidebarFooter';
 import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useProtocolOutline} from '@/stores/protocolOutline';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -55,7 +56,8 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
   const {sidebarCollapsed, toggleSidebar} = useSidebar();
   const navigate = useGuardedNavigate();
   const {pathname, search} = useLocation();
-  const groups = deriveSidebarNav({projectId, activeTab, pathname, search});
+  const outline = useProtocolOutline();
+  const groups = deriveSidebarNav({projectId, activeTab, pathname, search, outline});
 
   return (
     <ResizablePanel
@@ -91,7 +93,8 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                     label={entry.label}
                     shortcut={entry.shortcut}
                     active={entry.active}
-                    onClick={() => navigate(entry.path)}
+                    left={entry.left}
+                    onClick={() => navigate(entry.path, {state: entry.state})}
                   />
                 );
                 return isNestEntry(item) ? (
