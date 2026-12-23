@@ -129,6 +129,20 @@ describe('a move made with the pointer leaves the view where it is', () => {
     expect(column('Population').getByRole('button', {name: 'Add include criterion for Population'})).toHaveFocus();
   });
 
+  // After typing, a browser counts the focus the page places as visible: the tooltip must still stay away.
+  it('opens no tooltip after typing, though the browser calls the placed focus visible', async () => {
+    mount(THREE);
+    await userEvent.type(screen.getByDisplayValue('Adults'), '!');
+    const matches = Element.prototype.matches;
+    const visible = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+      return selector === ':focus-visible' || matches.call(this, selector);
+    });
+    onTestFinished(() => visible.mockRestore());
+    await pointerMove('Population: Include 2', 'Outcomes');
+    expect(moveButton('Population: Include 2')).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('follows the criterion when the keyboard moved it', async () => {
     mount(THREE);
     await keyboardMove('Population: Include 1');

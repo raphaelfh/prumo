@@ -6,7 +6,7 @@ import {BoardDragContext, DragGrip, DropColumn} from '@/components/protocol/boar
 import {CriteriaPair, criterionId, removeButtonId, type CriterionAt} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {AiMark} from '@/components/protocol/FieldNotes';
-import {MoveMenu, moveButtonId} from '@/components/protocol/MoveMenu';
+import {MoveMenu, moveButtonId, QUIET_FOCUS} from '@/components/protocol/MoveMenu';
 import {applyMove} from '@/hooks/protocol/applyMove';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
@@ -15,16 +15,19 @@ import {columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type Cri
 import {fieldId, fieldLabel, ownerLabel, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
-/** What takes the focus after a move, where its cursor stands, and whether the pane may scroll to it. */
+/** What takes the focus after a move, where its cursor stands, and whether a pointer made the move. */
 interface Focus {
   focusId: string;
   selection?: {start: number; end: number; direction: 'forward' | 'backward' | 'none'};
-  keepView: boolean;
+  byPointer: boolean;
 }
 
-function placeFocus({focusId, selection, keepView}: Focus): void {
+/** After a pointer's move the view stays, and a button's tooltip stays shut (`QUIET_FOCUS`). */
+function placeFocus({focusId, selection, byPointer}: Focus): void {
   const element = document.getElementById(focusId);
-  element?.focus({preventScroll: keepView});
+  if (byPointer) element?.setAttribute(QUIET_FOCUS, '');
+  element?.focus({preventScroll: byPointer});
+  element?.removeAttribute(QUIET_FOCUS);
   if (selection && element instanceof HTMLTextAreaElement) {
     element.setSelectionRange(selection.start, selection.end, selection.direction);
   }
@@ -35,7 +38,7 @@ function inItsPlace({from, source}: CriterionMove, taken: number): Focus {
   const next = source[taken];
   const focusId =
     next === undefined ? fieldId(from) : next.trim() ? moveButtonId(from, taken) : removeButtonId(from, taken);
-  return {focusId, keepView: true};
+  return {focusId, byPointer: true};
 }
 
 /** What of a row can hold the focus: the criterion's text box and its two buttons. */
@@ -59,9 +62,9 @@ function focusAfter(held: Element | null, {from, to, index}: CriterionMove, take
     else if (!Number.isNaN(source)) focusId = idOf(from, source > taken ? source - 1 : source);
     else if (!Number.isNaN(target)) focusId = idOf(to, target >= index ? target + 1 : target);
     else continue;
-    if (!(held instanceof HTMLTextAreaElement)) return {focusId, keepView: true};
+    if (!(held instanceof HTMLTextAreaElement)) return {focusId, byPointer: true};
     const selection = {start: held.selectionStart, end: held.selectionEnd, direction: held.selectionDirection};
-    return {focusId, selection, keepView: true};
+    return {focusId, selection, byPointer: true};
   }
   return null;
 }
@@ -158,7 +161,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
     const back = move(to, now, home.id, at);
     if (!back) return;
     say(said('movedBack', back));
-    setPending({focusId: moveButtonId(back.to, back.index), keepView: !byKeyboard});
+    setPending({focusId: moveButtonId(back.to, back.index), byPointer: !byKeyboard});
   };
   // The toast outlives the render that made it: its Undo must see the page as it is when pressed.
   const latestUndo = useRef(undo);
@@ -213,7 +216,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
                   // A pointer is working down a column and stays there; a keyboard goes with the criterion.
                   const focus = byPointer
                     ? inItsPlace(moved, index)
-                    : {focusId: moveButtonId(moved.to, moved.index), keepView: false};
+                    : {focusId: moveButtonId(moved.to, moved.index), byPointer: false};
                   return () => placeFocus(focus);
                 }}
               />

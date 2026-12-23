@@ -9,6 +9,9 @@ import {t} from '@/lib/copy';
 import {columnOf, CRITERIA_COLUMNS, type ColumnId} from '@/lib/protocol/criteria';
 import {fieldId, ownerLabel, sideOf, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
+/** On a row's button while the board places focus there after a pointer's move. */
+export const QUIET_FOCUS = 'data-quiet-focus';
+
 export const moveButtonId = (key: ProtocolFieldKey, index: number): string => `${fieldId(key)}-move-${index}`;
 
 /**
@@ -48,7 +51,8 @@ export function MoveMenu({
           // The tooltip is for a pointer over the button or a keyboard on it, not for focus put there
           // after a pointer move. Preventing the default keeps Radix from opening it on that focus.
           onFocus={(event) => {
-            if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+            const button = event.currentTarget;
+            if (button.hasAttribute(QUIET_FOCUS) || !button.matches(':focus-visible')) event.preventDefault();
           }}
           icon={<ArrowRightLeft strokeWidth={1.5} />}
         />
