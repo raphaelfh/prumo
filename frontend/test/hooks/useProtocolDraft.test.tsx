@@ -14,7 +14,10 @@ import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {DRAFT_POLL_MS, useProtocolDraft} from '@/hooks/protocol/useProtocolDraft';
+import {runsKeys} from '@/hooks/runs/types';
+import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {protocolKeys} from '@/lib/query-keys/protocol';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   adoptDraftOwner,
   clearAllStartText,
@@ -97,6 +100,48 @@ describe('useProtocolDraft', () => {
 
   it('refreshes the protocol and every view of it when the draft ends', () => refreshes(true));
   it('refreshes it too when the draft ended before the first state read', () => refreshes(false));
+
+  describe('the draft ended while I was on another tab of the project', () => {
+    const scope = screeningKeys.config('p1');
+    const projects = projectsListKey('u1');
+
+    /** I start a draft, leave the protocol tab, the draft ends, I come back. */
+    async function comeBack(documentOnReturn: 'gone' | 'read first') {
+      const page = createProtocolServer();
+      server.use(...page.handlers);
+      const fake = serveDraft({draft: aDraft()});
+      const {queryClient, wrapper} = client();
+      queryClient.setQueryData(protocolKeys.document('p1'), page.read());
+      const first = renderHook(() => useProtocolDraft('p1', true), {wrapper});
+      await waitFor(() => expect(first.result.current.data).toBeDefined());
+      first.unmount();
+      // The other tabs, read before the draft ended.
+      queryClient.setQueryData(scope, {});
+      queryClient.setQueryData(projects, []);
+      queryClient.setQueryData(runsKeys.all, []);
+      page.externalWrite({review_title: 'AI title'});
+      fake.state = draftState({draft: aDraft({status: 'done', version: page.versions(), filled: ['review_title']})});
+      if (documentOnReturn === 'gone') queryClient.removeQueries({queryKey: protocolKeys.document('p1')});
+      else queryClient.setQueryData(protocolKeys.document('p1'), page.read());
+      const again = renderHook(() => useProtocolDraft('p1', true), {wrapper});
+      await waitFor(() => expect(again.result.current.data?.draft?.status).toBe('done'));
+      return {queryClient, hook: again};
+    }
+    const stale = (queryClient: QueryClient) =>
+      [scope, projects, runsKeys.all].map((queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated);
+
+    it.each(['gone', 'read first'] as const)('the other views are read again (the protocol: %s)', async (documentOnReturn) => {
+      const {queryClient} = await comeBack(documentOnReturn);
+      expect(stale(queryClient)).toEqual([true, true, true]);
+    });
+
+    it('once per draft: a later look at the same news refreshes nothing', async () => {
+      const {queryClient, hook} = await comeBack('gone');
+      for (const queryKey of [scope, projects, runsKeys.all]) queryClient.setQueryData(queryKey, []);
+      await act(() => hook.result.current.refetch());
+      expect(stale(queryClient)).toEqual([false, false, false]);
+    });
+  });
 
   it('an edited field keeps my text when the draft lands, and saving names the clash', async () => {
     const page = createProtocolServer();

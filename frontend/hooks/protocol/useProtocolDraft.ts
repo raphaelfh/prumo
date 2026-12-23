@@ -26,9 +26,14 @@ export function useEndedDraft(projectId: string, state: ProtocolDraftState | und
   return own ?? null;
 }
 
+/** The finished drafts whose writes every other view was told of. */
+const told = new Set<string>();
+
 /**
- * What follows from a state the server sent: my requests and texts are settled, and a draft newer
- * than the protocol on screen makes the page read it again.
+ * What follows from a state the server sent: my requests and texts are settled, a draft newer than
+ * the protocol on screen makes the page read it again, and a finished draft makes every other view
+ * do so, once. That does not hang on the protocol held here: the draft may end while the page is
+ * closed, and the page may read the protocol before the draft.
  */
 function followState(queryClient: QueryClient, projectId: string, userId: string | undefined, state: ProtocolDraftState): void {
   settleDrafts(projectId, state);
@@ -37,6 +42,9 @@ function followState(queryClient: QueryClient, projectId: string, userId: string
   const shown = queryClient.getQueryData<ProtocolRead>(documentKey);
   if (shown && version != null && version > (shown.version ?? 0)) {
     void queryClient.invalidateQueries({queryKey: documentKey});
+  }
+  if (state.draft?.status === 'done' && !told.has(state.draft.id)) {
+    told.add(state.draft.id);
     void invalidateProtocol(queryClient, projectId, userId);
   }
 }
