@@ -97,13 +97,16 @@ function Column({
     <DropColumn
       id={column.id}
       aria-labelledby={headingId}
-      className="snap-start space-y-3 border-l border-border/40 py-3 pl-4 pr-3 first:border-l-0"
+      // Two rows shared by all columns: a name that wraps moves every column's lists down with it.
+      className="row-span-2 grid snap-start grid-rows-subgrid content-start gap-y-3 border-l border-border/40 py-3 pl-4 pr-3 first:border-l-0"
     >
       <h2 id={headingId} className="flex">
         <ElementLabel slot={column.slot} label={ownerLabel(column.inclusion, doc.ledger.read.labels)} />
       </h2>
-      {column.description && <Description doc={doc} fieldKey={column.description} />}
-      <CriteriaPair doc={doc} includeKey={column.inclusion} excludeKey={column.exclusion} boardRow={row} />
+      <div className="min-w-0 space-y-3">
+        {column.description && <Description doc={doc} fieldKey={column.description} />}
+        <CriteriaPair doc={doc} includeKey={column.inclusion} excludeKey={column.exclusion} boardRow={row} />
+      </div>
     </DropColumn>
   );
 }
@@ -241,7 +244,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
           // Snapping would fight the pane's scrolling under a carried criterion.
           className="relative min-h-0 flex-1 snap-x snap-proximity overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring has-[[data-dragging]]:snap-none @[42rem]/board:snap-none"
         >
-          <div className="grid min-h-full grid-flow-col auto-cols-[min(18rem,82%)] px-1 @[42rem]/board:auto-cols-[minmax(17rem,1fr)]">
+          <div className="grid min-h-full grid-flow-col grid-rows-[auto_1fr] auto-cols-[min(18rem,82%)] px-1 @[42rem]/board:auto-cols-[minmax(17rem,1fr)]">
             {CRITERIA_COLUMNS.map((column) => (
               <Column key={column.id} doc={doc} column={column} row={row} />
             ))}

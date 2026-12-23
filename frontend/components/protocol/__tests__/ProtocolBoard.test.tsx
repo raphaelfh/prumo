@@ -230,6 +230,23 @@ describe('ProtocolBoard', () => {
     expect(column('General criteria').getByDisplayValue('In English')).toBeInTheDocument();
   });
 
+  it('counts the criteria of a side, not its blank rows', () => {
+    mount(POPULATION);
+    expect(column('Population').getByRole('heading', {name: 'Include 2'})).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue('Stroke'), {target: {value: '  '}});
+    expect(column('Population').getByRole('heading', {name: 'Include 1'})).toBeInTheDocument();
+  });
+
+  // jsdom has no layout: the tops of the headings are measured in the browser.
+  it('gives the column names one shared row, so a name on two lines keeps the lists aligned', () => {
+    mount(POPULATION);
+    for (const section of screen.getAllByRole('region').filter((region) => region.tagName === 'SECTION')) {
+      expect(section).toHaveClass('grid', 'grid-rows-subgrid', 'row-span-2');
+      expect(section.parentElement).toHaveClass('grid-rows-[auto_1fr]');
+      expect(section.children).toHaveLength(2);
+    }
+  });
+
   it('names the columns after the review type, as the server labels them', () => {
     mount({}, {labels: {...LABELS, index_models: 'Intervention', comparator_models: 'Control'}});
     expect(screen.getByRole('region', {name: 'Intervention'})).toBeInTheDocument();

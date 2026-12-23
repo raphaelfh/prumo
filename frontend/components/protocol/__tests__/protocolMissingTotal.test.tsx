@@ -72,6 +72,14 @@ describe('ProtocolPage: the missing total on a small phone', () => {
     expect(document.activeElement?.id).toBe(fieldId(first));
   });
 
+  it.each([
+    ['nothing is missing', readWithLeft(0), 'Nothing missing', '@[30rem]/headerbar:inline'],
+    ['a reader has something missing', {...readWithLeft(5), can_edit: false}, '5 left', '@[25rem]/headerbar:inline'],
+  ])('draws the plain total from its own width: %s', async (_name, read, text, from) => {
+    await mount(read);
+    expect(slot().getByText(text)).toHaveClass('hidden', from);
+  });
+
   it('does not offer the total twice when the bar draws it', async () => {
     await mount(readWithLeft(5));
     expect(slot().getByRole('button', {name: '5 left'})).toBeInTheDocument();
