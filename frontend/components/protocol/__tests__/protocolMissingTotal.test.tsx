@@ -6,7 +6,7 @@ import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
-import {describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -53,13 +53,13 @@ const hideFolded = () => {
   const style = document.createElement('style');
   style.textContent = '.hidden { display: none; }';
   document.head.append(style);
-  return () => style.remove();
+  onTestFinished(() => style.remove());
 };
 const openMenu = async () => userEvent.click(slot().getByRole('button', {name: 'More actions'}));
 
 describe('ProtocolPage: the missing total on a small phone', () => {
   it('offers what is missing in More actions when the bar has folded the total away, and goes there', async () => {
-    const remove = hideFolded();
+    hideFolded();
     await mount(readWithLeft(5));
     await openMenu();
     const items = await screen.findAllByRole('menuitem');
@@ -70,7 +70,6 @@ describe('ProtocolPage: the missing total on a small phone', () => {
     // Past the menu's own return of focus, which runs on a timeout.
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(document.activeElement?.id).toBe(fieldId(first));
-    remove();
   });
 
   it('does not offer the total twice when the bar draws it', async () => {
@@ -81,22 +80,22 @@ describe('ProtocolPage: the missing total on a small phone', () => {
     expect(screen.queryByRole('menuitem', {name: '5 left'})).toBeNull();
   });
 
-  it('tells a reader what is missing inside the menu, as text: there is nothing to go and do', async () => {
-    const remove = hideFolded();
+  it('tells a reader what is missing inside the menu, where the keyboard reaches it and nothing happens', async () => {
+    hideFolded();
     await mount({...readWithLeft(5), can_edit: false});
-    await openMenu();
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByText('5 left')).toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitem', {name: '5 left'})).toBeNull();
-    remove();
+    slot().getByRole('button', {name: 'More actions'}).focus();
+    await userEvent.keyboard('{Enter}');
+    const total = await screen.findByRole('menuitem', {name: '5 left'});
+    await waitFor(() => expect(total).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('menuitem', {name: '5 left'})).toBeInTheDocument();
   });
 
   it('offers no item when nothing is missing', async () => {
-    const remove = hideFolded();
+    hideFolded();
     await mount(readWithLeft(0));
     await openMenu();
     await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
     expect(screen.queryByRole('menuitem', {name: /left|Nothing missing/})).toBeNull();
-    remove();
   });
 });

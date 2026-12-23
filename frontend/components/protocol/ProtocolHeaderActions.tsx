@@ -5,7 +5,7 @@ import {toast} from 'sonner';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl, isShown, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
@@ -169,7 +169,13 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
                   {total}
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuLabel className="text-[13px] font-normal text-muted-foreground">{total}</DropdownMenuLabel>
+                // Nothing to go and do, but an item all the same: a label is skipped by the arrow keys.
+                <DropdownMenuItem
+                  onSelect={(event) => event.preventDefault()}
+                  className="text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11">
+                  <ListTodo className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  {total}
+                </DropdownMenuItem>
               ))}
             {menu.map(({id, label, icon: Icon, onSelect}) => (
               <DropdownMenuItem key={id} onSelect={onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
