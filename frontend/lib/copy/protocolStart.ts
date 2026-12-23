@@ -24,6 +24,7 @@ export const protocolStart = {
     draftConnectionUnavailable: 'Your AI connection cannot be used.',
     draftLimitReached: 'You have used today\'s AI drafts. You can start another one after {{time}}. A key of your own for your project\'s AI engine, or for Claude, has no limit.',
     draftSetUp: 'Set one up',
+    draftChooseEngine: 'Choose an AI engine',
     draftAddKey: 'Add your AI key',
     draftConnectClaude: 'Connect Claude',
     draftRunning: 'Drafting your protocol.',

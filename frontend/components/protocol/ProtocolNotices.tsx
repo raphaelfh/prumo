@@ -5,12 +5,13 @@ import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {ClashSides} from '@/components/protocol/ChangeList';
-import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
+  DraftRefused,
   OUTCOME,
   refusalState,
   useDocumentReadFailed,
@@ -64,7 +65,7 @@ interface KeptTextProps {
 /**
  * Text typed in the start box that is still waiting after the protocol stopped being empty (a
  * colleague or an agent wrote while the person typed). It goes into the review question, as an
- * unsaved edit, when that field is empty; otherwise it can be copied. Dismissing drops it.
+ * unsaved edit, when that field is empty and can hold it; otherwise it can be copied. Dismissing drops it.
  */
 function KeptText({doc, text, lead, failed, onDraft, limit, refused}: KeptTextProps) {
   const goTo = useGoToField();
@@ -98,7 +99,7 @@ function KeptText({doc, text, lead, failed, onDraft, limit, refused}: KeptTextPr
       </p>
       {/* Three buttons at times: they wrap on a phone. */}
       <div className="flex flex-wrap items-center gap-2">
-        {questionEmpty ? (
+        {questionEmpty && text.length <= QUESTION_LIMIT ? (
           <Button size="sm" onClick={put}>
             {t('protocolStart', 'textPut')}
           </Button>
@@ -218,6 +219,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
         if (answer?.kept?.status !== 'done') focusVersionsControl();
       },
       onError: (error) => {
+        // Refused because a draft runs: its line takes the button's place, and the focus.
+        if (error instanceof DraftRefused && error.why === null) return;
         setWantsFocus(false);
         // The limit is said where the button was.
         const sentence = atLimit(error) ? null : refusalSentence(error);

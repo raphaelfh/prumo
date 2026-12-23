@@ -7,7 +7,7 @@ import {Link, useSearchParams} from 'react-router';
 import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -35,9 +35,6 @@ import {
   useUnsettled,
 } from '@/stores/protocolStartText';
 
-/** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
-const QUESTION_LIMIT = 4000;
-
 const overLimit = (key: 'limit' | 'draftLimit', n: number): string =>
   fillCopy(t('protocolStart', key), {n: n.toLocaleString('en-US')});
 
@@ -54,8 +51,23 @@ const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
 
 const NOTE = 'text-[13px] text-muted-foreground';
 
+/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's. */
+const WAY_ON = {
+  MISSING_API_KEY: 'draftSetUp',
+  PROTOCOL_DRAFT_LIMIT: 'draftAddKey',
+  ENGINE_RETIRED: 'draftChooseEngine',
+  LLM_ENDPOINT_UNAVAILABLE: 'draftChooseEngine',
+} as const satisfies Record<NonNullable<ProtocolDraftState['engine_problem']>, string>;
+
+interface NoEngineProps {
+  projectId: string;
+  state: ProtocolDraftState;
+  problem: keyof typeof WAY_ON;
+  refused: boolean;
+}
+
 /** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({state, refused}: {state: ProtocolDraftState; refused: boolean}) {
+function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
   const line = useRef<HTMLParagraphElement>(null);
   useRefusalFocus(line, refused);
   const [, setSearchParams] = useSearchParams();
@@ -77,8 +89,8 @@ function NoEngine({state, refused}: {state: ProtocolDraftState; refused: boolean
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">
-          <Link to="/settings?tab=integrations">
-            {state.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? t('protocolStart', 'draftAddKey') : t('protocolStart', 'draftSetUp')}
+          <Link to={WAY_ON[problem] === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
+            {t('protocolStart', WAY_ON[problem])}
           </Link>
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={connect}>
@@ -201,7 +213,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {refused}
         </p>
       )}
-      {draft.data && engine && <NoEngine state={draft.data} refused={named} />}
+      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} />}
       <div className="flex flex-wrap items-center gap-2">
         {!engine && (
           <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>

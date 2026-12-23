@@ -117,6 +117,7 @@ describe('the document notices for a draft', () => {
 describe('the text still waiting', () => {
   const KEPT = 'Someone started this protocol while you were writing. Your text is kept.';
   const AGAIN = 'Draft the empty fields';
+  const PUT = 'Put it in the review question';
 
   it('the kept text can draft the empty fields; it is one notice, not two', async () => {
     keepStartText('p1', 'Do statins help?');
@@ -129,6 +130,37 @@ describe('the text still waiting', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
     expect(startTextOf('p1')).toBe('');
+  });
+
+  it.each([true, false])('refused because a draft runs (mine: %s): the running line takes the focus', async (mine) => {
+    keepStartText('p1', 'Do statins help?');
+    const {fake} = mountDraft({...written, prepare: (f) => (f.post = {status: 409, code: 'PROTOCOL_DRAFT_ACTIVE'})});
+    const again = await screen.findByRole('button', {name: AGAIN});
+    fake.onPost = () => (fake.state = draftState({draft: aDraft({mine})}));
+    await userEvent.click(again);
+    const line = await screen.findByText(RUNNING);
+    await waitFor(() => expect(line).toHaveFocus());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a text the review question cannot hold is copied, and kept', async () => {
+    const user = userEvent.setup();
+    const text = 'x'.repeat(4001);
+    keepStartText('p1', text);
+    mountDraft(written);
+    const copy = await screen.findByRole('button', {name: 'Copy it'});
+    expect(screen.queryByRole('button', {name: PUT})).toBeNull();
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe(text);
+    expect(startTextOf('p1')).toBe(text);
+    expect(await screen.findByRole('button', {name: AGAIN})).toBeInTheDocument();
+  });
+
+  it('a text of 4,000 characters can still go into the review question', async () => {
+    keepStartText('p1', 'x'.repeat(4000));
+    mountDraft(written);
+    expect(await screen.findByRole('button', {name: PUT})).toBeInTheDocument();
   });
 
   it('a refused start is said in a toast and keeps the text', async () => {

@@ -129,14 +129,15 @@ describe('the start box: asking for a draft', () => {
   });
 
   it.each([
-    ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
-    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.'],
-  ] as const)('%s: the button gives way to three ways on', async (problem, sentence) => {
+    ['MISSING_API_KEY', 'Drafting needs an AI engine.', 'Set one up', '/settings?tab=integrations'],
+    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
+  ] as const)('%s: the button gives way to three ways on', async (problem, sentence, link, target) => {
     mountDraft({state: {engine_problem: problem}});
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
-    expect(screen.getByRole('link', {name: 'Set one up'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByRole('link')).toHaveAccessibleName(link);
+    expect(screen.getByRole('link')).toHaveAttribute('href', target);
     expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
     expect(screen.queryByText('or fill it in yourself.')).toBeNull();
     expect(fillButton()).toBeEnabled();
