@@ -27,9 +27,9 @@ describe('connectionAccess', () => {
   it('editing wins over a newer read-only one; among equals the newest', () => {
     const editing = row('old-edit', {scope: 'read_write', created_at: '2026-11-01T10:00:00Z'});
     const reading = row('new-read', {created_at: '2026-12-20T10:00:00Z'});
-    expect(connectionAccess([reading, editing])).toEqual({kind: 'edit', connection: editing});
+    expect(connectionAccess([reading, editing])).toEqual({kind: 'edit', connection: editing, others: [reading]});
     const older = row('older-read', {created_at: '2026-10-01T10:00:00Z'});
-    expect(connectionAccess([older, reading])).toEqual({kind: 'read', connection: reading});
+    expect(connectionAccess([older, reading])).toEqual({kind: 'read', connection: reading, others: [older]});
   });
 });
 

@@ -118,6 +118,32 @@ function statusLine(checking: boolean, failed: boolean, access: ConnectionAccess
   return named(t('connectedApps', access.kind === 'edit' ? 'claudeEdit' : 'claudeRead'), access.connection);
 }
 
+/** How many of the other connections get a line of their own before a count. */
+const OTHERS_SHOWN = 2;
+
+/**
+ * A line for each other connection. When the newest of all can only read, its line says how to let
+ * it edit: it is likely the Claude just connected without the box, behind an older one that edits.
+ */
+function OtherConnections({shown, others}: {shown: OAuthConnectionRead; others: OAuthConnectionRead[]}) {
+  const rest = others.length - OTHERS_SHOWN;
+  return (
+    <>
+      {others.slice(0, OTHERS_SHOWN).map((other, index) => {
+        const reads = other.scope !== 'read_write';
+        const newest = index === 0 && Date.parse(other.created_at) > Date.parse(shown.created_at);
+        return (
+          <p key={other.id} className="break-words text-muted-foreground">
+            {named(t('connectedApps', reads ? 'claudeRead' : 'claudeEdit'), other)}
+            {reads && newest && ` ${named(t('connectedApps', 'claudeReadFix'), other)}`}
+          </p>
+        );
+      })}
+      {rest > 0 && <p className="text-muted-foreground">{t('connectedApps', 'claudeMore').replace('{{n}}', String(rest))}</p>}
+    </>
+  );
+}
+
 /** The three steps again, for a connection that is not the Claude the person means to use. */
 function ConnectAgain() {
   return (
@@ -190,6 +216,7 @@ function ConnectClaudeBody({project}: {project: Project}) {
             </span>
           </p>
           {connected && <p className="text-muted-foreground">{since(connected.connection)}</p>}
+          {connected?.kind === 'edit' && <OtherConnections shown={connected.connection} others={connected.others} />}
           {connected?.kind === 'read' && (
             <>
               <p className="break-words text-foreground">{named(t('connectedApps', 'claudeReadFix'), connected.connection)}</p>
@@ -212,6 +239,7 @@ function ConnectClaudeBody({project}: {project: Project}) {
         {known && known.kind !== 'none' && <ConnectAgain />}
         <div className="space-y-2 text-muted-foreground">
           <p>{t('connectedApps', 'claudeWrites')}</p>
+          <p>{t('connectedApps', 'claudeScope')}</p>
           <p>
             {t('connectedApps', 'claudeOther')}{' '}
             <a className={TEXT_LINK} href="/settings?tab=integrations" {...NEW_TAB}>

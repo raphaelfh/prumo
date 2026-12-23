@@ -170,6 +170,8 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
 /** Sends the browser to the consent page of a fresh request, after checking where it would go. */
 async function consentUrl(request: APIRequestContext): Promise<string> {
   const env = loadE2EEnv();
+  // Nothing is posted to a host that is not this machine.
+  for (const url of [env.apiUrl, env.frontendUrl]) expect(["127.0.0.1", "localhost"], url).toContain(new URL(url).hostname);
   const discovery = await request.get(`${env.apiUrl}/.well-known/oauth-authorization-server`);
   test.skip(!discovery.ok() && !process.env.CI, "OAuth is off: set PUBLIC_API_URL and PUBLIC_APP_URL on the backend");
   expect(discovery.ok(), "OAuth must be on in CI").toBeTruthy();
@@ -340,6 +342,9 @@ test.describe("Connect my Claude", () => {
       await expect(connectionLine(dialog)).toContainText(`${CLIENT_NAME} can read and edit.`);
       // The bar is behind the modal dialog, so it is read by id.
       await expect(page.locator("#protocol-connect-button")).toHaveText("Connected");
+      // Its name is read once the dialog is gone: behind it the bar is hidden from screen readers.
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#protocol-connect-button")).toHaveAccessibleName("Claude connected");
     } finally {
       const list = await request.get(`${env.apiUrl}/api/v1/me/oauth-connections`, { headers });
       const { data } = (await list.json()) as { data: { id: string; client_name: string; status: string }[] };
@@ -369,7 +374,7 @@ test.describe("Connect my Claude", () => {
     };
 
     await open();
-    await expect(connectionLine(dialog)).toHaveText("None yet.");
+    await expect(connectionLine(dialog)).toContainText("None yet.");
     await tabTo(page, control("link", "Open Claude"));
     await tabTo(page, control("button", "Other ways to add it"));
     // Open from the start here: Claude reaches only an https address, and the local one is not.
@@ -427,7 +432,7 @@ test.describe("Connect my Claude", () => {
     await page.reload();
     await expect(page.locator("#protocol-connect-button")).toHaveText("Connected");
     await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
-    for (const width of widths) await checkBar(page, width, { name: "connected", ...inDocument, connectLabel: "Connected" });
+    for (const width of widths) await checkBar(page, width, { name: "connected", ...inDocument, connectLabel: "Claude connected" });
 
     // A touch screen: the buttons are larger.
     const touch = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, hasTouch: true, viewport: { width: 1600, height: 800 } });
@@ -487,7 +492,7 @@ test.describe("Connect my Claude", () => {
       await more.click();
       await settled(page);
       expect(await smallTargets(page, ['[role="menu"]']), `${status} menu`).toEqual([]);
-      await page.getByRole("menuitem", { name: rows.length && rows[0].scope === "read_write" ? /^(Connected|Connect my Claude)$/ : CONNECT }).click();
+      await page.getByRole("menuitem", { name: rows.length && rows[0].scope === "read_write" ? /^(Claude connected|Connect my Claude)$/ : CONNECT }).click();
       await expect(connectionLine(dialog)).toContainText(status);
       await settled(page);
       await expectNoSidewaysScroll(page, status);

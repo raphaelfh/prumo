@@ -88,6 +88,42 @@ afterEach(() => {
 });
 
 describe('ConnectClaudeDialog', () => {
+  const cursor = (id: string, over: Partial<OAuthConnectionRead> = {}) =>
+    row({id, client_name: 'Cursor', created_at: '2026-11-01T10:00:00Z', ...over});
+
+  it('one line for each other connection, and how to let the newest one edit when it can only read', async () => {
+    connections([row({id: 'new', scope: 'read', created_at: '2026-12-10T10:00:00Z'}), cursor('old')]);
+    mount();
+
+    await waitFor(() => expect(status()).toHaveTextContent('Cursor can read and edit.'));
+    expect(screen.getByText(/^Claude can only read\. To let it edit, connect prumo again from Claude/)).toBeInTheDocument();
+    expect(screen.queryByText(/^More connections/)).toBeNull();
+  });
+
+  it('two other lines, then a count; no way to edit when the newest connection is the one shown', async () => {
+    connections([
+      cursor('shown', {created_at: '2026-12-20T10:00:00Z'}),
+      cursor('a', {client_name: 'App A', scope: 'read', created_at: '2026-11-04T10:00:00Z'}),
+      cursor('b', {client_name: 'App B', created_at: '2026-11-03T10:00:00Z'}),
+      cursor('c', {client_name: 'App C', scope: 'read'}),
+      cursor('d', {client_name: 'App D', scope: 'read'}),
+      cursor('gone', {client_name: 'App E', status: 'revoked'}),
+    ]);
+    mount();
+
+    expect(await screen.findByText('App A can only read.')).toBeInTheDocument();
+    expect(screen.getByText('App B can read and edit.')).toBeInTheDocument();
+    expect(screen.getByText('More connections: 2.')).toBeInTheDocument();
+    expect(screen.queryByText(/App [CDE]/)).toBeNull();
+    expect(screen.queryByText(/To let it edit/)).toBeNull();
+  });
+
+  it('says that the connection covers every project of the person', async () => {
+    connections([]);
+    mount();
+    expect(screen.getByText('The connection covers every project you belong to.')).toBeInTheDocument();
+  });
+
   it('none: shows the three steps and the one button, with the other ways closed', async () => {
     connections([]);
     mount();
@@ -278,14 +314,14 @@ describe('ConnectClaudeDialog', () => {
     const user = userEvent.setup();
     mount();
     await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
-    expect(status()).not.toHaveTextContent('Checked just now.');
+    expect(status()).not.toHaveTextContent('Checked.');
 
     await user.click(checkButton());
-    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked just now.'));
+    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked.'));
     // The next check takes the words away, so that they are news again when it ends.
     await user.click(checkButton());
-    expect(status()).not.toHaveTextContent('Checked just now.');
-    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked just now.'));
+    expect(status()).not.toHaveTextContent('Checked.');
+    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked.'));
   });
 
   it('a check that fails again is announced again', async () => {
@@ -398,14 +434,14 @@ describe('ConnectClaudeDialog', () => {
     mount();
     await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
     await user.click(checkButton());
-    await waitFor(() => expect(status()).toHaveTextContent('Checked just now.'));
+    await waitFor(() => expect(status()).toHaveTextContent('Checked.'));
 
     act(() => onlineManager.setOnline(false));
     server.use(http.get(CONNECTIONS, () => HttpResponse.error()));
     await user.click(checkButton());
 
     await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
-    expect(status()).not.toHaveTextContent('Checked just now.');
+    expect(status()).not.toHaveTextContent('Checked.');
   });
 
   it.each(STATES.slice(1))('%s, then a failed check: the way to connect Claude stays', async (_name, rows, line) => {

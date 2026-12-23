@@ -5,16 +5,19 @@
  */
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
 
-export type ConnectionAccess = {kind: 'none'} | {kind: 'read' | 'edit'; connection: OAuthConnectionRead};
+export type ConnectionAccess =
+  | {kind: 'none'}
+  | {kind: 'read' | 'edit'; connection: OAuthConnectionRead; others: OAuthConnectionRead[]};
 
-/** The one connection to speak about: active only, editing before reading, then the newest. */
+/** The one connection to speak about (active only, editing before reading, then the newest) and the other active ones, newest first. */
 export function connectionAccess(rows: readonly OAuthConnectionRead[]): ConnectionAccess {
   const active = rows
     .filter((row) => row.status === 'active')
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const editing = active.find((row) => row.scope === 'read_write');
-  if (editing) return {kind: 'edit', connection: editing};
-  return active.length > 0 ? {kind: 'read', connection: active[0]} : {kind: 'none'};
+  const connection = editing ?? active.at(0);
+  if (!connection) return {kind: 'none'};
+  return {kind: editing ? 'edit' : 'read', connection, others: active.filter((row) => row !== connection)};
 }
 
 export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/customize/connectors/yours';

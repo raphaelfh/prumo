@@ -2,7 +2,7 @@
  * "Connect my Claude" in the protocol header: where the bar draws it, who gets it, how the address
  * opens it and where the focus goes when it closes.
  */
-import {onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {focusManager, onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -25,6 +25,7 @@ import {clearStartText} from '@/stores/protocolStartText';
 const CONNECTIONS = '*/api/v1/me/oauth-connections';
 const PAGE = '/projects/p1?tab=protocol';
 const CONNECT = 'Connect my Claude';
+const CONNECTED = 'Claude connected';
 
 const row = (over: Partial<OAuthConnectionRead> = {}): OAuthConnectionRead => ({
   id: 'c1',
@@ -94,7 +95,7 @@ async function mount({read = fiveLeft(), path = PAGE}: {read?: ProtocolRead; pat
   server.use(...createProtocolServer({}).handlers);
   server.use(http.get('*/api/v1/projects/p1/protocol', () => HttpResponse.json({ok: true, data: read})));
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false, refetchOnWindowFocus: false}}})}>
       <MemoryRouter initialEntries={[path]}>
         <HeaderActionsProvider>
           <Slot />
@@ -209,7 +210,7 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
   });
 
   it.each([
-    ['can edit', [row()], 'Connected'],
+    ['can edit', [row()], CONNECTED],
     ['can only read', [row({scope: 'read'})], CONNECT],
     ['has expired', [row({status: 'expired'})], CONNECT],
     ['cannot be read', 'fail' as const, CONNECT],
@@ -221,18 +222,42 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     expect(await slot().findByRole('button', {name: label})).toBeInTheDocument();
   });
 
+  it.each([
+    ['Claude', CONNECTED],
+    ['Cursor', 'AI app connected'],
+  ])('the menu and the button say what is connected: %s', async (client_name, words) => {
+    connections([row({client_name})]);
+    await mount();
+    const button = await slot().findByRole('button', {name: words});
+    // The painted word stays short, so the bar keeps its widths.
+    expect(button).toHaveTextContent(/^Connected$/);
+    foldBar();
+    expect(await openMenu()).toContain(words);
+  });
+
+  it('reads the connections again when the tab comes back, so a revoked one does not stay', async () => {
+    connections([row()]);
+    onTestFinished(() => focusManager.setFocused(undefined));
+    await mount();
+    expect(await slot().findByRole('button', {name: CONNECTED})).toBeInTheDocument();
+    connections([row({status: 'revoked'})]);
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    expect(await slot().findByRole('button', {name: CONNECT})).toBeInTheDocument();
+  });
+
   it('changes to Connected when the dialog finds the connection', async () => {
     await mount();
     await settle();
     connections([row()]);
     await userEvent.click(connectButton());
-    await waitFor(() => expect(slot().getByRole('button', {name: 'Connected', hidden: true})).toBeInTheDocument());
+    await waitFor(() => expect(slot().getByRole('button', {name: CONNECTED, hidden: true})).toBeInTheDocument());
   });
 
   it('stops reading Connected when a later check fails', async () => {
     connections([row()]);
     await mount();
-    await userEvent.click(await slot().findByRole('button', {name: 'Connected'}));
+    await userEvent.click(await slot().findByRole('button', {name: CONNECTED}));
     connections('fail');
     await userEvent.click(await screen.findByRole('button', {name: 'Check the connection'}));
     await waitFor(() => expect(slot().getByRole('button', {name: CONNECT, hidden: true})).toBeInTheDocument());
@@ -304,7 +329,7 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     onTestFinished(() => onlineManager.setOnline(true));
     act(() => onlineManager.setOnline(false));
     act(() => onlineManager.setOnline(true));
-    expect(await slot().findByRole('button', {name: 'Connected'})).toBeInTheDocument();
+    expect(await slot().findByRole('button', {name: CONNECTED})).toBeInTheDocument();
     expect(calls()).toBe(1);
   });
 

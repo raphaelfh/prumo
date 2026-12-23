@@ -53,6 +53,8 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 export interface HeaderAction {
   id: string;
   label: string;
+  /** Painted on the button in place of `label`, which stays its name and the menu item's words. */
+  short?: string;
   icon: LucideIcon;
   onSelect: () => void;
 }
@@ -66,11 +68,11 @@ interface Foldable {
   inert?: boolean;
 }
 
-function LabelledButton({action: {label, icon: Icon, onSelect}, id, className}: {action: HeaderAction; id: string; className: string}) {
+function LabelledButton({action: {label, short, icon: Icon, onSelect}, id, className}: {action: HeaderAction; id: string; className: string}) {
   return (
-    <Button id={id} variant="ghost" size="sm" className={className} onClick={onSelect}>
+    <Button id={id} variant="ghost" size="sm" className={className} aria-label={short && label} onClick={onSelect}>
       <Icon className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-      {label}
+      {short ?? label}
     </Button>
   );
 }
@@ -108,9 +110,13 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
       },
       {replace: true},
     );
-  const connections = useMyOAuthConnections({enabled: canEdit});
+  // Live: a connection revoked or expired elsewhere must not stay "Connected".
+  const connections = useMyOAuthConnections({enabled: canEdit, live: true});
   // What a failed read leaves behind is not claimed: it may no longer be true.
-  const connected = !connections.isError && connections.data !== undefined && connectionAccess(connections.data).kind === 'edit';
+  const access = !connections.isError && connections.data !== undefined ? connectionAccess(connections.data) : null;
+  const connected = access?.kind === 'edit' ? access.connection : null;
+  // Which app it is, by the name it gave itself.
+  const connectedWords = connected && t('connectedApps', /claude/i.test(connected.client_name) ? 'claudeConnectedClaude' : 'claudeConnectedApp');
   // The menu is portaled out of the bar, so no container query reaches it: whether a control is
   // drawn is read from the page when the menu opens, and the menu offers it only if it is not.
   const [folded, setFolded] = useState<string[]>([]);
@@ -156,7 +162,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   };
   const connect: HeaderAction = {
     id: 'connect',
-    label: connected ? t('connectedApps', 'claudeConnected') : t('connectedApps', 'claudeButton'),
+    label: connectedWords ?? t('connectedApps', 'claudeButton'),
+    short: connected ? t('connectedApps', 'claudeConnected') : undefined,
     icon: connected ? Check : Plug,
     onSelect: () => {
       setOpenedHere(true);

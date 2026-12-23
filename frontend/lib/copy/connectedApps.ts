@@ -1,5 +1,5 @@
 /**
- * UI copy for Integrations → Connected apps: apps the user approved through
+ * UI copy for Integrations → Connected apps: apps the user allowed through
  * the OAuth consent page, with their access and a revoke. The `claude` keys are
  * the protocol's "Connect my Claude" dialog, which reads the same connections.
  * English only.
@@ -27,6 +27,8 @@ export const connectedApps = {
     revoked: 'App revoked',
     claudeButton: 'Connect my Claude',
     claudeConnected: 'Connected',
+    claudeConnectedClaude: 'Claude connected',
+    claudeConnectedApp: 'AI app connected',
     claudeTitle: 'Connect my Claude',
     claudeDescription: 'Use your own Claude account to read this protocol and help you write it.',
     claudeStepAdd: 'Add prumo in Claude',
@@ -56,7 +58,9 @@ export const connectedApps = {
         'To let it edit, connect prumo again from {{name}} and tick "Edit project setup". In Claude: open your connectors, select prumo, choose Disconnect, then Connect.',
     claudeReadFixLink: "Open Claude's connectors",
     claudeAgain: 'Connect Claude, or connect it again',
-    claudeCheckedNow: 'Checked just now.',
+    claudeCheckedNow: 'Checked.',
+    claudeMore: 'More connections: {{n}}.',
+    claudeScope: 'The connection covers every project you belong to.',
     claudeRequestsHeading: 'Try a first request',
     claudeCopyRequest: 'Copy request: {{label}}',
     claudeAskMissingLabel: 'See what is missing',
