@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -60,13 +61,23 @@ def kicked(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
     return ids
 
 
-@pytest.fixture
-def engine_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+def _use_engine(monkeypatch: pytest.MonkeyPatch, engine: DraftEngine) -> None:
     async def ready(*_args: Any, **_kwargs: Any) -> DraftEngine:
-        return _ENGINE
+        return engine
 
     monkeypatch.setattr(endpoint, "draft_engine", ready)
     monkeypatch.setattr(protocol_draft_service, "draft_engine", ready)
+
+
+@pytest.fixture
+def engine_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_engine(monkeypatch, _ENGINE)
+
+
+@pytest.fixture
+def counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drafts on the deployment's key: each start takes a use."""
+    _use_engine(monkeypatch, replace(_ENGINE, deployment_key=True))
 
 
 async def _request(
@@ -235,24 +246,80 @@ async def test_from_start_to_marks(
 
 
 @pytest.mark.usefixtures("engine_ready")
-async def test_the_same_post_again_answers_with_its_draft_and_kicks_nothing(
+async def test_the_same_post_again_answers_with_its_draft_and_queues_it_while_it_waits(
     db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
 ) -> None:
     path, body = f"{project_id}/protocol/draft", _body()
 
     first = await _request(db_session, "POST", path, json=body)
     again = await _request(db_session, "POST", path, json=body)
-    await ProtocolDraftRepository(db_session).finish(
+    assert kicked == [kicked[0]] * 2  # the first message may be lost
+    repository = ProtocolDraftRepository(db_session)
+    assert await repository.claim(kicked[0], 300) is not None
+    taken = await _request(db_session, "POST", path, json=body)
+    await repository.finish(
         project_id, kicked[0], outcome="failed", error_code="TIMEOUT", seen_version=0
     )
     later = await _request(db_session, "POST", path, json=body)
 
-    assert [answer.status_code for answer in (first, again, later)] == [202, 202, 202], again.text
-    drafts = [answer.json()["data"]["draft"] for answer in (first, again, later)]
+    answers = (first, again, taken, later)
+    assert [answer.status_code for answer in answers] == [202] * 4, again.text
+    drafts = [answer.json()["data"]["draft"] for answer in answers]
     assert {draft["id"] for draft in drafts} == {str(kicked[0])}
     assert {draft["request_id"] for draft in drafts} == {body["request_id"]}
-    assert (drafts[2]["status"], drafts[2]["input_text"]) == ("failed", _QUESTION)
-    assert (await _stored(db_session, project_id), len(kicked)) == (1, 1)
+    assert (drafts[3]["status"], drafts[3]["input_text"]) == ("failed", _QUESTION)
+    assert (await _stored(db_session, project_id), len(kicked)) == (1, 2)
+
+
+async def _uses(db: AsyncSession) -> int:
+    count = text("SELECT count(*) FROM protocol_draft_uses WHERE user_id = :uid")
+    return int((await db.execute(count, {"uid": str(SEED.primary_profile)})).scalar_one())
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_draft_queued_twice_runs_once_and_counts_once(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    path, body, before = f"{project_id}/protocol/draft", _body(), await _uses(db_session)
+    for _ in range(2):
+        assert (await _request(db_session, "POST", path, json=body)).status_code == 202
+
+    async def model_for(*_args: Any, **_kwargs: Any) -> Any:
+        return TestModel(), "global_service"
+
+    llm = RecordedLlm(draft={"review_title": "Walking after stroke"})
+    for draft_id in kicked:
+        await run_protocol_draft(
+            db_session, draft_id, llm=llm, sink=RecordingUsageSink(), model_for=model_for
+        )
+
+    assert (len(kicked), len(llm.calls)) == (2, 1)
+    assert await _uses(db_session) == before + 1
+
+
+@pytest.mark.usefixtures("counted")
+async def test_a_repeat_that_cannot_be_queued_closes_the_draft_and_gives_its_use_back(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path, body, before = f"{project_id}/protocol/draft", _body(), await _uses(db_session)
+    assert (await _request(db_session, "POST", path, json=body)).status_code == 202
+    monkeypatch.setattr(endpoint, "kick_protocol_draft", lambda _id: False)
+
+    again = await _request(db_session, "POST", path, json=body)
+
+    assert again.status_code == 503
+    draft = (await _get(db_session, project_id)).json()["data"]["draft"]
+    assert (draft["status"], draft["error_code"], draft["input_text"]) == (
+        "failed",
+        "STOPPED",
+        _QUESTION,
+    )
+    assert await _uses(db_session) == before
+    # The first message may still arrive: the draft is over, so nobody can run it.
+    assert await ProtocolDraftRepository(db_session).claim(kicked[0], 300) is None
 
 
 @pytest_asyncio.fixture

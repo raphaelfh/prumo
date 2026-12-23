@@ -26682,7 +26682,7 @@
         ]
       },
       "post": {
-        "description": "Keep the text as a draft and queue the run that fills the empty protocol fields.\n\nThe same ``request_id`` again answers with the draft it already made.",
+        "description": "Keep the text as a draft and queue the run that fills the empty protocol fields.\n\nThe same ``request_id`` again answers with the draft it already made, and queues that\none again while no worker has taken it.",
         "operationId": "start_protocol_draft_api_v1_projects__project_id__protocol_draft_post",
         "parameters": [
           {

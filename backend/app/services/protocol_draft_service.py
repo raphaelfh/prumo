@@ -87,16 +87,20 @@ async def start_draft(
     text: str,
     engine: DraftEngine,
 ) -> UUID | None:
-    """One open draft for the project (flush only). ``text`` is already cleaned.
+    """One open draft for the project, to be queued (flush only). ``text`` is already cleaned.
 
-    ``None`` when this request of theirs already made one, whatever came of it.
+    The same request again makes no other: it answers with its draft while that one still
+    waits for a worker, as its message may be lost, and with ``None`` once a worker took it
+    or it is over. A draft queued twice runs once: a worker takes it once.
     """
     # The project row first: it orders two starts, and it is the writer's lock order.
     if await ProjectRepository(db).lock_for_update(project_id) is None:
         raise NotFoundError("Project")
     drafts = ProtocolDraftRepository(db)
-    if await drafts.latest(project_id, created_by=user_id, request_id=request_id) is not None:
-        return None
+    made = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
+    if made is not None:
+        waits = made.draft.claimed_at is None and made.draft.outcome is None and not made.expired
+        return made.draft.id if waits else None
     seen = await _seen_version(db, project_id)
     found = await drafts.latest(project_id)
     if found is not None and found.draft.outcome is None:

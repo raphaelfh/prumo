@@ -227,8 +227,10 @@ async def test_the_same_request_again_takes_one_use(db_session: AsyncSession) ->
     await _used(db_session, 9, age=timedelta(hours=1))
     pid, request_id = await make_project(db_session), uuid4()
 
-    assert await _start(db_session, pid, request_id=request_id) is not None
-    assert await _start(db_session, pid, request_id=request_id) is None  # at the limit, too
+    draft_id = await _start(db_session, pid, request_id=request_id)
+    assert draft_id is not None
+    # At the limit, too: the same draft, to be queued again.
+    assert await _start(db_session, pid, request_id=request_id) == draft_id
 
     assert len(await _uses(db_session)) == 10
 

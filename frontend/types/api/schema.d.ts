@@ -1400,7 +1400,8 @@ export interface paths {
          * Start Protocol Draft
          * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
          *
-         *     The same ``request_id`` again answers with the draft it already made.
+         *     The same ``request_id`` again answers with the draft it already made, and queues that
+         *     one again while no worker has taken it.
          */
         post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
         delete?: never;

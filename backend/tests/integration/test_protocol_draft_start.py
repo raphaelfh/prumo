@@ -251,12 +251,13 @@ async def test_two_identical_posts_at_once_start_one_run(
 
     async with session_factory() as db:
         [row] = await _rows(db, project_id)
-    assert started == [row["id"], None]
+    # Both may queue it: the worker takes a draft once.
+    assert started == [row["id"], row["id"]]
     assert row["request_id"] == request_id
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("state", ["running", "done", *_GAVE_NOTHING])
+@pytest.mark.parametrize("state", ["claimed", "done", *_GAVE_NOTHING])
 async def test_a_repeated_request_starts_nothing_whatever_came_of_its_draft(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, state: str
 ) -> None:
@@ -266,13 +267,28 @@ async def test_a_repeated_request_starts_nothing_whatever_came_of_its_draft(
     assert draft_id is not None
     if state == "expired":
         await _expire(db_session, draft_id)
-    elif state != "running":
+    elif state == "claimed":
+        assert await ProtocolDraftRepository(db_session).claim(draft_id, 300) is not None
+    else:
         await _finish(db_session, pid, draft_id, state)
     [before] = await _rows(db_session, pid)
     # Its answer needs no queue: nothing is enqueued.
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
 
     assert await _ask(db_session, pid, request_id, "another text") is None
+
+    assert await _rows(db_session, pid) == [before]
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_request_queues_the_draft_no_worker_took(db_session: AsyncSession) -> None:
+    """Its first message may be lost: the same draft again, not another one."""
+    pid = await make_project(db_session)
+    request_id = uuid4()
+    draft_id = await _ask(db_session, pid, request_id)
+    [before] = await _rows(db_session, pid)
+
+    assert await _ask(db_session, pid, request_id, "another text") == draft_id
 
     assert await _rows(db_session, pid) == [before]
 
