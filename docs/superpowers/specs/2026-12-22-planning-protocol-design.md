@@ -263,14 +263,16 @@ Everyone on the project reads versions. Managers save and restore.
 
 A button in the protocol header opens a dialog:
 
-1. Copy the prumo address.
-2. Add it in Claude: Settings, Connectors, Add custom connector. Sign in to
-   prumo and tick **Edit project setup**. On a Team or Enterprise plan an owner
-   adds it first.
+1. **Open Claude**: a link that opens Claude's *Add custom connector* with prumo's
+   name and address filled in; the address can also be copied, for adding it by
+   hand (Customize, Connectors, Add custom connector).
+2. Sign in to prumo and tick **Edit project setup**. On a Team or Enterprise plan
+   an owner adds the connector first.
 3. **Check the connection.** It reads the user's own sign-in connections: one with
    editing, one read-only (says how to fix it), or none active yet. It shows the
    connection's own name and does not claim which product it is.
-4. A ready first request naming this project, with a copy button.
+4. A ready first request naming this project, with a copy button; a second one
+   that writes, once editing is allowed.
 
 Managers see the button; others do not, since only a manager's connection can
 write. The consent page's text on editing is corrected: protocol edits apply at
