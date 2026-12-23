@@ -77,6 +77,7 @@ function SaveForm({doc, onOpenChange, onOutcome}: Omit<SaveDialogProps, 'open' |
           <span className="font-normal text-muted-foreground">({t('protocol', 'saveNoteOptional')})</span>
         </Label>
         <Textarea
+          grip={false}
           id="protocol-save-note"
           size="sm"
           aria-invalid={error ? true : undefined}

@@ -174,6 +174,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
         <div className="space-y-1.5">
           {head}
           <Textarea
+            grip={false}
             {...common}
             size="sm"
             value={text}
@@ -189,6 +190,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
         <div className="space-y-1.5">
           {head}
           <Textarea
+            grip={false}
             {...common}
             size="sm"
             value={text}
@@ -206,7 +208,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
         return (
           <div className="space-y-1.5">
             {head}
-            <Textarea {...common} size="sm" value={text} className={READ_ONLY} onChange={(event) => setValue(event.target.value)} />
+            <Textarea {...common} grip={false} size="sm" value={text} className={READ_ONLY} onChange={(event) => setValue(event.target.value)} />
             <FieldError id={id} message={error} />
           </div>
         );
