@@ -80,7 +80,7 @@ async def test_web_lifespan_refuses_to_boot_with_the_placeholder(
 
     monkeypatch.setattr(main, "configure_observability", lambda **_: None)
     monkeypatch.setattr(main, "configure_logging", lambda: None)
-    monkeypatch.setattr(main.logfire, "instrument_fastapi", lambda _app: None)
+    monkeypatch.setattr(main, "instrument_api", lambda _app: None)
     monkeypatch.setattr(
         main, "check_pending_migrations", lambda: pytest.fail("key guard did not refuse")
     )

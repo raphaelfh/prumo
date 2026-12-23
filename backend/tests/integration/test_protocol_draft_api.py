@@ -1,0 +1,282 @@
+"""The AI draft of a protocol over HTTP: who, what is stored, and where the text never goes."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncGenerator
+from typing import Any
+from uuid import UUID
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient, Response
+from logfire.testing import CaptureLogfire
+from pydantic_ai.models.test import TestModel
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.testing import capture_logs
+
+from app.api.v1.endpoints import protocol_draft as endpoint
+from app.core.config import settings
+from app.core.deps import get_db
+from app.core.security import TokenPayload, get_current_user
+from app.llm.observability import instrument_api
+from app.main import create_app
+from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.schemas.llm_target import LlmTarget
+from app.services import engine_credentials, protocol_draft_service
+from app.services.protocol_draft_runner import run_protocol_draft
+from app.worker import queue_health
+from tests.fakes.recorded_llm import RecordedLlm
+from tests.fakes.usage_sink import RecordingUsageSink
+from tests.integration.conftest import SEED
+from tests.integration.helpers import engine_setup
+from tests.integration.helpers.screening_fixtures import add_member
+from tests.integration.helpers.shared_fixtures import make_project
+
+_MARKER = "PASTED-MARKER-7f3a"
+_QUESTION = f"{_MARKER} Does walking help adults after a stroke?"
+_ENGINE = LlmTarget(provider="openai", model="gpt-test")
+
+
+@pytest_asyncio.fixture
+async def project_id(db_session: AsyncSession) -> UUID:
+    return await make_project(db_session)
+
+
+@pytest.fixture
+def kicked(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
+    """The queue answers and keeps the draft ids; nothing runs them."""
+    ids: list[UUID] = []
+
+    def kick(draft_id: UUID) -> bool:
+        ids.append(draft_id)
+        return True
+
+    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+    monkeypatch.setattr(endpoint, "kick_protocol_draft", kick)
+    return ids
+
+
+@pytest.fixture
+def engine_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def ready(*_args: Any, **_kwargs: Any) -> LlmTarget:
+        return _ENGINE
+
+    monkeypatch.setattr(engine_credentials, "assert_engine_ready", ready)
+    monkeypatch.setattr(protocol_draft_service, "assert_engine_ready", ready)
+
+
+async def _request(
+    db: AsyncSession,
+    method: str,
+    path: str,
+    *,
+    profile: UUID = SEED.primary_profile,
+    **kwargs: Any,
+) -> Response:
+    try:
+        async with engine_setup.client_as(str(profile), db) as client:
+            return await client.request(method, f"/api/v1/projects/{path}", **kwargs)
+    finally:
+        engine_setup.app.dependency_overrides.clear()
+
+
+async def _post(db: AsyncSession, pid: UUID, body: str = _QUESTION, **kwargs: Any) -> Response:
+    return await _request(db, "POST", f"{pid}/protocol/draft", json={"text": body}, **kwargs)
+
+
+async def _get(db: AsyncSession, pid: UUID, **kwargs: Any) -> Response:
+    return await _request(db, "GET", f"{pid}/protocol/draft", **kwargs)
+
+
+async def _stored(db: AsyncSession, pid: UUID) -> int:
+    return await db.scalar(
+        text("SELECT count(*) FROM public.protocol_drafts WHERE project_id = :p"), {"p": str(pid)}
+    )
+
+
+@pytest.mark.parametrize(
+    ("role", "status"),
+    [
+        ("manager", 202),
+        ("reviewer", 403),
+        ("consensus", 403),
+        ("viewer", 403),
+        ("outsider", 403),
+    ],
+)
+@pytest.mark.usefixtures("engine_ready")
+async def test_who_may_start_and_read(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    role: str,
+    status: int,
+) -> None:
+    user = (
+        SEED.outsider_profile
+        if role == "outsider"
+        else await add_member(db_session, project_id, role)
+    )
+
+    started = await _post(db_session, project_id, profile=user)
+    read = await _get(db_session, project_id, profile=user)
+
+    allowed = status == 202
+    assert (started.status_code, read.status_code) == (status, 200 if allowed else 403)
+    assert (await _stored(db_session, project_id), len(kicked)) == ((1, 1) if allowed else (0, 0))
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_author_who_is_no_longer_a_manager_gets_nothing_back(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    author = await add_member(db_session, project_id, "manager")
+    assert (await _post(db_session, project_id, profile=author)).status_code == 202
+    await ProtocolDraftRepository(db_session).finish(
+        project_id, kicked[0], outcome="failed", error_code="TIMEOUT", seen_version=0
+    )
+    kept = (await _get(db_session, project_id, profile=author)).json()["data"]["draft"]
+    assert kept["input_text"] == _QUESTION
+
+    await db_session.execute(
+        text(
+            "UPDATE public.project_members SET role = 'reviewer' "
+            "WHERE project_id = :p AND user_id = :u"
+        ),
+        {"p": str(project_id), "u": str(author)},
+    )
+    response = await _get(db_session, project_id, profile=author)
+
+    assert response.status_code == 403
+    assert _MARKER not in response.text
+
+
+async def test_no_engine_answers_409_missing_api_key_and_stores_nothing(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "OLLAMA_API_KEY"):
+        monkeypatch.setattr(settings, name, None)
+
+    response = await _post(db_session, project_id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "MISSING_API_KEY"
+    assert (await _stored(db_session, project_id), kicked) == (0, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_60001_characters_answer_422_that_does_not_quote_the_text(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    response = await _post(db_session, project_id, _MARKER.ljust(60_001, "x"))
+
+    assert response.status_code == 422
+    assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (0, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_from_start_to_marks(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    started = await _post(db_session, project_id)
+    assert started.status_code == 202, started.text
+    assert started.json()["data"]["draft"]["status"] == "running"
+
+    async def model_for(*_args: Any, **_kwargs: Any) -> Any:
+        return TestModel(), "user_byok"
+
+    await run_protocol_draft(
+        db_session,
+        kicked[0],
+        llm=RecordedLlm(draft={"review_title": "Walking after stroke"}),
+        sink=RecordingUsageSink(),
+        model_for=model_for,
+    )
+
+    draft = (await _get(db_session, project_id)).json()["data"]["draft"]
+    assert (draft["status"], draft["filled"], draft["input_text"]) == (
+        "done",
+        ["review_title"],
+        None,
+    )
+    page = (await _request(db_session, "GET", f"{project_id}/protocol")).json()["data"]
+    assert page["ai_fields"] == ["review_title"]
+    assert page["document"]["review_title"] == "Walking after stroke"
+
+
+@pytest_asyncio.fixture
+async def traced(
+    db_session: AsyncSession, capfire: CaptureLogfire
+) -> AsyncGenerator[AsyncClient, None]:
+    """The real app with the request tracing its lifespan installs, on the test database."""
+    del capfire  # requested first: the tracing below must report to it
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
+        sub=str(SEED.primary_profile),
+        email="test@example.com",
+        role="authenticated",
+        aal="aal1",
+    )
+    with instrument_api(app):
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            yield client
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_insert_the_database_refuses_shows_the_text_to_nobody(
+    traced: AsyncClient,
+    project_id: UUID,
+    kicked: list[UUID],
+    capfire: CaptureLogfire,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A CHECK refuses the row, so Postgres quotes it, text included, in its own error."""
+    caplog.set_level(logging.DEBUG)
+    add = ProtocolDraftRepository.add
+
+    async def refused(self: ProtocolDraftRepository, **values: Any) -> Any:
+        return await add(self, **{**values, "source": "not-a-source"})
+
+    monkeypatch.setattr(ProtocolDraftRepository, "add", refused)
+
+    with capture_logs() as logs:
+        response = await traced.post(
+            f"/api/v1/projects/{project_id}/protocol/draft", json={"text": _QUESTION}
+        )
+
+    assert response.status_code == 500, response.text
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans and kicked == []
+    assert _MARKER not in repr(spans) + repr(logs) + caplog.text + response.text
+    assert [entry for entry in logs if entry["event"] == "protocol_draft_insert_failed"]
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_second_start_answers_409_and_the_trace_has_neither_text(
+    traced: AsyncClient,
+    project_id: UUID,
+    kicked: list[UUID],
+    capfire: CaptureLogfire,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    path = f"/api/v1/projects/{project_id}/protocol/draft"
+
+    with capture_logs() as logs:
+        first = await traced.post(path, json={"text": _QUESTION})
+        second = await traced.post(path, json={"text": _QUESTION})
+
+    assert (first.status_code, second.status_code) == (202, 409), second.text
+    assert second.json()["error"]["code"] == "PROTOCOL_DRAFT_ACTIVE"
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans and len(kicked) == 1
+    assert _MARKER not in repr(spans) + repr(logs) + caplog.text + first.text + second.text

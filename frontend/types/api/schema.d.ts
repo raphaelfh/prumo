@@ -1383,6 +1383,30 @@ export interface paths {
         patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Draft
+         * @description Whether the caller can start a draft, the latest one, and their own unused text.
+         */
+        get: operations["read_protocol_draft_api_v1_projects__project_id__protocol_draft_get"];
+        put?: never;
+        /**
+         * Start Protocol Draft
+         * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
+         */
+        post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/versions": {
         parameters: {
             query?: never;
@@ -3993,6 +4017,23 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Response data */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolDraftState] */
+        ApiResponse_ProtocolDraftState_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolDraftState"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8571,6 +8612,65 @@ export interface components {
              */
             search_strategy: string;
             study_design?: components["schemas"]["StudyDesignRead"];
+        };
+        /**
+         * ProtocolDraftRead
+         * @description One AI draft of the protocol, as one caller sees it.
+         */
+        ProtocolDraftRead: {
+            /** Author Name */
+            author_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED") | null;
+            /** Filled */
+            filled: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Text */
+            input_text: string | null;
+            /** Mine */
+            mine: boolean;
+            /** Skipped */
+            skipped: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "idea" | "protocol";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "nothing" | "failed";
+            /** Version */
+            version: number | null;
+        };
+        /**
+         * ProtocolDraftStart
+         * @description The text to draft from: a question, an idea or a protocol.
+         */
+        ProtocolDraftStart: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * ProtocolDraftState
+         * @description Whether the caller can start a draft, the latest one, and their own unused text.
+         */
+        ProtocolDraftState: {
+            draft: components["schemas"]["ProtocolDraftRead"] | null;
+            /** Engine Problem */
+            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE") | null;
+            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. */
+            kept: components["schemas"]["ProtocolDraftRead"] | null;
         };
         /** ProtocolFieldChange */
         ProtocolFieldChange: {
@@ -15027,6 +15127,98 @@ export interface operations {
             };
             /** @description Unknown or invalid field, a repeated or unknown keep, or a NUL character */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_draft_api_v1_projects__project_id__protocol_draft_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolDraftState_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_protocol_draft_api_v1_projects__project_id__protocol_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolDraftStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolDraftState_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description text is empty, too long or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The background queue is unavailable; no draft is running */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

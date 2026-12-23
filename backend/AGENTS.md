@@ -143,6 +143,12 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+- **A protocol draft** is started only through `protocol_draft_service.start_draft`
+  and run only by `protocol_draft_runner`; which fields it may fill is
+  `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
+- **A request body that holds private text** → its route is listed in
+  `app/llm/observability.py` (`_PRIVATE_ROUTES`). Otherwise the request span records
+  the body, also when it is refused.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
   the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →

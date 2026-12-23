@@ -40,6 +40,7 @@ from app.api.v1.endpoints import (
     project_overview,
     project_protocol,
     project_templates,
+    protocol_draft,
     pubmed_import,
     quality_summary,
     reporting_methods,
@@ -187,6 +188,12 @@ api_router.include_router(
 
 api_router.include_router(
     project_protocol.router,
+    prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    protocol_draft.router,
     prefix="/projects",
     tags=["projects"],
 )

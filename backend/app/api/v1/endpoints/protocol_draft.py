@@ -1,0 +1,89 @@
+"""The AI draft of the protocol, started and read by managers: auth, order and envelope.
+
+``protocol_draft_service`` starts (flush only) and reads; the start commits before the
+kick, so the worker finds the draft. The body is private: its values are kept out of the
+request trace (``app.llm.observability``).
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, status
+from fastapi.responses import JSONResponse
+
+from app.api.deps.scope import assert_ai_kickoff
+from app.api.deps.security import require_project_manager
+from app.api.responses import queue_unavailable_response
+from app.core.deps import DbSession
+from app.schemas.common import ApiResponse
+from app.schemas.protocol_draft import ProtocolDraftStart, ProtocolDraftState
+from app.services.protocol_draft_service import close_unqueued, draft_state, start_draft
+from app.utils.rate_limiter import limiter
+from app.worker.queue_health import QueueUnavailableError
+from app.worker.tasks.protocol_draft_tasks import kick_protocol_draft
+
+router = APIRouter()
+
+_FORBIDDEN = "Not a manager of the project, or no such project"
+
+
+@router.post(
+    "/{project_id}/protocol/draft",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ApiResponse[ProtocolDraftState],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": _FORBIDDEN},
+        status.HTTP_409_CONFLICT: {
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, "
+            "LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE)"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "text is empty, too long or invalid"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "The background queue is unavailable; no draft is running"
+        },
+    },
+)
+@limiter.limit("10/minute")
+async def start_protocol_draft(
+    project_id: UUID,
+    body: ProtocolDraftStart,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> JSONResponse | ApiResponse[ProtocolDraftState]:
+    """Keep the text as a draft and queue the run that fills the empty protocol fields."""
+    trace_id = getattr(request.state, "trace_id", None)
+    engine = await assert_ai_kickoff(
+        db, project_id=project_id, current_user_sub=manager, role="manager"
+    )
+    try:
+        draft_id = await start_draft(db, project_id, user_id=manager, text=body.text, engine=engine)
+    except QueueUnavailableError:
+        return queue_unavailable_response(str(trace_id))
+    await db.commit()
+    if not kick_protocol_draft(draft_id):
+        await close_unqueued(db, project_id, draft_id)
+        await db.commit()
+        return queue_unavailable_response(str(trace_id))
+    state = await draft_state(db, project_id, user_id=manager)
+    return ApiResponse.success(state, trace_id=trace_id)
+
+
+@router.get(
+    "/{project_id}/protocol/draft",
+    response_model=ApiResponse[ProtocolDraftState],
+    responses={status.HTTP_403_FORBIDDEN: {"description": _FORBIDDEN}},
+)
+@limiter.limit("120/minute")
+async def read_protocol_draft(
+    project_id: UUID,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolDraftState]:
+    """Whether the caller can start a draft, the latest one, and their own unused text."""
+    state = await draft_state(db, project_id, user_id=manager)
+    return ApiResponse.success(state, trace_id=getattr(request.state, "trace_id", None))
