@@ -64,6 +64,7 @@ const tint = (fg: Rgb, bg: Rgb, alpha: number): Rgb =>
 
 const themes: Record<string, Theme> = {light: parseBlock(':root'), dark: parseBlock('.dark')};
 const STATUS = ["destructive", "warning", "info", "success"] as const;
+const PICO = ['population', 'index', 'comparator', 'outcomes'] as const;
 
 /**
  * Fills that predate this gate and still sit under 4.5:1 with their
@@ -91,6 +92,13 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
 
   it('primary-foreground on primary is >= 4.5:1', () => {
     expect(ratio(t['primary-foreground'], t.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(PICO)('the %s chip letter is >= 4.5:1 on its own 10%% fill, on every surface it is drawn on', (element) => {
+    const ink = t[`pico-${element}`];
+    for (const surface of ['background', 'card', 'popover', 'muted']) {
+      expect(ratio(ink, tint(ink, t[surface], 0.1)), surface).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   describe.each(STATUS)('%s', (s) => {
