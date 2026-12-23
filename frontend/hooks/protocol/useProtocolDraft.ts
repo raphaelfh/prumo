@@ -45,8 +45,11 @@ async function readDraft(
   queryClient: QueryClient,
   projectId: string,
   userId: string | undefined,
+  signal: AbortSignal,
 ): Promise<ProtocolDraftState> {
   const result = await forThisAccount(fetchDraft(projectId));
+  // Cancelled by a start: what it says was true before it.
+  signal.throwIfAborted();
   if (!result.ok) throw result.error;
   followState(queryClient, projectId, userId, result.data);
   return result.data;
@@ -55,7 +58,7 @@ async function readDraft(
 /** The read's options, the same for the page's poll and for the look after a POST went wrong. */
 const readOptions = (queryClient: QueryClient, projectId: string, userId: string | undefined) => ({
   queryKey: protocolKeys.draft(projectId),
-  queryFn: () => readDraft(queryClient, projectId, userId),
+  queryFn: ({signal}: {signal: AbortSignal}) => readDraft(queryClient, projectId, userId, signal),
   staleTime: 0,
   // Offline, it fails and says so, instead of waiting in silence.
   networkMode: 'always' as const,

@@ -507,6 +507,32 @@ describe('where the focus goes when the wait ends', () => {
 });
 
 describe('small truths', () => {
+  it('a state read cancelled by a start is not followed: the old failed text does not come back', async () => {
+    const view = mountDraft({state: {draft: failedDraft('Old text')}, prepare: (f) => (f.failReads = true)});
+    await typeIn('Mine');
+    view.fake.failReads = false;
+    await act(() => view.reread());
+    // A read answers with what was true before the start, after the start was answered.
+    let release = () => {};
+    const before = view.fake.state;
+    let asked = false;
+    server.use(
+      http.get('*/api/v1/projects/p1/protocol/draft', async () => {
+        asked = true;
+        await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json({ok: true, data: before});
+      }, {once: true}),
+    );
+    act(() => void view.reread());
+    await waitFor(() => expect(asked).toBe(true));
+    await userEvent.click(draftButton());
+    expect(await screen.findByText(WAIT)).toBeInTheDocument();
+    release();
+    await pause();
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.getByText(WAIT)).toBeInTheDocument();
+  });
+
   it('a 409 the re-read does not explain says the draft did not start', async () => {
     mountDraft({prepare: (f) => (f.post = {status: 409})});
     await send();
