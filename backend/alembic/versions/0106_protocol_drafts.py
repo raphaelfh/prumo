@@ -1,0 +1,129 @@
+"""Create ``protocol_drafts``: one row per AI draft of a project's protocol.
+
+The row keeps the text the person sent, the engine and prompt it ran with and what came
+of it (constitution IX). A project has at most one unfinished draft
+(``uq_protocol_drafts_one_open``).
+
+Backend-only table with the 0079 posture: RLS enabled, a single ``deny_all`` policy and
+every privilege revoked from ``authenticated`` / ``anon``. The text is private to its
+author, and only the API decides who reads it.
+
+``ai_usage_ledger.pass_kind`` accepts ``draft``: the CHECK is dropped and re-added
+``NOT VALID`` then validated (short lock), as in 0099. The downgrade deletes the
+``draft`` ledger rows BEFORE narrowing the CHECK, then drops the table.
+
+Revision ID: 0106_protocol_drafts
+Revises: 0105_protocol_versions
+Create Date: 2026-12-22
+"""
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+
+from alembic import op
+
+revision = "0106_protocol_drafts"
+down_revision = "0105_protocol_versions"
+branch_labels = None
+depends_on = None
+
+_PASS_WIDE = "pass_kind IN ('extract', 'identify', 'verify', 'entailment', 'screen', 'draft')"
+_PASS_NARROW = "pass_kind IN ('extract', 'identify', 'verify', 'entailment', 'screen')"
+
+
+def _pass_kind(expression: str) -> None:
+    # Raw DDL names the full constraint (``ck_<table>_<name>``). NOT VALID then VALIDATE
+    # keeps the ACCESS EXCLUSIVE lock to the swap: the scan runs under a weaker lock.
+    op.execute("ALTER TABLE public.ai_usage_ledger DROP CONSTRAINT ck_ai_usage_ledger_pass_kind")
+    op.execute(
+        "ALTER TABLE public.ai_usage_ledger ADD CONSTRAINT ck_ai_usage_ledger_pass_kind "
+        f"CHECK ({expression}) NOT VALID"
+    )
+    op.execute(
+        "ALTER TABLE public.ai_usage_ledger VALIDATE CONSTRAINT ck_ai_usage_ledger_pass_kind"
+    )
+
+
+def upgrade() -> None:
+    op.create_table(
+        "protocol_drafts",
+        sa.Column("id", PG_UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "project_id",
+            PG_UUID(as_uuid=True),
+            sa.ForeignKey(
+                "public.projects.id", ondelete="CASCADE", name="protocol_drafts_project_id_fkey"
+            ),
+            nullable=False,
+        ),
+        sa.Column(
+            "created_by",
+            PG_UUID(as_uuid=True),
+            sa.ForeignKey(
+                "public.profiles.id", ondelete="RESTRICT", name="protocol_drafts_created_by_fkey"
+            ),
+            nullable=False,
+        ),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("clock_timestamp()"),
+        ),
+        sa.Column("source", sa.Text(), nullable=False),
+        sa.Column("input_text", sa.Text(), nullable=False),
+        sa.Column("engine", JSONB(), nullable=False),
+        sa.Column("prompt", JSONB(), nullable=False),
+        sa.Column("seen_version", sa.Integer(), nullable=False),
+        sa.Column("deadline", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("claimed_at", sa.DateTime(timezone=True)),
+        sa.Column("finished_at", sa.DateTime(timezone=True)),
+        sa.Column("outcome", sa.Text()),
+        sa.Column("error_code", sa.Text()),
+        sa.Column("filled", ARRAY(sa.Text()), nullable=False, server_default=sa.text("'{}'")),
+        sa.Column("result", JSONB()),
+        sa.Column("generation_snapshot", JSONB()),
+        # SHORT names: the "ck" naming convention expands them to ck_protocol_drafts_<name>.
+        sa.CheckConstraint("source IN ('idea', 'protocol')", name="source"),
+        sa.CheckConstraint("char_length(input_text) BETWEEN 1 AND 60000", name="input_len"),
+        sa.CheckConstraint("outcome IN ('done', 'nothing', 'failed')", name="outcome"),
+        sa.CheckConstraint("(finished_at IS NULL) = (outcome IS NULL)", name="finished_shape"),
+        sa.CheckConstraint(
+            "(outcome IS NOT DISTINCT FROM 'failed') = (error_code IS NOT NULL)",
+            name="error_shape",
+        ),
+        sa.CheckConstraint(
+            "outcome IS NULL OR outcome = 'failed' "
+            "OR (result IS NOT NULL AND generation_snapshot IS NOT NULL)",
+            name="trace_shape",
+        ),
+        schema="public",
+    )
+    op.create_index(
+        "uq_protocol_drafts_one_open",
+        "protocol_drafts",
+        ["project_id"],
+        unique=True,
+        schema="public",
+        postgresql_where=sa.text("finished_at IS NULL"),
+    )
+    op.create_index(
+        "ix_protocol_drafts_project_created",
+        "protocol_drafts",
+        ["project_id", "created_at"],
+        schema="public",
+    )
+    op.create_index(
+        "ix_protocol_drafts_created_by", "protocol_drafts", ["created_by"], schema="public"
+    )
+    op.execute('ALTER TABLE "public"."protocol_drafts" ENABLE ROW LEVEL SECURITY;')
+    op.execute('CREATE POLICY "deny_all" ON "public"."protocol_drafts" FOR ALL USING (false);')
+    op.execute('REVOKE ALL ON "public"."protocol_drafts" FROM "authenticated", "anon";')
+    _pass_kind(_PASS_WIDE)
+
+
+def downgrade() -> None:
+    op.execute("DELETE FROM public.ai_usage_ledger WHERE pass_kind = 'draft'")
+    _pass_kind(_PASS_NARROW)
+    op.drop_table("protocol_drafts", schema="public")

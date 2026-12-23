@@ -51,6 +51,7 @@ async def worker_engine() -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(
         settings.async_database_url,
         echo=settings.DEBUG,
+        hide_parameters=True,  # as app/core/deps.py
         poolclass=NullPool,
         connect_args={
             "statement_cache_size": 0,  # Compatible with pgbouncer

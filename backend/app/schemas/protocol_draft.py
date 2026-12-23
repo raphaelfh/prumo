@@ -1,0 +1,63 @@
+"""Wire shapes of the AI draft of a protocol."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+
+DRAFT_MAX_CHARS = 60_000
+
+DraftErrorCode = Literal[
+    "MISSING_API_KEY",
+    "ENGINE_RETIRED",
+    "LLM_ENDPOINT_UNAVAILABLE",
+    "INVALID_OUTPUT",
+    "TIMEOUT",
+    "STOPPED",
+    "ACCESS_LOST",
+    "DRAFT_FAILED",
+]
+EngineProblem = Literal["MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"]
+
+
+def _without_nul(value: Any) -> Any:
+    # Text copied from a PDF often carries NULs, which Postgres cannot store.
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
+class ProtocolDraftStart(BaseModel):
+    """The text to draft from: a question, an idea or a protocol."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
+        BeforeValidator(_without_nul),
+    ]
+
+
+class ProtocolDraftRead(BaseModel):
+    """The project's latest AI draft."""
+
+    id: UUID
+    status: Literal["running", "done", "nothing", "failed"]
+    source: Literal["idea", "protocol"]
+    mine: bool
+    author_name: str | None
+    created_at: datetime
+    error_code: DraftErrorCode | None
+    version: int | None
+    filled: list[str]
+    skipped: list[str]
+    input_text: str | None
+
+
+class ProtocolDraftState(BaseModel):
+    """Whether the caller can start a draft, and the latest one."""
+
+    engine_problem: EngineProblem | None
+    draft: ProtocolDraftRead | None

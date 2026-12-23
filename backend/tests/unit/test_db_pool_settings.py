@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from app.core import deps
 from app.core.config import Settings, settings
+from app.worker._session import worker_engine
 from app.worker.celery_app import celery_app
 
 POOLER_CLIENT_CAP = 15
@@ -44,6 +45,16 @@ def test_engine_reads_the_pool_settings() -> None:
     assert pool.size() == settings.DB_POOL_SIZE  # type: ignore[attr-defined]
     assert pool._max_overflow == settings.DB_MAX_OVERFLOW  # type: ignore[attr-defined]
     assert pool._timeout == settings.DB_POOL_TIMEOUT  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_both_engines_hide_parameters() -> None:
+    """A bound value can be private text: no engine may print one in an error."""
+    async with worker_engine() as worker:
+        assert (deps.engine.sync_engine.hide_parameters, worker.sync_engine.hide_parameters) == (
+            True,
+            True,
+        )
 
 
 def test_inflight_cap_default_is_half_the_web_pool() -> None:
