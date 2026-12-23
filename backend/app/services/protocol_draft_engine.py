@@ -42,6 +42,11 @@ class DraftEngine:
     deployment_key: bool  # True: the run may use the deployment's key, and it counts
 
 
+def has_deployment_key(provider: str) -> bool:
+    """Whether the deployment pays for drafts on this provider."""
+    return provider == _PROVIDER and _deployment_key() is not None
+
+
 def _deployment_key() -> str | None:
     """The deployment's key for drafts; ``None`` when it has none or the limit is 0."""
     if settings.PROTOCOL_DRAFT_DAILY_LIMIT < 1:

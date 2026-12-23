@@ -45,7 +45,7 @@ test.afterEach(async () => {
  */
 async function draftRoute(page: Page) {
   const server = {
-    state: { engine_problem: null, limit_until: null, draft: null, kept: null } as State,
+    state: { engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
     posts: [] as Start[],
     /** The latest start's draft, ended as given. */
     end(over: Partial<Draft>) {

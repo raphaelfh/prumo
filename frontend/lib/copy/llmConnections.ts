@@ -29,6 +29,7 @@ export const llmConnections = {
     statusFailed: 'Failed',
     hostTag: 'host',
     globalKeyNote: 'prumo provides a key for this provider; add your own to run on it instead.',
+    draftKeyNote: 'prumo pays for AI drafts of a protocol on {{provider}}. Screening and extraction on it need a key of your own or of the project.',
     createSuccess: 'Connection added.',
     createError: 'Failed to add the connection',
     errorDetail: '{{error}}: {{reason}}',

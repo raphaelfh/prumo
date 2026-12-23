@@ -116,3 +116,8 @@ class ProviderRead(BaseModel):
     key_optional: bool
     scopes: list[str]
     global_key_available: bool
+    draft_key_available: bool = Field(
+        default=False,
+        description="The deployment has a key of this provider for AI drafts of a protocol, "
+        "and for nothing else.",
+    )

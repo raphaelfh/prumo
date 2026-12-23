@@ -8617,6 +8617,22 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftEngine
+         * @description What the caller's next draft runs on.
+         */
+        ProtocolDraftEngine: {
+            /**
+             * Daily Limit
+             * @description On the deployment's key: how many drafts one person may start in 24 hours. Null on a key of the caller's own or of the project.
+             */
+            daily_limit: number | null;
+            /**
+             * Model
+             * @description The model's name as people read it.
+             */
+            model: string;
+        };
+        /**
          * ProtocolDraftRead
          * @description One AI draft of the protocol, as one caller sees it.
          */
@@ -8696,11 +8712,13 @@ export interface components {
          */
         ProtocolDraftState: {
             draft: components["schemas"]["ProtocolDraftRead"] | null;
+            /** @description Null while a problem with the engine stops a draft. */
+            engine: components["schemas"]["ProtocolDraftEngine"] | null;
             /**
              * Engine Problem
-             * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free.
+             * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free. ``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's.
              */
-            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
+            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
             /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
             /**
@@ -9361,6 +9379,12 @@ export interface components {
             description: string;
             /** Docs Url */
             docs_url: string | null;
+            /**
+             * Draft Key Available
+             * @description The deployment has a key of this provider for AI drafts of a protocol, and for nothing else.
+             * @default false
+             */
+            draft_key_available: boolean;
             /** Global Key Available */
             global_key_available: boolean;
             /** Id */

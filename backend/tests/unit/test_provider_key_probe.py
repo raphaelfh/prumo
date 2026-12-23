@@ -29,8 +29,9 @@ def _client_returning(status_code: int, *, method: str) -> MagicMock:
         ("openai", "get", 200, ("ok", None)),
         ("openai", "get", 429, ("ok", None)),
         ("openai", "get", 401, ("failed", "unauthorized")),
-        ("anthropic", "post", 200, ("ok", None)),
-        ("anthropic", "post", 403, ("failed", "unauthorized")),
+        ("anthropic", "get", 200, ("ok", None)),
+        ("anthropic", "get", 401, ("failed", "unauthorized")),
+        ("anthropic", "get", 403, ("failed", "unauthorized")),
         ("google", "get", 400, ("failed", "unauthorized")),
         ("llama_cloud", "get", 500, ("failed", "http_500")),
         ("ollama", "post", 200, ("ok", None)),
@@ -61,6 +62,18 @@ async def test_key_travels_in_a_header_never_the_url() -> None:
     assert (
         "sk-secret" not in call.args[0] and call.kwargs["headers"]["x-goog-api-key"] == "sk-secret"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_claude_key_is_checked_without_naming_a_model() -> None:
+    """A probe that calls one model fails every key the day that model is retired."""
+    client = _client_returning(200, method="get")
+    with patch("httpx.AsyncClient", client):
+        await probe_hosted_key("anthropic", "sk-ant-secret")
+    call = client.return_value.__aenter__.return_value.get.call_args
+    assert call.args == ("https://api.anthropic.com/v1/models",)
+    assert call.kwargs["headers"]["x-api-key"] == "sk-ant-secret"
+    assert "json" not in call.kwargs
 
 
 @pytest.mark.parametrize("spec", REGISTRY, ids=lambda s: s.id)

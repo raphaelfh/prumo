@@ -68,9 +68,11 @@ class EngineRetiredError(AppError):
     handler serves the typed envelope — ``error.code = "LLM_ENGINE_RETIRED"``,
     HTTP 409 — instead of the bare ``HTTP_ERROR`` an HTTPException would
     hardcode; the worker classifies it by type into a friendly task code.
+    ``own``: it is the caller's own choice that is gone, not the project's.
     """
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, own: bool = False) -> None:
+        self.own = own
         super().__init__(code="LLM_ENGINE_RETIRED", message=message, status_code=409)
 
 
@@ -174,7 +176,8 @@ async def resolve_engine(db: AsyncSession, project_id: UUID, user_id: UUID) -> L
     if await user_row_is_retired(db, row):
         raise EngineRetiredError(
             f"Your engine for this project ({row.provider}:{row.model}) is no longer available. "
-            "Pick a new model."
+            "Pick a new model.",
+            own=True,
         )
     row_mode = row.mode if row.mode in ("fast", "verified") else "fast"
     return LlmTarget(

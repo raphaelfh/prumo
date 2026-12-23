@@ -1,6 +1,7 @@
 /** The start box: ask for a draft, wait for it, and every way it can be refused or end. */
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -11,6 +12,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
+import {server} from '@/test/mocks/server';
 
 import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
 
@@ -131,7 +133,6 @@ describe('the start box: asking for a draft', () => {
   it.each([
     ['MISSING_API_KEY', 'Drafting needs an AI engine.', 'Set one up', '/settings?tab=integrations'],
     ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
   ] as const)('%s: the button gives way to three ways on', async (problem, sentence, link, target) => {
     mountDraft({state: {engine_problem: problem}});
     expect(await screen.findByText(sentence)).toBeInTheDocument();
@@ -141,6 +142,42 @@ describe('the start box: asking for a draft', () => {
     expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
     expect(screen.queryByText('or fill it in yourself.')).toBeNull();
     expect(fillButton()).toBeEnabled();
+  });
+
+  it.each([
+    ['OWN_ENGINE_RETIRED', 'The AI engine you chose for this project is no longer available.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
+  ] as const)('%s: one click goes back to the project\'s engine, and a draft can start', async (problem, sentence) => {
+    const {fake} = mountDraft({state: {engine_problem: problem, engine: null}});
+    let cleared = 0;
+    server.use(
+      http.delete('*/api/v1/projects/p1/llm-engine/me', () => {
+        cleared += 1;
+        fake.state = draftState();
+        return HttpResponse.json({ok: true, data: {cleared: true}});
+      }),
+    );
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: "Use the project's engine"}));
+    expect(await screen.findByRole('button', {name: 'Draft my protocol'})).toBeEnabled();
+    expect(cleared).toBe(1);
+  });
+
+  it('a change of engine that fails says so, and can be tried again', async () => {
+    mountDraft({state: {engine_problem: 'OWN_ENGINE_RETIRED', engine: null}});
+    server.use(http.delete('*/api/v1/projects/p1/llm-engine/me', () => HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 500})));
+    await userEvent.click(await screen.findByRole('button', {name: "Use the project's engine"}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the engine. Try again.');
+    expect(screen.getByRole('button', {name: "Use the project's engine"})).toBeEnabled();
+  });
+
+  it.each([
+    [5, 'Drafts run on Claude Sonnet 5.6, paid by prumo: up to 5 a day for each person.'],
+    [null, 'Drafts run on Claude Sonnet 5.6.'],
+  ])('says what a draft runs on (limit %s)', async (daily_limit, sentence) => {
+    mountDraft({state: {engine: {model: 'Claude Sonnet 5.6', daily_limit}}});
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
   });
 
   it('Connect Claude adds connect=claude and keeps tab, section and protocolTab', async () => {
@@ -277,7 +314,7 @@ describe('the start box: a draft that gave nothing', () => {
   const ERROR_SENTENCES = [
     ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
     ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
     ['TIMEOUT', 'The AI took too long.'],
     ['STOPPED', 'The draft stopped before it finished.'],
     ['ACCESS_LOST', 'You were no longer a manager when the draft ended.'],

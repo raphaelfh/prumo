@@ -34,7 +34,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
 
-from app.core.config import ClaudeEffort
+from app.core.config import ClaudeEffort, settings
 
 if TYPE_CHECKING:
     import httpx
@@ -90,11 +90,11 @@ def is_custom_host(model: Model) -> bool:
     return model.system == "openai" and urlsplit(model.base_url or "").hostname != "api.openai.com"
 
 
-def without_sdk_retries(model: Model) -> Model:
-    """``model`` on a copy of its SDK client that sends each request once.
+def with_sdk_retries(model: Model, retries: int) -> Model:
+    """``model`` on a copy of its SDK client that re-sends a request ``retries`` times.
 
     The OpenAI and Anthropic clients otherwise re-send a failed or timed-out
-    request by themselves. Google's does not unless asked, so that model (and
+    request twice by themselves. Google's does not unless asked, so that model (and
     one with no SDK client) is returned as it is. The copy shares the original's
     HTTP client.
     """
@@ -102,7 +102,7 @@ def without_sdk_retries(model: Model) -> Model:
     if model.provider is None or not hasattr(client, "with_options"):
         return model
     option = "anthropic_client" if model.system == "anthropic" else "openai_client"
-    provider = type(model.provider)(**{option: client.with_options(max_retries=0)})
+    provider = type(model.provider)(**{option: client.with_options(max_retries=retries)})
     rebuild = cast("Callable[..., Model]", type(model))
     return rebuild(
         model.model_name, provider=provider, profile=model.profile, settings=model.settings
@@ -187,6 +187,24 @@ def reply_tokens(provider: str, model_name: str) -> int | None:
     return within_maximum(provider, model_name, _CLAUDE_REPLY_TOKENS)
 
 
+#: How long a newer Claude model may take over one reply: ``_CLAUDE_REPLY_TOKENS`` do
+#: not fit the default. With one re-send, five requests stay under the hour after which
+#: the queue would deliver a task that still runs a second time (celery_app).
+_CLAUDE_TIMEOUT_S = 300.0
+_CLAUDE_SDK_RETRIES = 1
+
+
+def timeout_for(provider: str, model_name: str) -> float:
+    """The seconds one request to this model may take when the call names none."""
+    newer = is_newer_claude(provider, model_name)
+    return _CLAUDE_TIMEOUT_S if newer else settings.LLM_TIMEOUT_SECONDS
+
+
+def sdk_retries_for(provider: str, model_name: str) -> int | None:
+    """How often the SDK may re-send a request to this model; ``None``: its own default."""
+    return _CLAUDE_SDK_RETRIES if is_newer_claude(provider, model_name) else None
+
+
 def build_anthropic(
     model_name: str, api_key: str, _base_url: str | None, output_mode: OutputMode
 ) -> Model:
@@ -267,18 +285,10 @@ async def probe_openai(client: httpx.AsyncClient, api_key: str) -> Outcome:
 
 
 async def probe_anthropic(client: httpx.AsyncClient, api_key: str) -> Outcome:
-    r = await client.post(
-        "https://api.anthropic.com/v1/messages",
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": "claude-3-haiku-20240307",
-            "max_tokens": 1,
-            "messages": [{"role": "user", "content": "hi"}],
-        },
+    # Names no model: once a model is retired, a probe that calls it fails every key.
+    r = await client.get(
+        "https://api.anthropic.com/v1/models",
+        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
         timeout=_TIMEOUT_S,
     )
     return _outcome(r.status_code, unauthorized=(401, 403))
