@@ -44,6 +44,11 @@ export function MoveMenu({
           tooltip={disabled ? false : label}
           disabled={disabled}
           size="icon-xs"
+          // The tooltip is for a pointer over the button or a keyboard on it, not for focus put there
+          // after a pointer move. Preventing the default keeps Radix from opening it on that focus.
+          onFocus={(event) => {
+            if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+          }}
           icon={<ArrowRightLeft strokeWidth={1.5} />}
         />
       </DropdownMenuTrigger>

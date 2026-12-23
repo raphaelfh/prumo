@@ -29,8 +29,8 @@ export interface CriterionAt {
   name: string;
 }
 
-/** The board's row: the field with its own controls around it. */
-type BoardRow = (at: CriterionAt, field: ReactNode) => ReactNode;
+/** The board's row: it draws the field, handing it the control that comes before Remove. */
+type BoardRow = (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => ReactNode;
 
 interface CriteriaFieldProps {
   doc: ProtocolDocumentApi;
@@ -69,7 +69,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
   // Room for the X, and on the board for Move to beside it (44px apart on a coarse pointer).
   const room = !column ? 'pr-8' : canEdit ? 'pr-14 [@media(pointer:coarse)]:pr-[5.5rem]' : '';
   const rowName = (index: number) => fillCopy(t('protocol', 'criterionName'), {n: index + 1, label: name});
-  const row = (criterion: string, index: number) => (
+  const row = (criterion: string, index: number, beforeRemove?: ReactNode) => (
     <div className="flex items-start gap-2">
       {word}
       <div className="relative min-w-0 flex-1">
@@ -85,6 +85,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
           onBlur={onBlur}
           onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
         />
+        {beforeRemove}
         {canEdit && (
           <IconButton
             label={fillCopy(t('protocol', 'removeCriterion'), {n: index + 1, label: name})}
@@ -99,7 +100,9 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
   );
   const rows = criteria.map((criterion, index) => (
     <Fragment key={index}>
-      {column ? column.row({fieldKey, index, text: criterion, name: rowName(index)}, row(criterion, index)) : row(criterion, index)}
+      {column
+        ? column.row({fieldKey, index, text: criterion, name: rowName(index)}, (beforeRemove) => row(criterion, index, beforeRemove))
+        : row(criterion, index)}
     </Fragment>
   ));
   const count = column ? listItems(value).length : 0;
@@ -143,6 +146,8 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
             aria-describedby={note}
             onChange={(event) => type(event.target.value)}
             onKeyDown={onKey}
+            // In a column cut by the pane's edge, focusing alone leaves the field half out of sight.
+            onFocus={(event) => column && event.currentTarget.scrollIntoView({block: 'nearest', inline: 'nearest'})}
             onBlur={(event) => {
               if (!leave(event)) return;
               onBlur();

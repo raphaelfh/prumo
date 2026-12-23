@@ -30,7 +30,6 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     // goTo is a new function every render; only a new request moves focus.
   }, [focusRequests]);
 
-
   // A field another view was asked for (useGoToField). Taken once: the entry is replaced, so that a
   // reload does not jump there again. Runs after the document's own ?section= effect, being the parent's.
   const location = useLocation();

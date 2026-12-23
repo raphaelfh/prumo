@@ -35,7 +35,7 @@ function Column({
 }: {
   doc: ProtocolDocumentApi;
   column: CriteriaColumn;
-  row: (at: CriterionAt, field: ReactNode) => ReactNode;
+  row: (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => ReactNode;
 }) {
   const headingId = useId();
   return (
@@ -56,11 +56,12 @@ function Column({
 export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
   const {can_edit: canEdit, labels, preview} = doc.ledger.read;
   // What the last move said, and what takes the focus after it. A new object each time.
-  const [after, setAfter] = useState<{message: string; focusId: string} | null>(null);
+  const [after, setAfter] = useState<{id: number; message: string; focusId?: string} | null>(null);
   useEffect(() => {
-    if (!after) return;
+    const focusId = after?.focusId;
+    if (!focusId) return;
     // A frame later: the effect runs while the menu that moved is still open, and holds the focus in.
-    const frame = requestAnimationFrame(() => document.getElementById(after.focusId)?.focus());
+    const frame = requestAnimationFrame(() => document.getElementById(focusId)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [after]);
 
@@ -71,17 +72,17 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
       toast.info(fillCopy(t('protocolBoard', 'alreadyThere'), {text: result.text, label: fieldLabel(result.already, labels)}));
       return false;
     }
-    setAfter({
+    setAfter((last) => ({
+      id: (last?.id ?? 0) + 1,
       message: fillCopy(t('protocolBoard', 'moved'), {text: result.text, label: fieldLabel(result.to, labels)}),
       focusId: moveButtonId(result.to, result.index),
-    });
+    }));
     return true;
   };
 
-  const row = ({fieldKey, index, text, name}: CriterionAt, field: ReactNode) =>
-    canEdit ? (
-      <div className="relative">
-        {field}
+  const row = ({fieldKey, index, text, name}: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) =>
+    field(
+      canEdit && (
         <div className="absolute right-7 top-1 flex [@media(pointer:coarse)]:right-12 [@media(pointer:coarse)]:top-0">
           <MoveMenu
             doc={doc}
@@ -92,9 +93,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
             onMove={(to) => move(fieldKey, index, to)}
           />
         </div>
-      </div>
-    ) : (
-      field
+      ),
     );
 
   return (
@@ -104,7 +103,8 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
       </div>
       {/* Explicit aria-live: the menu that hides the rest of the page while it closes leaves this one. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {after?.message}
+        {/* Keyed: the same sentence twice is still a change to announce. */}
+        <span key={after?.id}>{after?.message}</span>
       </p>
       <div
         role="region"
@@ -112,7 +112,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
         aria-label={t('protocolBoard', 'boardLabel')}
         className="relative min-h-0 flex-1 snap-x snap-proximity overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[42rem]/board:snap-none"
       >
-        <div className="grid min-h-full grid-flow-col auto-cols-[min(18rem,82%)] px-1 @[42rem]/board:auto-cols-[minmax(16rem,1fr)]">
+        <div className="grid min-h-full grid-flow-col auto-cols-[min(18rem,82%)] px-1 @[42rem]/board:auto-cols-[minmax(17rem,1fr)]">
           {CRITERIA_COLUMNS.map((column) => (
             <Column key={column.id} doc={doc} column={column} row={row} />
           ))}

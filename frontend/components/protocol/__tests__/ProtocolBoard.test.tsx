@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useNavigate} from 'react-router';
 import {toast} from 'sonner';
-import {describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -206,6 +206,71 @@ describe('ProtocolBoard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Moved “Adults” to Comparators: Include');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(moveButton('Comparators: Include 1')).toHaveFocus();
+  });
+
+  it('draws Move to… before Remove, and tabs in that order', async () => {
+    mount(POPULATION);
+    screen.getByDisplayValue('Stroke').focus();
+    await userEvent.tab();
+    expect(moveButton('Population: Include 2')).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Remove item 2 from Population: Include'})).toHaveFocus();
+  });
+
+  it('opens no tooltip on the focus a pointer move leaves', async () => {
+    mount(POPULATION);
+    await userEvent.click(moveButton('Population: Include 2'));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'Outcomes'}));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(moveButton('Outcomes: Include 1')).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  // jsdom cannot tell that focus moved by a keyboard menu is visible; that case is looked at in a browser.
+  it('opens the tooltip when the keyboard reaches the button', async () => {
+    mount(POPULATION);
+    screen.getByDisplayValue('Stroke').focus();
+    await userEvent.tab();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Move to…');
+  });
+
+  it('Escape in the menu gives the focus back to its button, and moves nothing', async () => {
+    const {edits} = mount(POPULATION);
+    moveButton('Population: Include 2').focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('menu');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(moveButton('Population: Include 2')).toHaveFocus());
+    expect(edits()).toEqual({});
+  });
+
+  it('announces the same sentence again when the same move is made twice', async () => {
+    mount(POPULATION);
+    const toOutcomes = async () => {
+      await userEvent.click(moveButton('Population: Include 2'));
+      await userEvent.click(await screen.findByRole('menuitem', {name: 'Outcomes'}));
+    };
+    await toOutcomes();
+    const first = screen.getByText('Moved “Stroke” to Outcomes: Include');
+    act(() => {
+      probe.doc?.form.setValue('picots.outcomes.inclusion', []);
+      probe.doc?.form.setValue('picots.population.inclusion', ['Adults', 'Stroke']);
+    });
+    await toOutcomes();
+    // A new node inside the live region: a screen reader says it again.
+    const second = screen.getByText('Moved “Stroke” to Outcomes: Include');
+    expect(second).not.toBe(first);
+    expect(screen.getByRole('status')).toContainElement(second);
+  });
+
+  it('scrolls an add row into view as it opens', async () => {
+    mount(POPULATION);
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrolled.mockRestore());
+    await userEvent.click(column('Setting').getByRole('button', {name: 'Add include criterion for Setting'}));
+    expect(scrolled.mock.contexts).toEqual([screen.getByRole('textbox', {name: 'Setting: Include'})]);
+    expect(scrolled).toHaveBeenCalledWith({block: 'nearest', inline: 'nearest'});
   });
 
   it('an exclusion moves to an exclusion list', async () => {
