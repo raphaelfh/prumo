@@ -34,6 +34,7 @@ from app.services.llm_connection_service import (
     LlmConnectionService,
     provider_reads,
 )
+from app.services.protocol_draft_engine import has_deployment_key
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -48,7 +49,11 @@ def _trace_id(request: Request) -> str | None:
 async def list_providers(
     request: Request, _user: UUID = Depends(get_current_user_sub)
 ) -> ApiResponse[list[ProviderRead]]:
-    return ApiResponse.success(provider_reads(), trace_id=_trace_id(request))
+    reads = [
+        read.model_copy(update={"draft_key_available": has_deployment_key(read.id)})
+        for read in provider_reads()
+    ]
+    return ApiResponse.success(reads, trace_id=_trace_id(request))
 
 
 @router.get("/connections", response_model=ApiResponse[list[LlmConnectionRead]])

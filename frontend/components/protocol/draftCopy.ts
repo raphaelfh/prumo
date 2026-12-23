@@ -19,6 +19,7 @@ type EngineBlock = Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>;
 const ENGINE = {
   MISSING_API_KEY: 'draftNoEngine',
   ENGINE_RETIRED: 'draftEngineRetired',
+  OWN_ENGINE_RETIRED: 'draftOwnEngineRetired',
   LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
 } as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
 
@@ -53,6 +54,11 @@ export function engineSentence({engine_problem: problem, limit_until: until}: En
   if (problem === null) return null;
   if (problem !== 'PROTOCOL_DRAFT_LIMIT') return t('protocolStart', ENGINE[problem]);
   return fillCopy(t('protocolStart', 'draftLimitReached'), {time: until ? formatLocalFrom(until) : ''});
+}
+
+/** What the next draft runs on, and the limit when prumo pays. */
+export function runsOnSentence({model, daily_limit: n}: NonNullable<ProtocolDraftState['engine']>): string {
+  return fillCopy(t('protocolStart', n === null ? 'draftRunsOn' : 'draftRunsOnPrumo'), {model, n: String(n)});
 }
 
 export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;

@@ -186,6 +186,7 @@ export function AiConnectionsSection() {
   const hasError = connections.isError || providers.isError;
   const retryBoth = () => { void connections.refetch(); void providers.refetch(); };
   const userProviders = (providers.data ?? []).filter((p) => p.scopes.includes('user'));
+  const paysDrafts = providers.data?.find((p) => p.draft_key_available && !p.global_key_available);
   const addButton = (
     <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={!providers.data || adding}>
       <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />{t('llmConnections', 'addButton')}
@@ -216,6 +217,11 @@ export function AiConnectionsSection() {
             <ConnectionRow key={row.id} row={row} provider={providers.data?.find((p) => p.id === row.provider)} />
           ))}
         </ul>
+      )}
+      {paysDrafts && (
+        <p className="px-2 text-[13px] text-muted-foreground">
+          {t('llmConnections', 'draftKeyNote').replace('{{provider}}', paysDrafts.label)}
+        </p>
       )}
       {adding ? (
         <AddForm providers={userProviders} onDone={() => setAdding(false)} />

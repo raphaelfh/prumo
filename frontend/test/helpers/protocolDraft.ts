@@ -29,6 +29,7 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
 
 export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraftState => ({
   engine_problem: null,
+  engine: {model: 'Claude Sonnet 5.6', daily_limit: 5},
   limit_until: null,
   draft: null,
   kept: null,

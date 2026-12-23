@@ -18,8 +18,10 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 from app.core.logging import configure_logging
-from app.llm.extractor import CallOptions, extract_structured
+from app.llm.adapters import sdk_retries_for, timeout_for
+from app.llm.extractor import DEFAULT_USAGE_LIMITS, CallOptions, extract_structured
 from app.llm.provider import build_model
+from app.worker.celery_app import celery_app
 
 HOST = "http://localhost:11434/v1"
 
@@ -128,6 +130,42 @@ async def test_by_default_the_sdk_retries_as_before(wire: list[dict[str, Any]], 
     assert len(wire) == today + 1
     await _fail(model)
     assert len(wire) == 2 * today + 1
+
+
+async def test_a_newer_claude_is_asked_again_only_once(wire: list[dict[str, Any]]):
+    model = _model("anthropic", "claude-sonnet-5-6")
+
+    await _fail(model)
+    assert len(wire) == 2
+    await _fail(model, CallOptions(sdk_retries=False))
+    assert len(wire) == 3
+
+
+@pytest.mark.parametrize(
+    ("provider", "name", "seconds"),
+    [
+        ("anthropic", "claude-sonnet-5-6", 300),
+        ("anthropic", "claude-haiku-4-5", 120),
+        ("openai", "gpt-5.6-luna", 120),
+    ],
+)
+def test_the_time_a_request_may_take(provider: str, name: str, seconds: float):
+    assert timeout_for(provider, name) == seconds
+
+
+def test_a_longer_time_the_deployment_sets_holds_for_every_model(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "LLM_TIMEOUT_SECONDS", 600.0)
+
+    assert timeout_for("anthropic", "claude-sonnet-5-6") == 600
+    assert timeout_for("openai", "gpt-5.6-luna") == 600
+
+
+def test_the_longest_single_claude_call_is_shorter_than_the_visibility_timeout():
+    name = ("anthropic", "claude-sonnet-5-6")
+    requests = DEFAULT_USAGE_LIMITS.request_limit or 0
+    longest = requests * (1 + (sdk_retries_for(*name) or 0)) * timeout_for(*name)
+
+    assert longest < celery_app.conf.broker_transport_options["visibility_timeout"]
 
 
 @pytest.fixture

@@ -7,10 +7,11 @@ import {Link, useSearchParams} from 'react-router';
 import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
+import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
@@ -51,12 +52,14 @@ const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
 
 const NOTE = 'text-[13px] text-muted-foreground';
 
-/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's. */
+/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's, and an
+ * own choice that is gone gives way to the project's engine on the spot. */
 const WAY_ON = {
   MISSING_API_KEY: 'draftSetUp',
   PROTOCOL_DRAFT_LIMIT: 'draftAddKey',
   ENGINE_RETIRED: 'draftChooseEngine',
-  LLM_ENDPOINT_UNAVAILABLE: 'draftChooseEngine',
+  OWN_ENGINE_RETIRED: 'draftUseProjectEngine',
+  LLM_ENDPOINT_UNAVAILABLE: 'draftUseProjectEngine',
 } as const satisfies Record<NonNullable<ProtocolDraftState['engine_problem']>, string>;
 
 interface NoEngineProps {
@@ -64,13 +67,29 @@ interface NoEngineProps {
   state: ProtocolDraftState;
   problem: keyof typeof WAY_ON;
   refused: boolean;
+  /** The engine is the project's again, and this block is about to go: focus moves to the text. */
+  onRepaired: () => void;
 }
 
 /** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
+function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProps) {
   const line = useRef<HTMLParagraphElement>(null);
   useRefusalFocus(line, refused);
   const [, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const clearMine = useClearMyEngine(projectId);
+  const wayOn = WAY_ON[problem];
+  const backToProjectEngine = () => {
+    // The button is disabled while it waits, and would drop the focus.
+    line.current?.focus();
+    clearMine.mutate(undefined, {
+      onSuccess: () => {
+        // Not from somebody who went elsewhere meanwhile.
+        if (document.activeElement === line.current) onRepaired();
+        void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
+      },
+    });
+  };
   // The connect dialog opens on this; every other part of the address stays. Replaced, not added:
   // Back would open the dialog again.
   const connect = () =>
@@ -88,15 +107,26 @@ function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
         {engineSentence(state)}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild size="sm">
-          <Link to={WAY_ON[problem] === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
-            {t('protocolStart', WAY_ON[problem])}
-          </Link>
-        </Button>
+        {wayOn === 'draftUseProjectEngine' ? (
+          <Button type="button" size="sm" disabled={clearMine.isPending} onClick={backToProjectEngine}>
+            {t('protocolStart', wayOn)}
+          </Button>
+        ) : (
+          <Button asChild size="sm">
+            <Link to={wayOn === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
+              {t('protocolStart', wayOn)}
+            </Link>
+          </Button>
+        )}
         <Button type="button" size="sm" variant="outline" onClick={connect}>
           {t('protocolStart', 'draftConnectClaude')}
         </Button>
       </div>
+      {clearMine.isError && (
+        <p role="alert" className="text-[13px] text-destructive">
+          {t('protocolStart', 'draftUseProjectEngineFailed')}
+        </p>
+      )}
     </div>
   );
 }
@@ -213,7 +243,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {refused}
         </p>
       )}
-      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} />}
+      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} onRepaired={() => form.setFocus('question')} />}
       <div className="flex flex-wrap items-center gap-2">
         {!engine && (
           <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>
@@ -224,6 +254,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {t('protocolStart', 'fillMyself')}
         </Button>
       </div>
+      {!engine && draft.data?.engine && <p className={NOTE}>{runsOnSentence(draft.data.engine)}</p>}
     </form>
   );
 }

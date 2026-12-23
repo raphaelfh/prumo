@@ -28,6 +28,7 @@ from app.core.config import settings
 from app.core.error_handler import AppError, NotFoundError
 from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
+from app.llm.catalog import find_entry
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import LatestDraft, ProtocolDraftRepository
@@ -36,6 +37,7 @@ from app.schemas.common import ApiErrorCode
 from app.schemas.protocol_draft import (
     DraftErrorCode,
     EngineProblem,
+    ProtocolDraftEngine,
     ProtocolDraftRead,
     ProtocolDraftState,
 )
@@ -156,25 +158,31 @@ async def start_draft(
     return draft.id
 
 
-async def _engine_problem(
+async def _engine(
     db: AsyncSession, project_id: UUID, user_id: UUID
-) -> tuple[EngineProblem | None, datetime | None]:
-    """Why the caller cannot start a draft now, and until when if only time helps."""
+) -> tuple[ProtocolDraftEngine | None, EngineProblem | None, datetime | None]:
+    """What the caller's next draft runs on, why it cannot start now, and until when if
+    only time helps."""
     try:
         engine = await draft_engine(db, project_id=project_id, user_id=user_id)
     except MissingCredentialError:
-        return "MISSING_API_KEY", None
-    except EngineRetiredError:
-        return "ENGINE_RETIRED", None
+        return None, "MISSING_API_KEY", None
+    except EngineRetiredError as gone:
+        return None, "OWN_ENGINE_RETIRED" if gone.own else "ENGINE_RETIRED", None
     except ConnectionUnavailableError:
-        return "LLM_ENDPOINT_UNAVAILABLE", None
+        return None, "LLM_ENDPOINT_UNAVAILABLE", None
+    entry = find_entry(engine.target.provider, engine.target.model)
+    shown = ProtocolDraftEngine(
+        model=entry.label if entry else engine.target.model,
+        daily_limit=settings.PROTOCOL_DRAFT_DAILY_LIMIT if engine.deployment_key else None,
+    )
     if engine.deployment_key:
         until = await ProtocolDraftUseRepository(db).full_until(
             user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT
         )
         if until is not None:
-            return "PROTOCOL_DRAFT_LIMIT", until
-    return None, None
+            return shown, "PROTOCOL_DRAFT_LIMIT", until
+    return shown, None, None
 
 
 def _status(found: LatestDraft) -> tuple[str, DraftErrorCode | str | None]:
@@ -250,8 +258,10 @@ async def draft_state(
         asked = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
         if asked is not None:
             kept = await _read(db, project_id, asked, user_id)
-    problem, until = await _engine_problem(db, project_id, user_id)
-    return ProtocolDraftState(engine_problem=problem, limit_until=until, draft=draft, kept=kept)
+    engine, problem, until = await _engine(db, project_id, user_id)
+    return ProtocolDraftState(
+        engine_problem=problem, engine=engine, limit_until=until, draft=draft, kept=kept
+    )
 
 
 async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> None:

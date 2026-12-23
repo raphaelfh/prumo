@@ -684,10 +684,11 @@ async def test_a_running_draft_stays_visible_after_a_colleague_saves(
     [
         (MissingCredentialError("openai"), "MISSING_API_KEY"),
         (EngineRetiredError("gone"), "ENGINE_RETIRED"),
+        (EngineRetiredError("gone", own=True), "OWN_ENGINE_RETIRED"),
         (ConnectionUnavailableError("gone"), "LLM_ENDPOINT_UNAVAILABLE"),
         (None, None),
     ],
-    ids=["key", "retired", "connection", "ready"],
+    ids=["key", "retired", "own_retired", "connection", "ready"],
 )
 async def test_the_state_names_the_engine_problem_of_this_caller(
     db_session: AsyncSession,

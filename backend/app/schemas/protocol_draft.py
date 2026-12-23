@@ -23,7 +23,11 @@ DraftErrorCode = Literal[
 DraftOutcome = Literal["done", "nothing", "failed"]
 SkipReason = Literal["too_long", "invalid", "not_in_text"]
 EngineProblem = Literal[
-    "MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE", "PROTOCOL_DRAFT_LIMIT"
+    "MISSING_API_KEY",
+    "ENGINE_RETIRED",
+    "OWN_ENGINE_RETIRED",
+    "LLM_ENDPOINT_UNAVAILABLE",
+    "PROTOCOL_DRAFT_LIMIT",
 ]
 
 
@@ -76,12 +80,26 @@ class ProtocolDraftRead(BaseModel):
     input_text: str | None
 
 
+class ProtocolDraftEngine(BaseModel):
+    """What the caller's next draft runs on."""
+
+    model: str = Field(description="The model's name as people read it.")
+    daily_limit: int | None = Field(
+        description="On the deployment's key: how many drafts one person may start in 24 "
+        "hours. Null on a key of the caller's own or of the project."
+    )
+
+
 class ProtocolDraftState(BaseModel):
     """Whether the caller can start a draft, the latest one, and their own unused text."""
 
     engine_problem: EngineProblem | None = Field(
         description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
-        "used all of theirs on the deployment's key; ``limit_until`` says when the next is free."
+        "used all of theirs on the deployment's key; ``limit_until`` says when the next is free. "
+        "``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's."
+    )
+    engine: ProtocolDraftEngine | None = Field(
+        description="Null while a problem with the engine stops a draft."
     )
     limit_until: datetime | None = Field(description="Set only with ``PROTOCOL_DRAFT_LIMIT``.")
     draft: ProtocolDraftRead | None

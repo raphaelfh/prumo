@@ -98,6 +98,7 @@ async def test_providers_payload_has_exactly_the_spec_fields(
             "key_optional",
             "scopes",
             "global_key_available",
+            "draft_key_available",
         }
         for r in rows
     )
@@ -109,3 +110,22 @@ async def test_providers_payload_has_exactly_the_spec_fields(
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-global")
     rows = (await client_as_reviewer.get("/api/v1/me/providers")).json()["data"]
     assert {r["id"]: r for r in rows}["anthropic"]["global_key_available"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("limit", "offered"), [(5, True), (0, False)])
+async def test_the_providers_say_which_one_the_deployment_pays_drafts_on(
+    client_as_reviewer: AsyncClient, monkeypatch: pytest.MonkeyPatch, limit: int, offered: bool
+) -> None:
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_ANTHROPIC_API_KEY", "sk-ant-drafts")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", limit)
+
+    answer = await client_as_reviewer.get("/api/v1/me/providers")
+
+    assert "sk-ant-drafts" not in answer.text
+    rows = {r["id"]: r for r in answer.json()["data"]}
+    assert [id for id, r in rows.items() if r["draft_key_available"]] == (
+        ["anthropic"] if offered else []
+    )
+    assert rows["anthropic"]["global_key_available"] is False

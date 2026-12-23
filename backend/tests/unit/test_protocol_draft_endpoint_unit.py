@@ -43,7 +43,9 @@ _read = pd.read_protocol_draft.__wrapped__
 _MARKER = "PASTED-MARKER-7f3a"
 _ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 _BODY = ProtocolDraftStart(text="Does X help?", request_id=uuid4())
-_STATE = ProtocolDraftState(engine_problem=None, limit_until=None, draft=None, kept=None)
+_STATE = ProtocolDraftState(
+    engine_problem=None, engine=None, limit_until=None, draft=None, kept=None
+)
 
 
 @pytest.fixture

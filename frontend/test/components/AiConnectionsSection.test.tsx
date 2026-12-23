@@ -52,6 +52,16 @@ describe('AiConnectionsSection', () => {
     expect(screen.getByRole('button', {name: t('llmConnections', 'addButton')})).not.toBeDisabled();
   });
 
+  it('says, without a click, that prumo pays for protocol drafts on a provider', async () => {
+    vi.mocked(svc.fetchMyConnections).mockResolvedValue({ok: true, data: []});
+    vi.mocked(svc.fetchProviders).mockResolvedValue({
+      ok: true,
+      data: [{...OPENAI, id: 'anthropic', label: 'Anthropic', global_key_available: false, draft_key_available: true}] as never,
+    });
+    renderSection();
+    expect(await screen.findByText('prumo pays for AI drafts of a protocol on Anthropic. Screening and extraction on it need a key of your own or of the project.')).toBeInTheDocument();
+  });
+
   it('renders the load-error line with a retry that refetches', async () => {
     vi.mocked(svc.fetchMyConnections).mockResolvedValueOnce({ok: false, error: new Error('x')}).mockResolvedValue({ok: true, data: [ROW]});
     renderSection();

@@ -191,3 +191,20 @@ async def test_the_key_of_the_drafts_opens_nothing_else(
         db_session, project_id=pid, user_id=_USER, providers=["anthropic"]
     ) == {"anthropic": None}
     assert await _engine(db_session, pid) == DraftEngine(_CLAUDE, deployment_key=True)
+
+
+async def test_the_state_says_what_the_next_draft_runs_on(
+    db_session: AsyncSession, pid: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_ANTHROPIC_API_KEY", "sk-deployment")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 5)
+    label = getattr(find_entry("anthropic", _CLAUDE.model), "label", None)
+
+    async def shown() -> Any:
+        return (await protocol_draft_service.draft_state(db_session, pid, user_id=_USER)).engine
+
+    engine = await shown()
+    assert (engine.model, engine.daily_limit) == (label, 5)
+    await _own_key(db_session, pid, "user", "anthropic")
+    engine = await shown()
+    assert (engine.model, engine.daily_limit) == (label, None)
