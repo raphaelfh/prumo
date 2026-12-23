@@ -6,6 +6,7 @@ import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
 import {z} from 'zod';
 
+import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
@@ -297,6 +298,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
             {endedSentence(ended, !engine)}
           </p>
         )}
+        <AlreadyDrafted projectId={projectId} state={draft.data} takeFocus={start.isSuccess} className="text-[13px] text-foreground" />
         {waiting ? (
           <Waiting
             doc={doc}

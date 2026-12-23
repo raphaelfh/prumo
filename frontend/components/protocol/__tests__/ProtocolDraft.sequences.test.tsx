@@ -25,6 +25,7 @@ const NOT_STARTED = 'Could not start the draft. Your text is kept.';
 const TOOK_LONG = 'The AI took too long. Your text is kept. You can start over.';
 const SOMEONE = 'Someone started this protocol while you were writing. Your text is kept.';
 const RUNNING = 'The AI is drafting the empty fields. What you fill in stays.';
+const ALREADY = 'This text was already drafted. See Versions.';
 const DONE = /^Drafted with AI: 2 fields/;
 const realSetItem = localStorage.setItem;
 const storage = (setItem: Storage['setItem']) => Object.defineProperty(localStorage, 'setItem', {value: setItem, configurable: true, writable: true});
@@ -177,6 +178,8 @@ describe('one request id per text', () => {
     await userEvent.click(await again());
     await waitFor(() => expect(startTextOf('p1')).toBe(''));
     expect(screen.queryByRole('button', {name: 'Dismiss'})).toBeNull();
+    const said = await screen.findByText(ALREADY);
+    await waitFor(() => expect(said).toHaveFocus());
     // The click is answered: a colleague's later draft does not take the focus from where I type.
     const question = screen.getByLabelText('Review question');
     act(() => question.focus());
@@ -184,6 +187,21 @@ describe('one request id per text', () => {
     await act(() => view.reread());
     await screen.findByText(RUNNING);
     expect(question).toHaveFocus();
+    expect(screen.queryByText(ALREADY)).toBeNull();
+  });
+
+  it('the same from the empty page: says so with the focus, until I type', async () => {
+    const view = mountDraft();
+    await lost(view);
+    const [{request_id}] = view.fake.posts;
+    view.fake.state = draftState({kept: aDraft({request_id, status: 'done', version: 2})});
+    await userEvent.click(draftButton());
+    const said = await screen.findByText(ALREADY);
+    await waitFor(() => expect(said).toHaveFocus());
+    expect(await box()).toHaveValue('');
+    await userEvent.type(await box(), 'N');
+    expect(screen.queryByText(ALREADY)).toBeNull();
+    expect(await box()).toHaveFocus();
   });
 
   it('after a 409 the same text keeps its id, a changed one gets its own, and the first is still known', async () => {

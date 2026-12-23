@@ -74,6 +74,20 @@ interface SentText {
   id: string;
 }
 
+/** Counts the accounts this page has been under: raised with every clearing of what one typed. */
+let account = 0;
+
+/** An answer that arrived after the account changed: it is nobody's, and nothing is said about it. */
+export class AccountChanged extends Error {}
+
+/** `answer`, unless the account has changed since it was asked for: then it rejects. */
+export async function forThisAccount<T>(answer: Promise<T>): Promise<T> {
+  const asked = account;
+  const value = await answer;
+  if (account !== asked) throw new AccountChanged();
+  return value;
+}
+
 interface StartTextState {
   /** The text by project id; a project with no entry has none. */
   texts: Record<string, string>;
@@ -118,6 +132,7 @@ export const startTextOf = (projectId: string): string => useStartTextStore.getS
 export const keepStartText = (projectId: string, text: string): void => useStartTextStore.getState().set(projectId, text);
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
+  account += 1;
   useStartTextStore.setState({texts: {}, returned: {}, sent: {}});
 };
 

@@ -9,6 +9,7 @@ import type {ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {fetchDraft, startDraft, type ProtocolDraft, type ProtocolDraftState} from '@/services/protocolDraftService';
 import {
+  forThisAccount,
   gaveNothing,
   requestIdOf,
   settleDrafts,
@@ -40,23 +41,21 @@ function followState(queryClient: QueryClient, projectId: string, userId: string
   }
 }
 
-/** One state read. Cancelled meanwhile (another account, the page gone), nothing follows from it. */
 async function readDraft(
   queryClient: QueryClient,
   projectId: string,
   userId: string | undefined,
-  signal: AbortSignal,
 ): Promise<ProtocolDraftState> {
-  const result = await fetchDraft(projectId);
+  const result = await forThisAccount(fetchDraft(projectId));
   if (!result.ok) throw result.error;
-  if (!signal.aborted) followState(queryClient, projectId, userId, result.data);
+  followState(queryClient, projectId, userId, result.data);
   return result.data;
 }
 
 /** The read's options, the same for the page's poll and for the look after a POST went wrong. */
 const readOptions = (queryClient: QueryClient, projectId: string, userId: string | undefined) => ({
   queryKey: protocolKeys.draft(projectId),
-  queryFn: ({signal}: {signal: AbortSignal}) => readDraft(queryClient, projectId, userId, signal),
+  queryFn: () => readDraft(queryClient, projectId, userId),
   staleTime: 0,
   // Offline, it fails and says so, instead of waiting in silence.
   networkMode: 'always' as const,
@@ -93,9 +92,9 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
   const {queryKey} = options;
   const text = startTextOf(projectId);
   const id = requestIdOf(projectId, text);
-  const result = await startDraft(projectId, {text, request_id: id});
+  const result = await forThisAccount(startDraft(projectId, {text, request_id: id}));
   // A read already on its way would put the old state back.
-  await queryClient.cancelQueries({queryKey});
+  await forThisAccount(queryClient.cancelQueries({queryKey}));
   if (result.ok) {
     followState(queryClient, projectId, userId, result.data);
     queryClient.setQueryData(queryKey, result.data);
@@ -105,7 +104,7 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
   const look = status === 0 || status === 408 || status === 409 || status >= 500;
   if (!look) throw new DraftRefused(status === 429 ? 'tooMany' : 'notStarted', id);
   // The draft may exist, or another one does: look before saying anything.
-  const state = await queryClient.fetchQuery(options).catch(() => null);
+  const state = await forThisAccount(queryClient.fetchQuery(options).catch(() => null));
   if ([state?.draft, state?.kept].some((draft) => draft?.request_id === id)) return state;
   if (status === 409 && state?.draft?.status === 'running') throw new DraftRefused(null, id);
   throw new DraftRefused((status === 409 && state?.engine_problem) || 'notStarted', id);

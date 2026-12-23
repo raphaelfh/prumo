@@ -3,6 +3,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 import {get, useFormState, useWatch} from 'react-hook-form';
 import {toast} from 'sonner';
 
+import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {ClashSides} from '@/components/protocol/ChangeList';
 import {DRAFT_LIMIT, endedSentence, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
@@ -185,7 +186,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
         if (answer?.draft?.status === 'running') return;
         // Already over: no wait line comes, so nothing later may take the focus.
         setWantsFocus(false);
-        focusVersionsControl();
+        if (answer?.kept?.status !== 'done') focusVersionsControl();
       },
       onError: (error) => {
         setWantsFocus(false);
@@ -218,6 +219,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
         </div>
       )}
       {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} onCheckAgain={checkAgain} />}
+      <AlreadyDrafted projectId={doc.projectId} state={data} takeFocus={start.isSuccess} className={LINE} />
       {keptText !== '' && (
         <KeptText
           doc={doc}

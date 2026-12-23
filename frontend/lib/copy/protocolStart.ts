@@ -32,6 +32,7 @@ export const protocolStart = {
     draftCheckFailed: 'Could not check for a running draft. Your text is kept.',
     draftCheckAgain: 'Check again',
     draftUnread: 'The draft is in, but the page could not read it.',
+    draftAlready: 'This text was already drafted. See Versions.',
     draftTooMany: 'Too many requests. Wait a minute and try again.',
     draftNotStarted: 'Could not start the draft. Your text is kept.',
     draftTimeout: 'The AI took too long.',
