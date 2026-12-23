@@ -12,12 +12,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps.scope import assert_ai_kickoff
 from app.api.deps.security import require_project_manager
 from app.api.responses import queue_unavailable_response
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.protocol_draft import ProtocolDraftStart, ProtocolDraftState
+from app.services.protocol_draft_engine import draft_engine
 from app.services.protocol_draft_service import close_unqueued, draft_state, start_draft
 from app.utils.rate_limiter import limiter
 from app.worker.queue_health import QueueUnavailableError
@@ -41,6 +41,11 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "text is empty, too long or invalid"
         },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "The caller used all their drafts on the deployment's key "
+            "(PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or "
+            "sent too many requests in a minute"
+        },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "The background queue is unavailable. A draft this request "
             "stored is closed, unless a worker had already taken it: read the state"
@@ -60,9 +65,7 @@ async def start_protocol_draft(
     The same ``request_id`` again answers with the draft it already made.
     """
     trace_id = getattr(request.state, "trace_id", None)
-    engine = await assert_ai_kickoff(
-        db, project_id=project_id, current_user_sub=manager, role="manager"
-    )
+    engine = await draft_engine(db, project_id=project_id, user_id=manager)
     try:
         draft_id = await start_draft(
             db,

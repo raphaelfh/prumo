@@ -1,4 +1,5 @@
-"""``protocol_drafts`` (migration 0106): checked shapes, one open draft, one per request, cascade, API-only.
+"""``protocol_drafts`` and ``protocol_draft_uses`` (migration 0106): checked shapes, one open
+draft, one per request, cascades, API-only.
 
 Every statement is raw SQL on purpose: the table is the contract, not the model.
 """
@@ -164,3 +165,56 @@ async def test_a_client_role_reads_nothing(db_session: AsyncSession, role: str) 
         async with db_session.begin_nested():
             await db_session.execute(text(f"SET LOCAL ROLE {role}"))
             await db_session.execute(text(f"SELECT count(*) FROM {_TABLE}"))
+
+
+async def _use(db: AsyncSession, user_id: UUID) -> None:
+    await db.execute(
+        text("INSERT INTO public.protocol_draft_uses (draft_id, user_id) VALUES (:d, :u)"),
+        {"d": str(uuid4()), "u": str(user_id)},
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["authenticated", "anon"])
+async def test_a_client_role_reads_no_uses(db_session: AsyncSession, role: str) -> None:
+    with pytest.raises(DBAPIError, match="permission denied for table protocol_draft_uses"):
+        async with db_session.begin_nested():
+            await db_session.execute(text(f"SET LOCAL ROLE {role}"))
+            await db_session.execute(text("SELECT count(*) FROM public.protocol_draft_uses"))
+
+
+@pytest.mark.asyncio
+async def test_deleting_the_person_removes_their_uses(db_session: AsyncSession) -> None:
+    person = uuid4()
+    email = f"{person}@integration-test.prumo.local"
+    for statement in (
+        "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES (:id, :email, "
+        "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+        "INSERT INTO public.profiles (id, email, full_name) VALUES (:id, :email, 'Gone soon') "
+        "ON CONFLICT (id) DO NOTHING",
+    ):
+        await db_session.execute(text(statement), {"id": str(person), "email": email})
+    await _use(db_session, person)
+
+    await db_session.execute(
+        text("DELETE FROM public.profiles WHERE id = :id"), {"id": str(person)}
+    )
+
+    left = await db_session.scalar(
+        text("SELECT count(*) FROM public.protocol_draft_uses WHERE user_id = :id"),
+        {"id": str(person)},
+    )
+    assert left == 0
+
+
+@pytest.mark.asyncio
+async def test_a_draft_may_not_use_the_deployment_key_unless_its_row_says_so(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    await _insert(db_session, project_id)
+
+    stored = await db_session.scalar(
+        text(f"SELECT deployment_key FROM {_TABLE} WHERE project_id = :p"), {"p": str(project_id)}
+    )
+    assert stored is False

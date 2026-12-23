@@ -229,6 +229,13 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "openai"
     LLM_DEFAULT_MODEL: str = "gpt-5.6-luna"
     LLM_TIMEOUT_SECONDS: float = 120.0
+    # A protocol draft whose author has no key for their engine runs on this Claude
+    # model with ANTHROPIC_API_KEY, never on another key of the deployment
+    # (app.services.protocol_draft_engine; the model must be in the catalogue).
+    PROTOCOL_DRAFT_MODEL: str = "claude-opus-5-6"
+    # How many such drafts one person may start in any 24 hours, over all their
+    # projects. 0: drafts never use the deployment's key.
+    PROTOCOL_DRAFT_DAILY_LIMIT: int = Field(default=10, ge=0)
     # Token budget for the per-run block-markdown assembly window (A1). A paper
     # under this budget is sent in full; above it the assembler drops whole
     # low-priority sections (IMRaD ranking) and logs AssemblyInfo.truncated.

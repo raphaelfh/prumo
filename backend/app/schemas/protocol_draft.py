@@ -22,7 +22,9 @@ DraftErrorCode = Literal[
 ]
 DraftOutcome = Literal["done", "nothing", "failed"]
 SkipReason = Literal["too_long", "invalid", "not_in_text"]
-EngineProblem = Literal["MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"]
+EngineProblem = Literal[
+    "MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE", "PROTOCOL_DRAFT_LIMIT"
+]
 
 
 def _without_nul(value: Any) -> Any:
@@ -77,7 +79,11 @@ class ProtocolDraftRead(BaseModel):
 class ProtocolDraftState(BaseModel):
     """Whether the caller can start a draft, the latest one, and their own unused text."""
 
-    engine_problem: EngineProblem | None
+    engine_problem: EngineProblem | None = Field(
+        description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
+        "used all of theirs on the deployment's key; ``limit_until`` says when the next is free."
+    )
+    limit_until: datetime | None = Field(description="Set only with ``PROTOCOL_DRAFT_LIMIT``.")
     draft: ProtocolDraftRead | None
     kept: ProtocolDraftRead | None = Field(
         description="The caller's own draft that gave back nothing, with its text, "

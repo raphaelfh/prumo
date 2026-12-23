@@ -144,7 +144,8 @@ guard that drifted or was never made.
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
-  and run only by `protocol_draft_runner`; which fields it may fill is
+  and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
+  `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
   `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
 - **What a trace records** → `app/llm/observability.py`, whose docstring states what
   is left out and what is not (AI prompts, log-line fields, headers). A log line's

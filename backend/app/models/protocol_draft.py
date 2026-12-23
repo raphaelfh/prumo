@@ -1,6 +1,6 @@
 """AI drafts of a project's protocol (migration 0106).
 
-Backend-only table: RLS deny-all, no PostgREST path. ``input_text`` is private to its
+Backend-only tables: RLS deny-all, no PostgREST path. ``input_text`` is private to its
 author and never reaches a log line or an error message.
 """
 
@@ -10,7 +10,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Text, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    false,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -46,6 +56,8 @@ class ProtocolDraft(Base, UUIDMixin):
     input_text: Mapped[str] = mapped_column(Text, nullable=False)
     engine: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     prompt: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # Whether the run may use the deployment's key. False: only the person's or the project's.
+    deployment_key: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     # The latest protocol version number (0 for none) at the start, and again at the end.
     seen_version: Mapped[int] = mapped_column(Integer, nullable=False)
     deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -86,5 +98,31 @@ class ProtocolDraft(Base, UUIDMixin):
         Index("ix_protocol_drafts_project_created", "project_id", "created_at"),
         # FK index: a profile delete checks this column.
         Index("ix_protocol_drafts_created_by", "created_by"),
+        {"schema": "public"},
+    )
+
+
+class ProtocolDraftUse(Base):
+    """One draft started on the deployment's key, for the limit per person.
+
+    ``draft_id`` is no foreign key: the use outlives the draft and its project.
+    """
+
+    __tablename__ = "protocol_draft_uses"
+
+    draft_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "public.profiles.id", ondelete="CASCADE", name="protocol_draft_uses_user_id_fkey"
+        ),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("clock_timestamp()")
+    )
+
+    __table_args__ = (
+        Index("ix_protocol_draft_uses_user_created", "user_id", "created_at"),
         {"schema": "public"},
     )

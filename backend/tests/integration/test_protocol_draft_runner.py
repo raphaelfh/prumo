@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+import pydantic_ai.models
 import pytest
 import pytest_asyncio
 from logfire.testing import CaptureLogfire
@@ -24,7 +25,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
-from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage
+from app.core.config import settings
+from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extract_structured
 from app.llm.prompts import protocol_draft as prompt
 from app.llm.provider import MissingLLMKeyError
 from app.repositories.protocol_draft_repository import (
@@ -91,7 +93,14 @@ async def _sql(sessions: Sessions, statement: str, **params: Any) -> None:
         await db.commit()
 
 
-async def _start(sessions: Sessions, pid: UUID, body: str = _QUESTION) -> UUID:
+async def _start(
+    sessions: Sessions,
+    pid: UUID,
+    body: str = _QUESTION,
+    *,
+    engine: LlmTarget = _ENGINE,
+    deployment_key: bool = False,
+) -> UUID:
     source = source_of(body)
     async with sessions() as db:
         draft = await ProtocolDraftRepository(db).add(
@@ -100,12 +109,13 @@ async def _start(sessions: Sessions, pid: UUID, body: str = _QUESTION) -> UUID:
             request_id=uuid4(),
             source=source,
             input_text=body,
-            engine=_ENGINE.model_dump(mode="json"),
+            engine=engine.model_dump(mode="json"),
             prompt={
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
                 "system_prompt": prompt.system_prompt(source),
             },
+            deployment_key=deployment_key,
             seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )
@@ -114,9 +124,11 @@ async def _start(sessions: Sessions, pid: UUID, body: str = _QUESTION) -> UUID:
 
 
 def _model_for(error: BaseException | None = None) -> Callable[..., Awaitable[Any]]:
-    async def model_for(target: LlmTarget, *, user_id: UUID, project_id: UUID) -> Any:
+    async def model_for(
+        target: LlmTarget, *, user_id: UUID, project_id: UUID, allow_global_key: bool
+    ) -> Any:
         del project_id
-        assert (target, user_id) == (_ENGINE, _USER)
+        assert (target, user_id, allow_global_key) == (_ENGINE, _USER, False)
         if error is not None:
             raise error
         return TestModel(), "user_byok"
@@ -1026,3 +1038,128 @@ async def test_the_whole_task_writes_and_leaks_nothing(
     spans = capfire.exporter.exported_spans_as_dict()
     assert spans and logs
     assert _MARKER not in repr(spans) + repr(logs) + caplog.text
+
+
+# =================== WHOSE KEY, AND CLAUDE STOPPING EARLY ===================
+
+_CLAUDE = LlmTarget(provider="anthropic", model="claude-opus-5-6")
+
+
+@pytest.fixture
+def claude(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], list[dict[str, Any]]]:
+    """Claude answers a usable title and gives this reason for stopping."""
+    monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-deployment")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 10)
+
+    def install(stop: str) -> list[dict[str, Any]]:
+        sent: list[dict[str, Any]] = []
+
+        async def answer(_transport: Any, request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            sent.append({**body, "key": request.headers["x-api-key"]})
+            call = {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": body["tools"][0]["name"],
+                "input": {"review_title": "Walking after stroke"},
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "id": "msg_1",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": body["model"],
+                    "content": [call],
+                    "stop_reason": stop,
+                    "stop_sequence": None,
+                    "usage": {"input_tokens": 100, "output_tokens": 7},
+                },
+                request=request,
+            )
+
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
+        return sent
+
+    return install
+
+
+async def _run_for_real(sessions: Sessions, draft_id: UUID) -> RecordingUsageSink:
+    """The worker's own key ladder and the real call; only the transport is a stand-in."""
+    sink = RecordingUsageSink()
+    async with sessions() as db:
+        await runner.run_protocol_draft(
+            db, draft_id, llm=extract_structured, sink=sink, model_for=_model.model_for(db)
+        )
+    return sink
+
+
+async def test_a_draft_promised_the_deployment_key_runs_on_it(
+    session_factory: Sessions, project_id: UUID, claude: Callable[[str], list[dict[str, Any]]]
+) -> None:
+    sent = claude("tool_use")
+    draft_id = await _start(session_factory, project_id, engine=_CLAUDE, deployment_key=True)
+
+    sink = await _run_for_real(session_factory, draft_id)
+
+    (body,) = sent
+    assert (body["key"], body["model"], body["max_tokens"]) == (
+        "sk-deployment",
+        _CLAUDE.model,
+        20_000,
+    )
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["filled"]) == ("done", ["review_title"])
+    assert "temperature" not in row["generation_snapshot"]["params"]
+    assert [entry.ctx.key_scope for entry in sink.entries] == ["global_service"]
+
+
+@pytest.mark.parametrize("why", ["own_key_gone", "switched_off"])
+async def test_a_draft_without_the_promise_never_falls_back_to_the_deployment_key(
+    session_factory: Sessions,
+    project_id: UUID,
+    claude: Callable[[str], list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    why: str,
+) -> None:
+    """Admitted on an own key that was removed since, or the owner set the limit to 0."""
+    sent = claude("tool_use")
+    if why == "switched_off":
+        monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 0)
+    draft_id = await _start(
+        session_factory, project_id, engine=_CLAUDE, deployment_key=why == "switched_off"
+    )
+
+    sink = await _run_for_real(session_factory, draft_id)
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "MISSING_API_KEY")
+    assert (sent, sink.entries) == ([], [])
+
+
+@pytest.mark.parametrize("stop", ["refusal", "max_tokens", "a_reason_nobody_knows"])
+async def test_a_reply_claude_did_not_finish_is_a_failed_draft(
+    session_factory: Sessions,
+    project_id: UUID,
+    claude: Callable[[str], list[dict[str, Any]]],
+    stop: str,
+) -> None:
+    sent = claude(stop)
+    draft_id = await _start(session_factory, project_id, engine=_CLAUDE, deployment_key=True)
+
+    sink = await _run_for_real(session_factory, draft_id)
+
+    assert len(sent) == 1
+    state = await _state(session_factory, project_id)
+    assert (state.status, state.error_code, state.input_text) == (
+        "failed",
+        "INVALID_OUTPUT",
+        _QUESTION,
+    )
+    assert await _versions(session_factory, project_id) == []
+    row = await _draft(session_factory, draft_id)
+    spent = {"prompt_tokens": 100, "completion_tokens": 7, "request_ids": ["msg_1"]}
+    assert row["generation_snapshot"]["usage"] == spent
+    (entry,) = sink.entries
+    assert (entry.outcome, entry.usage) == ("failed", LlmUsage(100, 7, ["msg_1"]))

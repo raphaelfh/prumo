@@ -92,9 +92,12 @@ def test_a_worker_lost_before_the_claim_gets_its_message_again() -> None:
     assert (task.acks_late, task.reject_on_worker_lost) == (True, True)
 
 
+@pytest.mark.parametrize("asked_for", [None, True, False])
 async def test_model_for_resolves_the_key_and_reports_its_scope(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_for: bool | None
 ) -> None:
+    """The screening run says nothing and may use the deployment's key, as before."""
+    allowed = asked_for is not False
     asked: dict[str, Any] = {}
     credentials = engine_credentials.EngineCredentials(
         api_key="k",
@@ -117,7 +120,8 @@ async def test_model_for_resolves_the_key_and_reports_its_scope(
     db, user_id, project_id = MagicMock(), uuid4(), uuid4()
     target = LlmTarget(provider="openai", model="gpt-test")
 
-    built = await _model.model_for(db)(target, user_id=user_id, project_id=project_id)
+    said = {} if asked_for is None else {"allow_global_key": asked_for}
+    built = await _model.model_for(db)(target, user_id=user_id, project_id=project_id, **said)
 
     assert built == ("model", "user_byok")
     assert asked["resolve"] == (
@@ -126,7 +130,7 @@ async def test_model_for_resolves_the_key_and_reports_its_scope(
             "user_id": user_id,
             "project_id": project_id,
             "engine": target,
-            "allow_global_key": True,
+            "allow_global_key": allowed,
         },
     )
     assert asked["build"] == (
@@ -135,7 +139,7 @@ async def test_model_for_resolves_the_key_and_reports_its_scope(
             "api_key": "k",
             "base_url": "https://host",
             "output_mode": "tool",
-            "allow_global_key": True,
+            "allow_global_key": allowed,
         },
     )
 

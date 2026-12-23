@@ -125,7 +125,7 @@ class UnfinishedReplyError(UnexpectedModelBehavior):
 _FINISHED = frozenset({"stop", "tool_call"})
 
 
-async def _refuse_unfinished(_ctx: Any, /, *, request_context: Any, response: ModelResponse) -> Any:  # noqa: ARG001
+async def _refuse_unfinished(_ctx: Any, /, *, response: ModelResponse, **_request: Any) -> Any:
     """Runs before the reply is parsed: a tool call cut in the middle can still be
     valid (every field may be optional), and a refusal would be asked again."""
     raw = (response.provider_details or {}).get("finish_reason")

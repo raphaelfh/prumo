@@ -1,9 +1,14 @@
 """Start an AI draft of the protocol, read its state, close one that was never queued.
 
 ``start_draft`` is flush-only and never kicks the worker: the endpoint commits first. The
-role and credential gate (``assert_ai_kickoff``, ``role="manager"``) runs in the endpoint,
-which hands this service the engine it checked. The text is private: it reaches the draft
+role guard and the engine choice (``protocol_draft_engine.draft_engine``) run in the
+endpoint, which hands this service the engine. The text is private: it reaches the draft
 row and, on the state read, its author; never a log line or an error.
+
+A draft on the deployment's key takes one of its author's uses, in the start's own
+transaction. The locks are always the project row, then the person: nothing that holds the
+person's lock asks for a project row, so two starts never wait for each other. The person's
+old uses go last, so none is locked while the start still waits for something.
 
 The state read has two sides. The author keeps their own draft that gave back nothing
 (failed, nothing, or past its deadline) for ``TEXT_KEPT_FOR``, whatever happened since,
@@ -13,29 +18,32 @@ text, and an ended one only until the protocol is saved again.
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.error_handler import AppError, NotFoundError
 from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import LatestDraft, ProtocolDraftRepository
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.common import ApiErrorCode
-from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol_draft import (
     DraftErrorCode,
     EngineProblem,
     ProtocolDraftRead,
     ProtocolDraftState,
 )
-from app.services.engine_credentials import assert_engine_ready
+from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
+from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_version_service import latest_version_number
 from app.worker import queue_health
@@ -43,6 +51,8 @@ from app.worker.queue_health import QueueUnavailableError
 
 #: How long a draft may wait for a worker before it counts as stopped.
 QUEUE_SECONDS = 300
+#: With a person's id, the key of the lock their counted starts take turns on.
+_USES_LOCK = UUID("7d3f0c52-6a0e-4d0b-9a55-0c1d6f2b8e41")
 
 logger = get_logger(__name__)
 
@@ -52,6 +62,15 @@ def _already_running() -> AppError:
         code=ApiErrorCode.PROTOCOL_DRAFT_ACTIVE,
         message="A draft is already running for this project.",
         status_code=409,
+    )
+
+
+def _limit_reached(until: datetime) -> AppError:
+    return AppError(
+        code=ApiErrorCode.PROTOCOL_DRAFT_LIMIT,
+        message="You have used today's AI drafts.",
+        status_code=429,
+        details={"limit_until": until.isoformat()},
     )
 
 
@@ -66,7 +85,7 @@ async def start_draft(
     user_id: UUID,
     request_id: UUID,
     text: str,
-    engine: LlmTarget,
+    engine: DraftEngine,
 ) -> UUID | None:
     """One open draft for the project (flush only). ``text`` is already cleaned.
 
@@ -88,6 +107,12 @@ async def start_draft(
         )
     if not queue_health.is_queue_available():
         raise QueueUnavailableError
+    uses = ProtocolDraftUseRepository(db)
+    if engine.deployment_key:
+        await take_advisory_xact_lock(db, _USES_LOCK, user_id)
+        until = await uses.full_until(user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT)
+        if until is not None:
+            raise _limit_reached(until)
     source = source_of(text)
     try:
         draft = await drafts.add(
@@ -96,12 +121,13 @@ async def start_draft(
             request_id=request_id,
             source=source,
             input_text=text,
-            engine=engine.model_dump(mode="json"),
+            engine=engine.target.model_dump(mode="json"),
             prompt={
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
                 "system_prompt": prompt.system_prompt(source),
             },
+            deployment_key=engine.deployment_key,
             seen_version=seen,
             queue_seconds=QUEUE_SECONDS,
         )
@@ -121,21 +147,30 @@ async def start_draft(
             message="The draft could not be saved.",
             status_code=500,
         ) from None
+    if engine.deployment_key:
+        await uses.add(user_id, draft.id)
     return draft.id
 
 
 async def _engine_problem(
     db: AsyncSession, project_id: UUID, user_id: UUID
-) -> EngineProblem | None:
+) -> tuple[EngineProblem | None, datetime | None]:
+    """Why the caller cannot start a draft now, and until when if only time helps."""
     try:
-        await assert_engine_ready(db, project_id=project_id, user_id=user_id)
+        engine = await draft_engine(db, project_id=project_id, user_id=user_id)
     except MissingCredentialError:
-        return "MISSING_API_KEY"
+        return "MISSING_API_KEY", None
     except EngineRetiredError:
-        return "ENGINE_RETIRED"
+        return "ENGINE_RETIRED", None
     except ConnectionUnavailableError:
-        return "LLM_ENDPOINT_UNAVAILABLE"
-    return None
+        return "LLM_ENDPOINT_UNAVAILABLE", None
+    if engine.deployment_key:
+        until = await ProtocolDraftUseRepository(db).full_until(
+            user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT
+        )
+        if until is not None:
+            return "PROTOCOL_DRAFT_LIMIT", until
+    return None, None
 
 
 def _status(found: LatestDraft) -> tuple[str, DraftErrorCode | str | None]:
@@ -211,14 +246,14 @@ async def draft_state(
         asked = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
         if asked is not None:
             kept = await _read(db, project_id, asked, user_id)
-    return ProtocolDraftState(
-        engine_problem=await _engine_problem(db, project_id, user_id), draft=draft, kept=kept
-    )
+    problem, until = await _engine_problem(db, project_id, user_id)
+    return ProtocolDraftState(engine_problem=problem, limit_until=until, draft=draft, kept=kept)
 
 
 async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> None:
-    """The enqueue failed: the draft stops, unless a worker already took it (flush only)."""
-    await ProtocolDraftRepository(db).finish(
+    """The enqueue failed: the draft stops and gives its use back, unless a worker already
+    took it (flush only)."""
+    closed = await ProtocolDraftRepository(db).finish(
         project_id,
         draft_id,
         outcome="failed",
@@ -226,3 +261,5 @@ async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> 
         seen_version=await _seen_version(db, project_id),
         unclaimed=True,
     )
+    if closed:
+        await ProtocolDraftUseRepository(db).remove(draft_id)

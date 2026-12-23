@@ -111,6 +111,7 @@ class ProtocolDraftRepository:
         input_text: str,
         engine: dict[str, Any],
         prompt: dict[str, Any],
+        deployment_key: bool,
         seen_version: int,
         queue_seconds: int,
     ) -> ProtocolDraft:
@@ -122,6 +123,7 @@ class ProtocolDraftRepository:
             input_text=input_text,
             engine=engine,
             prompt=prompt,
+            deployment_key=deployment_key,
             seen_version=seen_version,
             deadline=func.clock_timestamp() + timedelta(seconds=queue_seconds),
         )

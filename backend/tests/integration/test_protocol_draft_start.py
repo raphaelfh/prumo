@@ -31,6 +31,7 @@ from app.schemas.protocol_draft import ProtocolDraftRead, ProtocolDraftStart
 from app.services import protocol_draft_service as service
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
+from app.services.protocol_draft_engine import DraftEngine
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 from tests.integration.conftest import SEED
@@ -41,7 +42,7 @@ from tests.integration.helpers.committed_project import (  # noqa: F401 - fixtur
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
-_ENGINE = LlmTarget(provider="openai", model="gpt-test")
+_ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 _USER = SEED.primary_profile
 _OTHER = SEED.reviewer_profile
 _MARKER = "PASTED-MARKER-7f3a"
@@ -53,10 +54,10 @@ def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
     """The queue answers and the engine is ready, unless a test says otherwise."""
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
 
-    async def ready(*_args: Any, **_kwargs: Any) -> LlmTarget:
+    async def ready(*_args: Any, **_kwargs: Any) -> DraftEngine:
         return _ENGINE
 
-    monkeypatch.setattr(service, "assert_engine_ready", ready)
+    monkeypatch.setattr(service, "draft_engine", ready)
 
 
 async def _start(
@@ -175,7 +176,7 @@ async def test_a_start_stores_the_text_the_engine_and_the_prompt(
     [row] = await _rows(db_session, pid)
     assert row["id"] == draft_id
     assert (row["created_by"], row["source"], row["input_text"]) == (_USER, source, body)
-    assert row["engine"] == _ENGINE.model_dump(mode="json")
+    assert row["engine"] == _ENGINE.target.model_dump(mode="json")
     assert row["prompt"] == {
         "name": prompt.NAME,
         "version": prompt.VERSION,
@@ -681,13 +682,13 @@ async def test_the_state_names_the_engine_problem_of_this_caller(
     pid = await make_project(db_session)
     asked: list[tuple[UUID, UUID]] = []
 
-    async def precheck(_db: AsyncSession, **who: UUID) -> LlmTarget:
+    async def precheck(_db: AsyncSession, **who: UUID) -> DraftEngine:
         asked.append((who["project_id"], who["user_id"]))
         if error is not None:
             raise error
         return _ENGINE
 
-    monkeypatch.setattr(service, "assert_engine_ready", precheck)
+    monkeypatch.setattr(service, "draft_engine", precheck)
 
     state = await service.draft_state(db_session, pid, user_id=_OTHER)
 
@@ -701,10 +702,10 @@ async def test_another_error_of_the_precheck_is_raised(
 ) -> None:
     pid = await make_project(db_session)
 
-    async def broken(*_args: Any, **_kwargs: Any) -> LlmTarget:
+    async def broken(*_args: Any, **_kwargs: Any) -> DraftEngine:
         raise AppError(code="SOMETHING_ELSE", message="no", status_code=409)
 
-    monkeypatch.setattr(service, "assert_engine_ready", broken)
+    monkeypatch.setattr(service, "draft_engine", broken)
 
     with pytest.raises(AppError, match="no"):
         await service.draft_state(db_session, pid, user_id=_USER)

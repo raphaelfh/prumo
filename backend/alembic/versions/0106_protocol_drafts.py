@@ -1,11 +1,18 @@
-"""Create ``protocol_drafts``: one row per AI draft of a project's protocol.
+"""Create ``protocol_drafts`` (AI drafts of a protocol) and ``protocol_draft_uses`` (their count).
 
 The row keeps the text the person sent, the engine and prompt it ran with and what came
 of it (constitution IX). A project has at most one unfinished draft
 (``uq_protocol_drafts_one_open``), and one draft per request of its author
 (``uq_protocol_drafts_request``).
 
-Backend-only table with the 0079 posture: RLS enabled, a single ``deny_all`` policy and
+``deployment_key`` says whether the run may use the deployment's own key; it is false
+unless the start says so.
+
+``protocol_draft_uses`` has one row per draft started on that key, for the limit per
+person. It names no project and its draft id is no foreign key, so deleting a project or
+a draft gives nothing back. It holds no text.
+
+Both are backend-only tables with the 0079 posture: RLS enabled, a single ``deny_all`` policy and
 every privilege revoked from ``authenticated`` / ``anon``. The text is private to its
 author, and only the API decides who reads it.
 
@@ -14,7 +21,7 @@ author, and only the API decides who reads it.
 ledger stays locked until it commits, scan included; count its rows before a deploy.
 A lock it cannot get in 10 seconds fails the upgrade and leaves 0105 as it was.
 The downgrade deletes the ``draft`` ledger rows BEFORE narrowing the CHECK, then drops
-the table.
+both tables.
 
 Revision ID: 0106_protocol_drafts
 Revises: 0105_protocol_versions
@@ -83,6 +90,7 @@ def upgrade() -> None:
         sa.Column("input_text", sa.Text(), nullable=False),
         sa.Column("engine", JSONB(), nullable=False),
         sa.Column("prompt", JSONB(), nullable=False),
+        sa.Column("deployment_key", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("seen_version", sa.Integer(), nullable=False),
         sa.Column("deadline", sa.DateTime(timezone=True), nullable=False),
         sa.Column("claimed_at", sa.DateTime(timezone=True)),
@@ -132,13 +140,41 @@ def upgrade() -> None:
     op.create_index(
         "ix_protocol_drafts_created_by", "protocol_drafts", ["created_by"], schema="public"
     )
-    op.execute('ALTER TABLE "public"."protocol_drafts" ENABLE ROW LEVEL SECURITY;')
-    op.execute('CREATE POLICY "deny_all" ON "public"."protocol_drafts" FOR ALL USING (false);')
-    op.execute('REVOKE ALL ON "public"."protocol_drafts" FROM "authenticated", "anon";')
+    op.create_table(
+        "protocol_draft_uses",
+        # The draft's id, on purpose no foreign key: the use outlives the draft.
+        sa.Column("draft_id", PG_UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "user_id",
+            PG_UUID(as_uuid=True),
+            sa.ForeignKey(
+                "public.profiles.id", ondelete="CASCADE", name="protocol_draft_uses_user_id_fkey"
+            ),
+            nullable=False,
+        ),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("clock_timestamp()"),
+        ),
+        schema="public",
+    )
+    op.create_index(
+        "ix_protocol_draft_uses_user_created",
+        "protocol_draft_uses",
+        ["user_id", "created_at"],
+        schema="public",
+    )
+    for table in ("protocol_drafts", "protocol_draft_uses"):
+        op.execute(f'ALTER TABLE "public"."{table}" ENABLE ROW LEVEL SECURITY;')
+        op.execute(f'CREATE POLICY "deny_all" ON "public"."{table}" FOR ALL USING (false);')
+        op.execute(f'REVOKE ALL ON "public"."{table}" FROM "authenticated", "anon";')
     _pass_kind(_PASS_WIDE)
 
 
 def downgrade() -> None:
     op.execute("DELETE FROM public.ai_usage_ledger WHERE pass_kind = 'draft'")
     _pass_kind(_PASS_NARROW)
+    op.drop_table("protocol_draft_uses", schema="public")
     op.drop_table("protocol_drafts", schema="public")

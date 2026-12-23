@@ -3385,6 +3385,8 @@ _R106_SEED = (
     "input_text, engine, prompt, seen_version, deadline) VALUES (gen_random_uuid(), "
     f"'{_R106_PROJECT}', '{_R106_PROFILE}', gen_random_uuid(), 'idea', 'a question', '{{}}', '{{}}', 0, "
     "clock_timestamp())",
+    "INSERT INTO public.protocol_draft_uses (draft_id, user_id) VALUES "
+    f"(gen_random_uuid(), '{_R106_PROFILE}')",
 )
 _R106_LEDGER = text(
     "SELECT count(*) FILTER (WHERE pass_kind = 'draft'), count(*) "
@@ -3397,7 +3399,11 @@ _R106_STATE = text(
     "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
     "WHERE polrelid = to_regclass('public.protocol_drafts')), "
     "(SELECT pg_get_constraintdef(oid) LIKE '%''draft''%' AND convalidated FROM pg_constraint "
-    " WHERE conname = 'ck_ai_usage_ledger_pass_kind')"
+    " WHERE conname = 'ck_ai_usage_ledger_pass_kind'), "
+    "(SELECT relrowsecurity FROM pg_class "
+    "WHERE oid = to_regclass('public.protocol_draft_uses')), "
+    "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
+    "WHERE polrelid = to_regclass('public.protocol_draft_uses'))"
 )
 
 
@@ -3405,9 +3411,9 @@ _R106_STATE = text(
 async def test_0106_protocol_drafts_roundtrip(
     migration_db_url: str, migration_session: AsyncSession
 ) -> None:
-    """At head the drafts table is closed by RLS (one ``deny_all`` policy) and the ledger
-    takes the ``draft`` pass kind; the downgrade to 0105 drops the table (a draft row in
-    it), deletes the ``draft`` ledger rows (keeping the others) and narrows the CHECK; the re-upgrade
+    """At head the drafts table and the uses table are closed by RLS (one ``deny_all`` policy each) and the ledger
+    takes the ``draft`` pass kind; the downgrade to 0105 drops both (a row in
+    each), deletes the ``draft`` ledger rows (keeping the others) and narrows the CHECK; the re-upgrade
     restores all of it."""
     session = migration_session
     params = {"pid": _R106_PROJECT}
@@ -3425,13 +3431,13 @@ async def test_0106_protocol_drafts_roundtrip(
     for stmt in _R106_SEED:
         await session.execute(text(stmt))
     await session.commit()
-    head = (True, True, ["deny_all"], True)
+    head = (True, True, ["deny_all"], True, True, ["deny_all"])
     assert await state() == head
     assert await ledger() == (1, 2)
 
     try:
         _run_alembic("downgrade", "0105_protocol_versions", database_url=migration_db_url)
-        assert await state() == (False, False, None, False)
+        assert await state() == (False, False, None, False, None, None)
         assert await ledger() == (0, 1)
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)

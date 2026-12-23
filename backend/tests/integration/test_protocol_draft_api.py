@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncGenerator
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -24,7 +25,8 @@ from app.llm.observability import instrument_api
 from app.main import create_app
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.schemas.llm_target import LlmTarget
-from app.services import engine_credentials, protocol_draft_service
+from app.services import protocol_draft_service
+from app.services.protocol_draft_engine import DraftEngine
 from app.services.protocol_draft_runner import run_protocol_draft
 from app.worker import queue_health
 from tests.fakes.recorded_llm import RecordedLlm
@@ -36,7 +38,7 @@ from tests.integration.helpers.shared_fixtures import make_project
 
 _MARKER = "PASTED-MARKER-7f3a"
 _QUESTION = f"{_MARKER} Does walking help adults after a stroke?"
-_ENGINE = LlmTarget(provider="openai", model="gpt-test")
+_ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 
 
 @pytest_asyncio.fixture
@@ -60,11 +62,11 @@ def kicked(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
 
 @pytest.fixture
 def engine_ready(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def ready(*_args: Any, **_kwargs: Any) -> LlmTarget:
+    async def ready(*_args: Any, **_kwargs: Any) -> DraftEngine:
         return _ENGINE
 
-    monkeypatch.setattr(engine_credentials, "assert_engine_ready", ready)
-    monkeypatch.setattr(protocol_draft_service, "assert_engine_ready", ready)
+    monkeypatch.setattr(endpoint, "draft_engine", ready)
+    monkeypatch.setattr(protocol_draft_service, "draft_engine", ready)
 
 
 async def _request(
@@ -315,3 +317,32 @@ async def test_a_second_start_answers_409_and_the_trace_has_neither_text(
     spans = capfire.exporter.exported_spans_as_dict()
     assert spans and len(kicked) == 1
     assert _MARKER not in repr(spans) + repr(logs) + caplog.text + first.text + second.text
+
+
+async def test_at_the_limit_a_start_answers_429_with_the_time_and_the_text_stays(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real engine choice: the deployment has a Claude key, the person has none."""
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-deployment")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 1)
+    assert (await _post(db_session, project_id)).status_code == 202
+    await ProtocolDraftRepository(db_session).finish(
+        project_id, kicked[0], outcome="failed", error_code="TIMEOUT", seen_version=0
+    )
+
+    refused = await _post(db_session, project_id)
+    state = (await _get(db_session, project_id)).json()["data"]
+
+    assert refused.status_code == 429, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "PROTOCOL_DRAFT_LIMIT"
+    assert _MARKER not in refused.text
+    assert state["engine_problem"] == "PROTOCOL_DRAFT_LIMIT"
+    assert datetime.fromisoformat(state["limit_until"]) == datetime.fromisoformat(
+        error["details"]["limit_until"]
+    )
+    assert state["draft"]["input_text"] == _QUESTION
+    assert (await _stored(db_session, project_id), len(kicked)) == (1, 1)

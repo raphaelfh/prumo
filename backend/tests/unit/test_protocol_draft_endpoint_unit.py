@@ -32,6 +32,7 @@ from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol_draft import ProtocolDraftStart, ProtocolDraftState
 from app.services.llm_connection_service import MissingCredentialError
+from app.services.protocol_draft_engine import DraftEngine
 from app.utils.rate_limiter import limiter
 from app.worker.queue_health import QueueUnavailableError
 
@@ -40,9 +41,9 @@ _start = pd.start_protocol_draft.__wrapped__
 _read = pd.read_protocol_draft.__wrapped__
 
 _MARKER = "PASTED-MARKER-7f3a"
-_ENGINE = LlmTarget(provider="openai", model="gpt-test")
+_ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 _BODY = ProtocolDraftStart(text="Does X help?", request_id=uuid4())
-_STATE = ProtocolDraftState(engine_problem=None, draft=None, kept=None)
+_STATE = ProtocolDraftState(engine_problem=None, limit_until=None, draft=None, kept=None)
 
 
 @pytest.fixture
@@ -78,7 +79,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     for name, mock in (("gate", ns.gate), ("start", ns.start), ("close", ns.close)):
         noting(name, mock)
     ns.db.commit.side_effect = lambda: ns.order.append("commit")
-    monkeypatch.setattr(pd, "assert_ai_kickoff", ns.gate)
+    monkeypatch.setattr(pd, "draft_engine", ns.gate)
     monkeypatch.setattr(pd, "start_draft", ns.start)
     monkeypatch.setattr(pd, "close_unqueued", ns.close)
     monkeypatch.setattr(pd, "draft_state", ns.state)
@@ -99,8 +100,7 @@ async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
     assert collaborators.order == ["gate", "start", "commit", "kick"]
     assert collaborators.gate.await_args.kwargs == {
         "project_id": project,
-        "current_user_sub": manager,
-        "role": "manager",
+        "user_id": manager,
     }
     assert collaborators.start.await_args.args == (collaborators.db, project)
     assert collaborators.start.await_args.kwargs == {

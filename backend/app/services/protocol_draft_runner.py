@@ -42,11 +42,12 @@ from app.llm.prompts import protocol_draft as prompt_module
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldValue
-from app.schemas.protocol_draft import DraftErrorCode, EngineProblem
+from app.schemas.protocol_draft import DraftErrorCode
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
 from app.services.extraction_errors import classify_extraction_error
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
+from app.services.protocol_draft_engine import deployment_key_allowed
 from app.services.protocol_draft_fields import (
     DraftSource,
     SkippedField,
@@ -77,7 +78,7 @@ OPTIONS = CallOptions(
     complete_only=True,
 )
 
-_ENGINE_PROBLEMS: tuple[EngineProblem, ...] = (
+_ENGINE_PROBLEMS: tuple[DraftErrorCode, ...] = (
     "MISSING_API_KEY",
     "ENGINE_RETIRED",
     "LLM_ENDPOINT_UNAVAILABLE",
@@ -108,6 +109,7 @@ class _Request:
     text: str
     engine: Mapping[str, Any]
     prompt: Mapping[str, Any]
+    deployment_key: bool  # what the start promised: False, never the deployment's key
     seen_version: int  # the latest protocol version at the start
 
 
@@ -146,6 +148,7 @@ async def run_protocol_draft(
         text=draft.input_text,
         engine=draft.engine,
         prompt=draft.prompt,
+        deployment_key=draft.deployment_key,
         seen_version=draft.seen_version,
     )
     trace = _Trace()
@@ -198,7 +201,10 @@ async def _ask(
     target = LlmTarget.model_validate(request.engine)
     model: Model
     model, key_scope = await model_for(
-        target, user_id=request.user_id, project_id=request.project_id
+        target,
+        user_id=request.user_id,
+        project_id=request.project_id,
+        allow_global_key=request.deployment_key and deployment_key_allowed(),
     )
     await db.commit()
     schema = output_model(request.source, prompt_module.FIELD_HINTS)
