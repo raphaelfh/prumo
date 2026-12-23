@@ -24,7 +24,7 @@ from pydantic_ai.models import Model
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
-from app.llm.extractor import LLM_TEMPERATURE, OUTPUT_RETRIES_DEFAULT, LlmUsage, StructuredCall
+from app.llm.extractor import OUTPUT_RETRIES_DEFAULT, LlmUsage, StructuredCall, recorded_temperature
 from app.llm.prompts import screening_title_abstract as prompt_module
 from app.models.screening_ai import ScreeningAiRun
 from app.repositories.screening_ai_repository import ScreeningAiRepository
@@ -213,7 +213,7 @@ def _generation_snapshot(
         },
         "prompt": {"name": prompt.name, "version": prompt.version},
         "params": {
-            "temperature": LLM_TEMPERATURE,
+            **recorded_temperature(target.provider, target.model),
             "output_retries": OUTPUT_RETRIES_DEFAULT,
             "request_limit": USAGE_LIMITS.request_limit,
             "total_tokens_limit": USAGE_LIMITS.total_tokens_limit,

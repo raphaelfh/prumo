@@ -30,13 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.llm.extractor import (
-    LLM_TEMPERATURE,
     OUTPUT_RETRIES_DEFAULT,
     CallOptions,
     LlmUsage,
     StructuredCall,
     UsageLedgerWriteError,
     failed_usage,
+    recorded_temperature,
 )
 from app.llm.prompts import protocol_draft as prompt_module
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
@@ -67,8 +67,14 @@ logger = get_logger(__name__)
 
 RUN_SECONDS = 300
 LIMITS = UsageLimits(request_limit=3, total_tokens_limit=200_000)
+# 20,000 covers the largest draft plus the thinking that counts in it. Every field is
+# optional, so a reply cut in the middle would still parse: complete_only refuses it.
 OPTIONS = CallOptions(
-    max_output_tokens=20_000, timeout_seconds=240, private=True, sdk_retries=False
+    max_output_tokens=20_000,
+    timeout_seconds=240,
+    private=True,
+    sdk_retries=False,
+    complete_only=True,
 )
 
 _ENGINE_PROBLEMS: tuple[EngineProblem, ...] = (
@@ -345,7 +351,7 @@ def _generation_snapshot(
         },
         "prompt": {"name": prompt["name"], "version": prompt["version"]},
         "params": {
-            "temperature": LLM_TEMPERATURE,
+            **recorded_temperature(target.provider, target.model),
             "output_retries": OUTPUT_RETRIES_DEFAULT,
             "request_limit": LIMITS.request_limit,
             "total_tokens_limit": LIMITS.total_tokens_limit,

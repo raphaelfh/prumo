@@ -224,7 +224,11 @@ async def test_a_draft_fills_the_empty_fields_as_one_ai_version(
     assert call.user_prompt == prompt.render_user_prompt(_QUESTION)
     assert call.system_prompt == prompt.system_prompt("idea")
     assert call.options == CallOptions(
-        max_output_tokens=20_000, timeout_seconds=240, private=True, sdk_retries=False
+        max_output_tokens=20_000,
+        timeout_seconds=240,
+        private=True,
+        sdk_retries=False,
+        complete_only=True,
     )
 
 

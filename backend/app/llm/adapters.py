@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     import httpx
     from pydantic_ai.models import Model
     from pydantic_ai.providers import Provider
+    from pydantic_ai.settings import ModelSettings
 
 OutputMode = Literal["native", "tool", "prompted"]
 Outcome = tuple[Literal["ok", "failed"], str | None]
@@ -50,15 +51,20 @@ def _pinned(
     provider: Provider[Any],
     model_name: str,
     output_mode: OutputMode,
+    *,
+    settings: ModelSettings | None = None,
+    **profile_facts: Any,
 ) -> Model:
-    """``model_cls`` on ``provider`` with the output mode pinned into the
-    provider's own profile — ``replace`` keeps the provider-specific subclass
-    (its JSON-schema transformer, reasoning flags) intact."""
+    """``model_cls`` on ``provider`` with the output mode (and any
+    ``profile_facts`` the library does not know yet) pinned into the provider's
+    own profile — ``replace`` keeps the provider-specific subclass (its
+    JSON-schema transformer, reasoning flags) intact. ``settings`` go with every
+    request this model sends."""
     from pydantic_ai.profiles import DEFAULT_PROFILE
 
     base = provider.model_profile(model_name) or DEFAULT_PROFILE
-    profile = replace(base, default_structured_output_mode=output_mode)
-    return model_cls(model_name, provider=provider, profile=profile)
+    profile = replace(base, default_structured_output_mode=output_mode, **profile_facts)
+    return model_cls(model_name, provider=provider, profile=profile, settings=settings)
 
 
 def build_openai(
@@ -101,13 +107,48 @@ def without_sdk_retries(model: Model) -> Model:
     )
 
 
+#: Claude models asked the older way: a forced tool call, a temperature, no effort.
+_CLAUDE_FORCED_TOOL = frozenset({"claude-haiku-4-5"})
+
+
+def takes_temperature(provider: str, model_name: str) -> bool:
+    """Whether this model accepts a temperature. Every Claude model of the
+    catalogue but Haiku 4.5 answers a request that carries one with a 400."""
+    return provider != "anthropic" or model_name in _CLAUDE_FORCED_TOOL
+
+
 def build_anthropic(
     model_name: str, api_key: str, _base_url: str | None, output_mode: OutputMode
 ) -> Model:
-    from pydantic_ai.models.anthropic import AnthropicModel
+    """Claude. The one place that says how its models want to be asked.
+
+    From Claude 5 on they refuse a temperature and a thinking budget, and the
+    newest also refuse a forced tool call; the installed pydantic-ai has no
+    profile for them, so it would send all three. They get ``tool_choice: auto``
+    (the reask covers a reply that calls no tool), no ``thinking`` (it is on by
+    default) and effort ``medium``, said out loud because the default differs
+    between models. The output tool is not strict: a strict schema can end in a
+    stop reason of its own, and the reply is validated here anyway. Haiku 4.5
+    takes no effort and keeps the older request.
+    """
+    from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
     from pydantic_ai.providers.anthropic import AnthropicProvider
 
-    return _pinned(AnthropicModel, AnthropicProvider(api_key=api_key), model_name, output_mode)
+    provider = AnthropicProvider(api_key=api_key)
+    if model_name in _CLAUDE_FORCED_TOOL:
+        return _pinned(AnthropicModel, provider, model_name, output_mode)
+    return _pinned(
+        AnthropicModel,
+        provider,
+        model_name,
+        output_mode,
+        settings=AnthropicModelSettings(anthropic_effort="medium"),
+        anthropic_supports_forced_tool_choice=False,
+        anthropic_disallows_sampling_settings=True,
+        anthropic_disallows_budget_thinking=True,
+        anthropic_supports_adaptive_thinking=True,
+        anthropic_supports_effort=True,
+    )
 
 
 def build_google(
