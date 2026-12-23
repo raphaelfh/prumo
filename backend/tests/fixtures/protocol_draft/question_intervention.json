@@ -1,9 +1,10 @@
 {
   "name": "question_intervention",
+  "note": "The reply also sends three fields only a pasted protocol may fill; the idea schema has no place for them.",
   "text": "In adults with type 2 diabetes and chronic kidney disease, do SGLT2 inhibitors reduce the risk of kidney failure compared with placebo or usual care?",
   "reply": {
-    "review_title": "SGLT2 inhibitors for kidney and cardiovascular outcomes in adults with type 2 diabetes and chronic kidney disease: a systematic review",
-    "protocol_metadata__review_question": "In adults with type 2 diabetes and chronic kidney disease, do SGLT2 inhibitors, compared with placebo or usual care, reduce progression to kidney failure?",
+    "review_title": "SGLT2 inhibitors to prevent kidney failure in adults with type 2 diabetes and chronic kidney disease: a systematic review",
+    "protocol_metadata__review_question": "In adults with type 2 diabetes and chronic kidney disease, do SGLT2 inhibitors, compared with placebo or usual care, reduce the risk of kidney failure?",
     "review_type": "interventional",
     "condition_studied": "Type 2 diabetes with chronic kidney disease",
     "review_keywords": [
@@ -32,7 +33,14 @@
     "picots__timing__description": "Longest reported follow-up",
     "study_design__types": [
       "Randomised controlled trial"
-    ]
+    ],
+    "review_rationale": "Kidney disease is a common and costly complication of diabetes.",
+    "protocol_metadata__databases": [
+      "MEDLINE",
+      "Embase",
+      "CENTRAL"
+    ],
+    "protocol_metadata__rob_plan": "Cochrane RoB 2, two reviewers independently."
   },
   "expect": {
     "source": "idea",
@@ -59,6 +67,11 @@
       "protocol_metadata.databases",
       "protocol_metadata.rob_plan",
       "protocol_metadata.named_contact"
+    ],
+    "ignored": [
+      "review_rationale",
+      "protocol_metadata__databases",
+      "protocol_metadata__rob_plan"
     ]
   }
 }

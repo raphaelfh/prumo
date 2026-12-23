@@ -3,7 +3,7 @@
   "note": "A protocol whose methods and registration are not written yet: they must stay empty.",
   "text": "Draft, sections still to write: wearable devices to increase physical activity after stroke\n\nAim. To find out whether wearable activity monitors, with feedback to the person wearing them, increase daily physical activity in adults living at home after a stroke. We are interested in monitors used alone and as part of a rehabilitation programme.\n\nBackground. After discharge many stroke survivors spend most of the day sitting. Wearable monitors are cheap and widely sold, and therapists are often asked whether they are worth using. We do not know whether feedback from a device changes behaviour once the novelty has worn off, or whether people with arm weakness, aphasia or memory problems can manage them.\n\nPopulation: adults aged 18 or over, any time after an ischaemic or haemorrhagic stroke, living in the community. Exclude studies in inpatient rehabilitation units and studies in which most participants cannot walk, even with an aid.\n\nIntervention: any wearable monitor that gives the wearer feedback on activity, used for at least two weeks. Research-only accelerometers that show the wearer nothing do not count.\n\nComparison: usual care, or the same programme without feedback from a device.\n\nOutcomes: daily step count and time in moderate activity, walking capacity, quality of life, falls and skin problems.\n\nDesigns: randomised controlled trials, including pilot trials.\n\nThe search, the methods for selecting studies and extracting data, and the registration details have not been decided yet. We will add them after the next team meeting.\n",
   "reply": {
-    "review_title": "Wearable activity monitors with feedback to increase physical activity after stroke: a systematic review",
+    "review_title": "Wearable devices to increase physical activity after stroke",
     "protocol_metadata__review_question": "In adults living at home after a stroke, do wearable activity monitors with feedback increase daily physical activity compared with usual care or the same programme without device feedback?",
     "review_type": "interventional",
     "condition_studied": "Stroke",
@@ -15,6 +15,7 @@
       "feedback"
     ],
     "review_rationale": "After discharge many stroke survivors spend most of the day sitting. Wearable monitors are cheap and widely sold, and therapists are often asked whether they are worth using. We do not know whether feedback from a device changes behaviour once the novelty has worn off, or whether people with arm weakness, aphasia or memory problems can manage them.",
+    "picots__population__description": "Adults living at home after a stroke",
     "picots__population__inclusion": [
       "Adults aged 18 or over after an ischaemic or haemorrhagic stroke",
       "Living in the community"
@@ -23,6 +24,7 @@
       "Studies in inpatient rehabilitation units",
       "Studies in which most participants cannot walk, even with an aid"
     ],
+    "picots__index_models__description": "Wearable activity monitors with feedback to the person wearing them",
     "picots__index_models__inclusion": [
       "A wearable monitor that gives the wearer feedback on activity, used for at least two weeks"
     ],
@@ -45,8 +47,10 @@
       "condition_studied",
       "review_keywords",
       "review_rationale",
+      "picots.population.description",
       "picots.population.inclusion",
       "picots.population.exclusion",
+      "picots.index_models.description",
       "picots.index_models.inclusion",
       "picots.index_models.exclusion",
       "picots.comparator_models.description",

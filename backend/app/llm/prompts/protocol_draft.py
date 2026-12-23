@@ -37,27 +37,30 @@ Eligibility criteria:
 
 _TASKS: dict[_Source, str] = {
     "idea": """The text is a question or an idea. Propose:
-- a review question in one sentence that names the population, what is evaluated, the comparison when there is one, and the outcome;
+- a review question in one sentence that names the population, what is evaluated, the comparison when there is one, and the outcome when there is one;
 - a title that says what is evaluated, in whom and for which outcome, and ends by naming the design ("a systematic review");
 - the review type, the condition, and three to eight keywords, with synonyms used in bibliographic databases;
-- a description for each element the question supports, and two to four inclusion and one to four exclusion criteria where they help to decide. Many elements need no criteria: leave those lists empty;
+- a description for each element the question supports, and criteria only where they help to decide: at most four inclusion and four exclusion per element, often none. Leave the other lists empty;
 - outcomes that matter to patients or decision makers, the most important first, with how or when they are measured only when that is usual;
 - the study designs that can answer the question.
 Propose a number, such as an age or a follow-up time, only when the question implies it or it is the usual definition.
 If the text does not contain a topic a review could be about, leave every field empty.""",
     "protocol": """The text is a protocol, or notes for one. Move what it says into the fields:
 - Keep the original wording as far as the field allows. Shorten only to respect a limit.
-- Put each statement in one field, the one whose description fits best.
+- Put each statement in one field, the one whose description fits best. One exception: an element's description says in a few words of the text who or what the element is, also when its criteria are listed.
 - Add nothing: no missing criterion, method, database or tool, even when a protocol usually has it.
 - Split a sentence that lists several criteria into one item per criterion, without changing its meaning. Keep an inclusion an inclusion and an exclusion an exclusion.
-- For fields that ask for an exact quote, copy the words of the text without changing them, dates included. If the text does not state the fact, leave the field empty.""",
+- For fields that ask for an exact quote, copy the words of the text without changing them, dates included. If the text does not state the fact, leave the field empty.
+- The eligibility rules above guide where a criterion goes, not what it says: keep a vague criterion as written, and keep every exclusion the text states.
+- The review type, the condition and the keywords may be read from the whole text, using its own terms.""",
 }
 
 _USER_TEMPLATE = "<researcher_text>\n{text}\n</researcher_text>"
 
-# A run of "<" and "/" that would open or close the fence. The lookbehind starts
-# the match at the head of the run only, so a long run is read once.
-_FENCE_MARKS = re.compile(r"(?<![</])[</]+(?=researcher_text)", re.IGNORECASE)
+# What may stand before the fence's name and still read as its tag: "<", "/", white
+# space and the zero-width space. The lookbehind starts the match at the head of
+# such a run only, so a long run is read once.
+_FENCE_MARKS = re.compile(r"(?<![<\s/\u200b])[<\s/\u200b]+(?=researcher_text)", re.IGNORECASE)
 
 _QUOTE = "Exact quote from the text."
 
@@ -74,17 +77,22 @@ def _fact(what: str, limit: int) -> str:
     return f"{_text(what, limit)} {_QUOTE}"
 
 
-def _slot(slot: str, what: str) -> dict[str, str]:
-    element = slot.replace("_", " ")
+def _slot(slot: str, what: str, inclusion: str, exclusion: str) -> dict[str, str]:
     return {
         f"picots.{slot}.description": _text(what, 2000),
-        f"picots.{slot}.inclusion": _list(
-            f"Inclusion criteria about the {element} element: what a study must have", 50, 500
-        ),
-        f"picots.{slot}.exclusion": _list(
-            f"Exclusion criteria about the {element} element: what removes a study", 50, 500
-        ),
+        f"picots.{slot}.inclusion": _list(inclusion, 50, 500),
+        f"picots.{slot}.exclusion": _list(exclusion, 50, 500),
     }
+
+
+def _element(slot: str, noun: str, what: str) -> dict[str, str]:
+    """A slot whose criteria say what a study must have or what removes it."""
+    return _slot(
+        slot,
+        what,
+        f"Inclusion criteria about {noun}: what a study must have",
+        f"Exclusion criteria about {noun}: what removes a study that would otherwise be included",
+    )
 
 
 def _metadata(**hints: str) -> dict[str, str]:
@@ -95,27 +103,53 @@ FIELD_HINTS: dict[str, str] = {
     "review_title": "Title of the review: what is evaluated, in whom, for which outcome, and the design.",
     "review_type": (
         "The kind of review: interventional (effects of an intervention); predictive_model "
-        "(prediction models and their performance); diagnostic (accuracy of a test); "
-        "prognostic (factors associated with a later outcome); qualitative (experiences "
-        "and views); other (none of these)."
+        "(models that estimate a person's risk of a present or future condition, and their "
+        "performance); diagnostic (accuracy of a test); prognostic (factors linked to the "
+        "course of people who already have a condition); qualitative (experiences and views); "
+        "other (none of these, such as causes of disease or prevalence)."
     ),
     "condition_studied": "The disease, condition or problem the review is about.",
-    "review_keywords": "Keywords of the review, with synonyms used in bibliographic databases.",
+    "review_keywords": "Words and short phrases that describe the topic of the review.",
     "review_rationale": "Why the review is needed, as the text argues it.",
-    "review_context": "The setting or health-care context of the review.",
+    "review_context": (
+        "The clinical or social context of the review, when the text describes it apart from "
+        "where studies take place."
+    ),
     "search_strategy": "The search strategy itself: terms, operators or the query as written.",
-    **_slot("population", "Who is studied: the people, their condition and main characteristics"),
-    **_slot(
+    **_element(
+        "population",
+        "who is studied",
+        "Who is studied: the people, their condition and main characteristics",
+    ),
+    **_element(
         "index_models",
+        "what is evaluated",
         "What is evaluated: the intervention, exposure, test, model or phenomenon",
     ),
-    **_slot(
+    **_element(
         "comparator_models",
+        "the comparison",
         "What it is compared with: comparator, reference standard or comparator model",
     ),
-    **_slot("outcomes", "The outcomes, the most important first, and how they are measured"),
-    **_slot("timing", "When or over what period: follow-up, time of measurement or horizon"),
-    **_slot("setting_and_intended_use", "Where the studies take place and the intended use"),
+    **_slot(
+        "outcomes",
+        "The primary and secondary outcomes, the most important first, and how they are measured",
+        "Which definitions or measurements of an outcome count, such as a validated scale. "
+        "Not that a study must report an outcome, unless the text says so",
+        "Which definitions or measurements of an outcome do not count. Not that an outcome is "
+        "missing from the report, unless the text says so",
+    ),
+    **_element(
+        "timing",
+        "timing",
+        "When things are measured and over how long: follow-up, or the moment and horizon of "
+        "a prediction",
+    ),
+    **_element(
+        "setting_and_intended_use",
+        "the setting or intended use",
+        "Where the studies take place and, for a test or model, how it is meant to be used",
+    ),
     "eligibility_criteria.inclusion": _list(
         "Inclusion criteria that belong to no single element", 50, 500
     ),
@@ -128,13 +162,25 @@ FIELD_HINTS: dict[str, str] = {
     **_metadata(
         review_question=_text("The review question in one sentence", 4000),
         original_language_title=_text(
-            "The title in its original language, when that is not English", 1000
+            "A second title in another language, only when the text gives the title in English "
+            "and in that language",
+            1000,
         ),
-        check_similar=_text("What was checked for existing or similar reviews", 4000),
-        additional_outcomes=_text("Secondary or additional outcomes named apart", 4000),
+        check_similar=_text(
+            "Similar reviews the text names, how they were looked for, and how this review differs",
+            4000,
+        ),
+        additional_outcomes=_text(
+            "Outcomes the text lists beyond its primary and secondary ones, such as costs. "
+            "Primary and secondary outcomes go in the outcomes description",
+            4000,
+        ),
         study_date_restrictions=_text("Limits on the publication or study date", 1000),
         databases=_list("Bibliographic databases to be searched, one per item", 50, 120),
-        search_date_from=_fact("First date covered by the search", 50),
+        search_date_from=_fact(
+            'First calendar date covered by the search; empty when the text says "from inception"',
+            50,
+        ),
         search_date_to=_fact("Last date covered by the search", 50),
         language_restrictions=_text("Limits on the language of publication", 1000),
         other_id_methods=_text(
@@ -159,8 +205,12 @@ FIELD_HINTS: dict[str, str] = {
         named_contact=_fact("Name of the contact person for the review", 300),
         named_contact_email=_fact("Email address of the contact person", 300),
         organisational_affiliation=_fact("Organisation the review team belongs to", 500),
-        funding=_fact("Who funds the review, with grant numbers", 2000),
-        conflicts_of_interest=_fact("Declared conflicts of interest", 4000),
+        funding=_fact(
+            "Who funds the review, with grant numbers, or the statement that nobody does", 2000
+        ),
+        conflicts_of_interest=_fact(
+            "Declared conflicts of interest, or the statement that there are none", 4000
+        ),
         country=_fact("Country where the review is carried out", 300),
         registration_id=_fact("Registration number of this review", 200),
         published_protocol_url=_fact("Link to the published protocol", 1000),

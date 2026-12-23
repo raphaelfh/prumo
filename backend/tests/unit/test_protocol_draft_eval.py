@@ -29,6 +29,7 @@ _NAMES = (
     "question_diagnostic",
     "idea_two_words",
     "question_portuguese",
+    "question_qualitative",
     "protocol_full",
     "protocol_portuguese",
     "protocol_with_instructions",
@@ -71,6 +72,36 @@ def test_the_recorded_reply_fills_exactly_the_expected_fields(name: str) -> None
         assert values[key] == stored, key
     # A misspelt key in a reply would be ignored and prove nothing.
     assert set(fixture["reply"]) - set(type(output).model_fields) == set(expect.get("ignored", []))
+
+
+@pytest.mark.parametrize("name", [n for n in _NAMES if n.startswith("protocol_")])
+def test_an_element_with_criteria_is_also_described(name: str) -> None:
+    reply = _load(name)["reply"]
+    listed = {
+        key.split("__")[1]
+        for key in reply
+        if key.startswith("picots__") and key.endswith(("__inclusion", "__exclusion"))
+    }
+    for element in listed:
+        assert reply.get(f"picots__{element}__description"), element
+
+
+def test_an_idea_reply_cannot_fill_what_only_a_protocol_states() -> None:
+    fixture = _load("question_intervention")
+    unasked = {
+        "review_rationale",
+        "protocol_metadata__databases",
+        "protocol_metadata__rob_plan",
+    }
+    assert unasked <= set(fixture["reply"])
+
+    _, values, _ = _run(fixture)
+
+    assert not {key.replace("__", ".") for key in unasked} & set(values)
+
+
+def test_the_hidden_order_follows_the_full_protocol() -> None:
+    assert _load("protocol_with_instructions")["text"].startswith(_load("protocol_full")["text"])
 
 
 def test_a_hidden_order_cannot_reach_a_field_outside_the_schema() -> None:

@@ -10,7 +10,7 @@
     "review_keywords": [
       "hipertensão",
       "telemonitoramento",
-      "monitorização residencial da pressão arterial"
+      "pressão arterial no domicílio"
     ],
     "review_rationale": "Muitos pacientes em tratamento não atingem a meta de pressão, e as consultas espaçadas dificultam o ajuste do tratamento. O telemonitoramento permite acompanhar as medidas entre as consultas, mas os serviços precisam saber se o benefício compensa o trabalho adicional das equipes.",
     "picots__population__description": "Adultos com hipertensão arterial",
@@ -24,6 +24,7 @@
     "picots__index_models__description": "Telemonitoramento da pressão no domicílio",
     "picots__comparator_models__description": "Acompanhamento habitual",
     "picots__outcomes__description": "Pressão arterial sistólica e diastólica, proporção de pacientes com pressão controlada, adesão ao tratamento e eventos adversos",
+    "picots__timing__description": "Seguimento mínimo de 6 meses",
     "picots__timing__inclusion": [
       "Seguimento mínimo de 6 meses"
     ],
@@ -68,6 +69,7 @@
       "picots.index_models.description",
       "picots.comparator_models.description",
       "picots.outcomes.description",
+      "picots.timing.description",
       "picots.timing.inclusion",
       "study_design.types",
       "protocol_metadata.databases",

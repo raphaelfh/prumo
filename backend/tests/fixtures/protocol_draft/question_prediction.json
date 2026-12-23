@@ -3,7 +3,7 @@
   "text": "Which prognostic models predict acute kidney injury after cardiac surgery in adults, and how well do they perform when externally validated?",
   "reply": {
     "review_title": "Prognostic models for acute kidney injury after cardiac surgery in adults: a systematic review",
-    "protocol_metadata__review_question": "Which models predict acute kidney injury after cardiac surgery in adults, and how well do they discriminate and calibrate in external validation?",
+    "protocol_metadata__review_question": "Which models predict acute kidney injury after cardiac surgery in adults, and how well do they perform when externally validated?",
     "review_type": "predictive_model",
     "condition_studied": "Acute kidney injury after cardiac surgery",
     "review_keywords": [
@@ -26,9 +26,6 @@
     "picots__index_models__inclusion": [
       "Development or external validation of a multivariable prediction model"
     ],
-    "picots__index_models__exclusion": [
-      "Studies of a single predictor or biomarker without a model"
-    ],
     "picots__outcomes__description": "Acute kidney injury, preferably defined by KDIGO, RIFLE or AKIN criteria; acute kidney injury requiring dialysis; discrimination and calibration of each model",
     "picots__timing__description": "Prediction made before or at the end of surgery, for injury within 7 days",
     "picots__setting_and_intended_use__description": "Perioperative risk stratification in hospitals performing cardiac surgery",
@@ -50,7 +47,6 @@
       "picots.population.exclusion",
       "picots.index_models.description",
       "picots.index_models.inclusion",
-      "picots.index_models.exclusion",
       "picots.outcomes.description",
       "picots.timing.description",
       "picots.setting_and_intended_use.description",
