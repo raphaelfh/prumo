@@ -16,7 +16,7 @@
  * The last state is reachable on demand, not hypothetical: Task 14's E2E
  * navigates to `/projects/00000000-0000-0000-0000-000000000000`.
  */
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, within} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MemoryRouter} from 'react-router';
 
@@ -92,6 +92,18 @@ describe('AppBreadcrumb', () => {
             cleanup();
         }
         expect(seen.size).toBe(4);
+    });
+
+    it('on Protocol the section crumb folds to sr-only on a compact bar, where the view menu names the page', () => {
+        const crumbs = renderAt('/projects/p1?tab=protocol', RESOLVED);
+
+        const section = within(crumbs).getByText('Protocol');
+        expect(section).toHaveClass('sr-only', '@[34rem]/headerbar:not-sr-only');
+    });
+
+    it('on a section without that rule the crumb stays', () => {
+        const section = within(renderAt('/projects/p1?tab=extraction', RESOLVED)).getByText('Data extraction');
+        expect(section).not.toHaveClass('sr-only');
     });
 
     it('names the hub and settings, where there is no project to resolve', () => {

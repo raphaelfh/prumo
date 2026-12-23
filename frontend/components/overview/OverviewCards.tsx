@@ -44,11 +44,11 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
           </>
         )}
         <Line>
-          {protocol.registration_missing === 0
-            ? t('overview', 'registrationComplete')
-            : t('overview', 'registrationMissing')
-                .replace('{{missing}}', String(protocol.registration_missing))
-                .replace('{{total}}', String(protocol.registration_total))}
+          {protocol.needed_missing === 0
+            ? t('overview', 'neededComplete')
+            : t('overview', 'neededMissing')
+                .replace('{{missing}}', String(protocol.needed_missing))
+                .replace('{{total}}', String(protocol.needed_total))}
         </Line>
       </Card>
       <Card title={t('overview', 'cardReferences')}>

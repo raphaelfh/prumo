@@ -187,6 +187,15 @@ async def owned_token(
     ).scalar_one_or_none()
 
 
+async def credential_name(db: AsyncSession, token_id: UUID) -> str | None:
+    """The display name of a credential row of either kind, or ``None`` once it is gone.
+
+    id-only: the caller is the ``/mcp`` principal of this very credential."""
+    return (
+        await db.execute(select(PersonalAccessToken.name).where(PersonalAccessToken.id == token_id))
+    ).scalar_one_or_none()
+
+
 async def revoke_credential(db: AsyncSession, token_id: UUID) -> None:
     """THE revocation write for a credential row of either kind; idempotent.
 

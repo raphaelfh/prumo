@@ -79,10 +79,17 @@ describe('size axis', () => {
 });
 
 describe('Textarea grows with its content', () => {
-  it('auto-sizes, scrolls past a cap and falls back to a vertical resize handle', () => {
+  it('auto-sizes, scrolls past a cap and keeps a grip to set the height by hand', () => {
     render(<Textarea aria-label="Notes" />);
     expect(classesOf(screen.getByRole('textbox'))).toEqual(
       expect.arrayContaining(['field-sizing-content', 'max-h-[24rem]', 'overflow-y-auto', 'resize-y']),
+    );
+    expect(classesOf(screen.getByRole('textbox'))).not.toContain('supports-[field-sizing:content]:resize-none');
+  });
+  it('grip={false} hides the grip only where field-sizing is supported', () => {
+    render(<Textarea grip={false} aria-label="Notes" />);
+    expect(classesOf(screen.getByRole('textbox'))).toEqual(
+      expect.arrayContaining(['resize-y', 'supports-[field-sizing:content]:resize-none']),
     );
   });
   it('minimum height is one row (h-8) for sm and two for default', () => {

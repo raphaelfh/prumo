@@ -1,0 +1,33 @@
+/**
+ * The leave guard's state: the page that holds unsaved edits, and the exit that waits for an answer.
+ *
+ * `BrowserRouter` has no `useBlocker`, so the shell asks itself: every exit it offers goes through
+ * `useGuardedNavigate` or `useGuardedAction` (hooks/useLeaveGuard.ts) and lands here when something
+ * would be lost. Start-box text is the other thing an exit can lose; it lives in its own store
+ * (stores/protocolStartText.ts), because it outlives its page.
+ */
+import {create} from 'zustand';
+
+/** A page while it holds unsaved edits. Its identity says which page a waiting exit asked about. */
+export interface GuardedPage {
+  /** Does going to `to` keep this page, as another view of it does? */
+  stays: (to: string) => boolean;
+}
+
+interface WaitingExit {
+  run: () => void;
+  /** The page whose edits it would lose, until that page saves them. */
+  page: GuardedPage | null;
+  /** Whether it ends what is kept in memory too (sign-out), so start-box text would be lost. */
+  endsSession: boolean;
+}
+
+interface LeaveGuardState {
+  page: GuardedPage | null;
+  /** The dialog is open while this is set. */
+  waiting: WaitingExit | null;
+  /** The element that asked: it gets focus back after "Keep editing". */
+  asker: HTMLElement | null;
+}
+
+export const useLeaveGuardStore = create<LeaveGuardState>(() => ({page: null, waiting: null, asker: null}));

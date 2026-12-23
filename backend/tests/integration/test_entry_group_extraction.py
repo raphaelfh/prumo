@@ -28,14 +28,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.extractor import LlmUsage
+from app.llm.extractor import LlmUsage, UnfinishedReplyError, extract_structured
 from app.llm.prompts import entry_identification
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.schemas.extraction import ExtractionErrorCode
+from app.schemas.llm_target import LlmTarget
 from app.services.ai_extraction import BatchExtractionResult, SectionExtractionResult
 from app.services.entity_key import MissingEntityKeyError, normalize_key, stamp
 from app.services.extraction_errors import classify_extraction_error
 from app.services.run_lifecycle_service import RunLifecycleService
+from tests.fakes.claude_wire import install, message, nothing_found, tool_call
 from tests.fakes.recorded_llm import Call, RecordedLlm
 from tests.integration.conftest import SEED, first_entity_type_id
 from tests.integration.helpers.ai_extraction import (
@@ -411,6 +413,32 @@ async def test_repeats_get_their_own_instances_and_a_rerun_matches_them(
     assert "already been identified" in fake.prompts(IDENTIFY)[1].lower()
     assert "apparent" in fake.prompts(IDENTIFY)[1]
     assert "already been identified" not in first_prompt.lower()
+
+
+async def test_a_list_of_entries_claude_did_not_finish_creates_none(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cut list looks whole: the entries it lacks would never be looked for again."""
+    section, _key, _value = await _group(db_session)
+    run = await _run_in_extract(db_session)
+    await seed_article_text(db_session)
+
+    def reply(body: dict[str, Any]) -> dict[str, Any]:
+        if "entries" in body["tools"][0]["input_schema"]["properties"]:
+            listed = tool_call(body, {"entries": [{"name": "apparent"}]})
+            return message(body, "max_tokens", [listed])
+        return message(body, "tool_use", [tool_call(body, nothing_found(body))])
+
+    sent = install(monkeypatch, reply)
+
+    with pytest.raises(UnfinishedReplyError):
+        await extraction(db_session, extract_structured).run_from_request(
+            request(run_id=run.id, entity_type_id=section),
+            engine=LlmTarget(provider="anthropic", model="claude-sonnet-5-6"),
+        )
+
+    assert len(sent) == 1
+    assert await _entries(db_session, section) == []
 
 
 async def test_identify_pass_in_snapshot(db_session: AsyncSession) -> None:

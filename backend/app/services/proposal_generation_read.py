@@ -58,6 +58,8 @@ def _snapshot(raw: object) -> dict[str, Any] | None:
     containers: dict[str, dict[str, type | tuple[type, ...]]] = {
         "params": {
             "temperature": (int, float),
+            "effort": str,
+            "max_output_tokens": int,
             "output_retries": int,
             "timeout_seconds": (int, float),
         },

@@ -132,12 +132,27 @@ guard that drifted or was never made.
   `study_service.owned_overlap_flag` (a suspected-overlap flag in its project;
   missing or foreign raise `StudyNotFoundError`, answered 404; `_flag_where` is
   the only copy of the predicate),
+  `protocol_version_service.owned_protocol_version` (a protocol version, by
+  number, in its project; missing or foreign raise `NotFoundError`, answered 404),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
   `db.get`-then-compare copy — the enumeration is what prevents copy #3.
+- **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
+  transaction, wrapping the writer; `project_protocol.write_project_columns` is the
+  only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+- **A protocol draft** is started only through `protocol_draft_service.start_draft`
+  and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
+  `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
+  `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
+- **What a trace records** → `app/llm/observability.py`, whose docstring states what
+  is left out and what is not (AI prompts, log-line fields, headers). A log line's
+  request path, query and validation errors go through `app/core/redaction.py`.
+  A new free-text path parameter fails `test_request_trace_privacy.py`.
+- **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
+  the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →
   `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
   on, only `ok` rows, a manager who can review is blinded on a record they have

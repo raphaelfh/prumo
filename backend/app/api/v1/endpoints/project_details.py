@@ -24,6 +24,7 @@ from app.schemas.project_details import (
     ProjectDetailsUpdate,
 )
 from app.services.project_details_service import update_details
+from app.services.protocol_version_service import VersionActor, versioned_write
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
@@ -59,8 +60,13 @@ async def update_project_details(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     if not await is_project_manager(db, project_id, user_sub):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Manager role required")
-    change = await update_details(
-        db, project_id=project_id, fields=body.fields, expected=body.expected
+    change = await versioned_write(
+        db,
+        project_id,
+        actor=VersionActor(user_id=user_sub),
+        write=lambda: update_details(
+            db, project_id=project_id, fields=body.fields, expected=body.expected
+        ),
     )
     await db.commit()
     return ApiResponse.success(change.details, trace_id=getattr(request.state, "trace_id", None))

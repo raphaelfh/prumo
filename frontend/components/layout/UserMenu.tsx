@@ -4,7 +4,8 @@
  */
 import React from 'react';
 import {ChevronDown, Folder, HelpCircle, LogOut, Settings, UserPlus, User as UserIcon} from 'lucide-react';
-import {useNavigate} from 'react-router';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useSignOut} from '@/hooks/useSignOut';
 import {toast} from 'sonner';
 import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -16,7 +17,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {useAuth} from '@/contexts/AuthContext';
 import {useUserProfile} from '@/hooks/useNavigation';
 import {t} from '@/lib/copy';
 
@@ -25,16 +25,11 @@ interface UserMenuProps {
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
-  const {signOut} = useAuth();
   const {user} = useUserProfile();
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
+  const handleSignOut = useSignOut();
 
   if (!user) return null;
-
-  const handleSignOut = async () => {
-    await signOut();
-    navigate('/auth');
-  };
 
   const showPlaceholder = (label: string) => toast.info(`${label}: ${t('layout', 'comingSoonTitle').toLowerCase()}`);
 
@@ -52,7 +47,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           {!collapsed && (
             <>
               <span className="text-[13px] truncate flex-1 min-w-0">{user.name}</span>
-              <ChevronDown className="h-3.5 w-3.5 ml-auto text-muted-foreground/50 shrink-0" strokeWidth={1.5} />
+              <ChevronDown className="h-3.5 w-3.5 ml-auto text-muted-foreground shrink-0" strokeWidth={1.5} />
             </>
           )}
         </button>

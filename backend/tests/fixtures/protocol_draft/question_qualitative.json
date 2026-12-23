@@ -1,0 +1,49 @@
+{
+  "name": "question_qualitative",
+  "note": "A qualitative question: it has no comparison and no outcome, and the reply invents neither.",
+  "text": "What are the experiences of family caregivers of people with dementia when they decide on a move to a care home?",
+  "reply": {
+    "review_title": "Family caregivers' experiences of deciding on a care home move for a person with dementia: a systematic review",
+    "protocol_metadata__review_question": "What are the experiences of family caregivers of people with dementia when they decide on a move to a care home?",
+    "review_type": "qualitative",
+    "condition_studied": "Dementia",
+    "review_keywords": [
+      "dementia",
+      "family caregivers",
+      "care home",
+      "nursing home admission",
+      "decision making",
+      "experiences"
+    ],
+    "picots__population__description": "Family caregivers of people with dementia",
+    "picots__population__inclusion": [
+      "Family members or unpaid carers involved in the decision"
+    ],
+    "picots__index_models__description": "Experiences of deciding on a move to a care home",
+    "study_design__types": [
+      "Qualitative study",
+      "Mixed-methods study with separate qualitative findings"
+    ]
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.index_models.description",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "review_rationale",
+      "protocol_metadata.databases"
+    ]
+  }
+}

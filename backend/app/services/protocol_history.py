@@ -1,0 +1,90 @@
+"""Who last wrote each protocol field, and when the protocol counts as empty.
+
+Pure rules over the facts of the versions. The page uses them to mark the text an
+AI wrote and nobody has touched since, and to tell a protocol never written to
+from one a person left blank on purpose.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
+from typing import Literal
+
+from app.repositories.protocol_version_repository import VersionFacts
+from app.schemas.protocol import ProtocolFieldValue
+from app.services.protocol_fields import ELIGIBILITY_CHANGE_KEYS, PROTOCOL_FIELDS, ProtocolField
+
+Writer = Literal["person", "ai"]
+
+_AI_ORIGINS = ("ai_draft", "agent")
+
+
+def field_origins(history: Sequence[VersionFacts]) -> dict[str, Writer]:
+    """The last writer of each field the history knows one for, folded in order.
+
+    ``baseline`` and ``external`` are nobody's: they forget the fields they changed.
+    A ``restore`` brings back the whole state as it stood after the version it copies.
+    """
+    after: dict[int, dict[str, Writer]] = {}
+    state: dict[str, Writer] = {}
+    for version in history:
+        if version.origin == "restore":
+            state = dict(after.get(version.restored_from or 0, {}))
+        elif version.origin == "edit":
+            state.update(dict.fromkeys(version.changed_fields, "person"))
+        elif version.origin in _AI_ORIGINS:
+            state.update(dict.fromkeys(version.changed_fields, "ai"))
+        else:
+            for key in version.changed_fields:
+                state.pop(key, None)
+        after[version.number] = dict(state)
+    return state
+
+
+def ai_marked_fields(history: Sequence[VersionFacts], stale: Collection[str]) -> list[str]:
+    """Fields whose text is an AI's. Not the switch, and not a field changed since the
+    latest version (``stale``): that text is somebody's unsaved or outside change."""
+    origins = field_origins(history)
+    return [
+        field.key
+        for field in PROTOCOL_FIELDS
+        if origins.get(field.key) == "ai" and field.kind != "switch" and field.key not in stale
+    ]
+
+
+def field_is_empty(field: ProtocolField, value: ProtocolFieldValue, *, was_set: bool) -> bool:
+    """Text and lists are empty by content; a choice, flag or stage only once someone set it."""
+    if field.kind == "switch":
+        return True
+    if field.kind == "text":
+        return not (isinstance(value, str) and value.strip())
+    if field.kind == "list":
+        return not (isinstance(value, list) and any(item.strip() for item in value))
+    return not was_set or value is None or value == ""
+
+
+def protocol_is_empty(
+    values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]
+) -> bool:
+    origins = field_origins(history)
+    return all(
+        field_is_empty(field, values[field.key], was_set=field.key in origins)
+        for field in PROTOCOL_FIELDS
+    )
+
+
+def eligibility_changes_since(history: Sequence[VersionFacts], began: datetime) -> list[datetime]:
+    """When the criteria or a PICOTS slot changed after ``began``, oldest first.
+
+    A restore counts by the fields it changed, like any other version; funding, review
+    type and the rest of the protocol do not move what articles are judged against.
+    An ``external`` version is dated when prumo noticed the change, so one made outside
+    before ``began`` may be counted after it.
+    """
+    return sorted(
+        version.created_at
+        for version in history
+        if version.created_at > began
+        and ELIGIBILITY_CHANGE_KEYS.intersection(version.changed_fields)
+    )

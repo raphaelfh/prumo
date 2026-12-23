@@ -1,0 +1,78 @@
+/** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
+import {DraftRefused} from '@/hooks/protocol/useProtocolDraft';
+import {t} from '@/lib/copy';
+import {formatLocalFrom} from '@/lib/format-date';
+import {fieldLabel, isFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
+import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
+
+/** What one draft reads; the server's own bound. */
+export const DRAFT_LIMIT = 60_000;
+
+/** The review question's own limit. */
+export const QUESTION_LIMIT = 4000;
+
+/** Why no draft can start now, as the state read says it. */
+type EngineBlock = Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>;
+
+/** The problems a draft can also end with; the limit only ever stops a start. */
+const ENGINE = {
+  MISSING_API_KEY: 'draftNoEngine',
+  ENGINE_RETIRED: 'draftEngineRetired',
+  LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
+} as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
+
+const FAILURES = {
+  ...ENGINE,
+  TIMEOUT: 'draftTimeout',
+  STOPPED: 'draftStopped',
+  ACCESS_LOST: 'draftAccessLost',
+  INVALID_OUTPUT: 'draftFailed',
+  DRAFT_FAILED: 'draftFailed',
+} as const satisfies Record<NonNullable<ProtocolDraft['error_code']>, string>;
+
+const SKIPPED = [
+  ['not_in_text', 'noticeSkippedNotInText'],
+  ['too_long', 'noticeSkippedTooLong'],
+  ['invalid', 'noticeSkippedInvalid'],
+  // Stored without a reason.
+  [null, 'noticeSkipped'],
+] as const satisfies readonly (readonly [ProtocolDraft['skipped'][number]['reason'], string])[];
+
+/** What a draft left empty: one sentence per reason, with the fields it holds for. */
+export function skippedSentences(draft: ProtocolDraft, labels: ProtocolRead['labels']): string[] {
+  return SKIPPED.flatMap(([reason, copyKey]) => {
+    const fields = draft.skipped.filter((item) => item.reason === reason).map(({key}) => key);
+    const names = fields.filter(isFieldKey).map((key) => fieldLabel(key, labels));
+    return names.length > 0 ? [fillCopy(t('protocolStart', copyKey), {labels: names.join(', ')})] : [];
+  });
+}
+
+/** Why a draft cannot start, in words; null when it can. */
+export function engineSentence({engine_problem: problem, limit_until: until}: EngineBlock): string | null {
+  if (problem === null) return null;
+  if (problem !== 'PROTOCOL_DRAFT_LIMIT') return t('protocolStart', ENGINE[problem]);
+  return fillCopy(t('protocolStart', 'draftLimitReached'), {time: until ? formatLocalFrom(until) : ''});
+}
+
+export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;
+
+export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
+
+/**
+ * What happened to a draft of mine that gave nothing back, said over its text. `canStart`: no draft
+ * runs and the engine can be used, so starting over is offered.
+ */
+export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
+  if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
+  const failure = t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED']);
+  return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;
+}
+
+/** A refused start in words; null when what the page shows says it by itself. */
+export function refusalSentence(error: Error | null): string | null {
+  if (!(error instanceof DraftRefused) || error.why === null) return null;
+  if (error.why === 'tooMany') return t('protocolStart', 'draftTooMany');
+  if (error.why === 'notStarted') return t('protocolStart', 'draftNotStarted');
+  return engineSentence(error.why);
+}

@@ -11,11 +11,13 @@ Two halves, split so the rendering is testable without a database:
   the PICOTS slots, then the project's eligibility and eligible study designs.
 * ``build_review_question`` — reads the project + the one toggle.
 
-The column's writer is ``PUT /api/v1/projects/{project_id}/ai-context``
-(manager-only). It has no server default, and rows written before that endpoint
-existed can hold anything: absent, ``{}``, per-slot dicts, per-slot strings, a
-``timing`` nested one level deeper than its five siblings, or junk. Every branch below
-exists because one of those shapes is reachable, not defensively.
+The column has two writers: the protocol page save (``protocol_page_service``)
+and the researcher MCP ``review_question`` tool, the only caller of
+``set_ai_context``. It has no server default, and rows written before the
+bounds existed can hold anything: absent, ``{}``, per-slot dicts, per-slot
+strings, a ``timing`` nested one level deeper than its five siblings, or junk.
+Every branch below exists because one of those shapes is reachable, not
+defensively.
 """
 
 from __future__ import annotations
@@ -30,13 +32,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.mcp_review_question import (
     McpEligibility,
     McpReviewQuestion,
     McpReviewSlot,
     McpStudyDesign,
 )
-from app.services.project_protocol import bump_protocol_revision
+from app.services.project_protocol import picots_switch_on, write_project_columns
 from app.services.project_read_service import project_name
 from app.utils.text_caps import cap_text
 
@@ -82,7 +85,7 @@ _IC_LABELS = {
 }
 
 #: Migration 0063 flattened ``timing`` to match its five siblings, and the PICOT
-#: editor writes the flat shape. The nested pair is still read, PERMANENTLY, not
+#: page writes the flat shape. The nested pair is still read, PERMANENTLY, not
 #: as a leftover: the backend and Vercel deploy independently, so a browser holding
 #: the pre-0063 bundle keeps writing ``timing.prediction_moment`` after the
 #: migration has run, and a reader that only understood flat would silently drop
@@ -109,12 +112,12 @@ def _texts(raw: Any) -> tuple[str, list[str], list[str]]:
     description = raw.get("description")
     return (
         description.strip() if isinstance(description, str) else "",
-        _string_list(raw.get("inclusion")),
-        _string_list(raw.get("exclusion")),
+        string_list(raw.get("inclusion")),
+        string_list(raw.get("exclusion")),
     )
 
 
-def _string_list(raw: Any) -> list[str]:
+def string_list(raw: Any) -> list[str]:
     """``jsonb_build_object`` with a SQL NULL emits JSON null, not ``[]``."""
     if not isinstance(raw, list):
         return []
@@ -179,9 +182,9 @@ def _protocol_lines(eligibility: Any, study_design: Any) -> list[str]:
     and were never migrated, so a legacy dict or junk items read as empty.
     """
     eligibility = eligibility if isinstance(eligibility, Mapping) else {}
-    inclusion = _string_list(eligibility.get("inclusion"))
-    exclusion = _string_list(eligibility.get("exclusion"))
-    designs = _string_list(study_design.get("types")) if isinstance(study_design, Mapping) else []
+    inclusion = string_list(eligibility.get("inclusion"))
+    exclusion = string_list(eligibility.get("exclusion"))
+    designs = string_list(study_design.get("types")) if isinstance(study_design, Mapping) else []
     lines: list[str] = []
     if inclusion or exclusion:
         lines.append("Eligibility:")
@@ -207,7 +210,7 @@ def protocol_exclusion_reasons(picots: Any, eligibility: Any) -> list[str]:
             reader = _timing_texts if key == "timing" else _texts
             reasons.extend(reader(picots.get(key))[2])
     if isinstance(eligibility, Mapping):
-        reasons.extend(_string_list(eligibility.get("exclusion")))
+        reasons.extend(string_list(eligibility.get("exclusion")))
     return list(dict.fromkeys(reasons))
 
 
@@ -228,7 +231,7 @@ def protocol_inclusion_criteria(picots: Any, eligibility: Any) -> list[str]:
             reader = _timing_texts if key == "timing" else _texts
             criteria.extend(reader(picots.get(key))[1])
     if isinstance(eligibility, Mapping):
-        criteria.extend(_string_list(eligibility.get("inclusion")))
+        criteria.extend(string_list(eligibility.get("inclusion")))
     return list(dict.fromkeys(criteria))
 
 
@@ -267,12 +270,6 @@ def _render_for(project: Project) -> str | None:
     )
 
 
-def picots_switch_on(settings: Any) -> bool:
-    """``settings.ai_context.picots`` — an absent key is the default, ON."""
-    ai_context = (settings or {}).get("ai_context") if isinstance(settings, Mapping) else None
-    return bool((ai_context or {}).get("picots", True)) if isinstance(ai_context, Mapping) else True
-
-
 @dataclass(frozen=True, slots=True)
 class ReviewQuestion:
     """The rendered question for a project that exists; ``text`` is ``None`` when muted or empty.
@@ -289,7 +286,7 @@ async def build_review_question(db: AsyncSession, project_id: UUID) -> ReviewQue
 
     ``settings.ai_context.picots`` is the off switch for the WHOLE block,
     defaulting to ON: an absent key is the default state, and an empty protocol
-    renders nothing, so every project that has not filled the editor keeps a
+    renders nothing, so every project that has not filled the question keeps a
     byte-identical prompt.
     """
     project = await ProjectRepository(db).get_by_id(project_id)
@@ -319,10 +316,10 @@ class StaleProtocolRevisionError(AppError):
         )
 
 
-def _slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
-    """Every slot in canonical flat form, for the editor.
+def slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
+    """Every slot in canonical flat form, for the page.
 
-    Reuses the SAME readers the prompt uses, so what the editor shows and what
+    Reuses the SAME readers the prompt uses, so what the page shows and what
     the model gets cannot describe the stored value differently — including for
     a legacy nested or hybrid ``timing``.
     """
@@ -339,19 +336,19 @@ def _slots_payload(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _eligibility_payload(raw: Any) -> dict[str, Any]:
+def eligibility_payload(raw: Any) -> dict[str, Any]:
     eligibility = raw if isinstance(raw, Mapping) else {}
     return {
-        "inclusion": _string_list(eligibility.get("inclusion")),
-        "exclusion": _string_list(eligibility.get("exclusion")),
+        "inclusion": string_list(eligibility.get("inclusion")),
+        "exclusion": string_list(eligibility.get("exclusion")),
         "notes": _notes(eligibility),
     }
 
 
-def _study_design_payload(raw: Any) -> dict[str, Any]:
+def study_design_payload(raw: Any) -> dict[str, Any]:
     design = raw if isinstance(raw, Mapping) else {}
     return {
-        "types": _string_list(design.get("types")),
+        "types": string_list(design.get("types")),
         "notes": _notes(design),
     }
 
@@ -359,9 +356,9 @@ def _study_design_payload(raw: Any) -> dict[str, Any]:
 def _read_model(project: Project) -> dict[str, Any]:
     enabled = picots_switch_on(project.settings)
     return {
-        "picots": _slots_payload(project.picots_config_ai_review),
-        "eligibility_criteria": _eligibility_payload(project.eligibility_criteria),
-        "study_design": _study_design_payload(project.study_design),
+        "picots": slots_payload(project.picots_config_ai_review),
+        "eligibility_criteria": eligibility_payload(project.eligibility_criteria),
+        "study_design": study_design_payload(project.study_design),
         "labels": labels_for(project.review_type),
         "review_type": project.review_type,
         "picots_enabled": enabled,
@@ -378,12 +375,12 @@ async def _load(db: AsyncSession, project_id: UUID) -> Project:
 
 
 async def get_ai_context(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
-    """The editor's read model. Raises ``ProjectNotFoundError`` if the row is gone."""
+    """The review question's read model. Raises ``ProjectNotFoundError`` if the row is gone."""
     return _read_model(await _load(db, project_id))
 
 
 async def lock_ai_context(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
-    """The editor's read model under the row lock, held to the end of the transaction.
+    """The review question's read model under the row lock, held to the end of the transaction.
 
     A writer that audits its "before" reads it here, so no concurrent write can
     land between that read and its own ``set_ai_context``.
@@ -400,9 +397,9 @@ def _notes(raw: Any) -> str:
 
 
 async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpReviewQuestion:
-    """The agent's read model: the editor's, plus eligibility and study design.
+    """The agent's read model: the page's, plus eligibility and study design.
 
-    One project read. ``preview`` is the editor's, byte-identical to
+    One project read. ``preview`` is the page's, byte-identical to
     ``build_review_question(...).text``; eligibility and design go through the
     renderer's own tolerant list reader, so the agent sees what the AI gets.
     ``note`` is left for the caller. A missing project raises ``NotFoundError``
@@ -415,6 +412,7 @@ async def get_review_question_view(db: AsyncSession, project_id: UUID) -> McpRev
         project_id=project_id,
         project_name=cap_text(name)[0],
         revision=model["revision"],
+        version=await ProtocolVersionRepository(db).latest_number(project_id),
         review_type=model["review_type"],
         picots_enabled=model["picots_enabled"],
         slots={
@@ -431,68 +429,40 @@ async def set_ai_context(
     db: AsyncSession,
     project_id: UUID,
     *,
-    picots: dict[str, Any] | None,
+    slot_updates: dict[str, dict[str, Any]] | None,
     picots_enabled: bool | None,
-    eligibility_criteria: dict[str, Any] | None = None,
-    study_design: dict[str, Any] | None = None,
-    expected_revision: int | None = None,
-    slot_updates: dict[str, dict[str, Any]] | None = None,
+    expected_revision: int,
 ) -> dict[str, Any]:
-    """Write either half (or both) under one row lock.
+    """Write named slots and the switch under one row lock.
 
-    ``picots`` replaces the whole question; ``slot_updates`` replaces only the
-    named slots of the stored one. The two are mutually exclusive.
+    ``slot_updates`` replaces only the named slots of the stored question.
 
-    ``expected_revision``, when given, is compared under the lock before any
-    write: a mismatch raises ``StaleProtocolRevisionError`` carrying the current
-    read model, and nothing is written.
+    ``expected_revision`` is compared under the lock before any write: a mismatch
+    raises ``StaleProtocolRevisionError`` carrying the current read model, and
+    nothing is written.
 
-    The switch goes through ``ProjectRepository.update_settings_key``:
+    The column, the switch and the counter go through ``write_project_columns``,
+    whose switch write is ``ProjectRepository.update_settings_key``:
     ``projects.settings`` is one JSONB column shared by several writers, and a
     write outside that helper could drop a concurrent sibling key, such as the
     ``managers_see_reviewers`` blind-review control.
     """
-    if picots is not None and slot_updates is not None:
-        raise ValueError("picots and slot_updates are mutually exclusive")
     projects = ProjectRepository(db)
     project = await projects.lock_for_update(project_id)
     if project is None:
         raise ProjectNotFoundError(f"Project {project_id} not found")
-    if expected_revision is not None and expected_revision != project.protocol_revision:
+    if expected_revision != project.protocol_revision:
         raise StaleProtocolRevisionError(
             current_revision=project.protocol_revision,
             current=await get_ai_context(db, project_id),
         )
-    old_enabled = picots_switch_on(project.settings)
-    old_picots = project.picots_config_ai_review
-    old_eligibility = project.eligibility_criteria
-    old_study_design = project.study_design
+    columns: dict[str, Any] = {}
     if slot_updates is not None:
         # A new dict: plain JSONB tracks reassignment only.
-        stored = old_picots if isinstance(old_picots, Mapping) else {}
-        picots = {**stored, **slot_updates}
-
-    # Switch first, question second. ``update_settings_key`` re-reads the
-    # locked row with ``populate_existing``, and with ``autoflush=False`` that
-    # re-read would discard a question assigned (unflushed) before it.
-    if picots_enabled is not None:
-        await projects.update_settings_key(
-            project_id, "ai_context", lambda old: {**dict(old or {}), "picots": picots_enabled}
-        )
-    if picots is not None:
-        project.picots_config_ai_review = picots
-    if eligibility_criteria is not None:
-        project.eligibility_criteria = eligibility_criteria
-    if study_design is not None:
-        project.study_design = study_design
-    # After ``update_settings_key`` for the same reason: its re-read would
-    # discard an earlier unflushed bump. One bump per call, real changes only.
-    if (
-        (picots_enabled is not None and picots_enabled != old_enabled)
-        or (picots is not None and picots != old_picots)
-        or (eligibility_criteria is not None and eligibility_criteria != old_eligibility)
-        or (study_design is not None and study_design != old_study_design)
-    ):
-        bump_protocol_revision(project)
-    await db.flush()
+        stored = project.picots_config_ai_review
+        columns["picots_config_ai_review"] = {
+            **(stored if isinstance(stored, Mapping) else {}),
+            **slot_updates,
+        }
+    await write_project_columns(db, project, columns=columns, picots_enabled=picots_enabled)
     return await get_ai_context(db, project_id)

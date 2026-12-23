@@ -16,7 +16,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.llm.extractor import LLM_TEMPERATURE, OUTPUT_RETRIES_DEFAULT, LlmUsage
+from app.llm.extractor import OUTPUT_RETRIES_DEFAULT, LlmUsage, recorded_settings
 from app.models.extraction import ExtractionRun
 from app.repositories import ExtractionRunRepository
 from app.schemas.llm_target import LlmTarget
@@ -176,7 +176,7 @@ def build_run_provenance(
         "mode_executed": mode_executed if mode_executed is not None else engine.mode_executed,
         "passes": passes,
         "params": {
-            "temperature": LLM_TEMPERATURE,
+            **recorded_settings(engine.provider, engine.model),
             "output_retries": OUTPUT_RETRIES_DEFAULT,
             "timeout_seconds": settings.LLM_TIMEOUT_SECONDS,
         },

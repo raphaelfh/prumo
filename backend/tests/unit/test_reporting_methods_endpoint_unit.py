@@ -56,6 +56,7 @@ async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> Non
         full_text_in_progress=None,
         reports_not_retrieved=None,
         external_groups=[],
+        eligibility_changes_after_screening=None,
         counts=_counts(),
     )
     patched = AsyncMock(return_value=facts)
@@ -70,4 +71,5 @@ async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> Non
     )
 
     assert response.ok is True and response.data == facts
+    assert response.data.eligibility_changes_after_screening is None
     patched.assert_awaited_once_with(db, project_id)

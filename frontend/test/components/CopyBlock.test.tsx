@@ -39,4 +39,17 @@ describe('CopyBlock', () => {
     await userEvent.click(screen.getByRole('button', {name: t('personalAccessTokens', 'copy')}));
     await waitFor(() => expect(status).toHaveTextContent(t('personalAccessTokens', 'copied')));
   });
+
+  it('code may break anywhere; prose is a paragraph in the UI font, wrapped between words', () => {
+    const {rerender} = render(<CopyBlock label="Address" code="Read my project." />);
+    expect(screen.getByText('Read my project.')).toHaveClass('font-mono', 'break-all');
+
+    rerender(<CopyBlock prose label="Request" code="Read my project." />);
+
+    const text = screen.getByText('Read my project.');
+    expect(text.tagName).toBe('P');
+    expect(text).toHaveClass('break-words');
+    expect(text).not.toHaveClass('font-mono');
+    expect(text).not.toHaveClass('break-all');
+  });
 });

@@ -1,0 +1,113 @@
+/**
+ * The leave guard (R7): a page that holds unsaved edits calls `useLeaveGuard`;
+ * every exit the shells offer goes through `useGuardedNavigate` (a navigation)
+ * or `useGuardedAction` (sign-out) and waits for the answer in
+ * `LeaveGuardDialog`, mounted once above all routes.
+ *
+ * A waiting exit runs in two cases only: the user says so, or the page it
+ * asked about saved its edits and nothing else would be lost.
+ *
+ * Not covered: the browser's Back button, links in the notification centre, a
+ * session that expires by itself. A reload or a closed tab gets the browser's
+ * own question, armed by the dialog component.
+ */
+import {useCallback, useEffect, useRef} from 'react';
+import {useNavigate, type NavigateOptions} from 'react-router';
+import {useLeaveGuardStore, type GuardedPage} from '@/stores/leaveGuard';
+import {anyStartText} from '@/stores/protocolStartText';
+
+/**
+ * `stays(to)` says whether going to `to` keeps this page, as another view of
+ * it does: that never asks. The latest function is the one called, so a new
+ * identity on every render neither resets the guard nor drops a waiting exit.
+ */
+export function useLeaveGuard(active: boolean, stays: (to: string) => boolean): void {
+  const latest = useRef(stays);
+  useEffect(() => {
+    latest.current = stays;
+  }, [stays]);
+
+  // Declared before the guard: on unmount the waiting exit is forgotten first, so the release below
+  // finds one only when the edits were saved.
+  useEffect(() => forgetExit, []);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const page: GuardedPage = {stays: (to) => latest.current(to)};
+    useLeaveGuardStore.setState({page});
+    return () => release(page);
+  }, [active]);
+}
+
+/** The page holds no edits any more: the exit that asked about them runs, unless it would still lose start-box text. */
+function release(page: GuardedPage): void {
+  const {waiting} = useLeaveGuardStore.getState();
+  if (waiting?.page !== page) {
+    useLeaveGuardStore.setState({page: null});
+  } else if (waiting.endsSession && anyStartText()) {
+    useLeaveGuardStore.setState({page: null, waiting: {...waiting, page: null}});
+  } else {
+    useLeaveGuardStore.setState({page: null, waiting: null});
+    waiting.run();
+  }
+}
+
+/** Ask first when the exit would lose something; `to` is null for sign-out, which leaves every page. */
+function guard(to: string | null, run: () => void): void {
+  const {page, waiting} = useLeaveGuardStore.getState();
+  // One question at a time: a shortcut pressed over it is not an answer.
+  if (waiting !== null) return;
+  const losing = page !== null && (to === null || !page.stays(to)) ? page : null;
+  const endsSession = to === null;
+  if (losing === null && !(endsSession && anyStartText())) {
+    run();
+    return;
+  }
+  useLeaveGuardStore.setState({waiting: {run, page: losing, endsSession}, asker: focusOrigin()});
+}
+
+/** What has focus, or the button of the menu it is in: a menu's items are gone once one is chosen. */
+function focusOrigin(): HTMLElement | null {
+  const active = document.activeElement;
+  const triggerId = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  const origin = triggerId ? document.getElementById(triggerId) : active;
+  return origin instanceof HTMLElement ? origin : null;
+}
+
+/**
+ * `useNavigate`, asking first while the page holds unsaved edits. `onNavigate`
+ * runs when the navigation does (at once, or after "Leave without saving"),
+ * never when the user stays: the phone drawer closes there.
+ */
+export function useGuardedNavigate(): (to: string, options?: NavigateOptions, onNavigate?: () => void) => void {
+  const navigate = useNavigate();
+  return useCallback(
+    (to, options, onNavigate) =>
+      guard(to, () => {
+        navigate(to, options);
+        onNavigate?.();
+      }),
+    [navigate],
+  );
+}
+
+/** Sign-out: it leaves every page and ends what is kept in memory, so the whole action waits for the answer. */
+export function useGuardedAction(): (run: () => void) => void {
+  return useCallback((run) => guard(null, run), []);
+}
+
+/**
+ * The answer "Leave without saving": run what waited. The guard stays on: the
+ * page's own unmount turns it off, so an exit that fails (a sign-out) leaves
+ * the edits protected.
+ */
+export function confirmLeave(): void {
+  const {waiting} = useLeaveGuardStore.getState();
+  forgetExit();
+  waiting?.run();
+}
+
+/** The answer "Keep editing", and what happens to a question whose page is gone. */
+export function forgetExit(): void {
+  useLeaveGuardStore.setState({waiting: null});
+}

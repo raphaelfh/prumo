@@ -7,7 +7,7 @@
 import type {ComponentType} from 'react';
 import {useSearchParams} from 'react-router';
 
-import {defaultSectionView, getSectionViews} from '@/components/layout/sectionViews';
+import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
 import {AuditGate} from '@/components/reporting/AuditGate';
 import {MethodsView} from '@/components/reporting/MethodsView';
 import {PrismaDiagramView} from '@/components/reporting/PrismaDiagramView';
@@ -22,9 +22,6 @@ const VIEWS: Record<string, ComponentType<{projectId: string}>> = {
 
 export function ReportingTab({projectId}: {projectId: string}) {
   const [searchParams] = useSearchParams();
-  const views = getSectionViews('prisma');
-  const requested = searchParams.get(views[0].urlParam);
-  const active = views.find((v) => v.value === requested) ?? defaultSectionView(views);
-  const View = VIEWS[active.value];
+  const View = VIEWS[viewFromUrl(getSectionViews('prisma'), searchParams).value];
   return <View projectId={projectId} />;
 }

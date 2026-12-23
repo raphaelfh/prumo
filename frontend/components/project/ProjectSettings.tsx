@@ -1,6 +1,6 @@
 /**
  * Project settings (Configuration) — administrative sections in a rail layout.
- * Protocol sections (`review`, `review-question`) live in `ProjectProtocol`
+ * Protocol sections (`review`, `review-question`) live on the protocol page
  * (`?tab=protocol`); legacy bookmarks redirect there.
  */
 
@@ -49,7 +49,6 @@ const LEGACY_PROTOCOL_SECTIONS: Record<string, 'eligibility' | 'overview'> = {
 const STALE_FIELD_LABELS: Record<string, string> = {
   name: t('project', 'basicProjectNameLabel'),
   description: t('project', 'basicDescriptionLabel'),
-  review_keywords: t('project', 'advancedCardKeywordsTitle'),
 };
 
 /** The URL owns the section: read every render, never mirrored into state. */

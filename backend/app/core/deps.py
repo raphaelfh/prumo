@@ -29,6 +29,8 @@ logger = get_logger(__name__)
 engine = create_async_engine(
     settings.async_database_url,
     echo=settings.DEBUG,
+    # A bound value can be private text (a pasted protocol): no error or echo prints it.
+    hide_parameters=True,
     pool_pre_ping=True,
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,

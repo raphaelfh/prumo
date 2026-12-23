@@ -720,35 +720,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/ai-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Ai Context
-         * @description The stored PICOTS, the labels the prompt will use, the switch, the preview.
-         */
-        get: operations["read_ai_context_api_v1_projects__project_id__ai_context_get"];
-        /**
-         * Update Ai Context
-         * @description Persist the review question and/or its switch, and return the new preview.
-         *
-         *     Returning the re-read model (rather than echoing the request) is what makes
-         *     the preview trustworthy: it is rendered from what was actually stored.
-         *     A stale ``expected_revision`` raises ``StaleProtocolRevisionError`` (409,
-         *     via the global handler) before anything is written.
-         */
-        put: operations["update_ai_context_api_v1_projects__project_id__ai_context_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/ai-policy": {
         parameters: {
             query?: never;
@@ -1382,6 +1353,117 @@ export interface paths {
         get: operations["get_prisma_counts_api_v1_projects__project_id__prisma_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Project Protocol
+         * @description The protocol text, its version numbers, the AI marks, and whether the caller may edit.
+         */
+        get: operations["read_project_protocol_api_v1_projects__project_id__protocol_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save Project Protocol
+         * @description Save the fields sent, merged field by field with what others saved since the read.
+         */
+        patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Draft
+         * @description Whether the caller can start a draft, the latest one, and their own unused text.
+         */
+        get: operations["read_protocol_draft_api_v1_projects__project_id__protocol_draft_get"];
+        put?: never;
+        /**
+         * Start Protocol Draft
+         * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
+         *
+         *     The same ``request_id`` again answers with the draft it already made, and queues that
+         *     one again while no worker has taken it.
+         */
+        post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Protocol Versions
+         * @description The versions of the protocol, newest first: who, how, what fields, and when.
+         */
+        get: operations["list_protocol_versions_api_v1_projects__project_id__protocol_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Version
+         * @description One version: its text as it stood and the fields it changed.
+         */
+        get: operations["read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Protocol Version
+         * @description Bring a version back as a new one: the text, the AI marks and the switch.
+         */
+        post: operations["restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3883,23 +3965,6 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[ProjectAiContextRead] */
-        ApiResponse_ProjectAiContextRead_: {
-            /** @description Response data */
-            data?: components["schemas"]["ProjectAiContextRead"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
         /** ApiResponse[ProjectArchiveRead] */
         ApiResponse_ProjectArchiveRead_: {
             /** @description Response data */
@@ -3955,6 +4020,74 @@ export interface components {
         ApiResponse_ProjectOverviewRead_: {
             /** @description Response data */
             data?: components["schemas"]["ProjectOverviewRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolDraftState] */
+        ApiResponse_ProtocolDraftState_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolDraftState"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolRead] */
+        ApiResponse_ProtocolRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolVersionDetail] */
+        ApiResponse_ProtocolVersionDetail_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolVersionDetail"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolVersionPage] */
+        ApiResponse_ProtocolVersionPage_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolVersionPage"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7113,6 +7246,24 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** MethodsEligibilityChanges */
+        MethodsEligibilityChanges: {
+            /**
+             * Count
+             * @description Versions after screening began that changed the criteria or a PICOTS slot.
+             */
+            count: number;
+            /**
+             * Dates
+             * @description When each one was made, oldest first.
+             */
+            dates: string[];
+            /**
+             * Recorded From
+             * @description When version 1 was made, the earliest change on record; null when the protocol has no versions, so no change before now was recorded.
+             */
+            recorded_from: string | null;
+        };
         /** MethodsFactsRead */
         MethodsFactsRead: {
             /**
@@ -7126,6 +7277,8 @@ export interface components {
              * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
              */
             dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
+            eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
@@ -7518,15 +7671,15 @@ export interface components {
              */
             inclusion_criteria: number;
             /**
-             * Registration Missing
-             * @description Registration fields still empty.
+             * Needed Missing
+             * @description Needed protocol fields still short.
              */
-            registration_missing: number;
+            needed_missing: number;
             /**
-             * Registration Total
-             * @description Registration fields counted.
+             * Needed Total
+             * @description Protocol fields the project needs.
              */
-            registration_total: number;
+            needed_total: number;
         };
         /** OverviewReferences */
         OverviewReferences: {
@@ -8081,51 +8234,6 @@ export interface components {
             source: string;
         };
         /**
-         * ProjectAiContextRead
-         * @description What the editor renders: the slots, their labels, the switch, the preview.
-         */
-        ProjectAiContextRead: {
-            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
-            /** Labels */
-            labels: {
-                [key: string]: string;
-            };
-            picots: components["schemas"]["PicotsSlots"];
-            /**
-             * Picots Enabled
-             * @default true
-             */
-            picots_enabled: boolean;
-            /** Preview */
-            preview?: string | null;
-            /** Review Type */
-            review_type?: string | null;
-            /** Revision */
-            revision: number;
-            study_design?: components["schemas"]["StudyDesignRead"];
-        };
-        /**
-         * ProjectAiContextUpdate
-         * @description Both halves ride one write so they cannot disagree.
-         *
-         *     Each field is optional: omitting ``picots`` changes only the switch and vice
-         *     versa, which is what lets the toggle and the editor share one endpoint
-         *     without either clobbering the other's value.
-         *
-         *     ``expected_revision`` is the ``revision`` last read: when the protocol moved
-         *     since, the save is refused with 409 ``STALE_VALUE`` and nothing is written.
-         *     Omitting it saves unconditionally.
-         */
-        ProjectAiContextUpdate: {
-            eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
-            /** Expected Revision */
-            expected_revision?: number | null;
-            picots?: components["schemas"]["PicotsSlotsWrite"] | null;
-            /** Picots Enabled */
-            picots_enabled?: boolean | null;
-            study_design?: components["schemas"]["StudyDesign"] | null;
-        };
-        /**
          * ProjectArchiveRead
          * @description The row as written.
          */
@@ -8453,6 +8561,212 @@ export interface components {
             source_user_id: string | null;
         };
         /**
+         * ProtocolClash
+         * @description A field changed by somebody else since the caller read it, with its stored value.
+         */
+        ProtocolClash: {
+            /** Current */
+            current: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Key */
+            key: string;
+        };
+        /**
+         * ProtocolDocument
+         * @description Every protocol field, each in canonical form.
+         */
+        ProtocolDocument: {
+            /**
+             * Condition Studied
+             * @default
+             */
+            condition_studied: string;
+            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
+            picots?: components["schemas"]["PicotsSlots"];
+            /**
+             * Picots Enabled
+             * @default true
+             */
+            picots_enabled: boolean;
+            protocol_metadata?: components["schemas"]["ProtocolMetadataRead"];
+            /**
+             * Review Context
+             * @default
+             */
+            review_context: string;
+            /** Review Keywords */
+            review_keywords?: string[];
+            /**
+             * Review Rationale
+             * @default
+             */
+            review_rationale: string;
+            /**
+             * Review Title
+             * @default
+             */
+            review_title: string;
+            /** Review Type */
+            review_type?: string | null;
+            /**
+             * Search Strategy
+             * @default
+             */
+            search_strategy: string;
+            study_design?: components["schemas"]["StudyDesignRead"];
+        };
+        /**
+         * ProtocolDraftRead
+         * @description One AI draft of the protocol, as one caller sees it.
+         */
+        ProtocolDraftRead: {
+            /** Author Name */
+            author_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED") | null;
+            /** Filled */
+            filled: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Text */
+            input_text: string | null;
+            /** Mine */
+            mine: boolean;
+            /**
+             * Request Id
+             * @description The id its author sent; null for anybody else.
+             */
+            request_id: string | null;
+            /** Skipped */
+            skipped: components["schemas"]["ProtocolDraftSkipped"][];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "idea" | "protocol";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "nothing" | "failed";
+            /** Version */
+            version: number | null;
+        };
+        /**
+         * ProtocolDraftSkipped
+         * @description A field the AI answered and the draft left empty. It never quotes the answer.
+         */
+        ProtocolDraftSkipped: {
+            /** Key */
+            key: string;
+            /**
+             * Reason
+             * @description ``too_long`` or ``invalid``: the field cannot hold the answer. ``not_in_text``: the fact is not in the text sent. Null when none was stored.
+             */
+            reason: ("too_long" | "invalid" | "not_in_text") | null;
+        };
+        /**
+         * ProtocolDraftStart
+         * @description The text to draft from: a question, an idea or a protocol.
+         *
+         *     ``request_id`` is made by the client, one per text: a repeated start with the same id
+         *     answers with the draft it already made and never runs another.
+         */
+        ProtocolDraftStart: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * ProtocolDraftState
+         * @description Whether the caller can start a draft, the latest one, and their own unused text.
+         */
+        ProtocolDraftState: {
+            draft: components["schemas"]["ProtocolDraftRead"] | null;
+            /**
+             * Engine Problem
+             * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free.
+             */
+            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
+            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
+            kept: components["schemas"]["ProtocolDraftRead"] | null;
+            /**
+             * Limit Until
+             * @description Set only with ``PROTOCOL_DRAFT_LIMIT``.
+             */
+            limit_until: string | null;
+        };
+        /** ProtocolFieldChange */
+        ProtocolFieldChange: {
+            /** After */
+            after: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Before */
+            before: string | boolean | string[] | {
+                [key: string]: string;
+            } | null;
+            /** Key */
+            key: string;
+        };
+        /**
+         * ProtocolFieldsWrite
+         * @description The fields a caller may set; an omitted field is left as stored.
+         */
+        ProtocolFieldsWrite: {
+            /**
+             * Condition Studied
+             * @default
+             */
+            condition_studied: string;
+            eligibility_criteria?: components["schemas"]["EligibilityCriteria"];
+            picots?: components["schemas"]["PicotsSlotsWrite"];
+            /**
+             * Picots Enabled
+             * @default true
+             */
+            picots_enabled: boolean;
+            protocol_metadata?: components["schemas"]["ProtocolMetadata"];
+            /**
+             * Review Context
+             * @default
+             */
+            review_context: string;
+            /** Review Keywords */
+            review_keywords?: string[];
+            /**
+             * Review Rationale
+             * @default
+             */
+            review_rationale: string;
+            /**
+             * Review Title
+             * @default
+             */
+            review_title: string;
+            /** Review Type */
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            /**
+             * Search Strategy
+             * @default
+             */
+            search_strategy: string;
+            study_design?: components["schemas"]["StudyDesign"];
+        };
+        /**
          * ProtocolMetadata
          * @description PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023).
          */
@@ -8630,6 +8944,413 @@ export interface components {
              * @default
              */
             unpublished_studies: string;
+        };
+        /**
+         * ProtocolMetadataRead
+         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         */
+        ProtocolMetadataRead: {
+            /**
+             * Additional Info
+             * @default
+             */
+            additional_info: string;
+            /**
+             * Additional Outcomes
+             * @default
+             */
+            additional_outcomes: string;
+            /**
+             * Certainty
+             * @default
+             */
+            certainty: string;
+            /**
+             * Check Similar
+             * @default
+             */
+            check_similar: string;
+            /**
+             * Completion Date
+             * @default
+             */
+            completion_date: string;
+            /**
+             * Conflicts Of Interest
+             * @default
+             */
+            conflicts_of_interest: string;
+            /**
+             * Country
+             * @default
+             */
+            country: string;
+            /**
+             * Data Extraction Plan
+             * @default
+             */
+            data_extraction_plan: string;
+            /**
+             * Data Synthesis Strategy
+             * @default
+             */
+            data_synthesis_strategy: string;
+            /** Databases */
+            databases?: string[];
+            /**
+             * Funding
+             * @default
+             */
+            funding: string;
+            /**
+             * Is Living Review
+             * @default false
+             */
+            is_living_review: boolean;
+            /**
+             * Language Restrictions
+             * @default
+             */
+            language_restrictions: string;
+            /**
+             * Named Contact
+             * @default
+             */
+            named_contact: string;
+            /**
+             * Named Contact Email
+             * @default
+             */
+            named_contact_email: string;
+            /**
+             * Organisational Affiliation
+             * @default
+             */
+            organisational_affiliation: string;
+            /**
+             * Original Language Title
+             * @default
+             */
+            original_language_title: string;
+            /**
+             * Other Id Methods
+             * @default
+             */
+            other_id_methods: string;
+            /**
+             * Other Registration Details
+             * @default
+             */
+            other_registration_details: string;
+            /**
+             * Publication Plans
+             * @default
+             */
+            publication_plans: string;
+            /**
+             * Published Protocol Url
+             * @default
+             */
+            published_protocol_url: string;
+            /**
+             * Published Search Url
+             * @default
+             */
+            published_search_url: string;
+            /**
+             * Registration Id
+             * @default
+             */
+            registration_id: string;
+            /**
+             * Reporting Bias
+             * @default
+             */
+            reporting_bias: string;
+            /**
+             * Review Question
+             * @default
+             */
+            review_question: string;
+            /** Review Stage */
+            review_stage?: {
+                [key: string]: string;
+            };
+            /**
+             * Review Status
+             * @default
+             */
+            review_status: string;
+            /**
+             * Rob Plan
+             * @default
+             */
+            rob_plan: string;
+            /**
+             * Same Author Existing Review
+             * @default
+             */
+            same_author_existing_review: string;
+            /**
+             * Screening Plan
+             * @default
+             */
+            screening_plan: string;
+            /**
+             * Search Date From
+             * @default
+             */
+            search_date_from: string;
+            /**
+             * Search Date To
+             * @default
+             */
+            search_date_to: string;
+            /**
+             * Start Date
+             * @default
+             */
+            start_date: string;
+            /**
+             * Study Date Restrictions
+             * @default
+             */
+            study_date_restrictions: string;
+            /**
+             * Subgroups
+             * @default
+             */
+            subgroups: string;
+            /**
+             * Unpublished Studies
+             * @default
+             */
+            unpublished_studies: string;
+        };
+        /**
+         * ProtocolNeed
+         * @description One field the protocol needs, and whether it still falls short.
+         */
+        ProtocolNeed: {
+            /** Key */
+            key: string;
+            /**
+             * Minimum
+             * @description Non-blank items the field needs: 1 for a text.
+             */
+            minimum: number;
+            /** Missing */
+            missing: boolean;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "question" | "eligibility" | "searches" | "methods" | "registration";
+        };
+        /**
+         * ProtocolRead
+         * @description The protocol page in one read: the text, and what the page needs to draw it.
+         */
+        ProtocolRead: {
+            /**
+             * Ai Fields
+             * @description Fields whose text still comes from an AI and nobody has changed since.
+             */
+            ai_fields: string[];
+            /**
+             * Base Version
+             * @description The number a save made now is checked against and cut as: the latest version when the stored text equals it, the next one when it was changed outside.
+             */
+            base_version: number;
+            /** Can Edit */
+            can_edit: boolean;
+            document: components["schemas"]["ProtocolDocument"];
+            /**
+             * Is Empty
+             * @description Nothing has been written to the protocol yet.
+             */
+            is_empty: boolean;
+            /**
+             * Labels
+             * @description The PICOTS slot labels for the review type.
+             */
+            labels: {
+                [key: string]: string;
+            };
+            /**
+             * Needs
+             * @description Every needed field, in document order, with whether it still falls short.
+             */
+            needs: components["schemas"]["ProtocolNeed"][];
+            /**
+             * Preview
+             * @description The review question the AI is given, or null.
+             */
+            preview: string | null;
+            /**
+             * Revision
+             * @description The counter the AI context is checked against.
+             */
+            revision: number;
+            /**
+             * Screening Began At
+             * @description When the first record was enrolled in screening, or null before.
+             */
+            screening_began_at: string | null;
+            /**
+             * Version
+             * @description The latest saved version, or null before any.
+             */
+            version: number | null;
+        };
+        /**
+         * ProtocolRefusalCode
+         * @description Why a protocol write returned 409.
+         *
+         *     Slice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not
+         *     part of the cross-cutting ``ApiErrorCode`` vocabulary.
+         * @enum {string}
+         */
+        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION";
+        /** ProtocolRefusalDetails */
+        ProtocolRefusalDetails: {
+            /**
+             * Base Version
+             * @description The number the stored protocol has now. It tells the client its view is old, and a restore is sent with it. Never resend a refused save with it: that would overwrite what others saved; use ``keep`` instead.
+             */
+            base_version: number;
+            /** Clashes */
+            clashes: components["schemas"]["ProtocolClash"][];
+        };
+        /** ProtocolRefusalError */
+        ProtocolRefusalError: {
+            code: components["schemas"]["ProtocolRefusalCode"];
+            details: components["schemas"]["ProtocolRefusalDetails"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProtocolRefusalResponse
+         * @description The 409 body, declared so the generated client types ``details.clashes``.
+         */
+        ProtocolRefusalResponse: {
+            error: components["schemas"]["ProtocolRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
+         * ProtocolRestore
+         * @description Restore an old version: checked against the version the caller read.
+         */
+        ProtocolRestore: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the restore was chosen from.
+             */
+            base_version: number;
+        };
+        /**
+         * ProtocolSave
+         * @description One save of the page: the fields it sets, checked against the version it was read at.
+         */
+        ProtocolSave: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the fields were edited from.
+             */
+            base_version: number;
+            fields: components["schemas"]["ProtocolFieldsWrite"];
+            /**
+             * Keep
+             * @description "Keep mine": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.
+             */
+            keep?: components["schemas"]["ProtocolClash"][];
+            /**
+             * Note
+             * @description Said in the history; blank is no note.
+             */
+            note?: string | null;
+        };
+        /**
+         * ProtocolVersionDetail
+         * @description One version: its text as it stood, and what it changed from the one before.
+         */
+        ProtocolVersionDetail: {
+            /** Changes */
+            changes: components["schemas"]["ProtocolFieldChange"][];
+            document: components["schemas"]["ProtocolDocument"];
+            version: components["schemas"]["ProtocolVersionRead"];
+        };
+        /**
+         * ProtocolVersionPage
+         * @description A page of versions, newest first.
+         */
+        ProtocolVersionPage: {
+            /** Items */
+            items: components["schemas"]["ProtocolVersionRead"][];
+            /**
+             * Next Before
+             * @description Pass as ``before`` for the next page; null on the last.
+             */
+            next_before: number | null;
+            /**
+             * Screening Began At
+             * @description When the first record was enrolled in screening, in any phase.
+             */
+            screening_began_at: string | null;
+        };
+        /**
+         * ProtocolVersionRead
+         * @description What one version says about itself, without its text.
+         */
+        ProtocolVersionRead: {
+            /** Agent Connection Id */
+            agent_connection_id: string | null;
+            /**
+             * Agent Name
+             * @description Untrusted text the agent gave itself.
+             */
+            agent_name: string | null;
+            /** Author Id */
+            author_id: string | null;
+            /**
+             * Author Is Member
+             * @description The author is still a member of the project.
+             */
+            author_is_member: boolean;
+            /**
+             * Author Name
+             * @description The author's name; kept after they left.
+             */
+            author_name: string | null;
+            /** Changed Fields */
+            changed_fields: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Note */
+            note: string | null;
+            /** Number */
+            number: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "edit" | "ai_draft" | "agent" | "restore" | "baseline" | "external";
+            /**
+             * Protocol Revision
+             * @description The counter as this version left it.
+             */
+            protocol_revision: number;
+            /** Restored From */
+            restored_from: number | null;
         };
         /**
          * ProviderRead
@@ -12778,79 +13499,6 @@ export interface operations {
             };
         };
     };
-    read_ai_context_api_v1_projects__project_id__ai_context_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ProjectAiContextRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_ai_context_api_v1_projects__project_id__ai_context_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectAiContextUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ProjectAiContextRead_"];
-                };
-            };
-            /** @description The review question changed since it was read (STALE_VALUE). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     read_ai_policy_api_v1_projects__project_id__ai_policy_get: {
         parameters: {
             query?: never;
@@ -14433,6 +15081,332 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    read_project_protocol_api_v1_projects__project_id__protocol_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_project_protocol_api_v1_projects__project_id__protocol_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: a field changed since the caller read it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                };
+            };
+            /** @description Unknown or invalid field, a repeated or unknown keep, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_draft_api_v1_projects__project_id__protocol_draft_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolDraftState_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_protocol_draft_api_v1_projects__project_id__protocol_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolDraftStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolDraftState_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description text is empty, too long or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_protocol_versions_api_v1_projects__project_id__protocol_versions_get: {
+        parameters: {
+            query?: {
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolVersionPage_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description before or limit out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_version_api_v1_projects__project_id__protocol_versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolVersionDetail_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description number out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol changed since the caller read it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                };
+            };
+            /** @description number or base_version invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

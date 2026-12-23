@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.mcp.asgi_auth import current_principal
 from app.api.mcp.errors import AUDITED_CODES, McpToolError
-from app.services import agent_action_service
+from app.services import agent_action_service, pat_service
+from app.services.protocol_version_service import VersionActor
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +21,17 @@ class AuditScope:
     project_id: UUID
     template_id: UUID | None
     input: dict[str, Any]
+
+
+async def agent_actor(db: AsyncSession) -> VersionActor:
+    """The protocol-version actor for a write made through the current MCP credential."""
+    principal = current_principal()
+    return VersionActor(
+        user_id=principal.user_sub,
+        origin="agent",
+        agent_connection_id=principal.token_id,
+        agent_name=await pat_service.credential_name(db, principal.token_id),
+    )
 
 
 async def record_applied_write(

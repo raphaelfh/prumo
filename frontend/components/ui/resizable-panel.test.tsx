@@ -133,6 +133,16 @@ describe('ResizablePanel', () => {
     expect(handle).toHaveAttribute('aria-valuenow', '280');
   });
 
+  it('the handle points at the panel it resizes', () => {
+    render(
+      <ResizablePanel id="test-panel" defaultWidth={280} minWidth={240} maxWidth={400} snapCollapseAt={200} side="right">
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    const controlled = screen.getByRole('separator').getAttribute('aria-controls')!;
+    expect(document.getElementById(controlled)).toBe(screen.getByRole('complementary'));
+  });
+
   it('animates in on expand: mounts at width 0 then widens (no instant pop)', () => {
     let rafCb: FrameRequestCallback | null = null;
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {

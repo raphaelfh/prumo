@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.logging import get_logger
+from app.core.redaction import cleaned_errors, logged_path
 
 logger = get_logger(__name__)
 
@@ -191,7 +192,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         code=exc.code,
         message=exc.message,
         status_code=exc.status_code,
-        path=str(request.url.path),
+        path=logged_path(request),
     )
 
     return JSONResponse(
@@ -217,7 +218,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         trace_id=trace_id,
         status_code=exc.status_code,
         detail=exc.detail,
-        path=str(request.url.path),
+        path=logged_path(request),
     )
 
     return JSONResponse(
@@ -251,7 +252,8 @@ async def request_validation_error_handler(
     endpoint carrying ``api_key`` would echo that key verbatim into the logs
     and back down the wire. Dropping the field closes the class outright —
     an allowlist of secret-ish names is one new field away from leaking
-    again. ``type``/``loc``/``msg`` are what actually diagnose a 422.
+    again. The answer keeps ``type``/``loc``/``msg``; the log line, which reaches
+    the trace, keeps only the cleaned ``type`` and ``loc``.
     """
     trace_id = getattr(request.state, "trace_id", None)
     # jsonable_encoder because ``loc`` can carry non-str parts, and the
@@ -264,8 +266,8 @@ async def request_validation_error_handler(
     logger.warning(
         "request_validation_error",
         trace_id=trace_id,
-        errors=errors,
-        path=str(request.url.path),
+        errors=cleaned_errors(request.app, errors),
+        path=logged_path(request),
     )
 
     first = errors[0] if errors else {}
@@ -297,7 +299,7 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
         trace_id=trace_id,
         error=str(exc),
         error_type=type(exc).__name__,
-        path=str(request.url.path),
+        path=logged_path(request),
         exc_info=True,
     )
 

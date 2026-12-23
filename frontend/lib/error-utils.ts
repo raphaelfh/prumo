@@ -52,17 +52,19 @@ export function normalizeError(error: unknown): Error {
  * the outcome to ErrorResult. No toast, no UI — logging only. Exported
  * service functions use this so they never throw across the boundary;
  * components decide presentation by branching on `ok`
- * (zero-bailouts spec, 2026-06-11).
+ * (zero-bailouts spec, 2026-06-11). `expected` names the refusals that are
+ * a normal outcome of the call: they come back like any error, unlogged.
  */
 export async function toResult<T>(
   operation: () => Promise<T>,
-  context: string
+  context: string,
+  expected?: (error: Error) => boolean,
 ): Promise<ErrorResult<T>> {
   try {
     return { ok: true, data: await operation() };
   } catch (err) {
     const error = normalizeError(err);
-    logger.error(`❌ [${context}] Error:`, error);
+    if (!expected?.(error)) logger.error(`❌ [${context}] Error:`, error);
     return { ok: false, error };
   }
 }

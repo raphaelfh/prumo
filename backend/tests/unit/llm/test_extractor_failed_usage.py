@@ -5,6 +5,7 @@ it made to the exception it raises, so metering can record a failed call with
 the usage the provider actually billed (``failed_usage``).
 """
 
+import asyncio
 import json
 
 import pytest
@@ -76,3 +77,45 @@ async def test_a_request_ceiling_carries_the_usage_spent_before_it():
 
 def test_an_exception_without_attached_usage_reads_zero():
     assert failed_usage(RuntimeError("boom")) == LlmUsage()
+
+
+def _one_answer_then_silence(silent: asyncio.Event) -> FunctionModel:
+    """One billed answer, then a request that never returns (``silent`` is set)."""
+    counter = {"n": 0}
+
+    async def respond(messages, info: AgentInfo) -> ModelResponse:  # noqa: ARG001
+        counter["n"] += 1
+        if counter["n"] > 1:
+            silent.set()
+            await asyncio.Event().wait()
+        return ModelResponse(
+            parts=[TextPart(json.dumps({"answer": "42"}))],
+            usage=RequestUsage(input_tokens=100, output_tokens=7),
+            provider_response_id="resp-1",
+        )
+
+    return FunctionModel(respond)
+
+
+async def test_a_cancelled_call_carries_the_usage_of_the_answers_it_got():
+    silent = asyncio.Event()
+    task = asyncio.create_task(
+        extract_structured(
+            output_model=Demo,
+            system_prompt="sys",
+            user_prompt="user",
+            model=_one_answer_then_silence(silent),
+            prompt_name="demo",
+            prompt_version="abcdefabcdef",
+            validators=[_always_reject],
+        )
+    )
+    async with asyncio.timeout(5):
+        await silent.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError) as raised:
+        await task
+
+    assert task.cancelled()
+    assert failed_usage(raised.value) == LlmUsage(100, 7, ["resp-1"])

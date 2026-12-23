@@ -6,6 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {t} from '@/lib/copy';
 import {server} from '@/test/mocks/server';
+import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
@@ -22,14 +23,17 @@ import {MethodsView} from '@/components/reporting/MethodsView';
 const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [], title_abstract_reviewers: 2, full_text_reviewers: null, arbitrators: 1,
-  full_text_in_progress: null, reports_not_retrieved: null, external_groups: [],
+  full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
   counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10,
     externally_selected: 0, externally_selected_groups: []},
 };
 
 beforeEach(() => {
   toastError.mockReset();
-  server.use(http.get('*/api/v1/projects/:projectId/reporting/methods', () => HttpResponse.json({ok: true, data: FACTS})));
+  server.use(
+    http.get('*/api/v1/projects/:projectId/reporting/methods', () => HttpResponse.json({ok: true, data: FACTS})),
+    http.get('*/api/v1/projects/:projectId/protocol', () => HttpResponse.json({ok: true, data: protocolReadWith({})})),
+  );
 });
 
 describe('MethodsView copy failure', () => {

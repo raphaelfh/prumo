@@ -11,12 +11,14 @@ import {ThemeProvider} from "./contexts/ThemeContext";
 import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
+import {LeaveGuardDialog} from "./components/layout/LeaveGuardDialog";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
 import {ShellSkeleton} from "@/components/layout/RouteSkeleton";
 import {t} from "@/lib/copy";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import React from "react";
 import {useGlobalShortcuts} from "./hooks/useGlobalShortcuts";
+import {queryDefaultOptions} from "./lib/query-client";
 
 const GlobalShortcuts: React.FC<{children: React.ReactNode}> = ({children}) => {
   useGlobalShortcuts();
@@ -51,16 +53,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const PageLoader = () => <ShellSkeleton />;
 
 // QueryClient configured with optimized options
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-        staleTime: 5 * 60 * 1000, // 5 minutes
-        gcTime: 10 * 60 * 1000, // 10 minutes (formerly cacheTime)
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
+const queryClient = new QueryClient({defaultOptions: queryDefaultOptions});
 
 const App = () => {
   return (
@@ -75,6 +68,7 @@ const App = () => {
                 <AuthProvider>
                   <Suspense fallback={<PageLoader />}>
                     <GlobalShortcuts>
+                    <LeaveGuardDialog />
                     <SidebarProvider>
                     <Routes>
                   <Route path="/auth" element={<Auth />} />

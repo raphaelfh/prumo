@@ -21,7 +21,6 @@ import {runs} from './runs';
 import {parsing} from './parsing';
 import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
-import {aiContext} from './aiContext';
 import {aiBatch} from './aiBatch';
 import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
@@ -31,6 +30,9 @@ import {screening} from './screening';
 import {screeningAi} from './screeningAi';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
+import {protocolFields} from './protocolFields';
+import {protocolStart} from './protocolStart';
+import {protocolBoard} from './protocolBoard';
 import {external} from './external';
 import {reporting} from './reporting';
 import {studies} from './studies';
@@ -45,7 +47,6 @@ export {
     consensus,
     templateConfig,
     llmConnections,
-    aiContext,
 };
 
 const copy = {
@@ -68,7 +69,6 @@ const copy = {
     parsing,
     templateConfig,
     llmConnections,
-    aiContext,
     aiBatch,
     scope,
     personalAccessTokens,
@@ -78,6 +78,9 @@ const copy = {
     screeningAi,
     duplicates,
     protocol,
+    protocolFields,
+    protocolStart,
+    protocolBoard,
     external,
     reporting,
     studies,

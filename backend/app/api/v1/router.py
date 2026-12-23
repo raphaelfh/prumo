@@ -7,7 +7,6 @@ Aggregates all API v1 routes.
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
-    ai_context,
     ai_policy,
     article_delete,
     article_file_match,
@@ -39,7 +38,9 @@ from app.api.v1.endpoints import (
     project_delete,
     project_details,
     project_overview,
+    project_protocol,
     project_templates,
+    protocol_draft,
     pubmed_import,
     quality_summary,
     reporting_methods,
@@ -168,12 +169,6 @@ api_router.include_router(
 )
 
 api_router.include_router(
-    ai_context.router,
-    prefix="/projects",
-    tags=["projects"],
-)
-
-api_router.include_router(
     ai_policy.router,
     prefix="/projects",
     tags=["projects"],
@@ -187,6 +182,18 @@ api_router.include_router(
 
 api_router.include_router(
     project_details.router,
+    prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    project_protocol.router,
+    prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    protocol_draft.router,
     prefix="/projects",
     tags=["projects"],
 )

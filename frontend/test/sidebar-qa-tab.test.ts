@@ -21,7 +21,7 @@ describe('Sidebar config — Quality Assessment tab', () => {
   it('places the QA item directly below "extraction" in the Review section', () => {
     const review = sidebarSections.find((s) => s.title === 'Review');
     expect(review).toBeDefined();
-    const ids = review!.items.map((i) => i.id);
+    const ids = review!.items.map((i) => ('nest' in i ? i.nest : i.id));
     const extractionIdx = ids.indexOf('extraction');
     const qualityIdx = ids.indexOf('quality');
     expect(extractionIdx).toBeGreaterThanOrEqual(0);

@@ -1333,7 +1333,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0104_article_write_reviewer_rls"
+    expected_head = "0106_protocol_drafts"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3331,3 +3331,114 @@ async def test_0104_article_write_reviewer_rls_roundtrip(
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await policies("is_project_reviewer") == reviewer
     assert await shape() == head_shape
+
+
+_PROTOCOL_VERSIONS_STATE = text(
+    "SELECT to_regclass('public.protocol_versions') IS NOT NULL, "
+    "coalesce((SELECT relrowsecurity FROM pg_class "
+    "WHERE oid = to_regclass('public.protocol_versions')), false), "
+    "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
+    "WHERE polrelid = to_regclass('public.protocol_versions')), "
+    "to_regprocedure('public.refuse_protocol_version_change()') IS NOT NULL"
+)
+
+
+@pytest.mark.asyncio
+async def test_0105_protocol_versions_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the table is closed by RLS (one ``deny_all`` policy) and its trigger function
+    exists; 0104 has neither; re-upgrade restores the same state."""
+    session = migration_session
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_PROTOCOL_VERSIONS_STATE)).one())
+        await session.rollback()
+        return row
+
+    head = await state()
+    assert head == (True, True, ["deny_all"], True)
+    try:
+        _run_alembic("downgrade", "0104_article_write_reviewer_rls", database_url=migration_db_url)
+        assert await state() == (False, False, None, False)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == head
+
+
+# --- 0106: protocol drafts --------------------------------------------------------
+_R106_PROFILE = "01060000-0000-4000-8000-000000000001"
+_R106_PROJECT = "01060000-0000-4000-8000-000000000002"
+_R106_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R106_PROFILE}', 'draft-0106@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R106_PROFILE}', 'draft-0106@integration-test.prumo.local', 'Draft 0106')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R106_PROJECT}', 'Draft 0106', '{_R106_PROFILE}', true)",
+    "INSERT INTO public.ai_usage_ledger (project_id, provider, model, pass_kind, "
+    "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
+    f"('{_R106_PROJECT}', 'openai', 'm', 'draft', 'v1', 1, 1, 'ok'), "
+    f"('{_R106_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, source, "
+    "input_text, engine, prompt, seen_version, deadline) VALUES (gen_random_uuid(), "
+    f"'{_R106_PROJECT}', '{_R106_PROFILE}', gen_random_uuid(), 'idea', 'a question', '{{}}', '{{}}', 0, "
+    "clock_timestamp())",
+    "INSERT INTO public.protocol_draft_uses (draft_id, user_id) VALUES "
+    f"(gen_random_uuid(), '{_R106_PROFILE}')",
+)
+_R106_LEDGER = text(
+    "SELECT count(*) FILTER (WHERE pass_kind = 'draft'), count(*) "
+    "FROM public.ai_usage_ledger WHERE project_id = :pid"
+)
+_R106_STATE = text(
+    "SELECT to_regclass('public.protocol_drafts') IS NOT NULL, "
+    "coalesce((SELECT relrowsecurity FROM pg_class "
+    "WHERE oid = to_regclass('public.protocol_drafts')), false), "
+    "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
+    "WHERE polrelid = to_regclass('public.protocol_drafts')), "
+    "(SELECT pg_get_constraintdef(oid) LIKE '%''draft''%' AND convalidated FROM pg_constraint "
+    " WHERE conname = 'ck_ai_usage_ledger_pass_kind'), "
+    "(SELECT relrowsecurity FROM pg_class "
+    "WHERE oid = to_regclass('public.protocol_draft_uses')), "
+    "(SELECT array_agg(polname::text ORDER BY polname) FROM pg_policy "
+    "WHERE polrelid = to_regclass('public.protocol_draft_uses'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0106_protocol_drafts_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head the drafts table and the uses table are closed by RLS (one ``deny_all`` policy each) and the ledger
+    takes the ``draft`` pass kind; the downgrade to 0105 drops both (a row in
+    each), deletes the ``draft`` ledger rows (keeping the others) and narrows the CHECK; the re-upgrade
+    restores all of it."""
+    session = migration_session
+    params = {"pid": _R106_PROJECT}
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_R106_STATE)).one())
+        await session.rollback()
+        return row
+
+    async def ledger() -> tuple[object, ...]:
+        row = tuple((await session.execute(_R106_LEDGER, params)).one())
+        await session.rollback()
+        return row
+
+    for stmt in _R106_SEED:
+        await session.execute(text(stmt))
+    await session.commit()
+    head = (True, True, ["deny_all"], True, True, ["deny_all"])
+    assert await state() == head
+    assert await ledger() == (1, 2)
+
+    try:
+        _run_alembic("downgrade", "0105_protocol_versions", database_url=migration_db_url)
+        assert await state() == (False, False, None, False, None, None)
+        assert await ledger() == (0, 1)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await state() == head

@@ -44,6 +44,14 @@ describe('useMyOAuthConnections', () => {
     expect(client.getQueryData(meKeys.oauthConnections())).toEqual(rows);
   });
 
+  it('reads nothing while disabled', () => {
+    const client = makeClient();
+    const {result} = renderHook(() => useMyOAuthConnections({enabled: false}), {wrapper: wrapperFor(client)});
+
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(fetchMyConnections).not.toHaveBeenCalled();
+  });
+
   it('surfaces a service error as the query error', async () => {
     const error = new Error('down');
     vi.mocked(fetchMyConnections).mockResolvedValue({ok: false, error});

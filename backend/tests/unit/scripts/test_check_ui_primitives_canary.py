@@ -83,7 +83,7 @@ VIOLATIONS = [
     ),
     (
         "settings-frame",
-        "frontend/components/project/PicotsPane.tsx",
+        "frontend/components/protocol/X.tsx",
         '<pre className="rounded-md border border-border/50 p-2">x</pre>',
     ),
     (

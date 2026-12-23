@@ -23,6 +23,9 @@ app/infrastructure/parsing/docling_parser.py:attribute:accelerator_options
 app/infrastructure/parsing/docling_parser.py:attribute:do_ocr
 app/infrastructure/parsing/docling_parser.py:attribute:do_table_structure
 app/infrastructure/parsing/docling_parser.py:attribute:table_structure_options
+app/llm/observability.py:attribute:_attributes
+app/llm/observability.py:method:on_end
+app/llm/observability.py:method:on_start
 app/llm/registry.py:function:provider_ids
 app/repositories/article_repository.py:attribute:last_synced_at
 app/services/article_file_service.py:attribute:extraction_error

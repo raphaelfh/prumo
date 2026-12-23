@@ -1,24 +1,14 @@
-"""Wire shapes for the project's AI review context (the PICOT editor).
+"""Loose read shapes for the project's AI review context.
 
-The read model deliberately carries BOTH the stored slots and the labels the
-prompt will use for them. The labels vary by ``review_type`` and use each
-instrument's own wording — PROBAST+AI phrases its applicability items against
-"index model(s)", not "intervention" — so the editor reads them from here
-rather than keeping a second copy that can drift from the prompt.
-
-``preview`` is the same string ``build_review_question(...).text`` hands the model, so a
-manager cannot be shown text the AI did not get.
+The read model carries BOTH the stored slots and the labels the prompt uses for
+them (see ``project_ai_context``). These shapes are loose on purpose: rows
+written before the write bounds existed may hold anything, and a read must not
+refuse them.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from app.schemas.project_protocol import (
-    EligibilityCriteria,
-    PicotsSlotsWrite,
-    StudyDesign,
-)
+from pydantic import BaseModel, Field
 
 
 class EligibilityCriteriaRead(BaseModel):
@@ -53,43 +43,3 @@ class PicotsSlots(BaseModel):
     outcomes: PicotsSlot = Field(default_factory=PicotsSlot)
     timing: PicotsSlot = Field(default_factory=PicotsSlot)
     setting_and_intended_use: PicotsSlot = Field(default_factory=PicotsSlot)
-
-
-class ProjectAiContextRead(BaseModel):
-    """What the editor renders: the slots, their labels, the switch, the preview."""
-
-    picots: PicotsSlots
-    #: Project-level cross-cutting eligibility criteria (``inclusion``/``exclusion`` feed prompts).
-    eligibility_criteria: EligibilityCriteriaRead = Field(default_factory=EligibilityCriteriaRead)
-    #: Eligible study designs (``types`` feed prompts).
-    study_design: StudyDesignRead = Field(default_factory=StudyDesignRead)
-    #: slot key -> the exact label the prompt emits for this project's review type.
-    labels: dict[str, str]
-    review_type: str | None = None
-    #: ``settings.ai_context.picots`` — absent means ON.
-    picots_enabled: bool = True
-    #: The rendered block a run started now would pin, or None when it says nothing.
-    preview: str | None = None
-    #: ``projects.protocol_revision``: echo it as ``expected_revision`` on save.
-    revision: int
-
-
-class ProjectAiContextUpdate(BaseModel):
-    """Both halves ride one write so they cannot disagree.
-
-    Each field is optional: omitting ``picots`` changes only the switch and vice
-    versa, which is what lets the toggle and the editor share one endpoint
-    without either clobbering the other's value.
-
-    ``expected_revision`` is the ``revision`` last read: when the protocol moved
-    since, the save is refused with 409 ``STALE_VALUE`` and nothing is written.
-    Omitting it saves unconditionally.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    picots: PicotsSlotsWrite | None = None
-    picots_enabled: bool | None = None
-    eligibility_criteria: EligibilityCriteria | None = None
-    study_design: StudyDesign | None = None
-    expected_revision: int | None = Field(default=None, ge=1)

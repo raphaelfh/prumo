@@ -7,15 +7,20 @@ using Pydantic Settings.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.config_validators import validate_linear_team_id
+from app.core.config_validators import validate_api_key, validate_linear_team_id
 
 API_VERSION = "0.1.0"
 """The published API version: ``FastAPI(version=…)``, ``/health``, ``/`` and the MCP server."""
+
+
+ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
+"""How hard a newer Claude model works on a reply; its thinking follows it."""
 
 
 def _to_asyncpg_url(database_url: str) -> str:
@@ -40,6 +45,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,  # a refused value can be a secret, and the error is logged
     )
 
     # =================== APP ===================
@@ -229,6 +235,19 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "openai"
     LLM_DEFAULT_MODEL: str = "gpt-5.6-luna"
     LLM_TIMEOUT_SECONDS: float = 120.0
+    # The Claude key of protocol drafts whose author has none of their own. Only
+    # app.services.protocol_draft_engine reads it, so nothing spends it without the
+    # limit below. ANTHROPIC_API_KEY is another matter: it opens extraction and
+    # screening on Claude to every member, without a limit, and no draft uses it.
+    PROTOCOL_DRAFT_ANTHROPIC_API_KEY: str | None = Field(default=None, repr=False)
+    # The model those drafts run on; it must be in the catalogue.
+    PROTOCOL_DRAFT_MODEL: str = "claude-sonnet-5-6"
+    # How hard Claude works on a draft, on an own key too. Extraction and screening
+    # keep the medium of app.llm.adapters; a model that takes no effort is sent none.
+    PROTOCOL_DRAFT_EFFORT: ClaudeEffort = "low"
+    # How many such drafts one person may start in any 24 hours, over all their
+    # projects. 0: drafts never use that key.
+    PROTOCOL_DRAFT_DAILY_LIMIT: int = Field(default=10, ge=0)
     # Token budget for the per-run block-markdown assembly window (A1). A paper
     # under this budget is sent in full; above it the assembler drops whole
     # low-priority sections (IMRaD ranking) and logs AssemblyInfo.truncated.
@@ -293,6 +312,25 @@ class Settings(BaseSettings):
     FEEDBACK_MEDIA_BUCKET: str = "feedback-media"
     FEEDBACK_MAX_IMAGE_BYTES: int = 10 * 1024 * 1024
     FEEDBACK_MAX_VIDEO_BYTES: int = 50 * 1024 * 1024
+
+    @field_validator(
+        "PROTOCOL_DRAFT_ANTHROPIC_API_KEY",
+        "PROTOCOL_DRAFT_MODEL",
+        "PROTOCOL_DRAFT_EFFORT",
+        "PROTOCOL_DRAFT_DAILY_LIMIT",
+        mode="before",
+    )
+    @classmethod
+    def _empty_is_the_default(cls, value: Any, info: ValidationInfo) -> Any:
+        """An empty shared variable is one that is not set; spaces around a value do not count."""
+        if not isinstance(value, str):
+            return value
+        return value.strip() or cls.model_fields[str(info.field_name)].default
+
+    @field_validator("PROTOCOL_DRAFT_ANTHROPIC_API_KEY")
+    @classmethod
+    def _validate_draft_key(cls, value: str | None) -> str | None:
+        return validate_api_key(value)
 
     @field_validator("LINEAR_TEAM_ID")
     @classmethod

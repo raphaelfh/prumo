@@ -10,6 +10,7 @@ per-field Pydantic errors preserved in ``error.details``.
 """
 
 import pytest
+from structlog.testing import capture_logs
 
 
 @pytest.mark.asyncio
@@ -69,3 +70,15 @@ async def test_field_validation_422_keeps_every_error(client) -> None:
     # Both offending fields are reported, not just the first.
     assert any("severity" in loc for loc in locs)
     assert any("description" in loc for loc in locs)
+
+
+@pytest.mark.asyncio
+async def test_the_422_log_holds_types_and_declared_places_only(client) -> None:
+    with capture_logs() as logs:
+        res = await client.post("/api/v1/feedback", json={"made-up-key": "typed text"})
+
+    assert res.status_code == 422, res.text
+    (entry,) = [e for e in logs if e["event"] == "request_validation_error"]
+    assert entry["errors"]
+    assert all(set(error) == {"type", "loc"} for error in entry["errors"])
+    assert "typed text" not in repr(logs) and "made-up-key" not in repr(logs)

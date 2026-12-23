@@ -19,7 +19,6 @@ from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.project_overview import ProjectOverviewRead
 from app.services import external_selection_service as selection
 from app.services.project_overview_service import build_overview
-from app.services.project_registration import REGISTRATION_FIELDS
 from tests.integration.conftest import clone_charms
 from tests.integration.fixtures.review_scope import (
     MANAGER,
@@ -241,8 +240,8 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     view = await _overview(db_session, MANAGER, project_id)
 
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (1, 2)
-    assert view.protocol.registration_total == len(REGISTRATION_FIELDS)
-    assert view.protocol.registration_missing == len(REGISTRATION_FIELDS) - 2
+    assert view.protocol.needed_total == 21
+    assert view.protocol.needed_missing == 19
 
 
 async def test_figures_equal_the_records_list_statuses_for_every_role(

@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-10-19
+last_reviewed: 2026-12-23
 owner: '@raphaelfh'
 ---
 
@@ -13,7 +13,7 @@ prumo serves a remote MCP server at `<api-url>/mcp`. Header-capable agents
 with a personal access token. claude.ai and Claude Desktop connect through
 OAuth instead: you add prumo as a custom connector and approve access on a
 prumo page, with no token to copy. See
-[Connect from claude.ai or Claude Desktop](#connect-from-claudeai-or-claude-desktop).
+[Connect your Claude (web, desktop, phone)](#connect-your-claude-web-desktop-phone).
 
 ## Create a token
 
@@ -115,24 +115,64 @@ Authorization = "Bearer <token>"
 }
 ```
 
-## Connect from claude.ai or Claude Desktop
+## Connect your Claude (web, desktop, phone)
 
-1. In claude.ai, open Settings → Connectors → **Add custom connector**,
-   name it "prumo" and paste `<api-url>/mcp` as the URL. The "Connect an AI
-   agent (MCP)" card in Settings → Integrations shows this URL under
-   **claude.ai**. On a Team or Enterprise plan, an owner adds the connector
-   for the organization first.
-2. Click **Connect**. Claude opens prumo's consent page; sign in if asked.
-3. The page names the app and the address it returns you to. Choose what
-   it may do:
-   - **Read your projects** is always granted: every read tool, in every
-     project you belong to. Your project role still applies.
-   - **Edit project setup** (unchecked by default) adds the configuration
-     tools and the guided prompts. Edits are manager-only and stay in a
-     draft until a manager publishes in prumo.
-   - **Start AI extraction runs** (unchecked by default) adds the AI-run
-     tools; see [AI extraction runs](#ai-extraction-runs).
-4. Click **Allow**. Claude lists prumo's tools.
+Start on the project: **Protocol** → **Connect my Claude** (on a narrow
+window it is in the **More actions** menu). Only the project's managers see
+the button. Other members connect from Settings → Integrations, with the
+steps under [By hand](#by-hand), and their Claude can read.
+
+1. Click **Open Claude**. Claude opens in a new tab with "prumo" and its
+   address filled in. Choose **Continue** or **Add**, then **Connect**.
+2. Claude opens prumo's consent page; sign in if asked. Tick **Edit project
+   setup**, then click **Allow**.
+3. Come back to prumo. The dialog checks the connection by itself, and the
+   button reads **Connected** once your Claude can edit.
+
+The dialog then gives you a first request that names the project, ready to
+copy into Claude.
+
+### By hand
+
+In Claude, open **Customize** → **Connectors**, choose **Add**, then **Add
+custom connector**, name it "prumo", paste `<api-url>/mcp` and choose
+**Add**, then **Connect**. The dialog and the "Connect an AI agent (MCP)"
+card in Settings → Integrations show this address.
+
+### Team or Enterprise plan
+
+An owner adds prumo for the organization first; then each member chooses
+**Connect** in their connectors.
+
+### Phone
+
+Do the first connection on a computer. A connector added on the web or in
+Claude Desktop is in the Claude mobile app the next time you sign in there.
+
+### What the consent page grants
+
+The page names the app and the address it returns you to.
+
+- **Read your projects** is always granted: every read tool, in every
+  project you belong to. Your project role still applies.
+- **Edit project setup** (unchecked by default) adds the configuration tools
+  and the guided prompts, for managers only. Changes to the protocol and to
+  project details apply at once, and each protocol change is saved as a
+  version you can restore; the project name and description are not
+  versioned. Changes to extraction forms stay a draft until a manager
+  publishes them in prumo.
+- **Start AI extraction runs** (unchecked by default) adds the AI-run tools;
+  see [AI extraction runs](#ai-extraction-runs).
+
+### What it looks like in prumo
+
+What Claude writes to the protocol is saved at once. **Versions** shows it
+as "Written by an AI agent", with the connection's name and yours ("Claude
+for Ana"), lists writes made at most ten minutes apart as one entry, and
+offers **Restore**. Text you have not saved yet is kept; if Claude changed
+the same field, the page asks which one to keep.
+
+### About the connection
 
 The connection lasts 90 days, or 30 days with **Start AI extraction runs**.
 Connecting the same app again replaces its previous connection. Connectors
@@ -150,6 +190,13 @@ draft before publishing* (see
 [Configure a project with an agent](#configure-a-project-with-an-agent)).
 `get_template` shows the draft-review card, and with **Start AI extraction
 runs** `plan_ai_run` and `get_ai_runs` show their run cards.
+
+Claude's own documentation:
+[adding a custom connector](https://claude.com/docs/connectors/custom/add-unlisted),
+[the link that fills it in](https://claude.com/docs/connectors/building/directory-vs-custom),
+[connecting and disconnecting](https://claude.com/docs/connectors/getting-started),
+[custom connectors with remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+and [connectors on web, desktop and mobile](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities).
 
 **Revoke.** In prumo, open Settings → Integrations → Connected apps and
 click the app's **Revoke access** (trash) button. The next call from Claude fails with HTTP 401.
@@ -288,6 +335,12 @@ run them without asking you before each call:
 - `set_review_question` replaces each named slot whole (description,
   inclusion, exclusion) and keeps the others. It requires
   `expected_revision`; a stale revision writes nothing.
+- Every applied protocol edit (`set_review_question`, and
+  `update_project_details` when it changes the protocol) is saved as a
+  version a manager can restore, marked as written by an AI agent with
+  the connection's name. `get_review_question` and both tools return
+  `version`, the number of the latest saved version (`null` while none
+  exists). `version` is not a precondition: `revision` keeps its meaning.
 - `edit_template_draft` applies a batch of up to 25 ops, in order and
   all-or-nothing: one failing op leaves the draft as it was. The change
   is saved as an **unpublished draft** — reviewers and AI extraction
@@ -470,6 +523,7 @@ stopped.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | HTTP 401 | Token missing, mistyped, expired or revoked | Create a new token |
+| Claude can read but not edit | **Edit project setup** was not ticked | In Claude, open your connectors, select prumo, choose **Disconnect**, then **Connect**, and tick **Edit project setup** |
 | claude.ai: prumo stopped working, or Claude offers to reconnect | The connection expired or was revoked | Connect the connector again in Claude and approve |
 | Consent page: "Request expired" | The request is older than 10 minutes | Start again from Claude (**Connect**) |
 | claude.ai fails before the consent page opens; registration answers `invalid_client_metadata` naming `redirect_uris` | The host registered a callback URL the server does not allow | Operator fix: add the exact callback to `MCP_OAUTH_REDIRECT_URIS` |

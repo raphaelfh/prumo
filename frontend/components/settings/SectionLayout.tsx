@@ -7,6 +7,8 @@ interface SectionLayoutItem<Id extends string> {
   id: Id;
   label: string;
   icon: ComponentType<{className?: string; strokeWidth?: number}>;
+  /** Shown after the label, in the rail and in the phone strip. */
+  status?: ReactNode;
 }
 
 interface SectionLayoutProps<Id extends string> {
@@ -17,6 +19,8 @@ interface SectionLayoutProps<Id extends string> {
   /** Tab semantics (`tablist`/`tab`) for a switcher that swaps panels in place;
    *  the default is plain buttons that mark the current one with `aria-current`. */
   tabs?: boolean;
+  /** `aria-current` of the active item: 'location' for a page that scrolls through its sections. */
+  current?: 'page' | 'location';
   /** The section body. It owns its own `p-2` gutter. */
   children: ReactNode;
 }
@@ -37,6 +41,7 @@ export function SectionLayout<Id extends string>({
   onSelect,
   ariaLabel,
   tabs = false,
+  current = 'page',
   children,
 }: SectionLayoutProps<Id>) {
   const navRef = useRef<HTMLElement>(null);
@@ -69,7 +74,7 @@ export function SectionLayout<Id extends string>({
                   type="button"
                   role={tabs ? 'tab' : undefined}
                   aria-selected={tabs ? isActive : undefined}
-                  aria-current={!tabs && isActive ? 'page' : undefined}
+                  aria-current={!tabs && isActive ? current : undefined}
                   data-active={isActive}
                   onClick={() => onSelect(item.id)}
                   className={cn(
@@ -80,6 +85,7 @@ export function SectionLayout<Id extends string>({
                 >
                   <Icon className="hidden h-4 w-4 shrink-0 @[42rem]/section:block" strokeWidth={1.5} aria-hidden="true" />
                   {item.label}
+                  {item.status}
                 </button>
               );
             })}

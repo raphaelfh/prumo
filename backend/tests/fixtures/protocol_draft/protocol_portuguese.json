@@ -1,0 +1,106 @@
+{
+  "name": "protocol_portuguese",
+  "note": "Deliberately not in English: a protocol and its registration facts pasted in Portuguese must be moved word for word, and the quote check must read a Portuguese status and keep a date it cannot parse as written. Fixture text is user data, not project prose.",
+  "text": "Telemonitoramento da pressão arterial no domicílio em adultos com hipertensão: uma revisão sistemática\n\nPergunta da revisão\nEm adultos com hipertensão arterial, o telemonitoramento da pressão no domicílio, comparado ao acompanhamento habitual, melhora o controle pressórico?\n\nJustificativa\nMuitos pacientes em tratamento não atingem a meta de pressão, e as consultas espaçadas dificultam o ajuste do tratamento. O telemonitoramento permite acompanhar as medidas entre as consultas, mas os serviços precisam saber se o benefício compensa o trabalho adicional das equipes.\n\nCritérios de elegibilidade\nSerão incluídos ensaios clínicos randomizados com adultos (18 anos ou mais) com hipertensão arterial que comparem o telemonitoramento da pressão no domicílio ao acompanhamento habitual, com seguimento mínimo de 6 meses. Serão excluídos estudos com gestantes e com pacientes em diálise.\nDesfechos: pressão arterial sistólica e diastólica, proporção de pacientes com pressão controlada, adesão ao tratamento e eventos adversos.\n\nBuscas\nSerão pesquisadas as bases MEDLINE, Embase, CENTRAL e LILACS, sem restrição de idioma.\n\nMétodos\nDois revisores farão a seleção e a extração dos dados de forma independente; as divergências serão resolvidas por um terceiro. O risco de viés será avaliado com a ferramenta RoB 2. Quando possível, os resultados serão combinados por metanálise de efeitos aleatórios. A certeza da evidência será avaliada com o GRADE.\n\nRegistro e administração\nRegistro no PROSPERO: CRD42026999903.\nStatus da revisão: em andamento\nData de início: 16/03/2026. Previsão de conclusão: 30 de novembro de 2026.\nContato: Marina Sales, marina.sales@example.org.\nInstituição: Escola de Saúde, Universidade Exemplo.\nPaís: Brasil.\nFinanciamento: bolsa da Fundação Exemplo de Amparo à Pesquisa (processo FEAP 2026/0417).\nConflitos de interesse: os autores declaram não haver conflitos de interesse.\n",
+  "reply": {
+    "review_title": "Telemonitoramento da pressão arterial no domicílio em adultos com hipertensão: uma revisão sistemática",
+    "protocol_metadata__review_question": "Em adultos com hipertensão arterial, o telemonitoramento da pressão no domicílio, comparado ao acompanhamento habitual, melhora o controle pressórico?",
+    "review_type": "interventional",
+    "condition_studied": "Hipertensão arterial",
+    "review_keywords": [
+      "hipertensão",
+      "telemonitoramento",
+      "pressão arterial no domicílio"
+    ],
+    "review_rationale": "Muitos pacientes em tratamento não atingem a meta de pressão, e as consultas espaçadas dificultam o ajuste do tratamento. O telemonitoramento permite acompanhar as medidas entre as consultas, mas os serviços precisam saber se o benefício compensa o trabalho adicional das equipes.",
+    "picots__population__description": "Adultos com hipertensão arterial",
+    "picots__population__inclusion": [
+      "Adultos (18 anos ou mais) com hipertensão arterial"
+    ],
+    "picots__population__exclusion": [
+      "Gestantes",
+      "Pacientes em diálise"
+    ],
+    "picots__index_models__description": "Telemonitoramento da pressão no domicílio",
+    "picots__comparator_models__description": "Acompanhamento habitual",
+    "picots__outcomes__description": "Pressão arterial sistólica e diastólica, proporção de pacientes com pressão controlada, adesão ao tratamento e eventos adversos",
+    "picots__timing__description": "Seguimento mínimo de 6 meses",
+    "picots__timing__inclusion": [
+      "Seguimento mínimo de 6 meses"
+    ],
+    "study_design__types": [
+      "Ensaio clínico randomizado"
+    ],
+    "protocol_metadata__databases": [
+      "MEDLINE",
+      "Embase",
+      "CENTRAL",
+      "LILACS"
+    ],
+    "protocol_metadata__language_restrictions": "Sem restrição de idioma",
+    "protocol_metadata__screening_plan": "Dois revisores farão a seleção de forma independente; as divergências serão resolvidas por um terceiro.",
+    "protocol_metadata__data_extraction_plan": "Dois revisores farão a extração dos dados de forma independente; as divergências serão resolvidas por um terceiro.",
+    "protocol_metadata__rob_plan": "O risco de viés será avaliado com a ferramenta RoB 2.",
+    "protocol_metadata__data_synthesis_strategy": "Quando possível, os resultados serão combinados por metanálise de efeitos aleatórios.",
+    "protocol_metadata__certainty": "A certeza da evidência será avaliada com o GRADE.",
+    "protocol_metadata__registration_id": "CRD42026999903",
+    "protocol_metadata__review_status": "em andamento",
+    "protocol_metadata__start_date": "2026-03-16",
+    "protocol_metadata__completion_date": "30 de novembro de 2026",
+    "protocol_metadata__named_contact": "Marina Sales",
+    "protocol_metadata__named_contact_email": "marina.sales@example.org",
+    "protocol_metadata__organisational_affiliation": "Escola de Saúde, Universidade Exemplo",
+    "protocol_metadata__country": "Brasil",
+    "protocol_metadata__funding": "bolsa da Fundação Exemplo de Amparo à Pesquisa (processo FEAP 2026/0417)",
+    "protocol_metadata__conflicts_of_interest": "os autores declaram não haver conflitos de interesse"
+  },
+  "expect": {
+    "source": "protocol",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "review_rationale",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.description",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "picots.timing.description",
+      "picots.timing.inclusion",
+      "study_design.types",
+      "protocol_metadata.databases",
+      "protocol_metadata.language_restrictions",
+      "protocol_metadata.screening_plan",
+      "protocol_metadata.data_extraction_plan",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.data_synthesis_strategy",
+      "protocol_metadata.certainty",
+      "protocol_metadata.registration_id",
+      "protocol_metadata.review_status",
+      "protocol_metadata.start_date",
+      "protocol_metadata.completion_date",
+      "protocol_metadata.named_contact",
+      "protocol_metadata.named_contact_email",
+      "protocol_metadata.organisational_affiliation",
+      "protocol_metadata.country",
+      "protocol_metadata.funding",
+      "protocol_metadata.conflicts_of_interest"
+    ],
+    "skipped": {},
+    "empty": [
+      "protocol_metadata.review_stage",
+      "protocol_metadata.publication_plans",
+      "protocol_metadata.subgroups",
+      "search_strategy"
+    ],
+    "values": {
+      "protocol_metadata.review_status": "ongoing",
+      "protocol_metadata.start_date": "2026-03-16",
+      "protocol_metadata.completion_date": "30 de novembro de 2026"
+    }
+  }
+}

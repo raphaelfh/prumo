@@ -1,4 +1,7 @@
 # backend/app/llm/models/openai.yaml — GPT models the picker offers.
+#
+# max_output_tokens, from https://developers.openai.com/api/docs/models/<id>
+# (2026-12-22): gpt-4o-mini 16,384; the gpt-5.6 rows publish 128,000.
 - model: gpt-5.6-luna
   label: GPT-5.6 Luna
   best_for: Fast, low-cost default for routine extraction
@@ -21,4 +24,5 @@
   label: GPT-4o mini
   best_for: Previous-generation budget option kept for existing projects
   context_window: 128000
+  max_output_tokens: 16384
   cost_tier: "$"

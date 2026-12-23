@@ -92,7 +92,13 @@ _SNAPSHOT_KEYS = frozenset(
     }
 )
 _NESTED_SNAPSHOT_KEYS = {
-    "params": {"temperature", "output_retries", "timeout_seconds"},
+    "params": {
+        "temperature",
+        "effort",
+        "max_output_tokens",
+        "output_retries",
+        "timeout_seconds",
+    },
     "tokens": {"prompt", "completion", "total"},
     "prompt_composition": {
         "section_name",

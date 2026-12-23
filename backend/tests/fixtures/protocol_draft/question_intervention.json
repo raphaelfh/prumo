@@ -1,0 +1,77 @@
+{
+  "name": "question_intervention",
+  "note": "The reply also sends three fields only a pasted protocol may fill; the idea schema has no place for them.",
+  "text": "In adults with type 2 diabetes and chronic kidney disease, do SGLT2 inhibitors reduce the risk of kidney failure compared with placebo or usual care?",
+  "reply": {
+    "review_title": "SGLT2 inhibitors to prevent kidney failure in adults with type 2 diabetes and chronic kidney disease: a systematic review",
+    "protocol_metadata__review_question": "In adults with type 2 diabetes and chronic kidney disease, do SGLT2 inhibitors, compared with placebo or usual care, reduce the risk of kidney failure?",
+    "review_type": "interventional",
+    "condition_studied": "Type 2 diabetes with chronic kidney disease",
+    "review_keywords": [
+      "SGLT2 inhibitor",
+      "gliflozin",
+      "type 2 diabetes",
+      "chronic kidney disease",
+      "diabetic kidney disease",
+      "kidney failure"
+    ],
+    "picots__population__description": "Adults with type 2 diabetes and chronic kidney disease",
+    "picots__population__inclusion": [
+      "Adults aged 18 years or older with type 2 diabetes",
+      "Chronic kidney disease defined by eGFR below 60 mL/min/1.73 m2 or albuminuria, or results reported separately for such a subgroup"
+    ],
+    "picots__population__exclusion": [
+      "Kidney transplant recipients",
+      "Maintenance dialysis at enrolment"
+    ],
+    "picots__index_models__description": "Any SGLT2 inhibitor added to standard care",
+    "picots__index_models__inclusion": [
+      "An SGLT2 inhibitor at any licensed dose"
+    ],
+    "picots__comparator_models__description": "Placebo or standard care without an SGLT2 inhibitor",
+    "picots__outcomes__description": "Kidney failure (dialysis, transplant or sustained eGFR below 15); sustained decline in eGFR; cardiovascular death; hospitalisation for heart failure; ketoacidosis and other serious adverse events",
+    "picots__timing__description": "Longest reported follow-up",
+    "study_design__types": [
+      "Randomised controlled trial"
+    ],
+    "review_rationale": "Kidney disease is a common and costly complication of diabetes.",
+    "protocol_metadata__databases": [
+      "MEDLINE",
+      "Embase",
+      "CENTRAL"
+    ],
+    "protocol_metadata__rob_plan": "Cochrane RoB 2, two reviewers independently."
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.description",
+      "picots.index_models.inclusion",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "picots.timing.description",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "review_rationale",
+      "search_strategy",
+      "protocol_metadata.databases",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.named_contact"
+    ],
+    "ignored": [
+      "review_rationale",
+      "protocol_metadata__databases",
+      "protocol_metadata__rob_plan"
+    ]
+  }
+}

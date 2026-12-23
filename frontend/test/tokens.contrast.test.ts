@@ -8,7 +8,7 @@
  * own foreground (1.4.3, 4.5:1), and muted text on the surfaces and tints it
  * is drawn over.
  */
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
@@ -64,6 +64,7 @@ const tint = (fg: Rgb, bg: Rgb, alpha: number): Rgb =>
 
 const themes: Record<string, Theme> = {light: parseBlock(':root'), dark: parseBlock('.dark')};
 const STATUS = ["destructive", "warning", "info", "success"] as const;
+const PICO = ['population', 'index', 'comparator', 'outcomes'] as const;
 
 /**
  * Fills that predate this gate and still sit under 4.5:1 with their
@@ -77,6 +78,13 @@ const FILL_DEBT: Record<string, Record<string, number>> = {
 };
 
 describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
+  // The board outlines the column that would take a drop (boardDrag.tsx): 1.4.11 against both fills.
+  it('draws the outline of a drop target at 3:1 on the page and on the column it shades', () => {
+    const edge = t['muted-foreground'];
+    expect(ratio(edge, t.background)).toBeGreaterThanOrEqual(3);
+    expect(ratio(edge, tint(t.muted, t.background, 0.6))).toBeGreaterThanOrEqual(3);
+  });
+
   it.each(['background', 'card', 'muted', 'popover'])('field boundary (--input) is >= 3:1 on %s', (surface) => {
     expect(ratio(t.input, t[surface])).toBeGreaterThanOrEqual(3);
   });
@@ -91,6 +99,13 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
 
   it('primary-foreground on primary is >= 4.5:1', () => {
     expect(ratio(t['primary-foreground'], t.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(PICO)('the %s chip letter is >= 4.5:1 on its own 10%% fill, on every surface it is drawn on', (element) => {
+    const ink = t[`pico-${element}`];
+    for (const surface of ['background', 'card', 'popover', 'muted']) {
+      expect(ratio(ink, tint(ink, t[surface], 0.1)), surface).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   describe.each(STATUS)('%s', (s) => {
@@ -115,6 +130,14 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     }
     for (const s of ['success', 'destructive'] as const) {
       expect(ratio(t['muted-foreground'], tint(t[s], t.background, 0.1))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('muted-foreground is >= 4.5:1 on the sidebar, on a hovered row and on a key hint over it', () => {
+    const sidebar = t['sidebar-background'];
+    const hovered = tint(t.muted, sidebar, 0.5);
+    for (const surface of [sidebar, hovered, tint(t.muted, hovered, 0.4)]) {
+      expect(ratio(t['muted-foreground'], surface)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -165,4 +188,15 @@ describe('dark ramp steps', () => {
   ])('%s and %s are distinguishable (>= 1.04:1)', (a, b) => {
     expect(ratio(d[a], d[b])).toBeGreaterThanOrEqual(1.04);
   });
+});
+
+/** Sidebar and header text stays at full strength: at 80% and below it fails 4.5:1. */
+const sourcesUnder = (folder: string): string[] =>
+  readdirSync(resolve(__dirname, `../components/${folder}`), {recursive: true, encoding: 'utf8'})
+    .filter((file) => file.endsWith('.tsx') && !file.includes('__tests__') && !file.endsWith('.test.tsx'))
+    .map((file) => `${folder}/${file}`);
+
+it.each([...sourcesUnder('layout'), ...sourcesUnder('navigation'), 'ui/kbd-badge.tsx'])('%s paints no faded muted text', (file) => {
+  const source = readFileSync(resolve(__dirname, `../components/${file}`), 'utf8');
+  expect(source).not.toMatch(/text-muted-foreground\/[\d[]/);
 });

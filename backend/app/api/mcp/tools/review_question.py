@@ -2,8 +2,8 @@
 
 The read returns the PICOTS slots with their labels, eligibility, study design,
 the exact text the AI receives and the protocol revision. The write replaces
-named slots or flips the "send to AI" switch through the same
-``project_ai_context.set_ai_context`` the Settings editor uses, compare-and-swap
+named slots or flips the "send to AI" switch through
+``project_ai_context.set_ai_context``, compare-and-swap
 on ``expected_revision`` under the project row lock. One ``agent_actions`` row
 per applied write or audited refusal; the tool owns the transaction.
 """
@@ -17,7 +17,7 @@ from pydantic import ValidationError, WithJsonSchema
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.mcp.audit import AuditScope, record_applied_write, refuse
+from app.api.mcp.audit import AuditScope, agent_actor, record_applied_write, refuse
 from app.api.mcp.errors import (
     NOT_FOUND_MESSAGE,
     McpErrorCode,
@@ -39,6 +39,7 @@ from app.services.project_ai_context import (
     set_ai_context,
 )
 from app.services.project_read_service import project_name
+from app.services.protocol_version_service import versioned_write
 from app.utils.compact_json import RESULT_CAP, compact_json
 from app.utils.json_schema import inline_json_schema
 from app.utils.text_caps import cap_json_weight
@@ -69,7 +70,8 @@ _Slots = Annotated[
         "Return the project's review question: the PICOTS slots with their labels, the "
         "eligibility criteria, the eligible study designs, whether it is sent to the AI, "
         "`preview` (the exact text the AI receives, null when muted or empty) and "
-        "`revision` -- pass it as expected_revision to set_review_question."
+        "`revision` -- pass it as expected_revision to set_review_question -- and `version`, "
+        "the number of the latest saved protocol version (null while none exists)."
     ),
 )
 async def get_review_question(db: AsyncSession, project_id: UUID) -> McpReviewQuestion:
@@ -137,13 +139,17 @@ async def _apply(
     try:
         updates = _parse_slots(slots, picots_enabled)
         before = await lock_ai_context(db, scope.project_id)
-        after = await set_ai_context(
+        after = await versioned_write(
             db,
             scope.project_id,
-            picots=None,
-            picots_enabled=picots_enabled,
-            expected_revision=expected_revision,
-            slot_updates=updates,
+            actor=await agent_actor(db),
+            write=lambda: set_ai_context(
+                db,
+                scope.project_id,
+                slot_updates=updates,
+                picots_enabled=picots_enabled,
+                expected_revision=expected_revision,
+            ),
         )
         await record_applied_write(
             db, scope, before=_audit_view(before, updates), after=_audit_view(after, updates)
@@ -158,7 +164,7 @@ async def _apply(
             "The review question changed since it was read.",
             current_revision=(exc.details or {})["current_revision"],
             current=current.model_dump(
-                mode="json", exclude={"note", "untrusted_content", "untrusted_fields"}
+                mode="json", exclude={"note", "version", "untrusted_content", "untrusted_fields"}
             ),
             untrusted_content=True,
             untrusted_fields=["current"],
@@ -250,7 +256,7 @@ def _json_len(value: object) -> int:
 
 
 def _audit_view(model: dict[str, Any], updates: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
-    """The revision, the switch and the named slots, as the editor reads them."""
+    """The revision, the switch and the named slots, as the page reads them."""
     return {
         "revision": model["revision"],
         "slots": {key: model["picots"][key] for key in updates or {}},

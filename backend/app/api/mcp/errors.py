@@ -33,6 +33,7 @@ from app.services.article_text_block_read_service import ArticleFileNotFoundErro
 from app.services.project_template_active_service import ProjectTemplateNotFoundError
 from app.services.template_field_service import EntityTypeNotFoundError, FieldNotFoundError
 from app.utils.compact_json import compact_json
+from app.utils.nul import nul_path
 from app.utils.text_caps import cap_text
 
 
@@ -230,33 +231,11 @@ def to_tool_error(exc: BaseException) -> McpToolError:
     return McpToolError(McpErrorCode.INTERNAL_ERROR, "Internal error.")
 
 
-def _nul_path(value: Any, path: tuple[str | int, ...] = ()) -> tuple[str | int, ...] | None:
-    """Where the first U+0000 sits in a tool argument tree, or ``None``.
-
-    Postgres ``text``/``jsonb`` cannot store it, so a NUL that reached SQL
-    would surface as an INTERNAL_ERROR instead of the caller's mistake."""
-    if isinstance(value, str):
-        return path if "\x00" in value else None
-    if isinstance(value, Mapping):
-        for key, item in value.items():
-            found = _nul_path(key, (*path, key))
-            if found is None:
-                found = _nul_path(item, (*path, key))
-            if found is not None:
-                return found
-    elif isinstance(value, list | tuple):
-        for index, item in enumerate(value):
-            found = _nul_path(item, (*path, index))
-            if found is not None:
-                return found
-    return None
-
-
 def reject_nul(arguments: Mapping[str, Any], **extras: Any) -> None:
     """INVALID_ARGUMENT naming the dotted path of the first NUL-bearing string
     (``extras`` ride along, e.g. a write op's ``op_index``). The dispatcher
     calls it for read tools; a write tool calls it inside its audited try."""
-    found = _nul_path(arguments)
+    found = nul_path(arguments)
     if found is not None:
         raise McpToolError(
             McpErrorCode.INVALID_ARGUMENT,

@@ -90,9 +90,13 @@ export const AppBreadcrumb: React.FC = () => {
 
       {projectId !== null && activeSection !== null && (
         <>
-          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/50 @[34rem]/headerbar:block" aria-hidden="true" />
+          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @[34rem]/headerbar:block" aria-hidden="true" />
           <TruncatedText
-            className="min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0"
+            className={cn(
+              'min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0',
+              // On Protocol a compact bar has no room for it beside the view menu, which names the page.
+              activeSection === 'protocol' && 'sr-only @[34rem]/headerbar:not-sr-only @[34rem]/headerbar:overflow-hidden @[34rem]/headerbar:whitespace-nowrap',
+            )}
             text={tabIdToLabel[activeSection] ?? ''}
           />
           {descriptionKey !== undefined && (
@@ -100,7 +104,7 @@ export const AppBreadcrumb: React.FC = () => {
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="hidden rounded text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 @[34rem]/headerbar:inline-flex"
+                    className="hidden rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 @[34rem]/headerbar:inline-flex"
                     aria-label={t('navigation', descriptionKey)}
                   >
                     <Info className="h-3.5 w-3.5" strokeWidth={1.5} />

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 import pytest
@@ -165,3 +166,77 @@ async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSess
     counts = pending["data"]["counts"]
     assert counts["screened"] == 2 and counts["screened_decided"] == 0
     assert not {"pending", "conflict", "in_conflict"} & set(pending["data"])
+
+
+async def _clock(db: AsyncSession) -> datetime:
+    return (await db.execute(text("SELECT clock_timestamp()"))).scalar_one()
+
+
+async def _save(db: AsyncSession, project_id: UUID, fields: dict) -> None:
+    async with client_as(str(MANAGER), db) as client:
+        base = (await client.get(f"/api/v1/projects/{project_id}/protocol")).json()["data"]
+        resp = await client.patch(
+            f"/api/v1/projects/{project_id}/protocol",
+            json={"base_version": base["base_version"], "fields": fields},
+        )
+    assert resp.status_code == 200, resp.text
+
+
+async def _created_at(db: AsyncSession, project_id: UUID) -> dict[int, datetime]:
+    rows = await db.execute(
+        text("SELECT number, created_at FROM public.protocol_versions WHERE project_id = :p"),
+        {"p": str(project_id)},
+    )
+    return dict(rows.tuples().all())
+
+
+async def test_eligibility_changes_are_null_before_screening(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["adults"]}})
+
+    _, body = await _facts(db_session, project_id)
+
+    assert body["data"]["eligibility_changes_after_screening"] is None
+
+
+async def test_eligibility_changes_after_screening_count_restores_not_funding(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    article = await make_screening_article(db_session, project_id)
+    await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["adults"]}})
+    began = await _clock(db_session)
+    await enroll_articles(db_session, project_id, [article], by=MANAGER, enrolled_at=began)
+    await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["children"]}})
+    await _save(db_session, project_id, {"protocol_metadata": {"funding": "FAPESP"}})
+    async with client_as(str(MANAGER), db_session) as client:
+        base = (await client.get(f"/api/v1/projects/{project_id}/protocol")).json()["data"]
+        restore = await client.post(
+            f"/api/v1/projects/{project_id}/protocol/versions/2/restore",
+            json={"base_version": base["base_version"]},
+        )
+    assert restore.status_code == 200, restore.text
+    made = await _created_at(db_session, project_id)
+
+    _, body = await _facts(db_session, project_id)
+
+    changes = body["data"]["eligibility_changes_after_screening"]
+    assert changes["count"] == 2
+    assert [datetime.fromisoformat(d) for d in changes["dates"]] == [made[3], made[5]]
+    assert datetime.fromisoformat(changes["recorded_from"]) == made[1]
+
+
+async def test_no_recorded_history_is_told_apart_from_no_change(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    article = await make_screening_article(db_session, project_id)
+    await enroll_articles(
+        db_session, project_id, [article], by=MANAGER, enrolled_at=await _clock(db_session)
+    )
+
+    _, body = await _facts(db_session, project_id)
+
+    assert body["data"]["eligibility_changes_after_screening"] == {
+        "count": 0,
+        "dates": [],
+        "recorded_from": None,
+    }

@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils';
 /**
  * Caps a text slot and shows the full string in a tooltip ONLY when the text is
  * actually truncated (scrollWidth > clientWidth). Tooltip on hover AND focus
- * (focusable trigger). No tooltip — and no focus stop — when the text fits.
+ * (focusable trigger). No tooltip — and no focus stop — when the text fits, nor when
+ * it is drawn for screen readers only (`sr-only` leaves a box of one pixel).
  */
 export function TruncatedText({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -17,7 +18,7 @@ export function TruncatedText({ text, className }: { text: string; className?: s
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setTruncated(el.scrollWidth > el.clientWidth);
+    const measure = () => setTruncated(el.clientWidth > 1 && el.scrollWidth > el.clientWidth);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);

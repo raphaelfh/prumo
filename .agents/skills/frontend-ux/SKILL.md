@@ -154,6 +154,11 @@ shown on a coarse pointer.
    `cursor-pointer`, `cursor-default` or `cursor-not-allowed` on an element
    (`check_ui_primitives.py`). The hover fill is the click affordance, so a
    clickable row must have one.
+8. **A drag has a menu that does the same.** Every drag has an always-visible
+   control that does the same move by keyboard and touch (the board's
+   **Move to…**; the grip is hidden on a coarse pointer and is no tab stop).
+   What a drop may not change is not a parameter of the move: a criterion's drop
+   takes a column, never Include or Exclude, so no gesture can flip it.
 
 ## 5. Responsive Behaviour
 
@@ -343,7 +348,7 @@ without saying so. Each rule is checkable; the gates are named.
     `@[48rem]/headerbar` container query (icon stays, `title`
     carries the hover text; never `aria-label`, which replaces the composed
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
-    horizontal strip below a `42rem` container, as `ProjectProtocol` and
+    horizontal strip below a `42rem` container, as `ProtocolDocument` and
     `ProjectSettings` do.
 11. **Status color.** Fills (`bg-|border-|ring-destructive|warning|info|success`)
     keep their hue; `text-<status>` resolves, with no call-site change, to a
@@ -352,10 +357,16 @@ without saying so. Each rule is checkable; the gates are named.
     Chips on tinted fills (`bg-success/10`, `bg-destructive/10`) use
     `text-foreground`. A placeholder is `text-placeholder` (quieter than
     `text-muted-foreground`, still >= 4.5:1), so it never reads like a value or a
-    label; an empty native date shows its hint in the same color.
+    label; an empty native date shows its hint in the same color. The four PICO
+    colours (`pico-*`) belong to the letter chip of `ElementLabel` and to nothing
+    else, always beside the element's name.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
     `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
     `icon-xs` (24px).
+13. **A document page.** A page that reads as one document (`ProtocolDocument`) puts the label
+    above the field and the field's question as its placeholder. A rarely used field that is
+    empty sits behind "More details"; the loaded value decides, never what is typed, so a field
+    does not move under the cursor.
 
 **What the gates can and cannot see.** `field-affordance` in
 `check_ui_primitives.py` is a lint over literal tag attributes. It cannot see
@@ -374,8 +385,8 @@ One style per tier (`ui/typography.ts`; `Label`, `SettingsRow`, `SettingsGroup` 
 | Page heading | `text-lg font-semibold` | One per page |
 | Section heading | `SECTION_HEADING` = `text-sm font-semibold text-foreground` | Settings groups, report and panel headings |
 | Field label | `FIELD_LABEL` = `text-[13px] font-medium text-foreground` | Every top-level field: Population, Timing, Project name, Send to the AI. The `Label` primitive default. |
-| Child label | `CHILD_LABEL` = `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |
-| Optional / caption | `OPTIONAL_TAG` = `text-[11px] text-muted-foreground` | "Optional", micro-captions (uppercase filter captions stay 11px muted) |
+| Child label | `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |
+| Optional / caption | `text-[11px] text-muted-foreground` | "Optional", micro-captions (uppercase filter captions stay 11px muted) |
 
 Never pass a colour or weight to a `Label` to make it quieter or louder; pick the tier.
 
@@ -384,10 +395,10 @@ Never pass a colour or weight to a `Label` to make it quieter or louder; pick th
 A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each checkable:
 
 1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
-2. **One column.** A sectioned page (Protocol, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
+2. **One column.** A sectioned page (`ProtocolDocument`, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`, plus `status` on an item for what is left in it, and `current`, the `aria-current` of a page that scrolls through its sections). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
 3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale and pills reach it through the transparent `after:` hit box of `ui/touch.ts` while painting 36/32px (painted size and target are separate); rail rows, `SectionNavRail` and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
 4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. Action labels fold with `sr-only @[48rem]/headerbar:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
-5. **Breadcrumb.** On a compact bar (below 34rem of bar) the project crumb folds to `sr-only` beside a section crumb (a two-letter stub is no name), and the view switcher keeps its full label: when room runs out, the more specific label wins (view name, then section crumb, which truncates last-but-one). From 34rem the project crumb is capped only by `max-w-none` and the section crumb is `shrink-0`. Never fold a crumb with `hidden`.
+5. **Breadcrumb.** On a compact bar (below 34rem of bar) the project crumb folds to `sr-only` beside a section crumb (a two-letter stub is no name), and the view switcher keeps its full label: when room runs out, the more specific label wins (view name, then section crumb, which truncates last-but-one). From 34rem the project crumb is capped only by `max-w-none` and the section crumb is `shrink-0`. On Protocol the section crumb folds too below 34rem, because the view menu names the page ("Document", "Board"). Never fold a crumb with `hidden`.
 6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
 7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).
 8. **No horizontal page scroll.** At 360, 390 and 430 wide `document.documentElement.scrollWidth <= innerWidth` on every page. Check it in the browser loop (Playwright `isMobile: true, hasTouch: true`, which also makes `pointer: coarse` match) and list targets under 44x44 with the target census of § 6.
