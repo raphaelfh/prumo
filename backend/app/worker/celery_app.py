@@ -109,11 +109,11 @@ class LoggedTask(celery_app.Task):
         self,
         exc: Exception,
         task_id: str,
-        args: tuple[Any, ...],
-        kwargs: dict[str, Any],
+        _args: tuple[Any, ...],
+        _kwargs: dict[str, Any],
         _einfo: Any,
     ) -> None:
-        """Log on failure."""
+        """Log on failure: the error's type. Arguments and message can hold private text."""
         import structlog
         from celery.exceptions import NotRegistered
 
@@ -126,8 +126,6 @@ class LoggedTask(celery_app.Task):
                 "celery.task_unregistered",
                 task_id=task_id,
                 task_name=self.name,
-                args=args,
-                kwargs=kwargs,
                 remediation=(
                     "Check celery_app.include for the missing module and "
                     "tests/unit/test_celery_app_task_registry.py for the "
@@ -139,9 +137,7 @@ class LoggedTask(celery_app.Task):
             "task_failed",
             task_id=task_id,
             task_name=self.name,
-            error=str(exc),
-            args=args,
-            kwargs=kwargs,
+            error_type=type(exc).__name__,
         )
 
     def on_success(
@@ -177,7 +173,7 @@ class LoggedTask(celery_app.Task):
             "task_retry",
             task_id=task_id,
             task_name=self.name,
-            error=str(exc),
+            error_type=type(exc).__name__,
             retry_count=self.request.retries,
         )
 

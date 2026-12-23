@@ -42,7 +42,8 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
             "description": "text is empty, too long or invalid"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
-            "description": "The background queue is unavailable; no draft is running"
+            "description": "The background queue is unavailable. A draft this request "
+            "stored is closed, unless a worker had already taken it: read the state"
         },
     },
 )

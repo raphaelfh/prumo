@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 
 import pytest
 
@@ -87,6 +88,7 @@ def test_logged_task_emits_specific_event_for_not_registered(monkeypatch):
     assert kw["task_id"] == "task-123"
     assert kw["task_name"] == "ghost.task"
     assert "remediation" in kw
+    assert not {"args", "kwargs"} & set(kw)
 
 
 def test_logged_task_emits_generic_event_for_other_failures(monkeypatch):
@@ -103,18 +105,12 @@ def test_logged_task_emits_generic_event_for_other_failures(monkeypatch):
 
     task = LoggedTask()
     task.name = "real.task"
-    task.on_failure(ValueError("boom"), "task-456", (), {}, None)
+    task.on_failure(ValueError("boom"), "task-456", ("private",), {"text": "private"}, None)
 
     assert captured == [
         (
             "task_failed",
-            {
-                "task_id": "task-456",
-                "task_name": "real.task",
-                "error": "boom",
-                "args": (),
-                "kwargs": {},
-            },
+            {"task_id": "task-456", "task_name": "real.task", "error_type": "ValueError"},
         )
     ]
 
@@ -152,6 +148,7 @@ def test_task_unknown_signal_emits_structured_event(monkeypatch):
     assert kw["task_id"] == "task-789"
     assert kw["task_name"] == "ghost.task"
     assert "remediation" in kw
+    assert not {"args", "kwargs"} & set(kw)
 
 
 def test_worker_session_uses_fresh_engine_each_call() -> None:
@@ -208,3 +205,32 @@ def test_worker_session_runs_on_the_engine_it_is_given() -> None:
 
     engine, *binds = seen
     assert binds == [engine, engine]
+
+
+def test_logged_task_retry_logs_no_message(monkeypatch):
+    from app.worker.celery_app import LoggedTask
+
+    captured: list[tuple[str, dict]] = []
+
+    class StubLogger:
+        def warning(self, event: str, **kw):
+            captured.append((event, kw))
+
+    monkeypatch.setattr("structlog.get_logger", lambda: StubLogger())
+
+    monkeypatch.setattr(LoggedTask, "request", SimpleNamespace(retries=2), raising=False)
+    task = LoggedTask()
+    task.name = "real.task"
+    task.on_retry(ValueError("private"), "task-789", ("private",), {}, None)
+
+    assert captured == [
+        (
+            "task_retry",
+            {
+                "task_id": "task-789",
+                "task_name": "real.task",
+                "error_type": "ValueError",
+                "retry_count": 2,
+            },
+        )
+    ]

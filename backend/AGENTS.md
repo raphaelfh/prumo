@@ -146,8 +146,10 @@ guard that drifted or was never made.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; which fields it may fill is
   `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
-- **What a request trace records** → `app/llm/observability.py`: argument names,
-  path UUIDs and the type and place of a validation error. Never a value, for any route.
+- **What a trace records** → `app/llm/observability.py`, whose docstring states what
+  is left out and what is not (AI prompts, log-line fields, headers). A log line's
+  request path, query and validation errors go through `app/core/redaction.py`.
+  A new free-text path parameter fails `test_request_trace_privacy.py`.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
   the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →

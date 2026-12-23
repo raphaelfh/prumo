@@ -5,24 +5,121 @@ every span a local no-op in dev, CI, and tests. The SDK emits pure OTel
 (GenAI semconv); switching backends later means pointing
 OTEL_EXPORTER_OTLP_ENDPOINT elsewhere, with no code change.
 
-A request trace holds nothing the caller typed: no argument value but the UUIDs of the
-path, no input or message of a refused request, no query string."""
+What a span leaves out, so that it does not hold what a caller typed:
 
+- request arguments: names and path UUIDs only, and of a refused request the type and
+  place of each error;
+- the URL: the route's template (``/*`` for no route), no query string;
+- exceptions, on any span or task: the type and the code locations, no message, no source;
+- baggage.
+
+What it does NOT cover: prompts and completions of the AI calls (the protocol draft's
+are left out where it is made), the fields of a log line (``detail=`` and ``error=``
+quote what they were raised with), and request headers such as the user agent and host.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import logfire
 from fastapi import FastAPI, Request, WebSocket
-from opentelemetry.trace import Span
+from opentelemetry import trace
+from opentelemetry.context import Context
+from opentelemetry.sdk.trace import Event, ReadableSpan, Span, SpanProcessor
+from opentelemetry.trace import Status
 from starlette.types import Scope
 
+from app.core.redaction import cleaned_errors
 
-def configure_observability(*, service_name: str) -> None:
+_FRAME = re.compile(r'^ *File "(?P<file>[^"]+)", line \d+, in [\w<>]+$', re.MULTILINE)
+_TYPE_NAME = re.compile(r"[\w.]+")
+#: Attributes that are a message: Celery's retry reason and Logfire's copy of the
+#: errors of a ``ValidationError``, input included.
+_MESSAGES = ("celery.reason", "exception.logfire.data")
+
+
+def _code_locations(stacktrace: str) -> str:
+    """The frame lines of a traceback. A message line cannot pass for one: its file
+    would have to exist."""
+    return "\n".join(
+        found[0].strip() for found in _FRAME.finditer(stacktrace) if Path(found["file"]).is_file()
+    )
+
+
+def _without_message(event: Event) -> Event:
+    if event.name != "exception":
+        return event
+    attributes = dict(event.attributes or {})
+    for key in ("exception.message", *_MESSAGES):
+        attributes.pop(key, None)
+    stacktrace = attributes.get("exception.stacktrace")
+    if stacktrace is not None:
+        attributes["exception.stacktrace"] = _code_locations(str(stacktrace))
+    return Event(event.name, attributes, event.timestamp)
+
+
+def _route_url_only(span: trace.Span, _scope: Scope | None = None) -> None:
+    """Put the route's template where the span has the URL.
+
+    Run twice: when the span starts, for the pending span exported from that, and as the
+    request hook, after the ASGI instrumentation has written the URL a second time.
+    """
+    recorded = getattr(span, "attributes", None) or {}
+    path = recorded.get("http.route") or "/*"
+    for key in ("http.url", "url.full"):
+        if key in recorded:
+            url = urlsplit(str(recorded[key]))
+            span.set_attribute(key, f"{url.scheme}://{url.netloc}{path}")
+    for key in ("http.target", "url.path"):
+        if key in recorded:
+            span.set_attribute(key, path)
+    if "url.query" in recorded:
+        span.set_attribute("url.query", "")
+
+
+class _WithoutTypedText(SpanProcessor):
+    """Cleans each span before any exporter has it.
+
+    ``on_start`` covers the pending span, which is exported from what a span starts
+    with; ``on_end`` covers what is recorded while it runs.
+    """
+
+    def on_start(self, span: Span, parent_context: Context | None = None) -> None:
+        del parent_context  # the SDK passes it by name
+        _route_url_only(span)
+
+    def on_end(self, span: ReadableSpan) -> None:
+        # The SDK has no public way to change an ended span; every exporter after this
+        # processor is handed this same object.
+        span._events = [_without_message(event) for event in span.events]
+        span._attributes = {
+            key: value for key, value in (span.attributes or {}).items() if key not in _MESSAGES
+        }
+        description = span.status.description
+        if description:
+            kind = description.partition(":")[0]
+            span._status = Status(
+                span.status.status_code, kind if _TYPE_NAME.fullmatch(kind) else None
+            )
+
+
+def configure_observability(
+    *, service_name: str, span_processors: Sequence[SpanProcessor] = ()
+) -> None:
     logfire.configure(
         service_name=service_name,
         send_to_logfire="if-token-present",
         console=False,
+        add_baggage_to_attributes=False,
+        # First, so that it has run when an exporter reads the span.
+        additional_span_processors=[_WithoutTypedText(), *span_processors],
     )
     logfire.instrument_pydantic_ai()
     # Producer AND worker side: both processes call this so enqueue → task
@@ -30,52 +127,16 @@ def configure_observability(*, service_name: str) -> None:
     logfire.instrument_celery()
 
 
-def _schema_names(node: Any) -> set[str]:
-    """Every parameter and property name the API declares."""
-    if isinstance(node, list):
-        return set().union(*map(_schema_names, node))
-    if not isinstance(node, dict):
-        return set()
-    names = set(node.get("properties", ()))
-    if "in" in node and "name" in node:
-        names.add(node["name"])
-    return names.union(*map(_schema_names, node.values()))
-
-
 def _traced_arguments(request: Request | WebSocket, attributes: dict[str, Any]) -> dict[str, Any]:
     """What a request span records of its arguments: their names, and where they were wrong."""
     path = request.path_params
-    errors = attributes.get("errors", [])
-    # A location can hold a key the caller made up: only declared names are kept.
-    declared = _schema_names(request.app.openapi()) | {"body"} if errors else set()
     return {
         "values": {
             name: str(value) if isinstance(value, UUID) and name in path else None
             for name, value in attributes.get("values", {}).items()
         },
-        "errors": [
-            {
-                "type": error.get("type"),
-                "loc": [
-                    part if isinstance(part, int) or part in declared else "*"
-                    for part in error.get("loc", ())
-                ],
-            }
-            for error in errors
-        ],
+        "errors": cleaned_errors(request.app, attributes.get("errors", [])),
     }
-
-
-def _without_query(span: Span, scope: Scope) -> None:
-    """A search box puts what was typed in the query string, and the span records the URL."""
-    if not scope.get("query_string") or not span.is_recording():
-        return
-    recorded = getattr(span, "attributes", None) or {}
-    for key in ("http.url", "url.full", "http.target"):
-        if key in recorded:
-            span.set_attribute(key, str(recorded[key]).partition("?")[0])
-    if "url.query" in recorded:
-        span.set_attribute("url.query", "")
 
 
 def instrument_api(app: FastAPI) -> AbstractContextManager[None]:
@@ -83,5 +144,5 @@ def instrument_api(app: FastAPI) -> AbstractContextManager[None]:
     return logfire.instrument_fastapi(
         app,
         request_attributes_mapper=_traced_arguments,
-        server_request_hook=_without_query,
+        server_request_hook=_route_url_only,
     )

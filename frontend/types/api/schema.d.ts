@@ -15232,7 +15232,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The background queue is unavailable; no draft is running */
+            /** @description The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state */
             503: {
                 headers: {
                     [name: string]: unknown;

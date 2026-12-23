@@ -1,15 +1,20 @@
-"""No route's request trace holds what a caller sent: not in a body, not in a query string.
+"""Traces hold nothing a caller typed: what ``app.llm.observability`` states, tested.
 
-The real app with the tracing its lifespan installs, walked route by route. Endpoint bodies
-are stubbed and the database is a mock: what is under test is what the tracing records of a
-request, which happens before the endpoint runs.
+Two views. The real app with the production set-up, walked route by route, endpoint bodies
+stubbed and the database a mock: what is recorded of a request before the endpoint runs.
+And the leaking shapes one by one, in a subprocess that exports to a fake Logfire
+(``tests/fakes/trace_export_probe``).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
@@ -19,7 +24,8 @@ import pytest_asyncio
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
-from logfire.testing import CaptureLogfire
+from logfire.testing import TestExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from structlog.testing import capture_logs
@@ -86,9 +92,23 @@ def _bodies(content: dict[str, Any], defs: dict[str, Any]) -> list[dict[str, Any
     ]
 
 
+@pytest.fixture
+def exporter() -> TestExporter:
+    """The production set-up, with an exporter that also receives pending spans."""
+    captured = TestExporter()
+    observability.configure_observability(
+        service_name="test", span_processors=[SimpleSpanProcessor(captured)]
+    )
+    return captured
+
+
+def _spans(exporter: TestExporter) -> list[dict[str, Any]]:
+    return exporter.exported_spans_as_dict(_include_pending_spans=True)
+
+
 @pytest_asyncio.fixture
-async def traced(capfire: CaptureLogfire) -> AsyncIterator[tuple[FastAPI, AsyncClient]]:
-    del capfire  # requested first: the tracing below must report to it
+async def traced(exporter: TestExporter) -> AsyncIterator[tuple[FastAPI, AsyncClient]]:
+    del exporter  # configured first: the instrumentation below must report to it
     app = create_app()
 
     async def stub(**_values: Any) -> None:
@@ -110,7 +130,7 @@ async def traced(capfire: CaptureLogfire) -> AsyncIterator[tuple[FastAPI, AsyncC
 
 
 async def test_no_route_records_what_was_sent(
-    traced: tuple[FastAPI, AsyncClient], capfire: CaptureLogfire
+    traced: tuple[FastAPI, AsyncClient], exporter: TestExporter
 ) -> None:
     app, client = traced
     spec = app.openapi()
@@ -129,13 +149,16 @@ async def test_no_route_records_what_was_sent(
             bodies_walked += bool(content)
             recorded = False
             for body in bodies:
-                capfire.exporter.clear()
+                exporter.clear()
                 limiter.reset()
-                await client.request(method.upper(), url, params=query, **body)
-                spans = capfire.exporter.exported_spans_as_dict()
+                with capture_logs() as logs:
+                    await client.request(method.upper(), url, params=query, **body)
+                spans = _spans(exporter)
                 recorded |= "fastapi.arguments." in repr(spans)
                 if _MARKER in repr(spans):
-                    leaks.append(f"{method.upper()} {path}")
+                    leaks.append(f"{method.upper()} {path}: span")
+                if _MARKER in repr(logs):
+                    leaks.append(f"{method.upper()} {path}: log")
             if content and not recorded:
                 silent.append(f"{method.upper()} {path}")
 
@@ -145,7 +168,7 @@ async def test_no_route_records_what_was_sent(
 
 
 async def test_the_trace_keeps_names_path_ids_and_where_a_body_was_wrong(
-    traced: tuple[FastAPI, AsyncClient], capfire: CaptureLogfire
+    traced: tuple[FastAPI, AsyncClient], exporter: TestExporter
 ) -> None:
     _app, client = traced
     project = str(uuid4())
@@ -154,7 +177,7 @@ async def test_the_trace_keeps_names_path_ids_and_where_a_body_was_wrong(
         f"/api/v1/projects/{project}/protocol/draft", json={"text": 1, _MARKER: _MARKER}
     )
 
-    (root,) = [s for s in capfire.exporter.exported_spans_as_dict() if s["parent"] is None]
+    (root,) = [s for s in exporter.exported_spans_as_dict() if s["parent"] is None]
     attributes = root["attributes"]
     values = json.loads(attributes["fastapi.arguments.values"])
     assert values["project_id"] == project
@@ -167,7 +190,7 @@ async def test_the_trace_keeps_names_path_ids_and_where_a_body_was_wrong(
 
 @pytest.mark.parametrize("path", ["/", "/mcp", "/no-such-route"])
 async def test_a_query_string_is_in_neither_the_trace_nor_the_request_log(
-    traced: tuple[FastAPI, AsyncClient], capfire: CaptureLogfire, path: str
+    traced: tuple[FastAPI, AsyncClient], exporter: TestExporter, path: str
 ) -> None:
     """The routes the walk above does not reach."""
     _app, client = traced
@@ -175,9 +198,103 @@ async def test_a_query_string_is_in_neither_the_trace_nor_the_request_log(
     with capture_logs() as logs:
         await client.get(path, params={"q": _MARKER})
 
-    spans = capfire.exporter.exported_spans_as_dict()
+    spans = _spans(exporter)
     assert spans and logs
     assert _MARKER not in repr(spans) + repr(logs)
+
+
+#: A path parameter that is free text ends up in a span's URL and in the log line. Each one
+#: allowed here says why it holds nothing private.
+_JOB_ID = "a task id the server minted; the log keeps it only when it is a UUID"
+_FREE_PATH_PARAMETERS: dict[tuple[str, str], str] = {
+    (f"/api/v1/{route}", "job_id"): _JOB_ID
+    for route in (
+        "articles-export/status/{job_id}",
+        "articles-export/status/{job_id}/cancel",
+        "extraction/sections/status/{job_id}",
+        "projects/{project_id}/extraction-export/status/{job_id}",
+        "projects/{project_id}/extraction-export/status/{job_id}/cancel",
+    )
+}
+
+
+def test_no_path_parameter_is_free_text() -> None:
+    spec = create_app().openapi()
+    free = set()
+    for path, operations in spec["paths"].items():
+        for operation in operations.values():
+            for parameter in operation.get("parameters", []):
+                schema = parameter["schema"]
+                if "$ref" in schema:
+                    schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
+                closed = (
+                    schema.get("format") == "uuid"
+                    or schema.get("type") == "integer"
+                    or "enum" in schema
+                )
+                if parameter["in"] == "path" and not closed:
+                    free.add((path, parameter["name"]))
+
+    assert free == set(_FREE_PATH_PARAMETERS)
+
+
+#: Cases where the route itself quotes the body: the span is clean, but the answer and the
+#: log line are the route's own duty (``detail=`` and ``error=str(e)`` still do it in places).
+_ROUTE_QUOTES = {"http_exception_quoting", "raised_exception", "validation_in_route"}
+_CASES = [
+    "query",
+    "oauth_query",
+    "unknown_path",
+    "bad_path_uuid",
+    "baggage_header",
+    "trace_id_header",
+    "credential_headers",
+    "extra_key_422",
+    "zotero_missing_field",
+    *sorted(_ROUTE_QUOTES),
+    "mcp_tool_failure",
+    "task_failure",
+]
+
+
+#: What the probe's own routes answer when their code really ran.
+_STATUS = {"http_exception_quoting": 400, "raised_exception": 500, "validation_in_route": 500}
+
+
+@pytest.fixture(scope="module")
+def exported() -> dict[str, Any]:
+    backend = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-m", "tests.fakes.trace_export_probe"],
+        cwd=backend,
+        env={**os.environ, "PYTHONPATH": str(backend)},
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert done.returncode == 0, done.stderr[-4000:]
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("name", _CASES)
+def test_what_is_exported_has_no_marker(exported: dict[str, Any], name: str) -> None:
+    case = exported[name]
+    assert case["spans"] > 0, case
+    assert case["status"] == _STATUS.get(name, case["status"]), "the case did not reach the code"
+    quoted_by_the_route = name in _ROUTE_QUOTES | {"mcp_tool_failure", "task_failure"}
+    found = [
+        hit
+        for hit in case["found"]
+        # The two fields the app's own log lines fill with what they were raised with.
+        if not (
+            quoted_by_the_route
+            and hit["type"] == "log"
+            and hit["where"] in ("attribute detail", "attribute error")
+        )
+    ]
+    assert found == []
+    if not quoted_by_the_route:
+        assert not case["printed"]
 
 
 _APP = create_app()

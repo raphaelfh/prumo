@@ -8,6 +8,7 @@ Includes:
 - PathScopedCORSMiddleware: CORSMiddleware except for the OAuth paths
 """
 
+import re
 import time
 import uuid
 from typing import Any
@@ -18,8 +19,13 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.logging import clear_log_context, get_logger, log_context
+from app.core.redaction import logged_path, logged_query
 
 logger = get_logger(__name__)
+
+#: A caller's own trace id is logged and exported, so only the shapes our clients send
+#: are kept: a UUID, or lowercase words and numbers joined by dashes.
+_TRACE_ID = re.compile(r"[a-z0-9-]{1,64}|[0-9A-Fa-f-]{36}")
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
@@ -39,7 +45,9 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         call_next: RequestResponseEndpoint,
     ) -> Response:
         # Take the trace_id from the header or generate a new one
-        trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
+        trace_id = request.headers.get("x-trace-id") or ""
+        if not _TRACE_ID.fullmatch(trace_id):
+            trace_id = str(uuid.uuid4())
 
         # Add to the request state
         request.state.trace_id = trace_id
@@ -64,10 +72,9 @@ class LoggingMiddleware(BaseHTTPMiddleware):
     Middleware for logging requests and responses.
 
     Logs:
-    - Method and path
+    - Method, route path and declared query names (``app.core.redaction``)
     - Status code
     - Duration
-    - User agent (truncated)
     """
 
     # Paths that should not be logged
@@ -84,15 +91,15 @@ class LoggingMiddleware(BaseHTTPMiddleware):
 
         start_time = time.time()
         trace_id = getattr(request.state, "trace_id", None)
+        path = logged_path(request)
 
         # Log the request
         logger.info(
             "request_started",
             trace_id=trace_id,
             method=request.method,
-            path=request.url.path,
-            # Names only: a value can be what somebody typed in a search box.
-            query=sorted(request.query_params.keys()) or None,
+            path=path,
+            query=logged_query(request),
         )
 
         try:
@@ -105,7 +112,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 "request_completed",
                 trace_id=trace_id,
                 method=request.method,
-                path=request.url.path,
+                path=path,
                 status_code=response.status_code,
                 duration_ms=round(duration_ms, 2),
             )
@@ -119,7 +126,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
                 "request_failed",
                 trace_id=trace_id,
                 method=request.method,
-                path=request.url.path,
+                path=path,
                 duration_ms=round(duration_ms, 2),
                 error=str(e),
             )
