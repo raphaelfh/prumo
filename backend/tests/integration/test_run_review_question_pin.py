@@ -255,9 +255,9 @@ async def test_a_protocol_save_after_the_pin_shows_drift_and_a_new_run_pins_the_
     await set_ai_context(
         db_session,
         run.project_id,
-        picots=None,
-        picots_enabled=None,
         slot_updates={"population": _PICOT_EDITED["population"]},
+        picots_enabled=None,
+        expected_revision=await _revision(db_session, run.project_id),
     )
     assert await _revision(db_session, run.project_id) == pinned_at + 1
     await db_session.refresh(run)
@@ -292,9 +292,9 @@ async def test_a_legacy_text_only_pin_reads_and_never_drifts(db_session: AsyncSe
     await set_ai_context(
         db_session,
         run.project_id,
-        picots=None,
-        picots_enabled=None,
         slot_updates={"population": _PICOT_EDITED["population"]},
+        picots_enabled=None,
+        expected_revision=await _revision(db_session, run.project_id),
     )
     await db_session.refresh(run)
 

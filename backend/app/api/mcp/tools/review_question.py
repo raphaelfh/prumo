@@ -2,8 +2,8 @@
 
 The read returns the PICOTS slots with their labels, eligibility, study design,
 the exact text the AI receives and the protocol revision. The write replaces
-named slots or flips the "send to AI" switch through the same
-``project_ai_context.set_ai_context`` the Settings editor uses, compare-and-swap
+named slots or flips the "send to AI" switch through
+``project_ai_context.set_ai_context``, compare-and-swap
 on ``expected_revision`` under the project row lock. One ``agent_actions`` row
 per applied write or audited refusal; the tool owns the transaction.
 """
@@ -146,10 +146,9 @@ async def _apply(
             write=lambda: set_ai_context(
                 db,
                 scope.project_id,
-                picots=None,
+                slot_updates=updates,
                 picots_enabled=picots_enabled,
                 expected_revision=expected_revision,
-                slot_updates=updates,
             ),
         )
         await record_applied_write(
@@ -257,7 +256,7 @@ def _json_len(value: object) -> int:
 
 
 def _audit_view(model: dict[str, Any], updates: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
-    """The revision, the switch and the named slots, as the editor reads them."""
+    """The revision, the switch and the named slots, as the page reads them."""
     return {
         "revision": model["revision"],
         "slots": {key: model["picots"][key] for key in updates or {}},

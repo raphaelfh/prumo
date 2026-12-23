@@ -32,7 +32,7 @@ from app.services import (
 from app.services.llm_engine_service import LlmEngineService
 from app.services.manager_review_visibility_service import ManagerReviewVisibilityService
 from app.services.parser_settings_service import ParserSettingsService
-from app.services.project_ai_context import set_ai_context
+from app.services.project_ai_context import get_ai_context, set_ai_context
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project
 from tests.integration.helpers.committed_project import race
@@ -85,8 +85,22 @@ def _save_visibility(db: AsyncSession, project_id: UUID) -> Awaitable[Any]:
     )
 
 
+async def _save_question(
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    slots: dict[str, dict[str, Any]] | None = None,
+    enabled: bool | None = None,
+) -> Any:
+    """``set_ai_context`` as the MCP tool calls it, on the revision read just before."""
+    revision = (await get_ai_context(db, project_id))["revision"]
+    return await set_ai_context(
+        db, project_id, slot_updates=slots, picots_enabled=enabled, expected_revision=revision
+    )
+
+
 def _save_ai_switch(db: AsyncSession, project_id: UUID) -> Awaitable[Any]:
-    return set_ai_context(db, project_id, picots=None, picots_enabled=True)
+    return _save_question(db, project_id, enabled=True)
 
 
 @pytest.mark.asyncio
@@ -130,7 +144,7 @@ async def test_picots_only_and_parsing_saves_both_survive(
 ) -> None:
     await race(
         session_factory,
-        lambda db: set_ai_context(db, project_id, picots=_PICOTS, picots_enabled=None),
+        lambda db: _save_question(db, project_id, slots=_PICOTS),
         lambda db: _save_parsing(db, project_id),
     )
 
@@ -166,7 +180,7 @@ async def test_ai_context_saves_both_halves_in_one_call(
     the settings write re-reads the locked row, and that re-read must not
     discard the question assigned in the same call."""
     async with session_factory() as db:
-        await set_ai_context(db, project_id, picots=_PICOTS, picots_enabled=False)
+        await _save_question(db, project_id, slots=_PICOTS, enabled=False)
         await db.commit()
 
     stored, picots = await _read_row(session_factory, project_id)

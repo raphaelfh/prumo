@@ -168,14 +168,14 @@ describe('ProjectSettings stale banner', () => {
   });
 
   it('names the contested fields and wires Load latest / Keep mine', async () => {
-    hookState.staleFields = ['name', 'review_keywords'];
+    hookState.staleFields = ['name', 'description'];
     renderAt('?tab=settings&section=basic');
 
     const banner = screen.getByTestId('project-settings-stale-banner');
     expect(banner).toHaveAttribute('role', 'alert');
     expect(banner).toHaveTextContent('staleBannerMessage');
     expect(banner).toHaveTextContent('basicProjectNameLabel');
-    expect(banner).toHaveTextContent('advancedCardKeywordsTitle');
+    expect(banner).toHaveTextContent('basicDescriptionLabel');
 
     await userEvent.click(within(banner).getByRole('button', {name: 'staleLoadLatest'}));
     expect(hookState.loadLatest).toHaveBeenCalledTimes(1);

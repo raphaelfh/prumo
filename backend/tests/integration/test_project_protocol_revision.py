@@ -33,6 +33,23 @@ async def _revision(db: AsyncSession) -> int:
     ).scalar_one()
 
 
+async def _set(
+    db: AsyncSession,
+    *,
+    slot_updates: dict[str, dict[str, Any]] | None = None,
+    picots_enabled: bool | None = None,
+    expected_revision: int | None = None,
+) -> dict[str, Any]:
+    """``set_ai_context`` as the MCP tool calls it: the live revision unless one is given."""
+    return await set_ai_context(
+        db,
+        SEED.primary_project,
+        slot_updates=slot_updates,
+        picots_enabled=picots_enabled,
+        expected_revision=await _revision(db) if expected_revision is None else expected_revision,
+    )
+
+
 async def _seed_row(db: AsyncSession, **cols: Any) -> None:
     """Pin the protocol columns to known values with raw SQL (no bump)."""
     await db.execute(
@@ -134,12 +151,7 @@ async def test_ai_context_picots_bumps_once(db_session: AsyncSession) -> None:
     await _seed_row(db_session)
     start = await _revision(db_session)
 
-    await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots={"population": {"description": "new"}},
-        picots_enabled=None,
-    )
+    await _set(db_session, slot_updates={"population": {"description": "new"}})
 
     assert await _revision(db_session) == start + 1
 
@@ -149,12 +161,7 @@ async def test_ai_context_same_picots_does_not_bump(db_session: AsyncSession) ->
     await _seed_row(db_session)
     start = await _revision(db_session)
 
-    await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots={"population": {"description": "old"}},
-        picots_enabled=None,
-    )
+    await _set(db_session, slot_updates={"population": {"description": "old"}})
 
     assert await _revision(db_session) == start
 
@@ -164,10 +171,10 @@ async def test_ai_context_toggle_bumps_once(db_session: AsyncSession) -> None:
     await _seed_row(db_session)  # switch absent = ON
     start = await _revision(db_session)
 
-    await set_ai_context(db_session, SEED.primary_project, picots=None, picots_enabled=False)
+    await _set(db_session, picots_enabled=False)
     assert await _revision(db_session) == start + 1
 
-    await set_ai_context(db_session, SEED.primary_project, picots=None, picots_enabled=False)
+    await _set(db_session, picots_enabled=False)
     assert await _revision(db_session) == start + 1
 
 
@@ -176,11 +183,8 @@ async def test_ai_context_both_halves_bump_once(db_session: AsyncSession) -> Non
     await _seed_row(db_session)
     start = await _revision(db_session)
 
-    await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots={"population": {"description": "new"}},
-        picots_enabled=False,
+    await _set(
+        db_session, slot_updates={"population": {"description": "new"}}, picots_enabled=False
     )
 
     assert await _revision(db_session) == start + 1
@@ -195,13 +199,7 @@ async def test_slot_updates_replace_only_the_named_slots(db_session: AsyncSessio
     start = await _revision(db_session)
     new_population = {"description": "new", "inclusion": ["adults"], "exclusion": []}
 
-    result = await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots=None,
-        picots_enabled=None,
-        slot_updates={"population": new_population},
-    )
+    result = await _set(db_session, slot_updates={"population": new_population})
 
     stored = (
         await db_session.execute(
@@ -219,13 +217,7 @@ async def test_slot_updates_with_the_same_value_do_not_bump(db_session: AsyncSes
     await _seed_row(db_session, picots={"population": {"description": "old"}})
     start = await _revision(db_session)
 
-    await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots=None,
-        picots_enabled=None,
-        slot_updates={"population": {"description": "old"}},
-    )
+    await _set(db_session, slot_updates={"population": {"description": "old"}})
 
     assert await _revision(db_session) == start
 
@@ -236,13 +228,7 @@ async def test_slot_updates_over_a_non_mapping_row_start_from_empty(
 ) -> None:
     await _seed_row(db_session, picots="junk")
 
-    await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots=None,
-        picots_enabled=None,
-        slot_updates={"timing": {"description": "30 days"}},
-    )
+    await _set(db_session, slot_updates={"timing": {"description": "30 days"}})
 
     stored = (
         await db_session.execute(
@@ -254,18 +240,6 @@ async def test_slot_updates_over_a_non_mapping_row_start_from_empty(
 
 
 @pytest.mark.asyncio
-async def test_picots_and_slot_updates_together_raise(db_session: AsyncSession) -> None:
-    with pytest.raises(ValueError, match="mutually exclusive"):
-        await set_ai_context(
-            db_session,
-            SEED.primary_project,
-            picots={"population": {"description": "x"}},
-            picots_enabled=None,
-            slot_updates={"population": {"description": "y"}},
-        )
-
-
-@pytest.mark.asyncio
 async def test_stale_expected_revision_raises_under_the_lock_and_writes_nothing(
     db_session: AsyncSession,
 ) -> None:
@@ -273,10 +247,8 @@ async def test_stale_expected_revision_raises_under_the_lock_and_writes_nothing(
     start = await _revision(db_session)
 
     with pytest.raises(StaleProtocolRevisionError) as info:
-        await set_ai_context(
+        await _set(
             db_session,
-            SEED.primary_project,
-            picots=None,
             picots_enabled=False,
             expected_revision=start + 1,
             slot_updates={"population": {"description": "new"}},
@@ -305,13 +277,7 @@ async def test_matching_expected_revision_writes_and_bumps(db_session: AsyncSess
     await _seed_row(db_session)
     start = await _revision(db_session)
 
-    result = await set_ai_context(
-        db_session,
-        SEED.primary_project,
-        picots=None,
-        picots_enabled=False,
-        expected_revision=start,
-    )
+    result = await _set(db_session, picots_enabled=False, expected_revision=start)
 
     assert result["revision"] == start + 1
     assert result["picots_enabled"] is False

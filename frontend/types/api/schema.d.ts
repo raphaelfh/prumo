@@ -720,35 +720,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/ai-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Ai Context
-         * @description The stored PICOTS, the labels the prompt will use, the switch, the preview.
-         */
-        get: operations["read_ai_context_api_v1_projects__project_id__ai_context_get"];
-        /**
-         * Update Ai Context
-         * @description Persist the review question and/or its switch, and return the new preview.
-         *
-         *     Returning the re-read model (rather than echoing the request) is what makes
-         *     the preview trustworthy: it is rendered from what was actually stored.
-         *     A stale ``expected_revision`` raises ``StaleProtocolRevisionError`` (409,
-         *     via the global handler) before anything is written.
-         */
-        put: operations["update_ai_context_api_v1_projects__project_id__ai_context_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/ai-policy": {
         parameters: {
             query?: never;
@@ -3954,23 +3925,6 @@ export interface components {
         ApiResponse_PrismaCountsRead_: {
             /** @description Response data */
             data?: components["schemas"]["PrismaCountsRead"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
-        /** ApiResponse[ProjectAiContextRead] */
-        ApiResponse_ProjectAiContextRead_: {
-            /** @description Response data */
-            data?: components["schemas"]["ProjectAiContextRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7673,15 +7627,15 @@ export interface components {
              */
             inclusion_criteria: number;
             /**
-             * Registration Missing
-             * @description Registration fields still empty.
+             * Needed Missing
+             * @description Needed protocol fields still short.
              */
-            registration_missing: number;
+            needed_missing: number;
             /**
-             * Registration Total
-             * @description Registration fields counted.
+             * Needed Total
+             * @description Protocol fields the project needs.
              */
-            registration_total: number;
+            needed_total: number;
         };
         /** OverviewReferences */
         OverviewReferences: {
@@ -8234,51 +8188,6 @@ export interface components {
             count: number;
             /** Source */
             source: string;
-        };
-        /**
-         * ProjectAiContextRead
-         * @description What the editor renders: the slots, their labels, the switch, the preview.
-         */
-        ProjectAiContextRead: {
-            eligibility_criteria?: components["schemas"]["EligibilityCriteriaRead"];
-            /** Labels */
-            labels: {
-                [key: string]: string;
-            };
-            picots: components["schemas"]["PicotsSlots"];
-            /**
-             * Picots Enabled
-             * @default true
-             */
-            picots_enabled: boolean;
-            /** Preview */
-            preview?: string | null;
-            /** Review Type */
-            review_type?: string | null;
-            /** Revision */
-            revision: number;
-            study_design?: components["schemas"]["StudyDesignRead"];
-        };
-        /**
-         * ProjectAiContextUpdate
-         * @description Both halves ride one write so they cannot disagree.
-         *
-         *     Each field is optional: omitting ``picots`` changes only the switch and vice
-         *     versa, which is what lets the toggle and the editor share one endpoint
-         *     without either clobbering the other's value.
-         *
-         *     ``expected_revision`` is the ``revision`` last read: when the protocol moved
-         *     since, the save is refused with 409 ``STALE_VALUE`` and nothing is written.
-         *     Omitting it saves unconditionally.
-         */
-        ProjectAiContextUpdate: {
-            eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
-            /** Expected Revision */
-            expected_revision?: number | null;
-            picots?: components["schemas"]["PicotsSlotsWrite"] | null;
-            /** Picots Enabled */
-            picots_enabled?: boolean | null;
-            study_design?: components["schemas"]["StudyDesign"] | null;
         };
         /**
          * ProjectArchiveRead
@@ -9082,6 +8991,26 @@ export interface components {
             unpublished_studies: string;
         };
         /**
+         * ProtocolNeed
+         * @description One field the protocol needs, and whether it still falls short.
+         */
+        ProtocolNeed: {
+            /** Key */
+            key: string;
+            /**
+             * Minimum
+             * @description Non-blank items the field needs: 1 for a text.
+             */
+            minimum: number;
+            /** Missing */
+            missing: boolean;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "question" | "eligibility" | "searches" | "methods" | "registration";
+        };
+        /**
          * ProtocolRead
          * @description The protocol page in one read: the text, and what the page needs to draw it.
          */
@@ -9112,6 +9041,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Needs
+             * @description Every needed field, in document order, with whether it still falls short.
+             */
+            needs: components["schemas"]["ProtocolNeed"][];
+            /**
              * Preview
              * @description The review question the AI is given, or null.
              */
@@ -9121,6 +9055,11 @@ export interface components {
              * @description The counter the AI context is checked against.
              */
             revision: number;
+            /**
+             * Screening Began At
+             * @description When the first record was enrolled in screening, or null before.
+             */
+            screening_began_at: string | null;
             /**
              * Version
              * @description The latest saved version, or null before any.
@@ -13407,79 +13346,6 @@ export interface operations {
             };
             /** @description Not a member of the project, or no such project */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_ai_context_api_v1_projects__project_id__ai_context_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ProjectAiContextRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_ai_context_api_v1_projects__project_id__ai_context_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectAiContextUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ProjectAiContextRead_"];
-                };
-            };
-            /** @description The review question changed since it was read (STALE_VALUE). */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -20,8 +20,6 @@ export const projectKeys = {
     [...projectKeys.all, 'llm-engine', projectId] as const,
   connections: (projectId: string) =>
     [...projectKeys.all, 'connections', projectId] as const,
-  aiContext: (projectId: string) =>
-    [...projectKeys.all, 'ai-context', projectId] as const,
   aiPolicy: (projectId: string) =>
     [...projectKeys.all, 'ai-policy', projectId] as const,
 } as const;

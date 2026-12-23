@@ -9,8 +9,8 @@
  * `⌘,` (settings) and `⌘⇧Q` (sign out) stay in useGlobalShortcuts, which is
  * mounted outside Routes and already works everywhere.
  */
-import {useNavigate} from 'react-router';
 import {useKeyboardShortcuts, type Binding} from './useKeyboardShortcuts';
+import {useGuardedNavigate} from './useLeaveGuard';
 import {sidebarItems} from '@/components/layout/sidebarConfig';
 
 interface UseNavigationShortcutsOptions {
@@ -25,7 +25,7 @@ export function useNavigationShortcuts({
   onToggleSidebar,
   onOpenProjectSwitcher,
 }: UseNavigationShortcutsOptions): void {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
 
   const workspaceBindings: Binding[] = [
     {type: 'chord', key: 'b', mod: true, handler: onToggleSidebar},

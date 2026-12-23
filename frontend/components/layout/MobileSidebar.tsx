@@ -7,13 +7,15 @@
  * and a 44px minimum height on touch.
  */
 import React from 'react';
-import {useLocation, useNavigate} from 'react-router';
+import {useLocation} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
 import {ROW_BASE} from './sidebarRow';
 import {SidebarSection} from './SidebarSection';
 import {SidebarFooter} from './SidebarFooter';
 import {BrandMark} from './SidebarBrandHeader';
-import {deriveSidebarNav} from './sidebarConfig';
+import {SidebarNavNest} from './SidebarNavNest';
+import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 
@@ -27,14 +29,13 @@ interface MobileSidebarProps {
 }
 
 export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange, projectId, activeTab, projectName}) => {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const {pathname} = useLocation();
   const groups = deriveSidebarNav({projectId, activeTab, pathname});
 
-  const go = (path: string) => {
-    navigate(path);
-    onOpenChange(false);
-  };
+  // The drawer closes when the navigation runs, not when it is asked for: a
+  // question about unsaved edits leaves it open, with focus on the item.
+  const go = (path: string) => navigate(path, undefined, () => onOpenChange(false));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -63,24 +64,33 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
             {groups.map((group) => (
               <SidebarSection key={group.title} title={group.title}>
                 {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => go(item.path)}
-                      aria-current={item.active ? 'page' : undefined}
-                      className={cn(
-                        ROW_BASE,
-                        'h-9 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75',
-                        item.active
-                          ? 'bg-muted text-foreground font-medium'
-                          : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                      )}
-                    >
-                      <Icon className={cn('h-4 w-4 shrink-0', item.active && 'text-foreground')} strokeWidth={1.5} />
-                      <span className="text-[13px]">{item.label}</span>
-                    </button>
+                  const renderItem = (entry: SidebarNavEntry) => {
+                    const Icon = entry.icon;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => go(entry.path)}
+                        aria-current={entry.active ? 'page' : undefined}
+                        className={cn(
+                          ROW_BASE,
+                          'h-9 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75',
+                          entry.active
+                            ? 'bg-muted text-foreground font-medium'
+                            : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                        )}
+                      >
+                        <Icon className={cn('h-4 w-4 shrink-0', entry.active && 'text-foreground')} strokeWidth={1.5} />
+                        <span className="text-[13px]">{entry.label}</span>
+                      </button>
+                    );
+                  };
+                  return isNestEntry(item) ? (
+                    <SidebarNavNest key={item.id} label={item.label} icon={item.icon} rowClassName="h-9">
+                      {item.children.map(renderItem)}
+                    </SidebarNavNest>
+                  ) : (
+                    renderItem(item)
                   );
                 })}
               </SidebarSection>

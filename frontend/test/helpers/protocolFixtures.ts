@@ -1,0 +1,359 @@
+/**
+ * Fixtures for the protocol page: a complete `ProtocolRead`, one sample value per field, and a fake
+ * server that answers the five routes by the SAME rule as the real one (`_merge` in
+ * `backend/app/services/protocol_page_service.py`), written here from the Python and not from the
+ * frontend's own code: a wrong base or a missing `keep` then fails a test instead of passing it.
+ */
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+import {http, HttpResponse} from 'msw';
+
+import {
+  PROTOCOL_FIELDS,
+  REVIEW_PHASES,
+  type FieldValue,
+  type ProtocolClash,
+  type ProtocolDocument,
+  type ProtocolFieldKey,
+  type ProtocolNeed,
+  type ProtocolRead,
+} from '@/lib/protocol/fields';
+
+type Flat = Record<string, FieldValue>;
+
+const SLOTS = ['population', 'index_models', 'comparator_models', 'outcomes', 'timing', 'setting_and_intended_use'];
+const stage = (over: Record<string, string> = {}) =>
+  Object.fromEntries(REVIEW_PHASES.map((phase) => [phase, over[phase] ?? 'not_started']));
+
+const keys = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
+
+function emptyOf(key: ProtocolFieldKey): FieldValue {
+  switch (PROTOCOL_FIELDS[key].control) {
+    case 'tags':
+    case 'criteria':
+      return [];
+    case 'switch':
+      return key === 'picots_enabled';
+    case 'reviewType':
+      return null;
+    case 'stage':
+      return stage();
+    default:
+      return '';
+  }
+}
+
+/** A distinct, non-empty value for a field, different from what the fixture read holds. */
+export function sampleValue(key: ProtocolFieldKey): FieldValue {
+  switch (PROTOCOL_FIELDS[key].control) {
+    case 'tags':
+    case 'criteria':
+      return [`${key} one`, `${key} two`, `${key} three`];
+    case 'switch':
+      return key !== 'picots_enabled';
+    case 'reviewType':
+      return 'diagnostic';
+    case 'status':
+      return 'ongoing';
+    case 'stage':
+      return stage({pilot: 'completed', searching: 'started'});
+    case 'email':
+      return 'ana@example.org';
+    case 'url':
+      return 'https://example.org/protocol';
+    case 'date':
+      return '2024-01-05';
+    default:
+      return `Text of ${key}`;
+  }
+}
+
+/** Nests flat dotted keys into the document's shape. */
+export function nest(values: Flat): ProtocolDocument {
+  const root: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const parts = key.split('.');
+    const leaf = parts.pop() as string;
+    let node = root;
+    for (const part of parts) node = (node[part] ??= {}) as Record<string, unknown>;
+    node[leaf] = value;
+  }
+  return root as unknown as ProtocolDocument;
+}
+
+const emptyFlat = (): Flat => Object.fromEntries(keys.map((key) => [key, emptyOf(key)]));
+
+const NEEDED: [string, ProtocolNeed['section'], number][] = [
+  ['review_title', 'question', 1],
+  ['protocol_metadata.review_question', 'question', 1],
+  ['condition_studied', 'question', 1],
+  ['review_rationale', 'question', 1],
+  ['review_keywords', 'question', 3],
+  ['picots.population.description', 'eligibility', 1],
+  ['picots.index_models.description', 'eligibility', 1],
+  ['picots.outcomes.description', 'eligibility', 1],
+  ['study_design.types', 'eligibility', 1],
+  ['protocol_metadata.databases', 'searches', 1],
+  ['protocol_metadata.screening_plan', 'methods', 1],
+  ['protocol_metadata.data_extraction_plan', 'methods', 1],
+  ['protocol_metadata.rob_plan', 'methods', 1],
+  ['protocol_metadata.data_synthesis_strategy', 'methods', 1],
+  ['protocol_metadata.start_date', 'registration', 1],
+  ['protocol_metadata.named_contact', 'registration', 1],
+  ['protocol_metadata.named_contact_email', 'registration', 1],
+  ['protocol_metadata.organisational_affiliation', 'registration', 1],
+  ['protocol_metadata.funding', 'registration', 1],
+  ['protocol_metadata.conflicts_of_interest', 'registration', 1],
+  ['protocol_metadata.country', 'registration', 1],
+];
+
+function itemsOf(value: FieldValue): number {
+  if (typeof value === 'string') return value.trim() ? 1 : 0;
+  if (Array.isArray(value)) return value.filter((item) => item.trim()).length;
+  return 0;
+}
+
+const needsOf = (values: Flat): ProtocolNeed[] =>
+  NEEDED.map(([key, section, minimum]) => ({key, section, minimum, missing: itemsOf(values[key]) < minimum}));
+
+const LABELS = Object.fromEntries(SLOTS.map((slot) => [slot, slot.replaceAll('_', ' ')]));
+
+/** A complete, valid read: all 21 needs, `can_edit`, `base_version: 3`. */
+export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
+  const values = emptyFlat();
+  return {
+    document: nest(values),
+    version: 3,
+    base_version: 3,
+    revision: 7,
+    can_edit: true,
+    is_empty: false,
+    ai_fields: [],
+    labels: LABELS,
+    preview: null,
+    needs: needsOf(values),
+    screening_began_at: null,
+    ...over,
+  };
+}
+
+/** The same read with these flat values laid over the empty document; needs follow. */
+export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {}): ProtocolRead {
+  const flat = {...emptyFlat(), ...values};
+  return protocolRead({document: nest(flat), needs: needsOf(flat), ...over});
+}
+
+// ---- The fake server -------------------------------------------------------------------------
+
+/** `canonical_value`: list items stripped and blanks dropped; a PICOTS slot description stripped (`_texts`); other text as it is. */
+const canonical = (key: string, value: FieldValue): FieldValue => {
+  if (Array.isArray(value)) return value.map((item) => item.trim()).filter(Boolean);
+  if (typeof value === 'string' && /^picots\.[a-z_]+\.description$/.test(key)) return value.trim();
+  return value;
+};
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => [k, sorted(v)]));
+  }
+  return value;
+}
+
+/** The leaves a body sets, flat: `submitted_values`. A stage is one leaf. */
+function flatten(node: unknown, at = '', into: Flat = {}): Flat {
+  const leaf = at === 'protocol_metadata.review_stage' || node === null || typeof node !== 'object' || Array.isArray(node);
+  if (leaf) {
+    if (at) into[at] = canonical(at, node as FieldValue);
+    return into;
+  }
+  for (const [name, child] of Object.entries(node as Record<string, unknown>)) {
+    flatten(child, at ? `${at}.${name}` : name, into);
+  }
+  return into;
+}
+
+/** `_merge`, line for line. */
+function merge(mine: Flat, base: Flat | null, current: Flat, kept: Flat) {
+  const edits: Flat = {};
+  const clashes: ProtocolClash[] = [];
+  for (const [key, value] of Object.entries(mine)) {
+    if (base && same(value, base[key])) continue;
+    if (same(value, current[key])) continue;
+    const untouchedSince = base !== null && same(current[key], base[key]);
+    if (untouchedSince || (key in kept && same(kept[key], current[key]))) edits[key] = value;
+    else clashes.push({key, current: current[key]});
+  }
+  return {edits, clashes};
+}
+
+type SchemaNode = {
+  $ref?: string;
+  properties?: Record<string, SchemaNode>;
+  maxLength?: number;
+  maxItems?: number;
+  items?: SchemaNode;
+};
+const apiSchemas = (
+  JSON.parse(readFileSync(path.resolve(process.cwd(), 'frontend/types/api/openapi.json'), 'utf8')) as {
+    components: {schemas: Record<string, SchemaNode>};
+  }
+).components.schemas;
+const deref = (node: SchemaNode): SchemaNode => (node.$ref ? deref(apiSchemas[node.$ref.split('/').pop() as string]) : node);
+
+/** What FastAPI refuses before the service runs: the bounds the schema declares, and U+0000. */
+function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {type: string; loc: (string | number)[]; msg: string}[] {
+  const schema = deref(node);
+  if (typeof value === 'string') {
+    if (value.includes('\u0000')) return [{type: 'value_error', loc, msg: 'Strings must not contain the NUL character (U+0000)'}];
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+      return [{type: 'string_too_long', loc, msg: `String should have at most ${schema.maxLength} characters`}];
+    }
+    return [];
+  }
+  if (Array.isArray(value)) {
+    const own =
+      schema.maxItems !== undefined && value.length > schema.maxItems
+        ? [{type: 'too_long', loc, msg: `List should have at most ${schema.maxItems} items`}]
+        : [];
+    return [...own, ...value.flatMap((item, index) => (schema.items ? refused(item, schema.items, [...loc, index]) : []))];
+  }
+  if (value !== null && typeof value === 'object' && schema.properties) {
+    return Object.entries(value).flatMap(([name, child]) =>
+      schema.properties?.[name] ? refused(child, schema.properties[name], [...loc, name]) : [],
+    );
+  }
+  return [];
+}
+
+export interface RecordedRequest {
+  method: string;
+  path: string;
+  body: Record<string, unknown> | null;
+}
+
+/**
+ * The stored protocol and its versions, answering the page's routes. `externalWrite` is a colleague
+ * (or an agent) saving: it cuts a version. Every request is recorded with its parsed body.
+ */
+export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
+  let live: Flat = {...emptyFlat(), ...initial};
+  let latest = 3;
+  /** The stored text was changed outside prumo (SQL): no version holds it yet. */
+  let stale = false;
+  const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
+  const requests: RecordedRequest[] = [];
+  let hold: Promise<void> | null = null;
+  let fail: 'network' | null = null;
+  let midSave: (() => void) | null = null;
+
+  const read = (): ProtocolRead =>
+    protocolRead({document: nest(live), needs: needsOf(live), version: latest, base_version: latest + (stale ? 1 : 0)});
+
+  /** `versioned_write`: an outside change is kept as its own version before the write that follows it. */
+  const recordOutside = () => {
+    if (!stale) return;
+    latest += 1;
+    snapshots.set(latest, structuredClone(live));
+    stale = false;
+  };
+
+  const cut = (values: Flat) => {
+    recordOutside();
+    live = {...live, ...values};
+    latest += 1;
+    snapshots.set(latest, structuredClone(live));
+  };
+
+  const route = `*/api/v1/projects/${projectId}/protocol`;
+  const refusal = (code: string, clashes: ProtocolClash[]) =>
+    HttpResponse.json(
+      {ok: false, error: {code, message: code, details: {base_version: latest + (stale ? 1 : 0), clashes}}},
+      {status: 409},
+    );
+
+  const handlers = [
+    http.get(route, async () => {
+      requests.push({method: 'GET', path: 'protocol', body: null});
+      const answer = read();
+      if (hold) await hold;
+      return HttpResponse.json({ok: true, data: answer});
+    }),
+    http.patch(route, async ({request}) => {
+      const body = (await request.json()) as {
+        base_version: number;
+        fields: unknown;
+        note: string | null;
+        keep: ProtocolClash[];
+      };
+      requests.push({method: 'PATCH', path: 'protocol', body});
+      if (fail === 'network') return HttpResponse.error();
+      midSave?.();
+      const problems = refused(body.fields, apiSchemas.ProtocolFieldsWrite, ['body', 'fields']);
+      if (problems.length > 0) {
+        return HttpResponse.json(
+          {ok: false, error: {code: 'VALIDATION_ERROR', message: problems[0].msg, details: {errors: problems}}},
+          {status: 422},
+        );
+      }
+      recordOutside();
+      const mine = flatten(body.fields);
+      const kept = Object.fromEntries(body.keep.map((clash) => [clash.key, canonical(clash.key, clash.current)]));
+      // `_base_values`: a version at or below the latest is that snapshot; any other number is unknown.
+      const base = body.base_version <= latest ? (snapshots.get(body.base_version) ?? null) : null;
+      const {edits, clashes} = merge(mine, base, live, kept);
+      if (clashes.length > 0) return refusal('FIELD_CLASH', clashes);
+      if (Object.keys(edits).length > 0) cut(edits);
+      return HttpResponse.json({ok: true, data: read()});
+    }),
+    http.post(`${route}/versions/:number/restore`, async ({request, params}) => {
+      const body = (await request.json()) as {base_version: number};
+      requests.push({method: 'POST', path: `restore/${String(params.number)}`, body});
+      midSave?.();
+      const target = snapshots.get(Number(params.number));
+      if (!target) return HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'no'}}, {status: 404});
+      if (body.base_version !== latest + (stale ? 1 : 0)) return refusal('STALE_VERSION', []);
+      recordOutside();
+      // A restore that changes nothing cuts no version.
+      if (!same(target, live)) cut(structuredClone(target));
+      return HttpResponse.json({ok: true, data: read()});
+    }),
+  ];
+
+  return {
+    handlers,
+    requests,
+    /** The PATCH bodies, in order. */
+    saves: () => requests.filter((entry) => entry.method === 'PATCH').map((entry) => entry.body as Record<string, unknown>),
+    read,
+    stored: (key: ProtocolFieldKey) => live[key],
+    /** A colleague or an agent saving through prumo: cuts a version. */
+    externalWrite: (values: Flat) => cut(values),
+    /** A change made outside prumo (SQL): no version, and the page's `base_version` becomes `latest + 1`. */
+    outsideWrite: (values: Flat) => {
+      live = {...live, ...values};
+      stale = true;
+    },
+    versions: () => latest,
+    /** The next GET answers what is stored now, but only after `release()`. */
+    holdGets() {
+      let release!: () => void;
+      hold = new Promise<void>((resolve) => {
+        release = () => {
+          hold = null;
+          resolve();
+        };
+      });
+      return release;
+    },
+    /** Runs while the next save or restore is in flight: after the request arrived, before the server merges. */
+    duringSave: (run: (() => void) | null) => {
+      midSave = run;
+    },
+    failSaves: (mode: 'network' | null) => {
+      fail = mode;
+    },
+  };
+}

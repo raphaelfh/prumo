@@ -85,6 +85,10 @@ describe('Textarea grows with its content', () => {
       expect.arrayContaining(['field-sizing-content', 'max-h-[24rem]', 'overflow-y-auto', 'resize-y']),
     );
   });
+  it('shows no resize grip where field-sizing is supported', () => {
+    render(<Textarea aria-label="Notes" />);
+    expect(classesOf(screen.getByRole('textbox'))).toContain('supports-[field-sizing:content]:resize-none');
+  });
   it('minimum height is one row (h-8) for sm and two for default', () => {
     render(<Textarea aria-label="A" />);
     render(<Textarea size="sm" aria-label="B" />);

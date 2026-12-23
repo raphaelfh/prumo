@@ -2,8 +2,9 @@
  * The Settings save goes through PATCH /projects/{id}/details with an
  * optimistic precondition (`expected` = the values the page loaded):
  * only changed keys travel, a 409 STALE_VALUE raises the stale banner
- * instead of an error toast, and a successful save refreshes the two cached
- * reads that show the saved columns (AI context + the caller's project list).
+ * instead of an error toast, and a successful save refreshes the one cached
+ * read that shows the saved columns (the caller's project list). Only name and
+ * description are written here: the protocol has its own page and save.
  */
 import type {ReactNode} from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -35,9 +36,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {toast} from 'sonner';
 import {server} from '@/test/mocks/server';
 import {t} from '@/lib/copy';
-import {projectKeys} from '@/lib/query-keys';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
-import {runsKeys} from '@/hooks/runs/types';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 
 const BASE_ROW = {
@@ -95,7 +94,7 @@ async function harness() {
 }
 
 describe('useProjectSettings save', () => {
-  it('sends only the changed keys, then refreshes the two cached reads', async () => {
+  it('sends only the changed keys, then refreshes the project list and nothing else', async () => {
     const {result, invalidate} = await harness();
     const loadsBefore = h.fromMock.mock.calls.length;
 
@@ -106,9 +105,7 @@ describe('useProjectSettings save', () => {
     expect(h.updateMock).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith(t('project', 'settingsSaveSuccess'));
     expect(h.fromMock.mock.calls.length).toBeGreaterThan(loadsBefore);
-    expect(invalidate).toHaveBeenCalledWith({queryKey: projectKeys.aiContext('p1')});
-    expect(invalidate).toHaveBeenCalledWith({queryKey: projectsListKey('u1')});
-    expect(invalidate).not.toHaveBeenCalledWith({queryKey: projectKeys.all});
+    expect(invalidate.mock.calls).toEqual([[{queryKey: projectsListKey('u1')}]]);
   });
 
   it('a 409 STALE_VALUE names the contested fields and keeps the edit, without a toast', async () => {
@@ -167,46 +164,25 @@ describe('useProjectSettings save', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it('a details save refreshes the run reads so the drift chip is current', async () => {
-    const {result, invalidate} = await harness();
-
-    act(() => result.current.updateProject({study_design: {types: ['RCT'], notes: ''}}));
-    await act(() => result.current.saveProject());
-
-    expect(invalidate).toHaveBeenCalledWith({queryKey: runsKeys.all});
-  });
-
-  it('a legacy eligibility row saves without unknown keys in fields, echoing the raw row as expected', async () => {
-    h.serverRow.eligibility_criteria = {inclusion: ['a'], exclusion: [], notes: '', extra: 'legacy'};
-    const {result, invalidate} = await harness();
-
-    act(() =>
-      result.current.updateProject({
-        eligibility_criteria: {inclusion: ['a', 'b'], exclusion: [], notes: '', extra: 'legacy'},
-      }),
-    );
-    await act(() => result.current.saveProject());
-
-    expect(requests).toEqual([
-      {
-        fields: {eligibility_criteria: {inclusion: ['a', 'b'], exclusion: [], notes: ''}},
-        expected: {eligibility_criteria: {inclusion: ['a'], exclusion: [], notes: '', extra: 'legacy'}},
-      },
-    ]);
-    expect(toast.success).toHaveBeenCalledWith(t('project', 'settingsSaveSuccess'));
-    expect(invalidate).toHaveBeenCalledWith({queryKey: projectKeys.aiContext('p1')});
-  });
-
   it('a 422 toasts the save error and keeps the edit', async () => {
     const {result} = await harness();
     replies.push({status: 422, body: {ok: false, error: {code: 'VALIDATION_ERROR', message: 'bad'}}});
 
-    act(() => result.current.updateProject({study_design: {types: ['RCT'], notes: ''}}));
+    act(() => result.current.updateProject({description: 'Mine'}));
     await act(() => result.current.saveProject());
 
     expect(toast.error).toHaveBeenCalledWith(t('project', 'settingsSaveError'));
-    expect(result.current.project?.study_design).toEqual({types: ['RCT'], notes: ''});
+    expect(result.current.project?.description).toBe('Mine');
     expect(result.current.hasUnsavedChanges).toBe(true);
+  });
+
+  it('a protocol column edited on the row is never sent from here', async () => {
+    const {result} = await harness();
+
+    act(() => result.current.updateProject({review_title: 'Elsewhere'}));
+    await act(() => result.current.saveProject());
+
+    expect(requests).toEqual([]);
   });
 
   it('an edit back to the loaded value sends nothing', async () => {
@@ -217,16 +193,5 @@ describe('useProjectSettings save', () => {
 
     expect(requests).toEqual([]);
     expect(result.current.hasUnsavedChanges).toBe(false);
-  });
-
-  it('a JSONB value of the wrong shape is refused before any request', async () => {
-    const {result} = await harness();
-
-    act(() => result.current.updateProject({review_keywords: 'x' as unknown as string[]}));
-    await act(() => result.current.saveProject());
-
-    expect(requests).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith(t('project', 'settingsSaveError'));
-    expect(result.current.project?.review_keywords).toBe('x');
   });
 });

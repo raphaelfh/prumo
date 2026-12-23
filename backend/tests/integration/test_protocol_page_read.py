@@ -7,6 +7,7 @@ order that keeps a number paired with the text it was cut from.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,12 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
+from app.services.project_ai_context import get_ai_context
 from app.services.project_details_service import update_details
+from app.services.project_overview_service import build_overview
 from app.services.protocol_page_service import live_state
 from app.services.protocol_version_service import VersionActor, versioned_write
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project, engine_setup
-from tests.integration.helpers.screening_fixtures import add_member
+from tests.integration.helpers.screening_fixtures import (
+    add_member,
+    enroll_articles,
+    make_screening_article,
+)
 from tests.integration.helpers.shared_fixtures import make_project
 
 client_as_outsider = engine_setup.client_as_outsider
@@ -98,7 +105,7 @@ async def test_an_outsider_gets_403_and_no_data(
 
 
 @pytest.mark.asyncio
-async def test_labels_and_preview_match_ai_context(db_session: AsyncSession) -> None:
+async def test_labels_and_preview_match_the_review_question(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     await db_session.execute(
         text(
@@ -109,11 +116,7 @@ async def test_labels_and_preview_match_ai_context(db_session: AsyncSession) -> 
     )
     await db_session.flush()
     page = await _read(db_session, pid)
-    try:
-        async with engine_setup.client_as(str(SEED.primary_profile), db_session) as client:
-            context = (await client.get(f"/api/v1/projects/{pid}/ai-context")).json()["data"]
-    finally:
-        engine_setup.app.dependency_overrides.clear()
+    context = await get_ai_context(db_session, pid)
 
     assert page["labels"] == context["labels"]
     assert page["preview"] == context["preview"]
@@ -181,3 +184,41 @@ async def test_a_save_landing_during_the_read_never_pairs_old_text_with_its_numb
     assert fired
     assert state.base_version == 3
     assert state.snapshot["review_title"] == "B"
+
+
+@pytest.mark.asyncio
+async def test_the_page_and_the_overview_agree_on_what_is_missing(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await db_session.execute(
+        text(
+            "UPDATE public.projects SET review_title = 'A title', "
+            "review_keywords = CAST(:k AS jsonb) WHERE id = :pid"
+        ),
+        {"k": json.dumps(["a", "b"]), "pid": str(pid)},
+    )
+    await db_session.flush()
+
+    page = await _read(db_session, pid)
+    overview = await build_overview(db_session, project_id=pid, user_id=SEED.primary_profile)
+
+    missing = [n["key"] for n in page["needs"] if n["missing"]]
+    assert len(page["needs"]) == 21
+    assert "review_title" not in missing
+    assert "review_keywords" in missing
+    assert len(missing) == overview.protocol.needed_missing == 20
+    assert overview.protocol.needed_total == 21
+
+
+@pytest.mark.asyncio
+async def test_the_page_says_when_screening_began(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    assert (await _read(db_session, pid))["screening_began_at"] is None
+    early = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
+    article = await make_screening_article(db_session, pid, title="A")
+    await enroll_articles(db_session, pid, [article], by=SEED.primary_profile, enrolled_at=early)
+
+    began = (await _read(db_session, pid))["screening_began_at"]
+
+    assert datetime.fromisoformat(began) == early

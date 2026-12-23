@@ -13,8 +13,7 @@ vi.mock('@/integrations/api/client', async (importOriginal) => ({
 }));
 
 import {ApiError} from '@/integrations/api/client';
-import {deleteProject, saveProjectSettings, staleValuesOf, toDetailsFields} from '@/services/projectSettingsService';
-import type {Project} from '@/types/project';
+import {deleteProject, saveProjectSettings, staleValuesOf} from '@/services/projectSettingsService';
 
 beforeEach(() => apiClientMock.mockReset());
 
@@ -51,43 +50,6 @@ describe('staleValuesOf', () => {
     ['a plain Error', new Error('m')],
   ])('returns null for %s', (_label, error) => {
     expect(staleValuesOf(error)).toBeNull();
-  });
-});
-
-describe('toDetailsFields', () => {
-  it('keeps well-shaped values', () => {
-    const values = {name: 'n', eligibility_criteria: {inclusion: []}, review_keywords: ['k']};
-    expect(toDetailsFields(values)).toEqual(values);
-  });
-
-  it('drops keys the details contract does not know from eligibility and study design', () => {
-    const values = {
-      eligibility_criteria: {inclusion: ['a'], exclusion: ['b'], notes: 'n', extra: 'legacy'},
-      study_design: {types: ['RCT'], notes: 'm', legacy: true},
-    } as unknown as Partial<Project>;
-    expect(toDetailsFields(values)).toStrictEqual({
-      name: undefined,
-      description: undefined,
-      review_type: undefined,
-      review_title: undefined,
-      condition_studied: undefined,
-      review_rationale: undefined,
-      search_strategy: undefined,
-      review_context: undefined,
-      eligibility_criteria: {inclusion: ['a'], exclusion: ['b'], notes: 'n'},
-      study_design: {types: ['RCT'], notes: 'm'},
-      protocol_metadata: undefined,
-      review_keywords: undefined,
-    });
-  });
-
-  it.each([
-    [{eligibility_criteria: ['x']}],
-    [{study_design: 'x'}],
-    [{review_keywords: [1]}],
-    [{review_keywords: 'x'}],
-  ])('refuses a JSONB value of the wrong shape: %j', (values) => {
-    expect(toDetailsFields(values as Partial<Project>)).toBeNull();
   });
 });
 

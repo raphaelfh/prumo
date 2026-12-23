@@ -4,7 +4,6 @@
  */
 import React, {useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
-import {useNavigate} from 'react-router';
 import {ROW_BASE} from './sidebarRow';
 import {cn} from '@/lib/utils';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -16,6 +15,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProjectsList} from '@/hooks/useProjectsList';
 import {useCreateProject} from '@/hooks/useCreateProject';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
@@ -29,7 +29,7 @@ interface SidebarHeaderProps {
 
 export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange}) => {
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const [showAddDialog, setShowAddDialog] = useState(false);
   const {create: handleCreateProject, isCreating} = useCreateProject(() => setShowAddDialog(false));
 

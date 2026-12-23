@@ -6,10 +6,10 @@
  */
 import {useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
-import {useNavigate} from 'react-router';
 import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {t} from '@/lib/copy';
 import {createProject} from '@/services/projectsService';
@@ -17,7 +17,7 @@ import {createProject} from '@/services/projectsService';
 export function useCreateProject(onCreated?: () => void) {
   const {user} = useAuth();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const [isCreating, setIsCreating] = useState(false);
 
   const create = async (data: {name: string; description?: string}): Promise<boolean> => {

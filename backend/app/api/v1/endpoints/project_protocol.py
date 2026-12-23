@@ -1,8 +1,7 @@
 """The protocol page, read and saved: auth and envelope only; both live in ``protocol_page_service``.
 
 Members of any role read it; a manager saves it. Both guards answer 403 for an
-outsider AND for a project that does not exist, as ``/ai-context`` does, so the
-routes are no existence oracle.
+outsider AND for a project that does not exist, so the routes are no existence oracle.
 """
 
 from __future__ import annotations

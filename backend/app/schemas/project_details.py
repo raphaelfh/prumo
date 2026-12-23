@@ -2,7 +2,7 @@
 
 ``PATCH /api/v1/projects/{id}/details`` writes exactly these 11 columns, and
 any other writer of them (the researcher MCP ``update_project_details`` tool)
-goes through the same schema and service. PICOT stays on ``PUT /ai-context``;
+goes through the same schema and service. PICOT stays on the protocol page save;
 ``settings.managers_see_reviewers`` on ``PUT /manager-review-visibility``.
 """
 

@@ -122,6 +122,15 @@ class ProtocolFieldsWrite(BaseModel):
         return self
 
 
+class ProtocolNeed(BaseModel):
+    """One field the protocol needs, and whether it still falls short."""
+
+    key: str
+    section: ProtocolSection
+    minimum: int = Field(description="Non-blank items the field needs: 1 for a text.")
+    missing: bool
+
+
 class ProtocolRead(BaseModel):
     """The protocol page in one read: the text, and what the page needs to draw it."""
 
@@ -139,6 +148,12 @@ class ProtocolRead(BaseModel):
     )
     labels: dict[str, str] = Field(description="The PICOTS slot labels for the review type.")
     preview: str | None = Field(description="The review question the AI is given, or null.")
+    needs: list[ProtocolNeed] = Field(
+        description="Every needed field, in document order, with whether it still falls short."
+    )
+    screening_began_at: datetime | None = Field(
+        description="When the first record was enrolled in screening, or null before."
+    )
 
 
 class ProtocolClash(BaseModel):

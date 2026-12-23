@@ -1,6 +1,6 @@
 ---
 status: shipped
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 owner: '@raphaelfh'
 ---
 
@@ -72,7 +72,8 @@ task seams so no task brief exceeds ~300 lines. Each slice gets its own plan
 - No new direct-PostgREST write for application data (constitution §VI,
   ADR-0007). `RISImportDialog`'s existing row-by-row insert is not extended;
   its migration to a typed endpoint is part of slice `entry`.
-- No accordion sidebar and no new top-level rail entry beyond what §4 names.
+- No accordion sidebar and no new top-level rail entry beyond what §4 names. (Superseded for the
+  always-open Planning & Protocol group only: the 2026-12-22 design §6.1.)
 - No second implementation of an ownership predicate (`backend/AGENTS.md`
   § Ownership guards).
 - Known exception carried, not extended: manual article add, article update
@@ -96,7 +97,8 @@ task seams so no task brief exceeds ~300 lines. Each slice gets its own plan
 
 ## 4. Navigation
 
-The rail keeps its two sections and gains no accordion. `overview` loses
+The rail keeps its two sections and gains no accordion. (Superseded: the 2026-12-22 design §6.1
+adds one always-open nested group, Planning & Protocol, with no accordion behaviour.) `overview` loses
 `comingSoon`. `prisma` is relabelled **Reporting** (id and `R` shortcut unchanged; copy key
 `layout.navPrismaReport` renamed `navReporting`, with `tabIdToLabel`, the
 copy-key baseline and copy tests updated in slice `outputs`). Extraction,
@@ -108,7 +110,7 @@ Reporting gets a **new** registry entry (`urlParam: reportingTab`, default
 | Section | Subviews (new in bold) |
 |---|---|
 | Overview | single view |
-| Protocol | Overview · Eligibility · Searches · Methods · Timeline · Team & admin (unchanged) |
+| Protocol | One page; `?section=` scrolls to a heading (superseded row: 2026-12-22 design §6.1) |
 | Articles | Library, with one Import menu: PubMed IDs · RIS · Zotero |
 | Screening | Duplicates · Title & Abstract (default) · Full text · Settings (unchanged order) + **Calibration** (slice `ai-prescreen`) |
 | Extraction | Worklist · Dashboard · Configuration (unchanged) + scope selector + **Analysis** (slice `analysis`) |

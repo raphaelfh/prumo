@@ -143,6 +143,8 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+- **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
+  the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →
   `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
   on, only `ok` rows, a manager who can review is blinded on a record they have

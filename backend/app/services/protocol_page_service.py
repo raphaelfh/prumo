@@ -15,6 +15,7 @@ from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
+from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.protocol import (
     ProtocolClash,
     ProtocolFieldsWrite,
@@ -37,6 +38,7 @@ from app.services.protocol_fields import (
     submitted_values,
 )
 from app.services.protocol_history import ai_marked_fields, protocol_is_empty
+from app.services.protocol_needs import protocol_needs
 from app.services.protocol_version_service import (
     VersionActor,
     owned_protocol_version,
@@ -116,6 +118,8 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         ai_fields=ai_marked_fields(state.history, state.stale),
         labels=labels_for(project.review_type),
         preview=review_question_of(project).text,
+        needs=protocol_needs(field_values(state.snapshot)),
+        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
     )
 
 

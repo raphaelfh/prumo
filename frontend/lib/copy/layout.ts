@@ -7,6 +7,7 @@ export const layout = {
     dashboard: 'Dashboard',
     settings: 'Settings',
     signOut: 'Sign out',
+    signOutFailed: 'Could not sign out. Try again.',
     profile: 'Profile',
     inviteMembers: 'Invite members',
     helpAndSupport: 'Help & support',
@@ -24,6 +25,7 @@ export const layout = {
     sectionReview: 'Review',
     sectionWorkspace: 'Workspace',
     navOverview: 'Overview',
+    navPlanning: 'Planning & Protocol',
     navProtocol: 'Protocol',
     navArticles: 'Articles',
     navScreening: 'Screening',
@@ -31,6 +33,14 @@ export const layout = {
     navQualityAssessment: 'Quality assessment',
     navReporting: 'Reporting',
     navSettings: 'Configuration',
+
+    // Leaving a page that holds unsaved edits
+    leaveTitle: 'Leave without saving?',
+    leaveLosesEdits: 'Your unsaved edits on this page will be lost.',
+    leaveLosesText: 'The text you started for a protocol is not saved and will be lost.',
+    leaveLosesBoth: 'Your unsaved edits on this page, and the text you started for a protocol, will be lost.',
+    leaveStay: 'Keep editing',
+    leaveConfirm: 'Leave without saving',
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',

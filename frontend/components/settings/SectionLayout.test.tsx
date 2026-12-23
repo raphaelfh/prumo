@@ -71,4 +71,18 @@ describe('SectionLayout', () => {
       }
     }
   });
+
+  it('shows a status after the label and marks the place in a scrolling page', () => {
+    setup({
+      items: [
+        {id: 'a', label: 'Alpha', icon: FileText, status: <span>x2</span>},
+        {id: 'b', label: 'Beta', icon: Search},
+      ],
+      current: 'location',
+    });
+    const alpha = screen.getByRole('button', {name: /Alpha/});
+    expect(alpha).toContainElement(screen.getByText('x2'));
+    expect(alpha).toHaveAttribute('aria-current', 'location');
+    expect(screen.getByRole('button', {name: 'Beta'})).not.toHaveAttribute('aria-current');
+  });
 });

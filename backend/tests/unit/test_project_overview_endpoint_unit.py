@@ -30,8 +30,8 @@ def _read() -> ProjectOverviewRead:
         protocol=OverviewProtocol(
             inclusion_criteria=0,
             exclusion_reasons=0,
-            registration_missing=12,
-            registration_total=12,
+            needed_missing=21,
+            needed_total=21,
         ),
         references=OverviewReferences(total=0, removed_duplicates=0),
         screening=OverviewScreening(configured=False, not_enrolled=0, title_abstract=None),
