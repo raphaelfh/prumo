@@ -6,6 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {t} from '@/lib/copy';
 import {server} from '@/test/mocks/server';
+import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
@@ -29,7 +30,10 @@ const FACTS = {
 
 beforeEach(() => {
   toastError.mockReset();
-  server.use(http.get('*/api/v1/projects/:projectId/reporting/methods', () => HttpResponse.json({ok: true, data: FACTS})));
+  server.use(
+    http.get('*/api/v1/projects/:projectId/reporting/methods', () => HttpResponse.json({ok: true, data: FACTS})),
+    http.get('*/api/v1/projects/:projectId/protocol', () => HttpResponse.json({ok: true, data: protocolReadWith({})})),
+  );
 });
 
 describe('MethodsView copy failure', () => {

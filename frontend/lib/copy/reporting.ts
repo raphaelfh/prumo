@@ -100,6 +100,13 @@ export const reporting = {
   mReviewersUnrecorded: 'Reviewers per record: not recorded.',
   mConflict: 'Disagreements were resolved by one of {{n}} arbitrators.',
   mConflictOne: 'Disagreements were resolved by an arbitrator.',
+  mEligibility:
+    'Changes to eligibility (criteria and PICOTS) after screening began: {{n}} changes, on {{dates}}.',
+  mEligibilityOne: 'Changes to eligibility (criteria and PICOTS) after screening began: 1 change, on {{dates}}.',
+  mEligibilityNone: 'Changes to eligibility (criteria and PICOTS) after screening began: none.',
+  mEligibilityNoneRecorded: 'Changes to eligibility (criteria and PICOTS) after screening began: none recorded.',
+  mEligibilityUnrecorded: 'Changes to eligibility (criteria and PICOTS) after screening began: not recorded.',
+  mEligibilityBefore: 'Changes before {{date}} were not recorded.',
   mRetrieval: 'Full-text retrieval: {{n}} reports could not be retrieved.',
   mRetrievalOne: 'Full-text retrieval: 1 report could not be retrieved.',
   mRetrievalAll: 'Full-text retrieval: every report sought was retrieved.',
