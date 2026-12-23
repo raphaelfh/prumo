@@ -14,13 +14,13 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm.extractor import StructuredCall
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_attempt import ExtractionAttempt
 from app.schemas.extraction import SectionExtractionRequest
 from app.services.ai_extraction import AiExtraction
 from app.services.engine_credentials import EngineCredentials
 from app.services.run_lifecycle_service import RunLifecycleService
-from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 
@@ -32,7 +32,7 @@ _BBOX = {"x": 0.0, "y": 0.0, "width": 400.0, "height": 12.0}
 
 def extraction(
     db: AsyncSession,
-    llm: RecordedLlm,
+    llm: StructuredCall,
     *,
     user_id: UUID = SEED.primary_profile,
     attempt_id: UUID | None = None,
@@ -40,7 +40,7 @@ def extraction(
     storage: Any = None,
     usage_sink: RecordingUsageSink | None = None,
 ) -> AiExtraction:
-    """The real service with the model call faked; metering goes to
+    """The real service on ``llm``, a fake unless the test replaces the wire; metering goes to
     ``usage_sink`` (a fresh recording fake when omitted), never to the
     ledger table on the shared test connection."""
     return AiExtraction(

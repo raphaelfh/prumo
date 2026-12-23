@@ -7,19 +7,23 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+import pytest
+from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.provider import MissingLLMKeyError
+from app.llm.extractor import LlmUsage, extract_structured
+from app.llm.provider import MissingLLMKeyError, build_model
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.schemas.llm_target import LlmTarget
 from app.services.advisory_locks import engine_behind, session_advisory_lock
 from app.services.screening_ai_runner import ScreeningAiRunner, StepResult
+from tests.fakes.claude_wire import answering, install
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
-from tests.integration.helpers.screening_ai_fixtures import make_run
+from tests.integration.helpers.screening_ai_fixtures import ENGINE, make_run
 from tests.integration.helpers.screening_fixtures import enroll_articles, make_screening_article
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -226,6 +230,33 @@ async def test_an_answer_missing_a_criterion_is_a_failed_row(db_session: AsyncSe
 
     (row,) = await _rows(db_session, run_id)
     assert (row.outcome, row.error_code) == ("failed", "INVALID_OUTPUT")
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal", "a_reason_nobody_knows"])
+async def test_an_answer_claude_did_not_finish_is_a_failed_row(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, stop: str
+) -> None:
+    """The real call on a stand-in wire: a complete-looking suggestion is not stored."""
+    project_id, (assignment,) = await _project(db_session, [ABSTRACT])
+    claude = {**ENGINE, "provider": "anthropic", "model": "claude-opus-5-6"}
+    run_id = await make_run(
+        db_session, project_id, SEED.primary_profile, [assignment], engine=claude
+    )
+    sent, sink = install(monkeypatch, answering(_answer(), stop)), RecordingUsageSink()
+
+    async def model_for(target: LlmTarget, **_who: UUID) -> tuple[Model, str | None]:
+        return build_model(target.provider, target.model, api_key="test-key"), "user_byok"
+
+    result = await ScreeningAiRunner(
+        db_session, llm=extract_structured, sink=sink, model_for=model_for, enqueue=lambda _: None
+    ).advance(run_id)
+
+    assert result is StepResult.PROCESSED
+    (row,) = await _rows(db_session, run_id)
+    assert (row.outcome, row.error_code) == ("failed", "INVALID_OUTPUT")
+    assert (row.suggestion, row.criteria) == (None, None)
+    assert [body["max_tokens"] for body in sent] == [16_000]
+    assert [(e.outcome, e.usage) for e in sink.entries] == [("failed", LlmUsage(100, 7, ["msg_1"]))]
 
 
 async def test_an_engine_level_failure_cancels_the_run_instead_of_failing_every_row(

@@ -35,7 +35,7 @@ from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.settings import ModelSettings
 
 from app.core.config import settings
-from app.llm.adapters import takes_temperature, without_sdk_retries
+from app.llm.adapters import is_newer_claude, without_sdk_retries
 from app.llm.catalog import output_ceiling
 
 OutputT = TypeVar("OutputT", bound=BaseModel)
@@ -62,7 +62,7 @@ OUTPUT_RETRIES_DEFAULT = 2
 
 def temperature_for(provider: str, model_name: str) -> float | None:
     """The temperature a call to this model sends; ``None`` when it takes none."""
-    return LLM_TEMPERATURE if takes_temperature(provider, model_name) else None
+    return None if is_newer_claude(provider, model_name) else LLM_TEMPERATURE
 
 
 def recorded_temperature(provider: str, model_name: str) -> dict[str, float]:
@@ -157,11 +157,13 @@ def _usage_of(messages: Sequence[ModelMessage]) -> LlmUsage:
 class CallOptions:
     """What one call changes from the defaults; an unset field changes nothing."""
 
-    max_output_tokens: int | None = None  # None: the provider's default
+    max_output_tokens: int | None = None  # None: the model's default (adapters)
     timeout_seconds: float | None = None  # None: settings.LLM_TIMEOUT_SECONDS
     private: bool = False  # no prompt, reply or error text in any span
     sdk_retries: bool = True  # False: the provider's SDK sends each request once
-    complete_only: bool = False  # True: a reply the model did not finish fails the call
+    # True: a reply the model did not finish fails the call. The newer Claude models
+    # are always held to it.
+    complete_only: bool = False
 
 
 class StructuredCall(Protocol):
@@ -221,7 +223,7 @@ async def extract_structured(
         retries={"output": output_retries},
         model_settings=model_settings,
         capabilities=[Hooks(after_model_request=_refuse_unfinished)]
-        if options.complete_only
+        if options.complete_only or is_newer_claude(model.system, model.model_name)
         else None,
     )
     for validator in validators:

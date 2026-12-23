@@ -90,6 +90,14 @@ def find_entry(provider: str, model: str) -> CatalogEntry | None:
     return _BY_PAIR.get((provider, model))
 
 
+def within_maximum(provider: str, model: str, asked: int) -> int:
+    """``asked`` output tokens, or the model's own maximum when that is smaller."""
+    entry = find_entry(provider, model)
+    if entry is None or entry.max_output_tokens is None:
+        return asked
+    return min(asked, entry.max_output_tokens)
+
+
 def output_ceiling(model: Model, asked: int) -> int | None:
     """The output ceiling to send ``model`` when a call asks for ``asked``.
 
@@ -99,10 +107,7 @@ def output_ceiling(model: Model, asked: int) -> int | None:
     """
     if is_custom_host(model):
         return None
-    entry = find_entry(model.system, model.model_name)
-    if entry is None or entry.max_output_tokens is None:
-        return asked
-    return min(asked, entry.max_output_tokens)
+    return within_maximum(model.system, model.model_name, asked)
 
 
 def canonical_pair(provider: str, model: str) -> str:

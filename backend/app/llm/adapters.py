@@ -111,10 +111,16 @@ def without_sdk_retries(model: Model) -> Model:
 _CLAUDE_FORCED_TOOL = frozenset({"claude-haiku-4-5"})
 
 
-def takes_temperature(provider: str, model_name: str) -> bool:
-    """Whether this model accepts a temperature. Every Claude model of the
-    catalogue but Haiku 4.5 answers a request that carries one with a 400."""
-    return provider != "anthropic" or model_name in _CLAUDE_FORCED_TOOL
+#: Room for one reply of a newer Claude model when the call names none. Its thinking
+#: counts in it, so the library's 4,096 would cut answers in the middle.
+_CLAUDE_REPLY_TOKENS = 16_000
+
+
+def is_newer_claude(provider: str, model_name: str) -> bool:
+    """Whether this is a Claude model asked the newer way (``build_anthropic``): every
+    one but Haiku 4.5. It answers a request that carries a temperature with a 400, and
+    a reply it did not finish is never a result."""
+    return provider == "anthropic" and model_name not in _CLAUDE_FORCED_TOOL
 
 
 def build_anthropic(
@@ -128,21 +134,27 @@ def build_anthropic(
     (the reask covers a reply that calls no tool), no ``thinking`` (it is on by
     default) and effort ``medium``, said out loud because the default differs
     between models. The output tool is not strict: a strict schema can end in a
-    stop reason of its own, and the reply is validated here anyway. Haiku 4.5
-    takes no effort and keeps the older request.
+    stop reason of its own, and the reply is validated here anyway. A call that
+    names no output maximum gets ``_CLAUDE_REPLY_TOKENS``. Haiku 4.5 takes no
+    effort and keeps the older request.
     """
     from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
     from pydantic_ai.providers.anthropic import AnthropicProvider
 
+    from app.llm.catalog import within_maximum  # the catalogue reads the registry, which reads us
+
     provider = AnthropicProvider(api_key=api_key)
-    if model_name in _CLAUDE_FORCED_TOOL:
+    if not is_newer_claude("anthropic", model_name):
         return _pinned(AnthropicModel, provider, model_name, output_mode)
     return _pinned(
         AnthropicModel,
         provider,
         model_name,
         output_mode,
-        settings=AnthropicModelSettings(anthropic_effort="medium"),
+        settings=AnthropicModelSettings(
+            anthropic_effort="medium",
+            max_tokens=within_maximum("anthropic", model_name, _CLAUDE_REPLY_TOKENS),
+        ),
         anthropic_supports_forced_tool_choice=False,
         anthropic_disallows_sampling_settings=True,
         anthropic_disallows_budget_thinking=True,

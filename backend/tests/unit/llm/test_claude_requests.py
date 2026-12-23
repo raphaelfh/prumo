@@ -3,18 +3,20 @@ stops early. Real adapter, real SDK, replaced transport: nothing leaves the proc
 
 from __future__ import annotations
 
-import json
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
+from unittest.mock import MagicMock
 
-import httpx
-import pydantic_ai.models
 import pytest
 from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
+from app.llm import catalog
 from app.llm.catalog import CATALOG
+from app.llm.entailment import GateSpec, run_entailment_gate
+from app.llm.errors import is_transient_llm_error
 from app.llm.extractor import (
     CallOptions,
     LlmUsage,
@@ -23,14 +25,19 @@ from app.llm.extractor import (
     temperature_for,
 )
 from app.llm.provider import build_model
+from app.llm.verify import run_verify_pass
 from app.schemas.llm_target import LlmTarget
 from app.schemas.screening_ai import RunPrompt
 from app.services import protocol_draft_runner, screening_ai_runner
+from app.services.extraction_errors import classify_extraction_error
 from app.services.run_engine_freeze import build_run_provenance
+from tests.fakes.claude_wire import Reply, answering, install, message, tool_call
 
 CLAUDE = [entry.model for entry in CATALOG if entry.provider == "anthropic"]
 HAIKU = "claude-haiku-4-5"
 NEWEST = "claude-opus-5-6"
+NEW_SHAPE = [name for name in CLAUDE if name != HAIKU]
+UNFINISHED = ["refusal", "max_tokens", "model_context_window_exceeded", "a_reason_nobody_knows"]
 DRAFT = CallOptions(
     max_output_tokens=20_000,
     timeout_seconds=240,
@@ -39,52 +46,19 @@ DRAFT = CallOptions(
     complete_only=True,
 )
 
-Reply = Callable[[dict[str, Any]], dict[str, Any]]
-
 
 class Demo(BaseModel):
     answer: str | None = None
 
 
-def _message(body: dict[str, Any], stop: str | None, content: list[dict[str, Any]]) -> Any:
-    return {
-        "id": "msg_1",
-        "type": "message",
-        "role": "assistant",
-        "model": body["model"],
-        "content": content,
-        "stop_reason": stop,
-        "stop_sequence": None,
-        "usage": {"input_tokens": 100, "output_tokens": 7},
-    }
-
-
-def _tool_call(body: dict[str, Any], **args: Any) -> dict[str, Any]:
-    return {"type": "tool_use", "id": "toolu_1", "name": body["tools"][0]["name"], "input": args}
-
-
 def _answers(stop: str | None = "tool_use") -> Reply:
-    """A usable tool call, whatever the reason the model gives for stopping."""
-    return lambda body: _message(body, stop, [_tool_call(body, answer="REPLY-MARKER")])
+    return answering({"answer": "REPLY-MARKER"}, stop)
 
 
 @pytest.fixture
 def claude(monkeypatch: pytest.MonkeyPatch) -> Callable[[Reply], list[dict[str, Any]]]:
     """Install a reply; every request body sent is kept."""
-    monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
-
-    def install(reply: Reply) -> list[dict[str, Any]]:
-        sent: list[dict[str, Any]] = []
-
-        async def answer(_transport: Any, request: httpx.Request) -> httpx.Response:
-            body = json.loads(request.content)
-            sent.append(body)
-            return httpx.Response(200, json=reply(body), request=request)
-
-        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
-        return sent
-
-    return install
+    return lambda reply: install(monkeypatch, reply)
 
 
 async def _call(name: str, options: CallOptions | None = None) -> tuple[Demo, LlmUsage]:
@@ -153,27 +127,35 @@ def test_a_snapshot_names_no_temperature_that_was_not_sent(model: str, sent: flo
         assert ("temperature" in snapshot["params"]) is (sent is not None)
 
 
-@pytest.mark.parametrize(
-    "stop",
-    ["refusal", "max_tokens", "model_context_window_exceeded", "a_reason_nobody_knows"],
-)
+@pytest.mark.parametrize("options", [None, DRAFT], ids=["extraction", "draft"])
+@pytest.mark.parametrize("name", NEW_SHAPE)
+@pytest.mark.parametrize("stop", UNFINISHED)
 async def test_a_reply_claude_did_not_finish_fails_once_and_is_billed(
-    claude: Callable[[Reply], list[dict[str, Any]]], stop: str
+    claude: Callable[[Reply], list[dict[str, Any]]],
+    stop: str,
+    name: str,
+    options: CallOptions | None,
 ) -> None:
     sent = claude(_answers(stop))
 
     with pytest.raises(UnexpectedModelBehavior) as caught:
-        await _call(NEWEST, DRAFT)
+        await _call(name, options)
 
     assert len(sent) == 1  # asking again would be paid for again
     assert failed_usage(caught.value) == LlmUsage(100, 7, ["msg_1"])
     assert "MARKER" not in repr(caught.value) + str(caught.value.__cause__)
+    # Extraction ends as its generic failure, with words of its own, and is not retried.
+    assert classify_extraction_error(caught.value) == (
+        "EXTRACTION_FAILED",
+        "The model stopped before its reply was complete.",
+    )
+    assert not is_transient_llm_error(caught.value)
 
 
 async def test_a_refusal_with_no_content_fails_the_same_way(
     claude: Callable[[Reply], list[dict[str, Any]]],
 ) -> None:
-    sent = claude(lambda body: _message(body, "refusal", []))
+    sent = claude(lambda body: message(body, "refusal", []))
 
     with pytest.raises(UnexpectedModelBehavior) as caught:
         await _call(NEWEST, DRAFT)
@@ -190,7 +172,7 @@ async def test_an_unfinished_second_reply_bills_both(
     def reply(body: dict[str, Any]) -> dict[str, Any]:
         stop = next(replies)
         text = [{"type": "text", "text": "REPLY-MARKER"}]
-        return _message(body, stop, text if stop == "end_turn" else [_tool_call(body)])
+        return message(body, stop, text if stop == "end_turn" else [tool_call(body, {})])
 
     sent = claude(reply)
 
@@ -201,11 +183,71 @@ async def test_an_unfinished_second_reply_bills_both(
     assert failed_usage(caught.value) == LlmUsage(200, 14, ["msg_1", "msg_1"])
 
 
-async def test_a_call_that_does_not_ask_for_it_takes_the_reply_as_before(
+async def test_haiku_replies_are_taken_as_before(
     claude: Callable[[Reply], list[dict[str, Any]]],
 ) -> None:
     claude(_answers("max_tokens"))
 
-    output, _ = await _call(NEWEST)
+    output, _ = await _call(HAIKU)
 
     assert output.answer == "REPLY-MARKER"
+
+
+@pytest.mark.parametrize(
+    ("name", "asked", "maximum", "sent"),
+    [
+        *[(name, None, None, 16_000) for name in NEW_SHAPE],
+        *[(name, 20_000, None, 20_000) for name in NEW_SHAPE],
+        (NEWEST, 1_000, None, 1_000),
+        (NEWEST, None, 8_000, 8_000),
+        (HAIKU, None, None, 4_096),
+    ],
+)
+async def test_the_room_a_reply_gets(
+    claude: Callable[[Reply], list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    asked: int | None,
+    maximum: int | None,
+    sent: int,
+) -> None:
+    """``maximum`` is the catalogue's, which no request may pass."""
+    entry = replace(catalog._BY_PAIR["anthropic", name], max_output_tokens=maximum)
+    monkeypatch.setitem(catalog._BY_PAIR, ("anthropic", name), entry)
+    bodies = claude(_answers())
+
+    await _call(name, CallOptions(max_output_tokens=asked))
+
+    assert [body["max_tokens"] for body in bodies] == [sent]
+
+
+@pytest.mark.parametrize("stop", UNFINISHED)
+async def test_a_verify_reply_cut_short_confirms_nothing(
+    claude: Callable[[Reply], list[dict[str, Any]]], stop: str
+) -> None:
+    """The pass degrades as on any other failure: no verdict, never a partial one."""
+    claude(answering({"verdicts": [{"field_key": "a", "verdict": "confirmed"}]}, stop))
+
+    outcome = await run_verify_pass(
+        pdf_text="Sepsis was confirmed.",
+        entity_type_label="Study",
+        proposals=[("a", "A", "sepsis"), ("b", "B", "adults")],
+        model=build_model("anthropic", NEWEST, api_key="test-key"),
+        logger=MagicMock(),
+    )
+
+    assert outcome is None
+
+
+@pytest.mark.parametrize("stop", UNFINISHED)
+async def test_an_entailment_reply_cut_short_gives_no_label(
+    claude: Callable[[Reply], list[dict[str, Any]]], stop: str
+) -> None:
+    claude(answering({"label": "entailed", "rationale": None}, stop))
+
+    labels, usage = await run_entailment_gate(
+        [GateSpec("Condition", "sepsis", "Adults with sepsis.", None, [])],
+        build_model("anthropic", NEWEST, api_key="test-key"),
+    )
+
+    assert (labels, usage) == ([None], LlmUsage())
