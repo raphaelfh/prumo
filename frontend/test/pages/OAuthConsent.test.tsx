@@ -103,7 +103,7 @@ describe('OAuthConsent', () => {
     const box = await screen.findByRole('checkbox', {name: 'Edit project setup'});
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(
-      'Works only in projects you manage. Changes to the protocol and project details apply at once; each protocol change is saved as a version you can restore. Changes to extraction forms stay a draft until a manager publishes them in prumo.',
+      'Works only in projects you manage. Changes to the protocol and project details apply at once; each protocol change is saved as a version you can restore; the project name and description are not versioned. Changes to extraction forms stay a draft until a manager publishes them in prumo.',
     );
     expect(screen.queryByText(/nothing goes live/i)).toBeNull();
   });

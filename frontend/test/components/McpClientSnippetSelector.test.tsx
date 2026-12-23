@@ -66,7 +66,7 @@ describe('McpClientSnippetSelector', () => {
     render(<McpClientSnippetSelector token={TOKEN} clients={CLIENT_IDS} />);
     await userEvent.click(screen.getByRole('radio', {name: t('personalAccessTokens', 'chipClaudeAi')}));
 
-    expect(screen.getByText(/On a Team or Enterprise plan, an owner adds the connector first/)).toBeInTheDocument();
+    expect(screen.getByText(/paste this URL, then choose Add and Connect\. On a Team or Enterprise plan, an owner adds it first and you only choose Connect\./)).toBeInTheDocument();
     expect(screen.getByText(/the mobile app shows it at its next sign-in/)).toBeInTheDocument();
   });
 
