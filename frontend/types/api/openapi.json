@@ -14341,6 +14341,34 @@
         "title": "ProtocolDocument",
         "type": "object"
       },
+      "ProtocolDraftEngine": {
+        "description": "What the caller's next draft runs on.",
+        "properties": {
+          "daily_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On the deployment's key: how many drafts one person may start in 24 hours. Null on a key of the caller's own or of the project.",
+            "title": "Daily Limit"
+          },
+          "model": {
+            "description": "The model's name as people read it.",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "daily_limit"
+        ],
+        "title": "ProtocolDraftEngine",
+        "type": "object"
+      },
       "ProtocolDraftRead": {
         "description": "One AI draft of the protocol, as one caller sees it.",
         "properties": {
@@ -14543,12 +14571,24 @@
               }
             ]
           },
+          "engine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftEngine"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while a problem with the engine stops a draft."
+          },
           "engine_problem": {
             "anyOf": [
               {
                 "enum": [
                   "MISSING_API_KEY",
                   "ENGINE_RETIRED",
+                  "OWN_ENGINE_RETIRED",
                   "LLM_ENDPOINT_UNAVAILABLE",
                   "PROTOCOL_DRAFT_LIMIT"
                 ],
@@ -14558,7 +14598,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free.",
+            "description": "Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free. ``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's.",
             "title": "Engine Problem"
           },
           "kept": {
@@ -14588,6 +14628,7 @@
         },
         "required": [
           "engine_problem",
+          "engine",
           "limit_until",
           "draft",
           "kept"
@@ -15663,6 +15704,12 @@
               }
             ],
             "title": "Docs Url"
+          },
+          "draft_key_available": {
+            "default": false,
+            "description": "The deployment has a key of this provider for AI drafts of a protocol, and for nothing else.",
+            "title": "Draft Key Available",
+            "type": "boolean"
           },
           "global_key_available": {
             "title": "Global Key Available",

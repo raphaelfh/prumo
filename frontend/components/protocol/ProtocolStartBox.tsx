@@ -1,16 +1,18 @@
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {Lightbulb, Loader2} from 'lucide-react';
+import {Loader2, PenLine, Plug, Sparkles} from 'lucide-react';
 import {useEffect, useRef} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
+import {toast} from 'sonner';
 import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
+import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
@@ -26,6 +28,7 @@ import {
 import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {protocolKeys} from '@/lib/query-keys/protocol';
+import {useProtocolOutline} from '@/stores/protocolOutline';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 import {
   clearStartText,
@@ -47,33 +50,29 @@ const schema = z.object({
 });
 type StartForm = z.infer<typeof schema>;
 
-const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
+const EXAMPLES = [
+  {kind: 'kindIntervention', text: 'exampleBackPain'},
+  {kind: 'kindDiagnostic', text: 'exampleMammography'},
+  {kind: 'kindPrediction', text: 'exampleHeartFailure'},
+] as const;
 
 const NOTE = 'text-[13px] text-muted-foreground';
 
-/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's. */
+/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's, and an
+ * own choice that is gone gives way to the project's engine on the spot. */
 const WAY_ON = {
   MISSING_API_KEY: 'draftSetUp',
   PROTOCOL_DRAFT_LIMIT: 'draftAddKey',
   ENGINE_RETIRED: 'draftChooseEngine',
-  LLM_ENDPOINT_UNAVAILABLE: 'draftChooseEngine',
+  OWN_ENGINE_RETIRED: 'draftUseProjectEngine',
+  LLM_ENDPOINT_UNAVAILABLE: 'draftUseProjectEngine',
 } as const satisfies Record<NonNullable<ProtocolDraftState['engine_problem']>, string>;
 
-interface NoEngineProps {
-  projectId: string;
-  state: ProtocolDraftState;
-  problem: keyof typeof WAY_ON;
-  refused: boolean;
-}
-
-/** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
-  const line = useRef<HTMLParagraphElement>(null);
-  useRefusalFocus(line, refused);
+/** Opens the connect dialog, which reads the address; every other part of the address stays. Replaced,
+ * not added: Back would open the dialog again. */
+function useConnectClaude(): () => void {
   const [, setSearchParams] = useSearchParams();
-  // The connect dialog opens on this; every other part of the address stays. Replaced, not added:
-  // Back would open the dialog again.
-  const connect = () =>
+  return () =>
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -82,21 +81,62 @@ function NoEngine({projectId, state, problem, refused}: NoEngineProps) {
       },
       {replace: true},
     );
+}
+
+interface NoEngineProps {
+  projectId: string;
+  state: ProtocolDraftState;
+  problem: keyof typeof WAY_ON;
+  refused: boolean;
+  /** The engine is the project's again, and this block is about to go: focus moves to the text. */
+  onRepaired: () => void;
+}
+
+/** Where no draft can start: why, and the ways on, in place of its button. */
+function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProps) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useRefusalFocus(line, refused);
+  const connect = useConnectClaude();
+  const queryClient = useQueryClient();
+  const clearMine = useClearMyEngine(projectId);
+  const wayOn = WAY_ON[problem];
+  const backToProjectEngine = () => {
+    // The button is disabled while it waits, and would drop the focus.
+    line.current?.focus();
+    clearMine.mutate(undefined, {
+      onSuccess: () => {
+        // Not from somebody who went elsewhere meanwhile.
+        if (document.activeElement === line.current) onRepaired();
+        void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
+      },
+    });
+  };
   return (
     <div className="space-y-2">
       <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
         {engineSentence(state)}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild size="sm">
-          <Link to={WAY_ON[problem] === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
-            {t('protocolStart', WAY_ON[problem])}
-          </Link>
-        </Button>
+        {wayOn === 'draftUseProjectEngine' ? (
+          <Button type="button" size="sm" disabled={clearMine.isPending} onClick={backToProjectEngine}>
+            {t('protocolStart', wayOn)}
+          </Button>
+        ) : (
+          <Button asChild size="sm">
+            <Link to={wayOn === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
+              {t('protocolStart', wayOn)}
+            </Link>
+          </Button>
+        )}
         <Button type="button" size="sm" variant="outline" onClick={connect}>
           {t('protocolStart', 'draftConnectClaude')}
         </Button>
       </div>
+      {clearMine.isError && (
+        <p role="alert" className="text-[13px] text-destructive">
+          {t('protocolStart', 'draftUseProjectEngineFailed')}
+        </p>
+      )}
     </div>
   );
 }
@@ -129,6 +169,7 @@ function StartForm({doc, draft, start}: FormProps) {
   const error = length > DRAFT_LIMIT ? overLimit('draftLimit', question.length) : form.formState.errors.question?.message;
   const describedBy = [error && 'protocol-start-error', tooLongForQuestion && 'protocol-start-limit'].filter(Boolean);
 
+  const connect = useConnectClaude();
   const ask = form.handleSubmit(() => start.mutate());
   const fill = () => {
     const text = form.getValues('question');
@@ -149,16 +190,17 @@ function StartForm({doc, draft, start}: FormProps) {
         event.preventDefault();
         if (!engine) void ask();
       }}
-      className="space-y-4"
+      className="space-y-8"
     >
-      <div className="space-y-1.5">
+      <div className="space-y-3">
         <Label htmlFor="protocol-start-question" className="sr-only">
           {t('protocolStart', 'label')}
         </Label>
         <Textarea
           grip={false}
           id="protocol-start-question"
-          className="min-h-32"
+          placeholder={t('protocolStart', 'placeholder')}
+          className="min-h-28 px-4 py-3 text-base leading-relaxed shadow-elev-card"
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy.join(' ') || undefined}
           {...form.register('question', {
@@ -180,49 +222,75 @@ function StartForm({doc, draft, start}: FormProps) {
             {overLimit('limit', question.length)}
           </p>
         )}
+        {unchecked && (
+          <div role="status" className="flex flex-wrap items-center gap-2 text-[13px]">
+            <p>{t('protocolStart', question.trim() ? 'draftCheckFailed' : 'noticeCheckFailed')}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void draft.refetch()}>
+              {t('protocolStart', 'draftCheckAgain')}
+            </Button>
+          </div>
+        )}
+        {refused && (
+          <p role="alert" className="text-[13px] text-foreground">
+            {refused}
+          </p>
+        )}
+        {draft.data && engine ? (
+          <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} onRepaired={() => form.setFocus('question')} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">
+              {draft.data?.engine && <span>{runsOnSentence(draft.data.engine)}</span>} <span>{t('protocolStart', 'textGoes')}</span>
+            </p>
+            <Button type="submit" className="ml-auto shrink-0" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>
+              <Sparkles aria-hidden="true" strokeWidth={1.5} />
+              {t('protocolStart', 'draft')}
+            </Button>
+          </div>
+        )}
       </div>
-      {/* Only while the box is empty: an example replaces the text, and under a paste it pushes the buttons away. */}
+      {/* Only while the box is empty: an example replaces the text. */}
       {question.trim() === '' && (
-        <div className="space-y-1.5">
-          <p className={NOTE}>{t('protocolStart', 'examplesLabel')}</p>
-          <div className="flex flex-col items-start gap-1">
-            {EXAMPLES.map((example) => (
+        <div className="space-y-3">
+          <p className={`${NOTE} text-center`}>{t('protocolStart', 'examplesLabel')}</p>
+          <div className="grid gap-2 @[40rem]/start:grid-cols-3">
+            {EXAMPLES.map(({kind, text}) => (
               <button
-                key={example}
+                key={text}
                 type="button"
-                className="flex items-start gap-2 rounded px-2 py-1.5 text-left text-[13px] text-foreground hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => keep(t('protocolStart', example))}
+                className="flex flex-col items-start gap-2 rounded-lg bg-muted/50 p-3 text-left text-[13px] leading-snug text-foreground transition-colors duration-75 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => {
+                  keep(t('protocolStart', text));
+                  // The example goes with its button: the text it wrote is next.
+                  form.setFocus('question');
+                }}
               >
-                <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" strokeWidth={1.5} />
-                {t('protocolStart', example)}
+                <span className="rounded-md bg-info/10 px-1.5 py-0.5 text-[11px] font-medium">{t('protocolStart', kind)}</span>
+                <span className="sr-only">: </span>
+                {t('protocolStart', text)}
               </button>
             ))}
           </div>
         </div>
       )}
-      {unchecked && (
-        <div role="status" className="flex flex-wrap items-center gap-2 text-[13px]">
-          <p>{t('protocolStart', question.trim() ? 'draftCheckFailed' : 'noticeCheckFailed')}</p>
-          <Button type="button" size="sm" variant="outline" onClick={() => void draft.refetch()}>
-            {t('protocolStart', 'draftCheckAgain')}
-          </Button>
+      <div className="space-y-3">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+          {t('protocolStart', 'otherWays')}
         </div>
-      )}
-      {refused && (
-        <p role="alert" className="text-[13px] text-foreground">
-          {refused}
-        </p>
-      )}
-      {draft.data && engine && <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} />}
-      <div className="flex flex-wrap items-center gap-2">
-        {!engine && (
-          <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>
-            {t('protocolStart', 'draft')}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={tooLongForQuestion} onClick={fill}>
+            <PenLine aria-hidden="true" strokeWidth={1.5} />
+            {t('protocolStart', 'fillMyself')}
           </Button>
-        )}
-        <Button type="button" size="sm" variant="outline" disabled={tooLongForQuestion} onClick={fill}>
-          {t('protocolStart', 'fillMyself')}
-        </Button>
+          {/* With no engine, the box offers it already: not drawn before that is known, or it would jump. */}
+          {!draft.isPending && !engine && (
+            <Button type="button" size="sm" variant="outline" onClick={connect}>
+              <Plug aria-hidden="true" strokeWidth={1.5} />
+              {t('protocolStart', 'draftConnectClaude')}
+            </Button>
+          )}
+        </div>
+        {question.trim() === '' && <p className="text-center text-xs text-muted-foreground">{t('protocolStart', 'pasteHint')}</p>}
       </div>
     </form>
   );
@@ -262,7 +330,7 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
       ? fillCopy(t('protocolStart', 'draftRunningBy'), {name})
       : t('protocolStart', 'draftRunningByColleague');
   return (
-    <div className="space-y-3">
+    <div className="space-y-4 rounded-lg bg-muted/50 p-4">
       <div className="flex items-start gap-2">
         {!unread && (
           <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
@@ -298,8 +366,17 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
  */
 export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const {projectId} = doc;
+  // Whatever section the address names, this is where the protocol starts.
+  useEffect(() => {
+    useProtocolOutline.setState({active: 'question'});
+    return () => useProtocolOutline.setState({active: null});
+  }, []);
   const draft = useProtocolDraft(projectId, doc.ledger.read.can_edit);
-  const start = useStartDraft(projectId);
+  // The document can be opened while the request is on its way: the box that would say no is gone then.
+  const start = useStartDraft(projectId, (error) => {
+    const sentence = refusalSentence(error);
+    if (sentence) toast.error(sentence);
+  });
   const latest = draft.data?.draft;
   // Done, but the page has not read what it wrote: the wait goes on, the box does not come back.
   const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);
@@ -311,12 +388,12 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const showEnded = !waiting && ended && !(engine && isEngineCode(ended.error_code));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-8 sm:py-16">
-        <div className="space-y-1.5">
-          <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
+    <div className="@container/start min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 @[40rem]/start:py-14">
+        <div className="mx-auto max-w-xl space-y-1.5 text-center">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">{t('protocolStart', 'title')}</h2>
           {/* The hint is about the box, which gives way while a draft runs. */}
-          {!waiting && <p className={NOTE}>{t('protocolStart', 'hint')}</p>}
+          {!waiting && <p className="text-sm text-muted-foreground">{t('protocolStart', 'hint')}</p>}
         </div>
         {showEnded && (
           <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>

@@ -13,10 +13,12 @@ import {
     ListChecks,
     Settings,
     ShieldCheck,
-    SquareKanban,
 } from 'lucide-react';
 import {t} from '@/lib/copy';
-import {getSectionViews, viewFromUrl} from './sectionViews';
+import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
+import type {ProtocolSectionId} from '@/lib/protocol/fields';
+import {PARAM_OF_SECTION, sectionOfParam} from '@/lib/protocol/sectionParam';
+import {isBoard} from '@/lib/protocol/view';
 
 export type SidebarTabId =
     | 'overview'
@@ -36,23 +38,14 @@ export interface SidebarNavItem {
     shortcut: string;
 }
 
-/** A nested child that opens one view of a section. It is no section: not routable, no shortcut. */
-interface SidebarNavViewItem {
-    id: 'protocol-board';
-    label: string;
-    icon: LucideIcon;
-    viewOf: SidebarTabId;
-    view: string;
-}
-
 /**
- * A labelled, always-open group of items inside a section. It owns no route,
- * no shortcut and no state: only its children can be active.
+ * A section of the app shown as a labelled, always-open group of its parts: Protocol, as the five
+ * sections of its document. The group owns no state: only its children can be active.
  */
 export interface SidebarNavNestConfig {
     nest: 'planning';
     label: string;
-    items: Array<SidebarNavItem | SidebarNavViewItem>;
+    section: SidebarNavItem;
 }
 
 export interface SidebarSection {
@@ -68,10 +61,7 @@ export const sidebarSections: SidebarSection[] = [
             {
                 nest: 'planning',
                 label: t('layout', 'navPlanning'),
-                items: [
-                    {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
-                    {id: 'protocol-board', label: t('layout', 'navCriteriaBoard'), icon: SquareKanban, viewOf: 'protocol', view: 'board'},
-                ],
+                section: {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
             },
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
         ],
@@ -88,14 +78,10 @@ export const sidebarSections: SidebarSection[] = [
     },
 ];
 
-const railItems = sidebarSections.flatMap((s) =>
-    s.items.flatMap((item) => ('nest' in item ? item.items : [item])),
-);
-
-const viewItems = railItems.filter((item): item is SidebarNavViewItem => 'viewOf' in item);
-
 /** Flat list of the sections, for shortcut wiring and routing. */
-export const sidebarItems: SidebarNavItem[] = railItems.filter((item): item is SidebarNavItem => !('viewOf' in item));
+export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) =>
+    s.items.map((item) => ('nest' in item ? item.section : item)),
+);
 
 /** Map tab id -> display label for Topbar and other consumers. */
 export const tabIdToLabel: Record<string, string> = {
@@ -141,6 +127,10 @@ export interface SidebarNavEntry {
     /** Where a click navigates. Navigation is a URL write, never a callback. */
     path: string;
     active: boolean;
+    /** Carried to the page: a protocol section is asked for by click, so it scrolls even when the address does not change. */
+    state?: {goToSection: true};
+    /** Needed fields still open, for a protocol section whose page is open. */
+    left?: number;
 }
 
 /** A nested group, already resolved: no path and no state of its own, only children. */
@@ -170,19 +160,21 @@ export function isNestEntry(item: SidebarNavEntry | SidebarNavNestEntry): item i
  * `active` is derived differently in each state on purpose: project sections
  * are selected by `?tab=` (which the full-screen run routes do not carry, so
  * the caller passes `activeTab` explicitly), workspace destinations by the
- * pathname. An entry for one view of a section is told apart by `search`, and
- * takes the mark from the section's own entry.
+ * pathname. Of the protocol's sections, the one on screen (`outline`, from the
+ * open page) has the mark; before the page has said, the one `search` names.
  */
 export function deriveSidebarNav({
     projectId,
     activeTab,
     pathname,
     search,
+    outline,
 }: {
     projectId: string | null;
     activeTab: string;
     pathname: string;
     search: string;
+    outline?: {active: ProtocolSectionId | null; left: Record<ProtocolSectionId, number> | null};
 }): SidebarNavGroup[] {
     if (projectId === null) {
         return [
@@ -201,27 +193,33 @@ export function deriveSidebarNav({
     }
 
     const params = new URLSearchParams(search);
-    const viewShown = (item: SidebarNavViewItem) =>
-        activeTab === item.viewOf && viewFromUrl(getSectionViews(item.viewOf), params).value === item.view;
+    const entry = ({id, label, icon, shortcut}: SidebarNavItem): SidebarNavEntry => ({
+        id,
+        label,
+        icon,
+        shortcut,
+        path: `/projects/${projectId}?tab=${id}`,
+        active: activeTab === id,
+    });
 
-    const entry = (item: SidebarNavItem | SidebarNavViewItem): SidebarNavEntry => {
-        const {id, label, icon} = item;
-        if ('viewOf' in item) {
-            const {urlParam} = getSectionViews(item.viewOf)[0];
-            const path = `/projects/${projectId}?tab=${item.viewOf}&${urlParam}=${item.view}`;
-            return {id, label, icon, path, active: viewShown(item)};
-        }
-        const viewHasTheMark = viewItems.some((view) => view.viewOf === item.id && viewShown(view));
-        const path = `/projects/${projectId}?tab=${item.id}`;
-        return {id, label, icon, shortcut: item.shortcut, path, active: activeTab === item.id && !viewHasTheMark};
-    };
+    // The board is a view of the research question.
+    const shown = isBoard(params) ? 'question' : (outline?.active ?? sectionOfParam(params.get('section')) ?? 'question');
+    const parts = (section: SidebarNavItem): SidebarNavEntry[] =>
+        PROTOCOL_OUTLINE.map(({id, icon, title}, index) => ({
+            id: `${section.id}-${id}`,
+            label: t('protocol', title),
+            icon,
+            shortcut: index === 0 ? section.shortcut : undefined,
+            path: `/projects/${projectId}?tab=${section.id}&section=${PARAM_OF_SECTION[id]}`,
+            state: {goToSection: true},
+            active: activeTab === section.id && shown === id,
+            left: activeTab === section.id ? outline?.left?.[id] : undefined,
+        }));
 
     return sidebarSections.map((section) => ({
         title: section.title,
         items: section.items.map((item) =>
-            'nest' in item
-                ? {id: item.nest, label: item.label, children: item.items.map(entry)}
-                : entry(item),
+            'nest' in item ? {id: item.nest, label: item.label, children: parts(item.section)} : entry(item),
         ),
     }));
 }

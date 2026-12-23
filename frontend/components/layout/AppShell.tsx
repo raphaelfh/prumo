@@ -24,7 +24,7 @@ import {useNavigationShortcuts} from '@/hooks/useNavigationShortcuts';
 
 export const AppShell: React.FC = () => {
   const {projectId, activeSection} = useShellLocation();
-  const {toggleSidebar, mobileOpen, setMobileOpen} = useSidebar();
+  const {sidebarCollapsed, toggleSidebar, mobileOpen, setMobileOpen} = useSidebar();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const {data: projects} = useProjectsQuery();
 
@@ -45,7 +45,8 @@ export const AppShell: React.FC = () => {
       <div
         data-testid="app-shell"
         data-project-id={projectId ?? ''}
-        className="relative flex h-screen flex-col overflow-hidden bg-background"
+        data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
+        className="group/shell relative flex h-screen flex-col overflow-hidden bg-background"
       >
         <div className="shrink-0">
           <Topbar />

@@ -92,9 +92,11 @@ function decisionSaved(page: Page) {
 }
 
 /** The title of the record open in the panel (its `h2`). */
-async function openRecordTitle(page: Page): Promise<string> {
+async function openRecordTitle(page: Page, after?: string): Promise<string> {
   const heading = page.getByRole("heading", { name: RECORD_TITLE });
   await expect(heading).toBeVisible();
+  // The decision is saved before the panel shows the next record.
+  if (after !== undefined) await expect(heading).not.toHaveText(after);
   return (await heading.textContent()) ?? "";
 }
 
@@ -161,11 +163,11 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
   await reviewer.getByRole("button", { name: "Start screening" }).click();
   const first = await openRecordTitle(reviewer);
   await includeOpenRecord(reviewer);
-  const next = await openRecordTitle(reviewer);
+  const next = await openRecordTitle(reviewer, first);
   expect(next).not.toBe(first);
   await expect(reviewer.getByTestId("next-record-announcement")).toHaveText(`Next record: ${next}`);
   await includeOpenRecord(reviewer);
-  await openRecordTitle(reviewer);
+  await openRecordTitle(reviewer, next);
   await includeOpenRecord(reviewer);
   // The panel opened maximized over the list; closing it shows the progress strip.
   await reviewer.getByRole("button", { name: "Toggle the record panel" }).click();

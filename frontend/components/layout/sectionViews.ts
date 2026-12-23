@@ -10,10 +10,6 @@ export interface SectionView {
 }
 
 const sectionViews: Record<string, SectionView[]> = {
-  protocol: [
-    { value: 'document', label: t('protocolBoard', 'viewDocument'), urlParam: 'protocolTab', isDefault: true },
-    { value: 'board', label: t('protocolBoard', 'viewBoard'), urlParam: 'protocolTab' },
-  ],
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },

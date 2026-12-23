@@ -285,8 +285,6 @@ async function checkBar(
   const where = `${state.name} at ${width}px`;
   await setBarWidth(page, width);
   const header = page.locator("header");
-  // The two views of the protocol: pills, or their menu on a small bar. The bar is never measured without them.
-  await expect(header.getByRole("tab", { name: "Board" }).or(header.getByRole("button", { name: "Document", exact: true })), where).toBeVisible();
   const want = drawn(width, state);
   const connect = state.connectLabel ?? CONNECT;
   const controls: [shown: boolean, offered: boolean, button: Locator, item: RegExp][] = [

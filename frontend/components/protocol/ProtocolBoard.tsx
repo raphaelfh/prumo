@@ -7,6 +7,7 @@ import {CriteriaPair, criterionId, removeButtonId, type CriterionAt} from '@/com
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {AiMark} from '@/components/protocol/FieldNotes';
 import {MoveMenu, moveButtonId, QUIET_FOCUS} from '@/components/protocol/MoveMenu';
+import {ProtocolViewTabs} from '@/components/protocol/ProtocolViewTabs';
 import {applyMove} from '@/hooks/protocol/applyMove';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
@@ -232,6 +233,10 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
 
   return (
     <div className="@container/board flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/40 px-4 py-2">
+        <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">{t('protocol', 'sectionQuestion')}</h2>
+        <ProtocolViewTabs />
+      </div>
       <div className="px-4 pt-3 empty:hidden">
         <AiLimitWarning preview={preview} />
       </div>

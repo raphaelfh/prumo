@@ -1,6 +1,8 @@
 /** The start box: ask for a draft, wait for it, and every way it can be refused or end. */
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -11,6 +13,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
+import {server} from '@/test/mocks/server';
 
 import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
 
@@ -23,7 +26,7 @@ const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
 const WAIT = /This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays./;
 const KEEPS = 'Your text is kept. You can start over.';
 
-const HINT = /^Write a question, an idea, or paste your protocol./;
+const HINT = /^Write a question or an idea in plain language./;
 const spinner = (wait: HTMLElement) => wait.parentElement?.querySelector('svg.animate-spin');
 
 describe('the start box: asking for a draft', () => {
@@ -31,9 +34,10 @@ describe('the start box: asking for a draft', () => {
     mountDraft();
     expect(
       await screen.findByText(
-        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to the AI service that writes the draft.",
+        "Write a question or an idea in plain language. The AI drafts the protocol from it, and you review and change everything.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText('Your text goes to the AI service that writes the draft.')).toBeInTheDocument();
   });
 
   it.each([true, false])('while a draft runs (mine: %s): a quiet moving sign, and no hint for a box that is gone', async (mine) => {
@@ -131,7 +135,6 @@ describe('the start box: asking for a draft', () => {
   it.each([
     ['MISSING_API_KEY', 'Drafting needs an AI engine.', 'Set one up', '/settings?tab=integrations'],
     ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
   ] as const)('%s: the button gives way to three ways on', async (problem, sentence, link, target) => {
     mountDraft({state: {engine_problem: problem}});
     expect(await screen.findByText(sentence)).toBeInTheDocument();
@@ -143,11 +146,63 @@ describe('the start box: asking for a draft', () => {
     expect(fillButton()).toBeEnabled();
   });
 
+  it.each([
+    ['OWN_ENGINE_RETIRED', 'The AI engine you chose for this project is no longer available.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
+  ] as const)('%s: one click goes back to the project\'s engine, and a draft can start', async (problem, sentence) => {
+    const {fake} = mountDraft({state: {engine_problem: problem, engine: null}});
+    let cleared = 0;
+    server.use(
+      http.delete('*/api/v1/projects/p1/llm-engine/me', () => {
+        cleared += 1;
+        fake.state = draftState();
+        return HttpResponse.json({ok: true, data: {cleared: true}});
+      }),
+    );
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: "Use the project's engine"}));
+    expect(await screen.findByRole('button', {name: 'Draft my protocol'})).toBeEnabled();
+    expect(cleared).toBe(1);
+    expect(await box()).toHaveFocus();
+  });
+
+  it('a change of engine that fails says so, and can be tried again', async () => {
+    mountDraft({state: {engine_problem: 'OWN_ENGINE_RETIRED', engine: null}});
+    server.use(http.delete('*/api/v1/projects/p1/llm-engine/me', () => HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 500})));
+    await userEvent.click(await screen.findByRole('button', {name: "Use the project's engine"}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the engine. Try again.');
+    expect(screen.getByRole('button', {name: "Use the project's engine"})).toBeEnabled();
+  });
+
+  it.each([
+    [5, 'Drafts run on Claude Sonnet 5.6, paid by prumo: up to 5 a day for each person.'],
+    [null, 'Drafts run on Claude Sonnet 5.6.'],
+  ])('says what a draft runs on (limit %s)', async (daily_limit, sentence) => {
+    mountDraft({state: {engine: {model: 'Claude Sonnet 5.6', daily_limit}}});
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+  });
+
   it('Connect Claude adds connect=claude and keeps tab, section and protocolTab', async () => {
     mountDraft({state: {engine_problem: 'MISSING_API_KEY'}, path: '/projects/p1?tab=protocol&section=methods&protocolTab=board'});
     await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
     const search = new URLSearchParams(screen.getByTestId('where').textContent ?? '');
     expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
+  });
+
+  it('with an engine too, Connect Claude is one of the other ways, once', async () => {
+    mountDraft();
+    await ready();
+    await userEvent.click(screen.getByRole('button', {name: 'Connect Claude'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+  });
+
+  it('an example names its kind, fills the box and gives way to the text', async () => {
+    mountDraft();
+    await userEvent.click(await screen.findByRole('button', {name: /^Intervention\s*:\s*In adults with chronic low back pain/}));
+    expect((await box() as HTMLTextAreaElement).value).toMatch(/^In adults with chronic low back pain/);
+    expect(await box()).toHaveFocus();
+    expect(screen.queryByRole('button', {name: /^Diagnostic/})).toBeNull();
   });
 
   it('Connect Claude leaves no page behind: Back does not open the dialog again', async () => {
@@ -169,6 +224,26 @@ describe('the start box: asking for a draft', () => {
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(await box()).toHaveValue('Do statins help?');
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a refusal that comes after the document was opened is still said', async () => {
+    let refuse = () => undefined as void;
+    const wait = new Promise<void>((resolve) => (refuse = resolve));
+    mountDraft();
+    await typeIn('Do statins help?');
+    await ready();
+    server.use(
+      http.post('*/api/v1/projects/p1/protocol/draft', async () => {
+        await wait;
+        return HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 429});
+      }),
+    );
+    await userEvent.click(draftButton());
+    await userEvent.click(fillButton());
+    expect(await screen.findByLabelText('Title')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    refuse();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many requests. Wait a minute and try again.'));
   });
 
   it('a 409 because a colleague just started: reads the state, says who, keeps my text', async () => {
@@ -277,7 +352,7 @@ describe('the start box: a draft that gave nothing', () => {
   const ERROR_SENTENCES = [
     ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
     ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
     ['TIMEOUT', 'The AI took too long.'],
     ['STOPPED', 'The draft stopped before it finished.'],
     ['ACCESS_LOST', 'You were no longer a manager when the draft ended.'],

@@ -108,7 +108,7 @@ const getAddSectionSchema = () => z.object({
 
 /* `is_required` carries a `.default()`, so the schema's input and output
  * types differ (optional before parse, guaranteed after). @hookform/resolvers
- * v5 types that split faithfully, so useForm must be told both: values are
+ * types that split faithfully, so useForm must be told both: values are
  * the INPUT shape, handleSubmit receives the parsed OUTPUT. */
 type AddSectionInput = z.input<ReturnType<typeof getAddSectionSchema>>;
 type AddSectionOutput = z.output<ReturnType<typeof getAddSectionSchema>>;

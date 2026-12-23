@@ -21,6 +21,8 @@ interface SectionLayoutProps<Id extends string> {
   tabs?: boolean;
   /** `aria-current` of the active item: 'location' for a page that scrolls through its sections. */
   current?: 'page' | 'location';
+  /** The app sidebar lists these sections too: a strip at every width, and none while that list shows. */
+  listedInSidebar?: boolean;
   /** The section body. It owns its own `p-2` gutter. */
   children: ReactNode;
 }
@@ -42,6 +44,7 @@ export function SectionLayout<Id extends string>({
   ariaLabel,
   tabs = false,
   current = 'page',
+  listedInSidebar = false,
   children,
 }: SectionLayoutProps<Id>) {
   const navRef = useRef<HTMLElement>(null);
@@ -57,13 +60,24 @@ export function SectionLayout<Id extends string>({
 
   return (
     <div className="@container/section min-h-0 flex-1 overflow-hidden">
-      <div className="flex h-full flex-col @[42rem]/section:flex-row">
-        <aside className="shrink-0 border-b border-border/40 @[42rem]/section:w-56 @[42rem]/section:overflow-y-auto @[42rem]/section:border-b-0 @[42rem]/section:border-r">
+      <div className={cn('flex h-full flex-col', !listedInSidebar && '@[42rem]/section:flex-row')}>
+        <aside
+          className={cn(
+            'shrink-0 border-b border-border/40',
+            listedInSidebar
+              ? 'lg:group-data-[rail=shown]/shell:hidden'
+              : '@[42rem]/section:w-56 @[42rem]/section:overflow-y-auto @[42rem]/section:border-b-0 @[42rem]/section:border-r',
+          )}
+        >
           <nav
             ref={navRef}
             aria-label={ariaLabel}
             role={tabs ? 'tablist' : undefined}
-            className="flex gap-1 overflow-x-auto px-3 py-1.5 [@media(pointer:coarse)]:py-1 [scrollbar-width:none] @[42rem]/section:block @[42rem]/section:space-y-0.5 @[42rem]/section:overflow-x-visible @[42rem]/section:px-2 @[42rem]/section:py-4"
+            className={cn(
+              'flex gap-1 overflow-x-auto px-3 py-1.5 [@media(pointer:coarse)]:py-1 [scrollbar-width:none]',
+              !listedInSidebar &&
+                '@[42rem]/section:block @[42rem]/section:space-y-0.5 @[42rem]/section:overflow-x-visible @[42rem]/section:px-2 @[42rem]/section:py-4',
+            )}
           >
             {items.map((item) => {
               const Icon = item.icon;
@@ -80,10 +94,10 @@ export function SectionLayout<Id extends string>({
                   className={cn(
                     // Phone strip: PILLS (text only). Rail from 42rem: a full-width row.
                     PILL,
-                    '@[42rem]/section:h-auto @[42rem]/section:min-h-8 @[42rem]/section:w-full @[42rem]/section:justify-start @[42rem]/section:rounded-lg @[42rem]/section:px-2 @[42rem]/section:py-1.5 @[42rem]/section:text-left @[42rem]/section:[@media(pointer:coarse)]:min-h-11',
+                    !listedInSidebar && '@[42rem]/section:h-auto @[42rem]/section:min-h-8 @[42rem]/section:w-full @[42rem]/section:justify-start @[42rem]/section:rounded-lg @[42rem]/section:px-2 @[42rem]/section:py-1.5 @[42rem]/section:text-left @[42rem]/section:[@media(pointer:coarse)]:min-h-11',
                   )}
                 >
-                  <Icon className="hidden h-4 w-4 shrink-0 @[42rem]/section:block" strokeWidth={1.5} aria-hidden="true" />
+                  <Icon className={cn('hidden h-4 w-4 shrink-0', !listedInSidebar && '@[42rem]/section:block')} strokeWidth={1.5} aria-hidden="true" />
                   {item.label}
                   {item.status}
                 </button>

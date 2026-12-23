@@ -34,14 +34,16 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.settings import ModelSettings
 
-from app.core.config import ClaudeEffort, settings
+from app.core.config import ClaudeEffort
 from app.llm.adapters import (
     effort_for,
     effort_settings,
     is_newer_claude,
     reply_tokens,
+    sdk_retries_for,
     takes_temperature,
-    without_sdk_retries,
+    timeout_for,
+    with_sdk_retries,
 )
 from app.llm.catalog import ceiling_for, output_ceiling
 
@@ -55,7 +57,8 @@ OutputT = TypeVar("OutputT", bound=BaseModel)
 # Anthropic clients try a failed or timed-out request up to 3 times, unseen and
 # possibly billed (CallOptions.sdk_retries turns that off; Google's sends once).
 # LLM_TIMEOUT_SECONDS (below) bounds each HTTP attempt, so the worst-case
-# wall-clock for one call is ~ request_limit × 3 × LLM_TIMEOUT_SECONDS.
+# wall-clock for one call is ~ request_limit × 3 × LLM_TIMEOUT_SECONDS. The newer
+# Claude models get a longer attempt and one re-send (adapters.timeout_for).
 DEFAULT_USAGE_LIMITS = UsageLimits(request_limit=5)
 
 # Generation params — single source of truth so run provenance records the
@@ -159,7 +162,7 @@ class CallOptions:
     """What one call changes from the defaults; an unset field changes nothing."""
 
     max_output_tokens: int | None = None  # None: the model's default (adapters)
-    timeout_seconds: float | None = None  # None: settings.LLM_TIMEOUT_SECONDS
+    timeout_seconds: float | None = None  # None: the model's own (adapters.timeout_for)
     private: bool = False  # no prompt, reply or error text in any span
     sdk_retries: bool = True  # False: the provider's SDK sends each request once
     # True: a reply the model did not finish fails the call. The newer Claude models
@@ -225,7 +228,7 @@ async def extract_structured(
 ) -> tuple[OutputT, LlmUsage]:
     options = options or CallOptions()
     model_settings: ModelSettings = {
-        "timeout": settings.LLM_TIMEOUT_SECONDS,
+        "timeout": timeout_for(model.system, model.model_name),
         **effort_settings(model.system, model.model_name, options.effort),
     }
     temperature = temperature_for(model.system, model.model_name)
@@ -237,8 +240,9 @@ async def extract_structured(
         ceiling = output_ceiling(model, options.max_output_tokens)
         if ceiling is not None:
             model_settings["max_tokens"] = ceiling
+    resends = sdk_retries_for(model.system, model.model_name) if options.sdk_retries else 0
     agent: Agent[None, OutputT] = Agent(
-        model if options.sdk_retries else without_sdk_retries(model),
+        model if resends is None else with_sdk_retries(model, resends),
         output_type=output_model,
         instructions=system_prompt,
         retries={"output": output_retries},

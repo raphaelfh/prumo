@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
-import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
 import {ProtocolBoard} from '@/components/protocol/ProtocolBoard';
 import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
@@ -9,6 +8,8 @@ import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
+import {sectionOfParam} from '@/lib/protocol/sectionParam';
+import {isBoard} from '@/lib/protocol/view';
 
 /**
  * The start box while a manager has nothing written, otherwise the view the URL names: the document or
@@ -18,12 +19,25 @@ import {isFieldKey} from '@/lib/protocol/fields';
 export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   const showStart = useProtocolFact(doc, isStarting) && doc.ledger.read.can_edit;
   const goTo = useGoToField();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const state = location.state as {goToField?: unknown; goToSection?: unknown} | null;
+  // A later section asked for in the sidebar: it is filled in by hand, and the document scrolls to it.
+  const section = sectionOfParam(searchParams.get('section'));
+  const toSection = state?.goToSection === true && section !== null && section !== 'question';
+  const opensSection = showStart && toSection;
+  useEffect(() => {
+    if (opensSection) doc.start('');
+    // Only a new request: `doc` is new every render.
+  }, [opensSection]);
+
   // "Fill it in myself" opens the document: the review question is where the person goes next.
   const [wasShowingStart, setWasShowingStart] = useState(showStart);
   const [focusRequests, setFocusRequests] = useState(0);
   if (showStart !== wasShowingStart) {
     setWasShowingStart(showStart);
-    if (wasShowingStart && doc.ledger.started) setFocusRequests(focusRequests + 1);
+    if (wasShowingStart && doc.ledger.started && !toSection) setFocusRequests(focusRequests + 1);
   }
   useEffect(() => {
     if (focusRequests > 0) goTo('protocol_metadata.review_question');
@@ -32,9 +46,7 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
 
   // A field another view was asked for (useGoToField). Taken once: the entry is replaced, so that a
   // reload does not jump there again. Runs after the document's own ?section= effect, being the parent's.
-  const location = useLocation();
-  const navigate = useNavigate();
-  const asked = (location.state as {goToField?: unknown} | null)?.goToField;
+  const asked = state?.goToField;
   useEffect(() => {
     if (typeof asked !== 'string' || !isFieldKey(asked)) return;
     navigate(location, {replace: true, state: null});
@@ -42,8 +54,6 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     // Only a new request: the rest are new values every render.
   }, [asked]);
 
-  const [searchParams] = useSearchParams();
   if (showStart) return <ProtocolStartBox doc={doc} />;
-  const view = viewFromUrl(getSectionViews('protocol'), searchParams);
-  return view.value === 'board' ? <ProtocolBoard doc={doc} /> : <ProtocolDocument doc={doc} />;
+  return isBoard(searchParams) ? <ProtocolBoard doc={doc} /> : <ProtocolDocument doc={doc} />;
 }
