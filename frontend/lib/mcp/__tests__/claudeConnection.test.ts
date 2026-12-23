@@ -48,4 +48,20 @@ describe('requestText', () => {
       'Read "A \'b\' {{id}} $& c" (project id p1).',
     );
   });
+
+  const fill = (name: string) => requestText('"{{name}}"', {id: 'p1', name});
+
+  it('drops control and format characters, which nobody can see', () => {
+    expect(fill('He\u0000art\u200B fai\u202Elure\u0085 \u2066study\u2069')).toBe('"Heart failure study"');
+    expect(fill('a \u200B b')).toBe('"a b"');
+  });
+
+  it('folds typographic double quotes, so the name cannot close the quotes around it', () => {
+    expect(fill('\u201Ca\u201D \u201Eb\u201F \u00ABc\u00BB \uFF02d\uFF02')).toBe('"\'a\' \'b\' \'c\' \'d\'"');
+  });
+
+  it('caps the name at 120 characters without cutting one in half', () => {
+    expect(fill('x'.repeat(500))).toBe(`"${'x'.repeat(120)}"`);
+    expect(fill(`${'x'.repeat(119)}\u{1F600}tail`)).toBe(`"${'x'.repeat(119)}\u{1F600}"`);
+  });
 });

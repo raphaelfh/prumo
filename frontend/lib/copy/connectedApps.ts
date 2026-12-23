@@ -51,8 +51,10 @@ export const connectedApps = {
     claudeRead: '{{name}} can only read.',
     claudeSince: 'Connected {{from}}. Access ends {{to}}.',
     claudeReadFix:
-        'To let it edit: open your connectors in Claude, select prumo, choose Disconnect, then Connect, and tick "Edit project setup".',
-    claudeReadFixLink: 'Open my connectors',
+        'To let it edit, connect prumo again from {{name}} and tick "Edit project setup". In Claude: open your connectors, select prumo, choose Disconnect, then Connect.',
+    claudeReadFixLink: "Open Claude's connectors",
+    claudeAgain: 'Connect Claude, or connect it again',
+    claudeCheckedNow: 'Checked just now.',
     claudeRequestsHeading: 'Try a first request',
     claudeCopyRequest: 'Copy request: {{label}}',
     claudeAskMissingLabel: 'See what is missing',

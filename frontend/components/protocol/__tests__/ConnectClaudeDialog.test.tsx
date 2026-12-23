@@ -10,6 +10,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 import {ConnectClaudeDialog} from '@/components/protocol/ConnectClaudeDialog';
 import {addConnectorUrl, CLAUDE_CONNECTORS_URL} from '@/lib/mcp/claudeConnection';
+import {queryDefaultOptions} from '@/lib/query-client';
 import {server} from '@/test/mocks/server';
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
 
@@ -54,19 +55,23 @@ function onPhone() {
   window.matchMedia = (query) => ({...matchMedia(query), matches: query.includes('max-width: 639px')});
 }
 
-function mount() {
-  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  return render(
+/** The app's own defaults (no refetch on focus, five minutes fresh); only the retry is off, to fail at once. */
+function mount(open = true) {
+  const client = new QueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
+  const tree = (isOpen: boolean) => (
     <QueryClientProvider client={client}>
-      <ConnectClaudeDialog project={PROJECT} open onOpenChange={() => {}} />
-    </QueryClientProvider>,
+      <ConnectClaudeDialog project={PROJECT} open={isOpen} onOpenChange={() => {}} />
+    </QueryClientProvider>
   );
+  const view = render(tree(open));
+  return {setOpen: (next: boolean) => view.rerender(tree(next))};
 }
 
 /** The connection's own line: the copy buttons announce through statuses of their own. */
 const status = () => within(screen.getByRole('heading', {name: 'Connection'}).closest('section') as HTMLElement).getByRole('status');
 const checkButton = () => screen.getByRole('button', {name: /Check the connection|Checking…/});
 const requestButtons = () => screen.queryAllByRole('button', {name: /^Copy request:/});
+const again = () => screen.getByRole('button', {name: 'Connect Claude, or connect it again'});
 
 const STATES: [string, OAuthConnectionRead[], string][] = [
   ['none', [], 'None yet.'],
@@ -164,8 +169,8 @@ describe('ConnectClaudeDialog', () => {
     mount();
 
     await waitFor(() => expect(status()).toHaveTextContent('Claude can only read.'));
-    expect(screen.getByRole('link', {name: 'Open my connectors'})).toHaveAttribute('href', CLAUDE_CONNECTORS_URL);
-    expect(screen.getByText(/choose Disconnect, then Connect, and tick "Edit project setup"/)).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: "Open Claude's connectors"})).toHaveAttribute('href', CLAUDE_CONNECTORS_URL);
+    expect(screen.getByText(/connect prumo again from Claude and tick "Edit project setup"/)).toBeInTheDocument();
     expect(requestButtons()).toHaveLength(1);
     expect(screen.getByRole('button', {name: 'Copy request: See what is missing'})).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: 'Open Claude'})).toBeNull();
@@ -204,6 +209,111 @@ describe('ConnectClaudeDialog', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
     expect(checkButton()).toBe(button);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('reads again when it is opened again, although the answer is still fresh', async () => {
+    connections([], [row()]);
+    const dialog = mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+
+    dialog.setOpen(false);
+    dialog.setOpen(true);
+
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
+  });
+
+  it('reads nothing while it is closed', async () => {
+    const calls = connections([]);
+    mount(false);
+    await act(() => delay(30));
+
+    expect(calls()).toBe(0);
+  });
+
+  it.each(STATES.slice(1))('%s: keeps the way to connect Claude, closed', async (_name, rows, line) => {
+    connections(rows);
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent(line));
+    expect(again()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', {name: 'Open Claude'})).toBeNull();
+
+    await user.click(again());
+
+    expect(screen.getByRole('link', {name: 'Open Claude'})).toHaveAttribute('href', addConnectorUrl(SERVER, false));
+    expect(screen.getByText('Sign in to prumo and tick "Edit project setup"')).toBeInTheDocument();
+  });
+
+  it('none: shows the steps once, not behind a second control', async () => {
+    connections([]);
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+
+    expect(screen.queryByRole('button', {name: 'Connect Claude, or connect it again'})).toBeNull();
+  });
+
+  it('read-only with another app: the advice names it, and says where Claude does it', async () => {
+    connections([row({scope: 'read', client_name: 'Cursor $&'})]);
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Cursor $& can only read.'));
+
+    expect(
+      screen.getByText(
+        'To let it edit, connect prumo again from Cursor $& and tick "Edit project setup". In Claude: open your connectors, select prumo, choose Disconnect, then Connect.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: "Open Claude's connectors"})).toHaveAttribute('href', CLAUDE_CONNECTORS_URL);
+  });
+
+  it('a check that finds the same says so where it is announced', async () => {
+    let calls = 0;
+    server.use(
+      http.get(CONNECTIONS, async () => {
+        calls += 1;
+        if (calls > 1) await delay(30);
+        return ok([]);
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+    expect(status()).not.toHaveTextContent('Checked just now.');
+
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked just now.'));
+    // The next check takes the words away, so that they are news again when it ends.
+    await user.click(checkButton());
+    expect(status()).not.toHaveTextContent('Checked just now.');
+    await waitFor(() => expect(status()).toHaveTextContent('None yet. Checked just now.'));
+  });
+
+  it('a check that fails again is announced again', async () => {
+    let calls = 0;
+    server.use(
+      http.get(CONNECTIONS, async () => {
+        calls += 1;
+        if (calls === 1) return ok([row()]);
+        await delay(30);
+        return failure();
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+
+    await user.click(checkButton());
+
+    await waitFor(() => expect(status()).toHaveTextContent('Checking…'));
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+  });
+
+  it('writes an old last use as a date of the same kind as the others on its line', async () => {
+    connections([row({last_used_at: '2026-01-05T00:30:00Z'})]);
+    mount();
+
+    expect(await screen.findByText('Connected Dec 1, 2026. Access ends Mar 1, 2027. Last used Jan 5, 2026')).toBeInTheDocument();
   });
 
   it('says on the button that it is checking again, and asks only once', async () => {
@@ -313,7 +423,8 @@ describe('ConnectClaudeDialog', () => {
     connections(rows);
     mount();
     await waitFor(() => expect(status()).toHaveTextContent(line));
-    if (rows.length === 0) await userEvent.click(otherWays());
+    if (rows.length > 0) await userEvent.click(again());
+    await userEvent.click(otherWays());
 
     for (const link of screen.getAllByRole('link')) {
       expect(link).toHaveAttribute('target', '_blank');

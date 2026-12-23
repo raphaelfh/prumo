@@ -26,12 +26,23 @@ export function addConnectorUrl(serverUrl: string, forOwner: boolean): string {
   return `${page}?${params.toString()}`;
 }
 
+const NAME_LIMIT = 120;
+
 /**
- * Fills a request with the project's name and id. The name is someone's text: it
- * stays on one line, cannot close the quotes around it, and both placeholders
- * are filled in one pass so nothing inside the name is filled again.
+ * The name is someone's text, pasted into another app: nothing unseen, one line,
+ * no double quote of any shape, and short. The id beside it says which project.
  */
+function quotableName(name: string): string {
+  const clean = name
+    .replace(/(?!\s)[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/["\u00AB\u00BB\u201C-\u201F\uFF02]/g, "'");
+  return Array.from(clean).slice(0, NAME_LIMIT).join('').trimEnd();
+}
+
+/** Fills both placeholders in one pass, so nothing inside the name is filled again. */
 export function requestText(template: string, project: {id: string; name: string}): string {
-  const name = project.name.replace(/\s+/g, ' ').trim().replace(/"/g, "'");
+  const name = quotableName(project.name);
   return template.replace(/\{\{(name|id)\}\}/g, (_, key: string) => (key === 'name' ? name : project.id));
 }

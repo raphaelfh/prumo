@@ -6,7 +6,7 @@
  * lose protocol text that is not saved.
  */
 import {Check, ChevronRight, Info} from 'lucide-react';
-import type {ReactNode} from 'react';
+import {useState, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -39,17 +39,21 @@ const Step = ({title, children}: {title: string; children: ReactNode}) => (
 
 const PhoneLine = () => <p className="text-muted-foreground">{t('connectedApps', 'claudePhone')}</p>;
 
+const DisclosureTrigger = ({children}: {children: ReactNode}) => (
+  <CollapsibleTrigger
+    className={`group relative flex items-center gap-1 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
+  >
+    <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
+    {children}
+  </CollapsibleTrigger>
+);
+
 /** The exceptions to the one button: by hand, a plan where an owner adds it, a phone. */
 function OtherWays({serverUrl, isPhone}: {serverUrl: string; isPhone: boolean}) {
   return (
     // Claude reaches only an https address: with any other the link leads nowhere, so this starts open.
     <Collapsible defaultOpen={!serverUrl.startsWith('https://')} className="space-y-2">
-      <CollapsibleTrigger
-        className={`group relative flex items-center gap-1 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
-      >
-        <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
-        {t('connectedApps', 'claudeOtherWays')}
-      </CollapsibleTrigger>
+      <DisclosureTrigger>{t('connectedApps', 'claudeOtherWays')}</DisclosureTrigger>
       <CollapsibleContent className="space-y-2">
         <p className="text-muted-foreground">{t('connectedApps', 'claudeByHand')}</p>
         <CopyBlock label={t('connectedApps', 'claudeAddress')} code={serverUrl} copyAriaLabel={t('connectedApps', 'claudeCopyAddress')} />
@@ -97,17 +101,32 @@ function since(connection: OAuthConnectionRead): string {
     .replace('{{from}}', formatCalendarDate(connection.created_at))
     .replace('{{to}}', formatCalendarDate(connection.expires_at));
   const used = connection.last_used_at
-    ? t('connectedApps', 'lastUsed').replace('{{when}}', relativeTime(connection.last_used_at))
+    ? t('connectedApps', 'lastUsed').replace('{{when}}', relativeTime(connection.last_used_at, undefined, formatCalendarDate))
     : t('connectedApps', 'neverUsed');
   return `${dates} ${used}`;
 }
+
+/** The app's own name is its text, so it goes in by a replacement function. */
+const named = (template: string, connection: OAuthConnectionRead): string =>
+  template.replace('{{name}}', () => connection.client_name);
 
 function statusLine(checking: boolean, failed: boolean, access: ConnectionAccess | null): string {
   if (checking) return t('connectedApps', 'claudeChecking');
   if (failed || !access) return t('connectedApps', 'claudeCheckFailed');
   if (access.kind === 'none') return t('connectedApps', 'claudeNone');
-  const template = t('connectedApps', access.kind === 'edit' ? 'claudeEdit' : 'claudeRead');
-  return template.replace('{{name}}', () => access.connection.client_name);
+  return named(t('connectedApps', access.kind === 'edit' ? 'claudeEdit' : 'claudeRead'), access.connection);
+}
+
+/** The three steps again, for a connection that is not the Claude the person means to use. */
+function ConnectAgain() {
+  return (
+    <Collapsible className="space-y-4">
+      <DisclosureTrigger>{t('connectedApps', 'claudeAgain')}</DisclosureTrigger>
+      <CollapsibleContent>
+        <SetUpSteps />
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 const REQUESTS = {
@@ -137,14 +156,19 @@ function FirstRequests({project, canEdit}: {project: Project; canEdit: boolean})
 }
 
 function ConnectClaudeBody({project}: {project: Project}) {
-  const {data, isError, isFetched, isFetching, refetch} = useMyOAuthConnections({live: true});
+  const {data, dataUpdatedAt, isError, isFetched, isFetching, refetch} = useMyOAuthConnections({live: true});
+  // When the first answer shown here was read: a later one is a check, and says so even if nothing changed.
+  const [firstReadAt, setFirstReadAt] = useState(dataUpdatedAt);
+  if (firstReadAt === 0 && dataUpdatedAt !== 0) setFirstReadAt(dataUpdatedAt);
   const known = data ? connectionAccess(data) : null;
   // What a failed check leaves behind is not said again: it may no longer be true.
   const access = isError ? null : known;
   const connected = access && access.kind !== 'none' ? access : null;
   // A later check that fails or repeats keeps the steps: the person may be in the middle of them.
   const showSteps = known ? known.kind === 'none' : isFetched;
-  const checking = isFetching && !data;
+  // A failed check that runs again also reads "Checking…", so that a second failure is news.
+  const checking = isFetching && (!data || isError);
+  const checkedAgain = !isFetching && !isError && firstReadAt !== 0 && dataUpdatedAt !== firstReadAt;
   const Icon = connected?.kind === 'edit' ? Check : connected ? Info : null;
 
   return (
@@ -159,12 +183,15 @@ function ConnectClaudeBody({project}: {project: Project}) {
           <h3 className="font-medium text-foreground">{t('connectedApps', 'claudeStatusHeading')}</h3>
           <p role="status" className="flex items-start gap-2 text-foreground">
             {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
-            <span className="min-w-0 break-words">{statusLine(checking, isError, access)}</span>
+            <span className="min-w-0 break-words">
+              {statusLine(checking, isError, access)}
+              {checkedAgain && ` ${t('connectedApps', 'claudeCheckedNow')}`}
+            </span>
           </p>
           {connected && <p className="text-muted-foreground">{since(connected.connection)}</p>}
           {connected?.kind === 'read' && (
             <>
-              <p className="text-foreground">{t('connectedApps', 'claudeReadFix')}</p>
+              <p className="break-words text-foreground">{named(t('connectedApps', 'claudeReadFix'), connected.connection)}</p>
               <Button asChild size="sm" variant="outline">
                 <a href={CLAUDE_CONNECTORS_URL} {...NEW_TAB}>
                   {t('connectedApps', 'claudeReadFixLink')}
@@ -180,6 +207,7 @@ function ConnectClaudeBody({project}: {project: Project}) {
           </div>
         </section>
         {connected && <FirstRequests project={project} canEdit={connected.kind === 'edit'} />}
+        {connected && <ConnectAgain />}
         <div className="space-y-2 text-muted-foreground">
           <p>{t('connectedApps', 'claudeWrites')}</p>
           <p>
