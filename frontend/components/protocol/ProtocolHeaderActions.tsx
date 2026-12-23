@@ -228,44 +228,44 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
       )}
       {foldable.map(({button}) => button)}
       <DropdownMenu onOpenChange={measureFolded}>
-          <DropdownMenuTrigger asChild>
-            {/* On the start box there is no Copy or Export: the button goes once the rest is drawn. */}
-            <Button
-              id={MORE_BUTTON_ID}
-              variant="ghost"
-              size="sm"
-              className={cn(starting && (hasVersions ? '@[88rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
-              aria-label={t('protocol', 'headerMore')}>
-              <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(event) => {
-              if (!choseMissing.current) return;
-              choseMissing.current = false;
-              // The field takes the focus, not the menu button. Moved only now: the open menu would take it back.
-              event.preventDefault();
-              goToFirstMissing();
-            }}>
-            {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...menu.map((action) => ({action, inert: false}))].map(
-              ({action: {id, label, icon: Icon, onSelect}, inert}) => (
-                // An inert item all the same: a label is skipped by the arrow keys.
-                <DropdownMenuItem
-                  key={id}
-                  onSelect={(event) => {
-                    if (inert) event.preventDefault();
-                    else if (id === missing.id) choseMissing.current = true;
-                    else onSelect();
-                  }}
-                  className={cn(ITEM, inert && 'text-muted-foreground')}>
-                  <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  {label}
-                </DropdownMenuItem>
-              ),
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          {/* On the start box there is no Copy or Export: the button goes once the rest is drawn. */}
+          <Button
+            id={MORE_BUTTON_ID}
+            variant="ghost"
+            size="sm"
+            className={cn(starting && (hasVersions ? '@[88rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
+            aria-label={t('protocol', 'headerMore')}>
+            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (!choseMissing.current) return;
+            choseMissing.current = false;
+            // The field takes the focus, not the menu button. Moved only now: the open menu would take it back.
+            event.preventDefault();
+            goToFirstMissing();
+          }}>
+          {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...menu.map((action) => ({action, inert: false}))].map(
+            ({action: {id, label, icon: Icon, onSelect}, inert}) => (
+              // An inert item all the same: a label is skipped by the arrow keys.
+              <DropdownMenuItem
+                key={id}
+                onSelect={(event) => {
+                  if (inert) event.preventDefault();
+                  else if (id === missing.id) choseMissing.current = true;
+                  else onSelect();
+                }}
+                className={cn(ITEM, inert && 'text-muted-foreground')}>
+                <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                {label}
+              </DropdownMenuItem>
+            ),
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {canEdit && dirty && (
         <Button
           id={SAVE_BUTTON_ID}

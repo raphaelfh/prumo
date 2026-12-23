@@ -13,6 +13,7 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {CopyBlock} from '@/components/user/CopyBlock';
+import {focusConnectControl} from '@/hooks/protocol/headerFocus';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
@@ -240,7 +241,8 @@ interface ConnectClaudeDialogProps {
 
 export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFocus}: ConnectClaudeDialogProps) {
   // The dialog has no trigger of its own, so it remembers what held the focus: a caller that
-  // names no other place (by preventing the default) gets the focus back there.
+  // names no other place (by preventing the default) gets the focus back there, or on the
+  // header's control when nothing held it.
   const opener = useRef<Element | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -252,9 +254,12 @@ export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFoc
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
-          if (event.defaultPrevented || !(opener.current instanceof HTMLElement) || !opener.current.isConnected) return;
+          if (event.defaultPrevented) return;
           event.preventDefault();
-          opener.current.focus();
+          // The body as opener means nothing held the focus: Safari, on a click, or a page loaded open.
+          const from = opener.current;
+          if (from instanceof HTMLElement && from !== document.body && from.isConnected) from.focus();
+          else focusConnectControl();
         }}>
         <ConnectClaudeBody project={project} />
       </DialogContent>

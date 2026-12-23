@@ -16,6 +16,8 @@ export function useMyOAuthConnections(options: {enabled?: boolean; live?: boolea
     enabled,
     // Offline, a check fails and says so; a paused one would leave the last answer looking checked.
     networkMode: 'always',
+    // 'always' turns this off by default: without it a failed read stays after the network returns.
+    refetchOnReconnect: true,
     ...(live && {refetchOnMount: 'always' as const, refetchOnWindowFocus: 'always' as const}),
     queryFn: async (): Promise<OAuthConnectionRead[]> => {
       const result = await fetchMyConnections();

@@ -2,7 +2,7 @@
  * "Connect my Claude" in the protocol header: where the bar draws it, who gets it, how the address
  * opens it and where the focus goes when it closes.
  */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -167,7 +167,7 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     expect(await openMenu()).toEqual(['5 left', CONNECT, 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
   });
 
-  it('Versions waits for 88rem beside Connect, and keeps 68rem for a member who has no Connect', async () => {
+  it('Versions waits for 88rem beside Connect', async () => {
     await mount();
     expect(connectButton()).toHaveClass('hidden', '@[70rem]/headerbar:inline-flex');
     expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveClass('hidden', '@[88rem]/headerbar:inline-flex');
@@ -285,6 +285,27 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     expect(await screen.findByRole('heading', {name: CONNECT})).toBeInTheDocument();
     await close();
     expect(screen.getByRole('button', {name: 'elsewhere'})).toHaveFocus();
+  });
+
+  // Safari does not focus a button on a mouse click, so the body holds the focus when the dialog opens.
+  it('gives focus to the header button when nothing held it at opening', async () => {
+    await mount();
+    fireEvent.click(screen.getByRole('button', {name: 'elsewhere'}));
+    expect(await screen.findByRole('heading', {name: CONNECT})).toBeInTheDocument();
+    await close();
+    expect(connectButton()).toHaveFocus();
+  });
+
+  it('reads again when the network returns after a failed read', async () => {
+    connections('fail');
+    await mount();
+    await settle();
+    const calls = connections([row()]);
+    onTestFinished(() => onlineManager.setOnline(true));
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    expect(await slot().findByRole('button', {name: 'Connected'})).toBeInTheDocument();
+    expect(calls()).toBe(1);
   });
 
   it('keeps unsaved text while it opens and closes', async () => {
