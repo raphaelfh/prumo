@@ -198,7 +198,6 @@ describe('ProtocolPage: the start box', () => {
     mount({read: empty()});
     await screen.findByRole('heading', {name: 'What do you want to find out?'});
     expect(slot().queryByRole('button', {name: 'Versions'})).toBeNull();
-    expect(slot().queryByRole('button', {name: 'More actions'})).toBeNull();
     expect(slot().queryByRole('button', {name: 'Save'})).toBeNull();
   });
 

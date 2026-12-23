@@ -1,20 +1,33 @@
-import {Copy, Download, History, ListTodo, MoreHorizontal, Save, type LucideIcon} from 'lucide-react';
-import {useRef, useState} from 'react';
+import {Check, Copy, Download, History, ListTodo, MoreHorizontal, Plug, Save, type LucideIcon} from 'lucide-react';
+import {useRef, useState, type ReactNode} from 'react';
+import {useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
+import {ConnectClaudeDialog} from '@/components/protocol/ConnectClaudeDialog';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl, isShown, MORE_BUTTON_ID, VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
+import {
+  CLASH_FIRST_BUTTON_ID,
+  CLASH_NOTICE_ID,
+  CONNECT_BUTTON_ID,
+  focusConnectControl,
+  focusVersionsControl,
+  isShown,
+  MORE_BUTTON_ID,
+  VERSIONS_BUTTON_ID,
+} from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
+import {connectionAccess} from '@/lib/mcp/claudeConnection';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
 import {cn} from '@/lib/utils';
 
@@ -26,15 +39,16 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
  * project name and unsaved edits). Above 48rem the right half of the bar is half the free width.
- * Versions is drawn as a button from 68rem (1,088px), where about 30px stay free beside the view
- * pills; below it Versions is an item of the menu. One more labelled button fits from 88rem. The Save
- * label comes from 52rem for the same reason. On a small phone the view menu takes the missing total's
- * room: below 25rem the total is the first item of the menu, and "Nothing missing" is drawn from 30rem.
- * Copy and Export are in the menu at every width. Tailwind needs the class names written out in full,
- * so these widths are repeated below: change them together.
+ * The missing total, Connect my Claude and Versions are buttons where they fit and items of More
+ * actions below that. Connect has its words from 70rem. Versions joins it from 88rem, or from 68rem
+ * (about 30px free beside the view pills) for a member who has no Connect. The Save label comes from
+ * 52rem. On a small phone the view menu takes the missing total's room: below 25rem the total is in
+ * the menu, and "Nothing missing" is drawn from 30rem. Copy and Export are in the menu at every
+ * width. Tailwind needs the class names written out in full, so these widths are repeated below:
+ * change them together.
  */
 
-/** One action of the bar: a menu item, or a button and a menu item in turn (Versions). */
+/** One action of the bar: a menu item, or a button and a menu item in turn. */
 export interface HeaderAction {
   id: string;
   label: string;
@@ -42,10 +56,30 @@ export interface HeaderAction {
   onSelect: () => void;
 }
 
+/** A button of the bar that becomes an item of More actions where there is no room for it. */
+interface Foldable {
+  action: HeaderAction;
+  buttonId: string;
+  button: ReactNode;
+  /** An item that only informs: muted, and choosing it does nothing. */
+  inert?: boolean;
+}
+
+function LabelledButton({action: {label, icon: Icon, onSelect}, id, className}: {action: HeaderAction; id: string; className: string}) {
+  return (
+    <Button id={id} variant="ghost" size="sm" className={className} onClick={onSelect}>
+      <Icon className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+      {label}
+    </Button>
+  );
+}
+
+const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
+
 /**
- * The page's actions in the top bar slot, and the two dialogs they open. Left to right: what is
- * missing, Versions, the More actions menu (Copy for PROSPERO, Export, and the missing total and
- * Versions where the bar has no room for their buttons), Save while there are unsaved edits.
+ * The page's actions in the top bar slot, and the three dialogs they open. Left to right: what is
+ * missing, Connect my Claude (who can edit), Versions, the More actions menu (what the bar has no
+ * room for, then Copy for PROSPERO and Export), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
   const {can_edit: canEdit, version} = doc.ledger.read;
@@ -58,20 +92,28 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // In the address, so that other places of the page can open it. Only for who can edit.
+  const connectOpen = canEdit && searchParams.get('connect') === 'claude';
+  // Opened from the bar, the focus goes back to it; else to whatever opened it.
+  const [openedHere, setOpenedHere] = useState(false);
+  const setConnectOpen = (open: boolean) =>
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        if (open) next.set('connect', 'claude');
+        else next.delete('connect');
+        return next;
+      },
+      {replace: true},
+    );
+  const connections = useMyOAuthConnections({enabled: canEdit});
+  // What a failed read leaves behind is not claimed: it may no longer be true.
+  const connected = !connections.isError && connections.data !== undefined && connectionAccess(connections.data).kind === 'edit';
   // The menu is portaled out of the bar, so no container query reaches it: whether a control is
   // drawn is read from the page when the menu opens, and the menu offers it only if it is not.
-  const [versionsFolded, setVersionsFolded] = useState(false);
-  const [missingFolded, setMissingFolded] = useState(false);
+  const [folded, setFolded] = useState<string[]>([]);
   const choseMissing = useRef(false);
-  const measureFolded = (open: boolean) => {
-    if (!open) return;
-    const folded = (id: string) => {
-      const control = document.getElementById(id);
-      return !control || !isShown(control);
-    };
-    setVersionsFolded(folded(VERSIONS_BUTTON_ID));
-    setMissingFolded(folded(MISSING_TOTAL_ID));
-  };
 
   /** The text as it is on screen: the loaded document with what is typed on top. */
   const textOnScreen = () =>
@@ -104,15 +146,74 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     else goToFirstError();
   };
 
-  const versions: HeaderAction | null =
-    version === null && starting
-      ? null
-      : {
-          id: 'versions',
-          label: version === null ? t('protocol', 'versionsButton') : fillCopy(t('protocol', 'versionsButtonAt'), {n: version}),
-          icon: History,
-          onSelect: () => setVersionsOpen(true),
-        };
+  const missing: HeaderAction = {
+    id: 'missing',
+    label: total,
+    icon: ListTodo,
+    // As an item it waits for the menu to close: see `onCloseAutoFocus` below.
+    onSelect: goToFirstMissing,
+  };
+  const connect: HeaderAction = {
+    id: 'connect',
+    label: connected ? t('connectedApps', 'claudeConnected') : t('connectedApps', 'claudeButton'),
+    icon: connected ? Check : Plug,
+    onSelect: () => {
+      setOpenedHere(true);
+      setConnectOpen(true);
+    },
+  };
+  const hasVersions = version !== null || !starting;
+  const versions: HeaderAction = {
+    id: 'versions',
+    label: version === null ? t('protocol', 'versionsButton') : fillCopy(t('protocol', 'versionsButtonAt'), {n: version}),
+    icon: History,
+    onSelect: () => setVersionsOpen(true),
+  };
+  const versionsClass = canEdit ? 'hidden @[88rem]/headerbar:inline-flex' : 'hidden @[68rem]/headerbar:inline-flex';
+  // In the order of the bar, which is the order of the menu too.
+  const foldable: Foldable[] = [
+    ...(!starting && left > 0
+      ? [
+          {
+            action: missing,
+            buttonId: MISSING_TOTAL_ID,
+            inert: !canEdit,
+            button: canEdit ? (
+              <Button key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[25rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
+                {total}
+              </Button>
+            ) : (
+              <span key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[25rem]/headerbar:inline">
+                {total}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(canEdit
+      ? [
+          {
+            action: connect,
+            buttonId: CONNECT_BUTTON_ID,
+            button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} className="hidden @[70rem]/headerbar:inline-flex" />,
+          },
+        ]
+      : []),
+    ...(hasVersions
+      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} className={versionsClass} />}]
+      : []),
+  ];
+  const measureFolded = (open: boolean) => {
+    if (!open) return;
+    setFolded(
+      foldable
+        .map(({buttonId}) => buttonId)
+        .filter((id) => {
+          const control = document.getElementById(id);
+          return !control || !isShown(control);
+        }),
+    );
+  };
   const menu: HeaderAction[] = starting
     ? []
     : [
@@ -122,28 +223,19 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
 
   useSetHeaderActions(
     <div className="flex items-center gap-1.5">
-      {!starting &&
-        (left > 0 && canEdit ? (
-          <Button id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[25rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
-            {total}
-          </Button>
-        ) : (
-          <span
-            id={MISSING_TOTAL_ID}
-            className={cn('hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground', left > 0 ? '@[25rem]/headerbar:inline' : '@[30rem]/headerbar:inline')}>
-            {total}
-          </span>
-        ))}
-      {versions && (
-        <Button id={VERSIONS_BUTTON_ID} variant="ghost" size="sm" className="hidden @[68rem]/headerbar:inline-flex" onClick={versions.onSelect}>
-          <History className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-          {versions.label}
-        </Button>
+      {!starting && left === 0 && (
+        <span className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[30rem]/headerbar:inline">{total}</span>
       )}
-      {(menu.length > 0 || versions) && (
-        <DropdownMenu onOpenChange={measureFolded}>
+      {foldable.map(({button}) => button)}
+      <DropdownMenu onOpenChange={measureFolded}>
           <DropdownMenuTrigger asChild>
-            <Button id={MORE_BUTTON_ID} variant="ghost" size="sm" aria-label={t('protocol', 'headerMore')}>
+            {/* On the start box there is no Copy or Export: the button goes once the rest is drawn. */}
+            <Button
+              id={MORE_BUTTON_ID}
+              variant="ghost"
+              size="sm"
+              className={cn(starting && (hasVersions ? '@[88rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
+              aria-label={t('protocol', 'headerMore')}>
               <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -156,43 +248,24 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
               event.preventDefault();
               goToFirstMissing();
             }}>
-            {!starting &&
-              left > 0 &&
-              missingFolded &&
-              (canEdit ? (
+            {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...menu.map((action) => ({action, inert: false}))].map(
+              ({action: {id, label, icon: Icon, onSelect}, inert}) => (
+                // An inert item all the same: a label is skipped by the arrow keys.
                 <DropdownMenuItem
-                  onSelect={() => {
-                    choseMissing.current = true;
+                  key={id}
+                  onSelect={(event) => {
+                    if (inert) event.preventDefault();
+                    else if (id === missing.id) choseMissing.current = true;
+                    else onSelect();
                   }}
-                  className="text-[13px] [@media(pointer:coarse)]:min-h-11">
-                  <ListTodo className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  {total}
+                  className={cn(ITEM, inert && 'text-muted-foreground')}>
+                  <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  {label}
                 </DropdownMenuItem>
-              ) : (
-                // Nothing to go and do, but an item all the same: a label is skipped by the arrow keys.
-                <DropdownMenuItem
-                  onSelect={(event) => event.preventDefault()}
-                  className="text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11">
-                  <ListTodo className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  {total}
-                </DropdownMenuItem>
-              ))}
-            {menu.map(({id, label, icon: Icon, onSelect}) => (
-              <DropdownMenuItem key={id} onSelect={onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
-                <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                {label}
-              </DropdownMenuItem>
-            ))}
-            {/* Where the bar has room for Versions the item is not offered twice. */}
-            {versions && versionsFolded && (
-              <DropdownMenuItem onSelect={versions.onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
-                <History className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                {versions.label}
-              </DropdownMenuItem>
+              ),
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-      )}
       {canEdit && dirty && (
         <Button
           id={SAVE_BUTTON_ID}
@@ -241,6 +314,17 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         }}
       />
       <VersionsDialog doc={doc} open={versionsOpen} onOpenChange={setVersionsOpen} />
+      <ConnectClaudeDialog
+        project={{id: doc.projectId, name: projectName}}
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        onCloseAutoFocus={(event) => {
+          if (!openedHere) return;
+          setOpenedHere(false);
+          event.preventDefault();
+          focusConnectControl();
+        }}
+      />
     </>
   );
 }

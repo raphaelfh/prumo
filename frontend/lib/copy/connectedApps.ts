@@ -25,6 +25,8 @@ export const connectedApps = {
     revokeCancel: 'Cancel',
     revokeFailed: "Couldn't revoke this app. Try again.",
     revoked: 'App revoked',
+    claudeButton: 'Connect my Claude',
+    claudeConnected: 'Connected',
     claudeTitle: 'Connect my Claude',
     claudeDescription: 'Use your own Claude account to read this protocol and help you write it.',
     claudeStepAdd: 'Add prumo in Claude',

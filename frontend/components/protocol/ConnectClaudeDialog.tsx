@@ -6,7 +6,7 @@
  * lose protocol text that is not saved.
  */
 import {Check, ChevronRight, Info} from 'lucide-react';
-import {useState, type ReactNode} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -239,9 +239,23 @@ interface ConnectClaudeDialogProps {
 }
 
 export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFocus}: ConnectClaudeDialogProps) {
+  // The dialog has no trigger of its own, so it remembers what held the focus: a caller that
+  // names no other place (by preventing the default) gets the focus back there.
+  const opener = useRef<Element | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md" onOpenAutoFocus={focusDialog} onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        size="md"
+        onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement;
+          focusDialog(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || !(opener.current instanceof HTMLElement) || !opener.current.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}>
         <ConnectClaudeBody project={project} />
       </DialogContent>
     </Dialog>
