@@ -5,6 +5,8 @@ recording fake or a raising stub."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import gc
 import json
 from typing import Any
 from uuid import uuid4
@@ -164,6 +166,8 @@ async def test_a_sink_failure_on_a_successful_call_is_raised() -> None:
         await _call(llm)
 
     assert raised.value.__cause__ is sink_error
+    # The answer was paid for: whoever records the failure can still say how much.
+    assert failed_usage(raised.value) == LlmUsage(10, 4, ["req-a", "req-b"])
 
 
 async def test_a_sink_failure_on_a_failing_call_keeps_the_model_error_primary() -> None:
@@ -392,3 +396,70 @@ async def test_a_stuck_row_of_an_answered_call_is_given_up_after_a_cancel(
     assert task.cancelled()
     (event,) = [e for e in logs if e["event"] == "usage_ledger_write_failed"]
     assert event["error_type"] == "TimeoutError"
+
+
+class _ClosingSink(_StuckSink):
+    """A stuck write whose clean-up takes a moment and then fails, like a
+    connection being closed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.closed = False
+
+    async def record(self, *_args: Any, **_kwargs: Any) -> None:
+        try:
+            await super().record()
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.01)
+            self.closed = True
+            raise RuntimeError("connection lost") from None
+
+
+async def test_a_given_up_write_is_closed_before_the_call_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The caller disposes the engine next: the write must be off its connection."""
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
+    unhandled: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: unhandled.append(ctx))
+    llm, sink = _HangingLlm(), _ClosingSink()
+    task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
+
+    async with asyncio.timeout(5):
+        await llm.calling.wait()
+        task.cancel()
+        await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert sink.closed
+    gc.collect()
+    assert unhandled == []  # asyncio would log the error with its text
+
+
+class _DeafSink(_StuckSink):
+    """A write that ignores its cancel until ``release`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = asyncio.Event()
+
+    async def record(self, *_args: Any, **_kwargs: Any) -> None:
+        self.writing.set()
+        while not self.release.is_set():
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.release.wait()
+
+
+async def test_the_wait_for_a_given_up_write_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_CANCEL_SECONDS", 0.05)
+    llm, sink = _HangingLlm(), _DeafSink()
+    task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
+
+    async with asyncio.timeout(5):
+        await llm.calling.wait()
+        task.cancel()
+        await asyncio.wait([task])
+
+    assert task.cancelled()
+    sink.release.set()

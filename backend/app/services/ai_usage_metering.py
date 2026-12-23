@@ -5,9 +5,10 @@ is classified by its prompt name through the one map
 (``app.llm.pass_kinds.PASS_KIND_BY_PROMPT``) and recorded once — ``ok`` with
 the usage it returned, or ``failed`` with the usage the adapter attached to
 the exception (zero when none) before the exception propagates. A cancelled
-call is a failed one. Each row is written once, and a cancel never cuts that
-write short: a cancelled caller waits ``LEDGER_GRACE_SECONDS`` for it, and its
-``CancelledError`` carries the usage. The context (project, owner, run, attempt,
+call is a failed one. Each row is written once, and one cancel does not cut
+that write short: a cancelled caller waits ``LEDGER_GRACE_SECONDS`` for it, and
+its ``CancelledError`` carries the usage. A write that takes longer, or that a
+further cancel meets, is given up, and the row with it. The context (project, owner, run, attempt,
 engine, key scope) is read per call, never captured at wrap time: the run and
 the frozen engine settle after the wrap.
 
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -57,6 +59,8 @@ Outcome = Literal["ok", "failed"]
 
 #: How long a cancelled call waits for its ledger row before giving it up.
 LEDGER_GRACE_SECONDS = 10
+#: How long a given-up ledger write may take to let go of its connection.
+LEDGER_CANCEL_SECONDS = 1
 
 
 @dataclass(frozen=True)
@@ -163,6 +167,18 @@ def _log_lost_row(ctx: UsageContext, kind: PassKind, error: Exception) -> None:
     )
 
 
+async def _give_up(write: asyncio.Future[None]) -> None:
+    """Cancel ``write`` and wait a moment, so it is off its connection before the
+    caller disposes the engine. Only a cancelled call gives a write up, so a
+    cancel that arrives here changes nothing.
+    """
+    # Its error is read here, or asyncio would log it with its text.
+    write.add_done_callback(lambda done: done.cancelled() or done.exception())
+    write.cancel()
+    with suppress(asyncio.CancelledError):
+        await asyncio.wait([write], timeout=LEDGER_CANCEL_SECONDS)
+
+
 async def _write_once(
     record: Coroutine[Any, Any, None],
     ctx: UsageContext,
@@ -171,7 +187,7 @@ async def _write_once(
     *,
     cancelled: bool,
 ) -> None:
-    """Run one ledger write to its end, however the caller is cancelled.
+    """Run one ledger write to its end, or give it up after a cancel (module docstring).
 
     A sink error is raised to the caller, unless a cancel arrived during the
     write: then it is logged and the ``CancelledError``, with the call's usage,
@@ -191,7 +207,8 @@ async def _write_once(
                 _log_lost_row(ctx, kind, sink_error)
             raise
     finally:
-        write.cancel()  # given up; nothing to do on one that finished
+        if not write.done():
+            await _give_up(write)
 
 
 def metered(
@@ -265,9 +282,11 @@ def metered(
                 cancelled=False,
             )
         except Exception as sink_error:
-            raise UsageLedgerWriteError(
+            lost = UsageLedgerWriteError(
                 f"usage ledger write failed for a {kind} call: {type(sink_error).__name__}"
-            ) from sink_error
+            )
+            attach_failed_usage(lost, usage)
+            raise lost from sink_error
         return output, usage
 
     return call
