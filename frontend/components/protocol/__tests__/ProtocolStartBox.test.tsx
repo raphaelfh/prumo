@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
-const WAIT = /This can take up to 5 minutes. You can leave this page: the draft goes on, and what you fill in yourself stays./;
+const WAIT = /This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays./;
 const KEEPS = 'Your text is kept. You can start over.';
 
 const HINT = /^Write a question, an idea, or paste your protocol./;

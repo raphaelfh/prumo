@@ -27,7 +27,7 @@ export const protocolStart = {
     draftRunning: 'Drafting your protocol.',
     draftRunningBy: '{{name}} started a draft.',
     draftRunningByColleague: 'A colleague started a draft.',
-    draftRunningRest: 'This can take up to 5 minutes. You can leave this page: the draft goes on, and what you fill in yourself stays.',
+    draftRunningRest: 'This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays.',
     draftTextKept: 'Your text is kept.',
     draftCheckFailed: 'Could not check for a running draft. Your text is kept.',
     draftCheckAgain: 'Check again',

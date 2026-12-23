@@ -610,7 +610,7 @@ export const useReturnedDraft = (projectId: string): string                   //
 | Nothing typed, or only blanks | on "Draft my protocol", "Write something first." on the field, focus on it, no request |
 | Over 60,000 | "The draft takes up to 60,000 characters. You have {{n}}. Nothing was cut." and the draft button off |
 | `engine_problem` | instead of the draft button: "Drafting needs an AI engine.", for `ENGINE_RETIRED` "The AI engine of this project is no longer available.", for `LLM_ENDPOINT_UNAVAILABLE` "Your AI connection cannot be used."; then a link "Set one up" (`/settings?tab=integrations`), a button "Connect Claude" that adds `connect=claude` to the current search params and keeps the others (R15), and "or fill it in yourself." |
-| Running, mine | the text area gives way to "Drafting your protocol. This can take up to 5 minutes. You can leave this page: the draft goes on, and what you fill in yourself stays." Focus moves to this line; "Fill it in myself" stays and opens an empty document |
+| Running, mine | the text area gives way to "Drafting your protocol. This can take a few minutes, at most about 10. You can leave this page: the draft goes on, and what you fill in yourself stays." Focus moves to this line; "Fill it in myself" stays and opens an empty document |
 | Running, a colleague's | "{{name}} started a draft." and the same last two sentences; text I typed stays in the store |
 | POST answers 409 | any 409: the state is read again and shows the running or the engine row; the text is kept |
 | 429 | "Too many requests. Wait a minute and try again." |

@@ -20,7 +20,7 @@ import {server} from '@/test/mocks/server';
 import {box, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
 
 const TEXT = 'Do statins help?';
-const WAIT = /This can take up to 5 minutes./;
+const WAIT = /This can take a few minutes, at most about 10./;
 const NOT_STARTED = 'Could not start the draft. Your text is kept.';
 const TOOK_LONG = 'The AI took too long. Your text is kept. You can start over.';
 const SOMEONE = 'Someone started this protocol while you were writing. Your text is kept.';
