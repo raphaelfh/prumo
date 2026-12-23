@@ -12,6 +12,7 @@ export const protocolBoard = {
     moveMenuInclude: 'Move to, still under Include',
     moveMenuExclude: 'Move to, still under Exclude',
     moved: 'Moved “{{text}}” to {{label}}',
+    inTwo: '“{{text}}” is now in {{labels}}.',
     movedBack: 'Moved “{{text}}” back to {{label}}',
     undo: 'Undo',
     alreadyThere: '“{{text}}” is already in {{label}}. Nothing was moved.',

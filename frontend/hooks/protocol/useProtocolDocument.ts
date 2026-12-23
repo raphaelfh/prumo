@@ -16,7 +16,7 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {adopt, editsIn, keep, needsNewBase, newLedger, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
+import {adopt, editsIn, keep, needsNewBase, newLedger, nowInTwo, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
 import {protocolResolver} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
@@ -191,9 +191,15 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     const read = await fetchFresh();
     if (!read) return false;
     const rebased = rebase(latest.current, edits(), read, {asked});
+    const shown = structuredClone(form.getValues());
     form.reset(rebased.values);
     commit(rebased.ledger);
     tellPutBack(rebased.putBack, read.labels);
+    // A list of theirs taken can leave a criterion both where it was and where it was moved to.
+    for (const {text, keys} of nowInTwo(shown, rebased.values)) {
+      const labels = keys.map((key) => fieldLabel(key, read.labels)).join(' and ');
+      toast.info(fillCopy(t('protocolBoard', 'inTwo'), {text, labels}));
+    }
     return true;
   };
 

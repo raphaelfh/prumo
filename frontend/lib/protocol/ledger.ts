@@ -150,6 +150,18 @@ function bringHome(survivors: Edits, shown: ProtocolDocument, read: ProtocolRead
   return {edited: home, putBack};
 }
 
+/** The criteria that stand in two lists of their side in `after` and did not in `before`. */
+export function nowInTwo(before: ProtocolDocument, after: ProtocolDocument): {text: string; keys: ProtocolFieldKey[]}[] {
+  const items = (document: ProtocolDocument, key: ProtocolFieldKey) => listItems(readValue(document, key) as string[]);
+  return SIDES.flatMap((lists) =>
+    [...new Set(lists.flatMap((list) => items(after, list)))].flatMap((text) => {
+      const keys = lists.filter((list) => items(after, list).includes(text));
+      const twiceBefore = lists.filter((list) => items(before, list).includes(text)).length > 1;
+      return keys.length > 1 && !twiceBefore ? [{text, keys}] : [];
+    }),
+  );
+}
+
 function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: Change) {
   const waiting = new Set(ledger.clashes.map((clash) => clash.key as ProtocolFieldKey));
   const survivors: Edits = {};

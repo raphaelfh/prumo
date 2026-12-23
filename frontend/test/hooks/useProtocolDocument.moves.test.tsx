@@ -85,7 +85,9 @@ describe('a move', () => {
     move(h, POP, 1, 'outcomes');
     h.fake.externalWrite({[POP]: ['Adults', 'Stroke', 'Men']});
     await save(h);
+    vi.mocked(toast.info).mockClear();
     await loadLatest(h);
+    expect(vi.mocked(toast.info).mock.calls).toEqual([['“Stroke” is now in population: Include and outcomes: Include.']]);
     expect(inForm(h, POP)).toEqual(['Adults', 'Stroke', 'Men']);
     expect(inForm(h, OUT)).toEqual(['AUROC', 'Stroke']);
     await save(h);
