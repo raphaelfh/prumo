@@ -40,7 +40,7 @@ from typing import Any, Literal, get_args, get_origin
 from pydantic import BaseModel
 
 from app.llm import entailment, verify
-from app.llm.extractor import LlmUsage
+from app.llm.extractor import CallOptions, LlmUsage
 from app.llm.prompts import entry_identification, screening_title_abstract
 
 #: The field-level answer for a field the script does not name.
@@ -96,6 +96,7 @@ class Call:
     user_prompt: str
     output_model: type[BaseModel]
     model: Any
+    options: CallOptions | None = None
 
     @property
     def field_names(self) -> list[str]:
@@ -135,8 +136,11 @@ class RecordedLlm:
         validators: Sequence[Callable[..., Any]] = (),  # noqa: ARG002 - pydantic-ai only
         output_retries: int = 0,  # noqa: ARG002 - pydantic-ai only
         usage_limits: Any = None,  # noqa: ARG002 - pydantic-ai only
+        options: CallOptions | None = None,
     ) -> tuple[Any, LlmUsage]:
-        call = Call(prompt_name, prompt_version, system_prompt, user_prompt, output_model, model)
+        call = Call(
+            prompt_name, prompt_version, system_prompt, user_prompt, output_model, model, options
+        )
         self.calls.append(call)
         if self.during is not None:
             await self.during(call)

@@ -4,15 +4,28 @@ recording fake or a raising stub."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import BaseModel
+from pydantic_ai import ModelResponse, ModelRetry, TextPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.usage import RequestUsage
 from structlog.testing import capture_logs
 
 from app.llm import entailment, verify
-from app.llm.extractor import LlmUsage, UsageLedgerWriteError, attach_failed_usage
+from app.llm.extractor import (
+    CallOptions,
+    LlmUsage,
+    UsageLedgerWriteError,
+    attach_failed_usage,
+    extract_structured,
+)
 from app.llm.prompts import section_extraction
+from app.services import ai_usage_metering
 from app.services.ai_usage_metering import UsageContext, metered
 from tests.fakes.usage_sink import RecordingUsageSink
 
@@ -170,3 +183,123 @@ async def test_a_sink_failure_on_a_failing_call_keeps_the_model_error_primary() 
     assert event["run_id"] == str(run_id)
     assert event["attempt_id"] == str(attempt_id)
     assert event["error_type"] == "RuntimeError"
+
+
+async def test_metered_forwards_the_options() -> None:
+    seen: list[Any] = []
+
+    async def llm(**kwargs: Any) -> tuple[str, LlmUsage]:
+        seen.append(kwargs["options"])
+        return "output", LlmUsage()
+
+    options = CallOptions(max_output_tokens=20_000, timeout_seconds=240, private=True)
+    call = metered(llm, RecordingUsageSink(), _ctx)
+    await _call(call)
+    await call(
+        output_model=object,
+        system_prompt="sys",
+        user_prompt="user",
+        model=None,
+        prompt_name=section_extraction.NAME,
+        prompt_version="v-1",
+        options=options,
+    )
+
+    assert seen == [None, options]
+
+
+class _Answer(BaseModel):
+    answer: str
+
+
+def _refuse(_output: _Answer) -> _Answer:
+    raise ModelRetry("try again")
+
+
+async def test_a_call_under_a_timeout_writes_one_failed_ledger_entry() -> None:
+    counter = {"n": 0}
+
+    async def respond(messages, info: AgentInfo) -> ModelResponse:  # noqa: ARG001
+        counter["n"] += 1
+        if counter["n"] > 1:
+            await asyncio.Event().wait()
+        return ModelResponse(
+            parts=[TextPart(json.dumps({"answer": "42"}))],
+            usage=RequestUsage(input_tokens=100, output_tokens=7),
+            provider_response_id="resp-1",
+        )
+
+    sink = RecordingUsageSink()
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.5):
+            await metered(extract_structured, sink, _ctx)(
+                output_model=_Answer,
+                system_prompt="sys",
+                user_prompt="user",
+                model=FunctionModel(respond),
+                prompt_name=section_extraction.NAME,
+                prompt_version="v-1",
+                validators=[_refuse],
+            )
+
+    assert [(e.outcome, e.usage) for e in sink.entries] == [
+        ("failed", LlmUsage(100, 7, ["resp-1"]))
+    ]
+
+
+class _StuckSink:
+    """A ledger write that never returns; ``writing`` is set when it starts."""
+
+    def __init__(self) -> None:
+        self.writing = asyncio.Event()
+
+    async def record(self, *_args: Any, **_kwargs: Any) -> None:
+        self.writing.set()
+        await asyncio.Event().wait()
+
+
+class _HangingLlm:
+    """A model call that never answers; ``calling`` is set when it starts."""
+
+    def __init__(self) -> None:
+        self.calling = asyncio.Event()
+
+    async def __call__(self, **_kwargs: Any) -> tuple[str, LlmUsage]:
+        self.calling.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+
+async def test_a_slow_ledger_does_not_hold_a_cancelled_call_for_ever(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
+    llm = _HangingLlm()
+    task = asyncio.create_task(_call(metered(llm, _StuckSink(), _ctx)))
+
+    with capture_logs() as logs:
+        async with asyncio.timeout(5):
+            await llm.calling.wait()
+            task.cancel()
+            await asyncio.wait([task])
+
+    assert task.cancelled()
+    (event,) = [e for e in logs if e["event"] == "usage_ledger_write_failed"]
+    assert event["error_type"] == "TimeoutError"
+
+
+async def test_a_cancellation_is_never_swallowed() -> None:
+    """A second cancel, arriving while the ledger row of the first is being
+    written, still ends the call as cancelled."""
+    llm, sink = _HangingLlm(), _StuckSink()
+    task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
+
+    async with asyncio.timeout(5):
+        await llm.calling.wait()
+        task.cancel()
+        await sink.writing.wait()
+        task.cancel()
+        await asyncio.wait([task])
+
+    assert task.cancelled()

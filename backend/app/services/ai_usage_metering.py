@@ -4,9 +4,10 @@
 is classified by its prompt name through the one map
 (``app.llm.pass_kinds.PASS_KIND_BY_PROMPT``) and recorded once — ``ok`` with
 the usage it returned, or ``failed`` with the usage the adapter attached to
-the exception (zero when none) before the exception propagates. The context
-(project, owner, run, attempt, engine, key scope) is read per call, never
-captured at wrap time: the run and the frozen engine settle after the wrap.
+the exception (zero when none) before the exception propagates. A cancelled
+call is a failed one; its row gets ``LEDGER_GRACE_SECONDS`` to be written. The
+context (project, owner, run, attempt, engine, key scope) is read per call,
+never captured at wrap time: the run and the frozen engine settle after the wrap.
 
 A ledger write failure is surfaced, never swallowed: on an answered call it
 is raised as :class:`~app.llm.extractor.UsageLedgerWriteError` (the output is
@@ -22,6 +23,7 @@ builder; tests inject a recording fake.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
@@ -35,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.logging import get_logger
 from app.llm.extractor import (
     OUTPUT_RETRIES_DEFAULT,
+    CallOptions,
     LlmUsage,
     OutputT,
     StructuredCall,
@@ -48,6 +51,9 @@ from app.repositories.ai_usage_ledger_repository import AiUsageLedgerRepository
 logger = get_logger(__name__)
 
 Outcome = Literal["ok", "failed"]
+
+#: How long a cancelled call waits for its ledger row before giving it up.
+LEDGER_GRACE_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -160,6 +166,7 @@ def metered(
         validators: Sequence[Callable[..., Any]] = (),
         output_retries: int = OUTPUT_RETRIES_DEFAULT,
         usage_limits: UsageLimits | None = None,
+        options: CallOptions | None = None,
     ) -> tuple[OutputT, LlmUsage]:
         kind = PASS_KIND_BY_PROMPT[prompt_name]
         try:
@@ -173,17 +180,21 @@ def metered(
                 validators=validators,
                 output_retries=output_retries,
                 usage_limits=usage_limits,
+                options=options,
             )
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             ctx = context()
+            # A cancelled caller is waiting to stop: the write is bounded then.
+            grace = LEDGER_GRACE_SECONDS if isinstance(exc, asyncio.CancelledError) else None
             try:
-                await sink.record(
-                    ctx,
-                    pass_kind=kind,
-                    prompt_version=prompt_version,
-                    usage=failed_usage(exc),
-                    outcome="failed",
-                )
+                async with asyncio.timeout(grace):
+                    await sink.record(
+                        ctx,
+                        pass_kind=kind,
+                        prompt_version=prompt_version,
+                        usage=failed_usage(exc),
+                        outcome="failed",
+                    )
             except Exception as sink_error:
                 logger.error(
                     "usage_ledger_write_failed",

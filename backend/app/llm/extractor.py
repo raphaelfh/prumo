@@ -15,9 +15,13 @@ host's probed one — into the model profile's
 Callers should catch ``pydantic_ai.exceptions.AgentRunError`` — it covers
 both ``UnexpectedModelBehavior`` (reask budget exhausted) and
 ``UsageLimitExceeded`` (request ceiling hit). Either carries the usage the
-call consumed before raising (:func:`failed_usage`)."""
+call consumed before raising (:func:`failed_usage`), and so does the
+``CancelledError`` of a cancelled call; under ``asyncio.timeout`` it is the
+``TimeoutError``'s ``__cause__``."""
 
+import asyncio
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypeVar
 
@@ -25,6 +29,8 @@ import logfire
 from pydantic import BaseModel
 from pydantic_ai import Agent, ModelMessage, ModelResponse, UsageLimits, capture_run_messages
 from pydantic_ai.models import Model
+from pydantic_ai.models.instrumented import InstrumentationSettings
+from pydantic_ai.settings import ModelSettings
 
 from app.core.config import settings
 
@@ -105,6 +111,15 @@ def _usage_of(messages: Sequence[ModelMessage]) -> LlmUsage:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class CallOptions:
+    """What one call changes from the defaults; an unset field changes nothing."""
+
+    max_output_tokens: int | None = None  # None: the provider's default
+    timeout_seconds: float | None = None  # None: settings.LLM_TIMEOUT_SECONDS
+    private: bool = False  # no prompt, reply or error text in any span
+
+
 class StructuredCall(Protocol):
     """The typed LLM call as a seam.
 
@@ -127,6 +142,7 @@ class StructuredCall(Protocol):
         validators: Sequence[Callable[..., Any]] = (),
         output_retries: int = ...,
         usage_limits: UsageLimits | None = None,
+        options: CallOptions | None = None,
     ) -> tuple[OutputT, LlmUsage]: ...
 
 
@@ -141,31 +157,45 @@ async def extract_structured(
     validators: Sequence[Callable[..., Any]] = (),
     output_retries: int = OUTPUT_RETRIES_DEFAULT,
     usage_limits: UsageLimits | None = None,
+    options: CallOptions | None = None,
 ) -> tuple[OutputT, LlmUsage]:
+    options = options or CallOptions()
+    model_settings: ModelSettings = {
+        "temperature": LLM_TEMPERATURE,
+        "timeout": settings.LLM_TIMEOUT_SECONDS,
+    }
+    if options.timeout_seconds is not None:
+        model_settings["timeout"] = options.timeout_seconds
+    if options.max_output_tokens is not None:
+        model_settings["max_tokens"] = options.max_output_tokens
     agent: Agent[None, OutputT] = Agent(
         model,
         output_type=output_model,
         instructions=system_prompt,
         retries={"output": output_retries},
-        model_settings={
-            "temperature": LLM_TEMPERATURE,
-            "timeout": settings.LLM_TIMEOUT_SECONDS,
-        },
+        model_settings=model_settings,
     )
     for validator in validators:
         agent.output_validator(validator)
-    with (
-        logfire.span(
+    span: AbstractContextManager[object]
+    if options.private:
+        # The agent's own spans keep their shape without any content. The span
+        # below is left out: it records the raised exception with its cause
+        # chain, which can quote the prompt or the reply.
+        agent.instrument = InstrumentationSettings(include_content=False)
+        span = nullcontext()
+    else:
+        span = logfire.span(
             "llm_extraction",
             **{"prompt.name": prompt_name, "prompt.version": prompt_version},
-        ),
-        capture_run_messages() as messages,
-    ):
+        )
+    with span, capture_run_messages() as messages:
         try:
             result = await agent.run(user_prompt, usage_limits=usage_limits or DEFAULT_USAGE_LIMITS)
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             # Every attempt the provider answered before the raise (reask
-            # budget, request ceiling) is billed: metering records it.
+            # budget, request ceiling, cancellation) is billed: metering
+            # records it.
             attach_failed_usage(exc, _usage_of(messages))
             raise
     return result.output, LlmUsage(
