@@ -26,7 +26,7 @@ function LocationProbe() {
   return <output data-testid="url">{`${location.pathname}${location.search}`}</output>;
 }
 
-function renderSidebar(projectId: string | null, path = '/') {
+function renderSidebar(projectId: string | null, path = '/', activeTab = 'articles') {
   return render(
     <TooltipProvider>
       <MemoryRouter initialEntries={[path]}>
@@ -36,7 +36,7 @@ function renderSidebar(projectId: string | null, path = '/') {
               path="*"
               element={
                 <>
-                  <ProjectSidebar projectId={projectId} activeTab="articles" projectName="Alpha" />
+                  <ProjectSidebar projectId={projectId} activeTab={activeTab} projectName="Alpha" />
                   <LocationProbe />
                 </>
               }
@@ -90,6 +90,31 @@ describe('ProjectSidebar', () => {
     const group = screen.getByRole('group', {name: 'navPlanning'});
     expect(within(group).getByRole('button', {name: 'navProtocol'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'navPlanning'})).toBeNull();
+  });
+
+  it('the group label is text, not an item: no icon and none of an item\'s classes', () => {
+    renderSidebar('p1', '/projects/p1?tab=protocol');
+
+    const label = within(screen.getByRole('group', {name: 'navPlanning'})).getByText('navPlanning');
+    expect(label.parentElement!.querySelector('svg')).toBeNull();
+    expect(label).toHaveClass('text-[11px]');
+    expect(label).not.toHaveClass('text-[13px]');
+  });
+
+  it('the resize handle controls an element that exists', () => {
+    renderSidebar('p1', '/projects/p1');
+
+    const target = document.getElementById(screen.getByRole('separator').getAttribute('aria-controls')!);
+    expect(target).toBe(screen.getByRole('complementary'));
+  });
+
+  it('the board entry opens the board and is the current one there', async () => {
+    renderSidebar('p1', '/projects/p1?tab=protocol', 'protocol');
+    expect(screen.getByRole('button', {name: 'navProtocol'})).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('button', {name: 'navCriteriaBoard'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=protocol&protocolTab=board');
+    expect(screen.getByRole('button', {name: 'navCriteriaBoard'})).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', {name: 'navProtocol'})).not.toHaveAttribute('aria-current');
   });
 
   it('navigates a workspace destination by writing the URL', async () => {

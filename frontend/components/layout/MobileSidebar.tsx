@@ -30,8 +30,8 @@ interface MobileSidebarProps {
 
 export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange, projectId, activeTab, projectName}) => {
   const navigate = useGuardedNavigate();
-  const {pathname} = useLocation();
-  const groups = deriveSidebarNav({projectId, activeTab, pathname});
+  const {pathname, search} = useLocation();
+  const groups = deriveSidebarNav({projectId, activeTab, pathname, search});
 
   // The drawer closes when the navigation runs, not when it is asked for: a
   // question about unsaved edits leaves it open, with focus on the item.
@@ -86,7 +86,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                     );
                   };
                   return isNestEntry(item) ? (
-                    <SidebarNavNest key={item.id} label={item.label} icon={item.icon} rowClassName="h-9">
+                    <SidebarNavNest key={item.id} label={item.label}>
                       {item.children.map(renderItem)}
                     </SidebarNavNest>
                   ) : (

@@ -32,6 +32,7 @@ import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {protocolFields} from './protocolFields';
 import {protocolStart} from './protocolStart';
+import {protocolBoard} from './protocolBoard';
 import {external} from './external';
 import {reporting} from './reporting';
 import {studies} from './studies';
@@ -79,6 +80,7 @@ const copy = {
     protocol,
     protocolFields,
     protocolStart,
+    protocolBoard,
     external,
     reporting,
     studies,

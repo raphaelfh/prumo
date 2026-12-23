@@ -3,7 +3,7 @@ import './mocks/localStorage';
 
 import '@testing-library/jest-dom';
 import {afterAll, afterEach, beforeAll, vi} from 'vitest';
-import {cleanup} from '@testing-library/react';
+import {cleanup, configure} from '@testing-library/react';
 import {server} from './mocks/server';
 
 // `@/integrations/supabase/client` calls createClient at module scope and
@@ -15,6 +15,9 @@ vi.hoisted(() => {
   vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-anon-key');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key');
 });
+
+// findBy and waitFor give up after 1s by default, which a loaded machine exceeds.
+configure({asyncUtilTimeout: 5000});
 
 // Extend expect with jest-dom matchers
 

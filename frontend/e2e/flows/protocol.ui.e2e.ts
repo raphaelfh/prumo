@@ -502,11 +502,12 @@ test.describe("Protocol page", () => {
     await expectNoSidewaysScroll(page, "document");
     expect(await smallTargets(page, surface), "document targets").toEqual([]);
 
-    // The bar: the total and Save stay, the rest sit in the menu.
-    await expect(page.getByRole("button", { name: /^\d+ left$/ })).toBeVisible();
+    // The bar: Save stays; below 400px the missing total is the first item of the menu, with the rest.
+    await expect(page.getByRole("button", { name: /^\d+ left$/ })).toBeHidden();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Versions/ })).toBeHidden();
     await page.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("menuitem").first()).toHaveText(/^\d+ left$/);
     for (const name of ["Copy for PROSPERO", "Export .md", /^Versions/]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }

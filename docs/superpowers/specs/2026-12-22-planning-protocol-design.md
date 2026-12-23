@@ -69,6 +69,8 @@ what extraction or screening prompts contain.
 
 ## 4. What exists today
 
+This is the state before the slices `versions` and `document`; the files and routes named here were replaced by them.
+
 - `ProjectProtocol.tsx` has six tabs: Overview, Eligibility, Searches, Methods,
   Timeline, Team & admin. **Two separate saves** live on it: `PicotsPane` saves
   the PICOTS slots, eligibility and study design through
@@ -288,7 +290,9 @@ a version.
 | Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
 
 On a phone the header folds Copy, Export, Versions and Connect into one menu;
-Save and the missing total stay.
+Save stays. The missing total stays too, also when it is above zero: the bar
+draws it, and below 400px it is the first item of that menu. "Nothing missing"
+is drawn from 480px.
 
 ## 7. Rules for the build
 

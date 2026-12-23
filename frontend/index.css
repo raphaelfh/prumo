@@ -107,6 +107,11 @@
   --color-reviewer-4: hsl(var(--reviewer-4));
   --color-reviewer-5: hsl(var(--reviewer-5));
 
+  --color-pico-population: hsl(var(--pico-population));
+  --color-pico-index: hsl(var(--pico-index));
+  --color-pico-comparator: hsl(var(--pico-comparator));
+  --color-pico-outcomes: hsl(var(--pico-outcomes));
+
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
 
@@ -222,6 +227,14 @@
     --reviewer-4: 90 55% 38%;    /* olive   */
     --reviewer-5: 350 89% 60%;   /* rose    */
 
+    /* PICO elements — only the letter chip of ElementLabel, always beside the
+       element's name; the letter sits on its own 10% fill. Hues stay off
+       success, destructive, warning, info and AI. */
+    --pico-population: 231 59% 48%; /* indigo */
+    --pico-index: 175 82% 24%;      /* teal */
+    --pico-comparator: 317 62% 39%; /* magenta */
+    --pico-outcomes: 58 82% 22%;    /* olive */
+
     /* Shadows — soft elevation tokens. `card` for static surfaces,
        `popover` for floating menus / dropdowns. Defined as full
        box-shadow values (not HSL), consumed via Tailwind's
@@ -304,6 +317,11 @@
     --reviewer-3: 305 72% 68%;   /* magenta */
     --reviewer-4: 90 52% 58%;    /* olive   */
     --reviewer-5: 350 89% 70%;   /* rose    */
+
+    --pico-population: 229 100% 81%;/* indigo */
+    --pico-index: 174 58% 60%;      /* teal */
+    --pico-comparator: 318 77% 78%; /* magenta */
+    --pico-outcomes: 58 56% 61%;    /* olive */
 
     /* Shadows — higher alpha because dark backgrounds swallow low-alpha
        shadows. */

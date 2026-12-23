@@ -52,7 +52,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
                 {projectName || t('layout', 'defaultProjectName')}
               </h2>
             </div>
-            <ChevronDown className="h-3 w-3 text-muted-foreground/50" />
+            <ChevronDown className="h-3 w-3 text-muted-foreground" />
             <KbdBadge keys={['G', 'S']} variant="sequence" className="ml-1" />
           </button>
         </DropdownMenuTrigger>

@@ -2,8 +2,9 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 
+import {CRITERIA_COLUMNS, moveCriterion, type ColumnId} from './criteria';
 import {applyEdits, readValue, sameValue, type Edits, type FieldValue, type ProtocolFieldKey, type ProtocolRead} from './fields';
-import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle, type Ledger} from './ledger';
+import {adopt, editsIn, keep, needsNewBase, newLedger, rebase, refuse, saveBody, settle, type Ledger} from './ledger';
 
 /**
  * The ledger against a port of the server's merge, for every kind of field, under random sequences
@@ -41,6 +42,23 @@ const canon = (key: string, value: FieldValue): FieldValue => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const at = (tree: unknown, key: string): unknown =>
   key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], tree);
+
+/** `_merge` of the backend: what a save writes, and what it refuses. */
+function merge(body: ReturnType<typeof saveBody>, keys: readonly string[], snapshots: Map<number, Flat>, live: Flat) {
+  const base = snapshots.get(body.base_version) as Flat;
+  const kept = Object.fromEntries((body.keep ?? []).map((entry) => [entry.key, canon(entry.key, entry.current)]));
+  const writes: Flat = {};
+  const clashes: {key: string; current: FieldValue}[] = [];
+  for (const key of keys) {
+    const raw = at(body.fields, key) as FieldValue | undefined;
+    if (raw === undefined) continue;
+    const value = canon(key, raw);
+    if (same(value, base[key]) || same(value, live[key])) continue;
+    if (same(live[key], base[key]) || (key in kept && same(kept[key], live[key]))) writes[key] = value;
+    else clashes.push({key, current: live[key]});
+  }
+  return {writes, clashes};
+}
 
 function random(seed: number) {
   let state = seed;
@@ -104,13 +122,11 @@ function run(seed: number): {bad: string[]; log: string[]} {
       }
     }
   };
-  const chosen = () => ledger.kept.map((entry) => entry.key as ProtocolFieldKey);
   /** Keep mine / Save: the hook's `transmit`. */
   const transmit = () => {
     let sent = edits();
     if (ledger.clashes.length > 0 || Object.keys(sent).length === 0) return;
-    const needsNewBase = chosen().some((key) => key in sent && sameValue(sent[key] as FieldValue, readValue(ledger.read.document, key), key));
-    if (needsNewBase) {
+    if (needsNewBase(ledger, form, sent)) {
       const fresh = read();
       cache = fresh;
       const rebased = rebase(ledger, edits(), fresh);
@@ -177,21 +193,11 @@ function run(seed: number): {bad: string[]; log: string[]} {
           flight.result = {read: read()};
         }
       } else {
-        const base = snapshots.get(flight.body.base_version) as Flat;
-        const kept = Object.fromEntries((flight.body.keep ?? []).map((entry) => [entry.key, canon(entry.key, entry.current)]));
-        const writes: Flat = {};
-        const clashes: {key: string; current: FieldValue}[] = [];
-        for (const key of KEYS) {
-          const raw = at(flight.body.fields, key) as FieldValue | undefined;
-          if (raw === undefined) continue;
-          const value = canon(key, raw);
-          if (same(value, base[key]) || same(value, live[key])) continue;
-          if (same(live[key], base[key]) || (key in kept && same(kept[key], live[key]))) {
-            writes[key] = value;
-            if (!shown[key].some((seen) => sameValue(seen, live[key], key))) {
-              bad.push(`overwrote ${key}=${JSON.stringify(live[key])} never shown`);
-            }
-          } else clashes.push({key, current: live[key]});
+        const {writes, clashes} = merge(flight.body, KEYS, snapshots, live);
+        for (const key of Object.keys(writes)) {
+          if (!shown[key].some((seen) => sameValue(seen, live[key], key as ProtocolFieldKey))) {
+            bad.push(`overwrote ${key}=${JSON.stringify(live[key])} never shown`);
+          }
         }
         if (clashes.length > 0) flight.result = {clashes};
         else {
@@ -262,6 +268,188 @@ describe('ledger against the server merge, all field kinds', () => {
     const failures: string[] = [];
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const {bad, log} = run(seed);
+      if (bad.length > 0) failures.push(`seed ${seed}: ${bad[0]}\n  ${log.join(' | ')}`);
+      if (failures.length >= 3) break;
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
+/**
+ * The same ledger and merge, over criteria lists and moves between elements, by me and by a
+ * colleague. A criterion nobody removed must be, after every step, in a stored list of its side and
+ * never in one of the other side. The form may lack it only while the stored list that holds it is
+ * still a question: unread, or waiting for a choice.
+ */
+const SIDES = [
+  ['picots.population.inclusion', 'picots.outcomes.inclusion', 'picots.timing.inclusion'],
+  ['picots.population.exclusion', 'picots.outcomes.exclusion', 'picots.timing.exclusion'],
+] as const;
+const LISTS = SIDES.flat();
+const HOME: Record<(typeof LISTS)[number], string[]> = {
+  'picots.population.inclusion': ['A', 'B'],
+  'picots.outcomes.inclusion': ['C'],
+  'picots.timing.inclusion': [],
+  'picots.population.exclusion': ['D'],
+  'picots.outcomes.exclusion': ['E'],
+  'picots.timing.exclusion': [],
+};
+const COLUMNS: ColumnId[] = ['population', 'outcomes', 'timing'];
+
+function runMoves(seed: number): {bad: string[]; log: string[]} {
+  const rand = random(seed);
+  const pick = <T,>(items: readonly T[]): T => items[Math.floor(rand() * items.length)];
+  const bad: string[] = [];
+  const log: string[] = [];
+
+  let live: Flat = structuredClone(HOME);
+  let latest = 3;
+  const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
+  const read = (): ProtocolRead => protocolReadWith(structuredClone(live), {base_version: latest, version: latest});
+  const cut = (values: Flat) => {
+    live = {...live, ...values};
+    latest += 1;
+    snapshots.set(latest, structuredClone(live));
+  };
+
+  let ledger: Ledger = newLedger(read());
+  let form = structuredClone(ledger.read.document);
+  let cache: ProtocolRead = ledger.read;
+  let flight = null as Flight | null;
+  /** Removed by a person, mine or a colleague: no longer expected anywhere. */
+  const removed = new Set<string>();
+
+  const items = (values: ProtocolRead['document'], key: ProtocolFieldKey) => readValue(values, key) as string[];
+  const columnsWithout = (key: (typeof LISTS)[number]) =>
+    COLUMNS.filter((id) => !CRITERIA_COLUMNS.some((column) => column.id === id && [column.inclusion, column.exclusion].includes(key)));
+  const edits = (sent?: Edits) => editsIn(form, ledger, sent);
+  const adoptNewest = () => {
+    if (flight) return;
+    const next = adopt(ledger, cache, edits());
+    if (next === ledger) return;
+    ledger = next;
+    form = structuredClone(next.read.document);
+  };
+  /** The hook's `transmit`. */
+  const transmit = () => {
+    let sent = edits();
+    if (ledger.clashes.length > 0 || Object.keys(sent).length === 0) return;
+    if (needsNewBase(ledger, form, sent)) {
+      cache = read();
+      const rebased = rebase(ledger, edits(), cache);
+      ledger = rebased.ledger;
+      form = rebased.values;
+      if (ledger.clashes.length > 0) return;
+      sent = edits();
+      if (Object.keys(sent).length === 0) return;
+    }
+    flight = {kind: 'save', sent: structuredClone(sent), body: structuredClone(saveBody(ledger, sent, 'n'))};
+  };
+  /** Takes one criterion off one of its lists, in `values`; returns the lists it changed. */
+  const without = (values: ProtocolRead['document']): Edits => {
+    const held = LISTS.filter((key) => items(values, key).length > 0);
+    if (held.length === 0) return {};
+    const key = pick(held);
+    const item = pick(items(values, key));
+    removed.add(item);
+    return {[key]: items(values, key).filter((other) => other !== item)};
+  };
+  const moved = (values: ProtocolRead['document'], stored: ProtocolRead['document']): Edits => {
+    const held = LISTS.filter((key) => items(values, key).length > 0);
+    if (held.length === 0) return {};
+    const from = pick(held);
+    const result = moveCriterion(values, stored, from, Math.floor(rand() * items(values, from).length), pick(columnsWithout(from)));
+    if (!result || 'already' in result) return {};
+    log.push(`  ${result.text}: ${result.from} -> ${result.to}`);
+    return {[result.to]: result.target, [result.from]: result.source};
+  };
+  const check = () => {
+    for (const [side, keys] of SIDES.entries()) {
+      for (const item of SIDES[side].flatMap((key) => HOME[key])) {
+        if (removed.has(item)) continue;
+        const holding = keys.filter((key) => (live[key] as string[]).includes(item));
+        const asked = (key: ProtocolFieldKey) =>
+          ledger.clashes.some((clash) => clash.key === key) || !same(live[key], items(ledger.read.document, key));
+        if (holding.length === 0) bad.push(`${item} is in no stored list`);
+        if (!keys.some((key) => items(form, key).includes(item)) && !holding.some(asked)) bad.push(`${item} would be saved away`);
+        if (SIDES[1 - side].some((key) => items(form, key).includes(item))) bad.push(`${item} is on the wrong side`);
+      }
+    }
+  };
+
+  for (let step = 0; step < STEPS && bad.length === 0; step += 1) {
+    const op = pick(['move', 'move', 'move', 'coll-move', 'coll-move', 'remove', 'save', 'save', 'server', 'server', 'answer', 'answer', 'keep', 'load', 'get', 'discard']);
+    // Removals are rare: a removed criterion is no longer watched.
+    if (op === 'remove' && rand() < 0.7) continue;
+    log.push(op);
+    if (op === 'move') {
+      form = applyEdits(form, moved(form, ledger.read.document));
+    } else if (op === 'coll-move') {
+      const stored = read().document;
+      const change = moved(stored, stored) as Flat;
+      if (Object.keys(change).length > 0) cut(change);
+    } else if (op === 'remove') {
+      if (rand() < 0.5) form = applyEdits(form, without(form));
+      else {
+        const change = without(read().document) as Flat;
+        if (Object.keys(change).length > 0) cut(change);
+      }
+    } else if (op === 'save' && !flight) {
+      transmit();
+    } else if (op === 'keep' && !flight && ledger.clashes.length > 0) {
+      // Keep mine over a text that was shown: what theirs held and my page shows nowhere, I removed.
+      for (const {current} of ledger.clashes) {
+        for (const item of current as string[]) if (!LISTS.some((key) => items(form, key).includes(item))) removed.add(item);
+      }
+      const refused = ledger.refused;
+      ledger = keep(ledger);
+      if (refused) transmit();
+    } else if (op === 'load' && !flight && ledger.clashes.length > 0) {
+      flight = {kind: 'load', asked: structuredClone(edits()), waiting: ledger.clashes.map((clash) => clash.key)};
+    } else if (op === 'discard' && !flight) {
+      ledger = adopt({...ledger, clashes: [], kept: [], refused: null}, cache, {});
+      form = structuredClone(ledger.read.document);
+    } else if (op === 'get') {
+      const fresh = read();
+      if (fresh.base_version >= cache.base_version) cache = fresh;
+    } else if (op === 'server' && flight && !flight.result) {
+      if (flight.kind === 'load') flight.result = {read: read()};
+      else if (flight.kind === 'save') {
+        const {writes, clashes} = merge(flight.body, LISTS, snapshots, live);
+        if (clashes.length > 0) flight.result = {clashes};
+        else {
+          if (Object.keys(writes).length > 0) cut(writes);
+          flight.result = {read: read()};
+        }
+      }
+    } else if (op === 'answer' && flight?.result) {
+      const done = flight;
+      flight = null;
+      const result = done.result as {read?: ProtocolRead; clashes?: {key: string; current: FieldValue}[]};
+      if (done.kind === 'save' && result.clashes) {
+        ledger = refuse(ledger, result.clashes as never, 'n');
+      } else if (result.read && result.read.base_version >= ledger.read.base_version) {
+        cache = result.read;
+        const settled =
+          done.kind === 'save'
+            ? settle(ledger, edits(done.sent), result.read, done.sent)
+            : rebase(ledger, edits(), result.read, {asked: (done as {asked: Edits}).asked});
+        ledger = settled.ledger;
+        form = settled.values;
+      }
+    }
+    adoptNewest();
+    check();
+  }
+  return {bad, log};
+}
+
+describe('ledger against the server merge, criteria moves', () => {
+  const seeds = SEEDS / 2;
+  it(`keeps every criterion nobody removed in a list of its side (${seeds} seeds)`, () => {
+    const failures: string[] = [];
+    for (let seed = 1; seed <= seeds; seed += 1) {
+      const {bad, log} = runMoves(seed);
       if (bad.length > 0) failures.push(`seed ${seed}: ${bad[0]}\n  ${log.join(' | ')}`);
       if (failures.length >= 3) break;
     }

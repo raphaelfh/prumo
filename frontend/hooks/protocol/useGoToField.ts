@@ -1,3 +1,6 @@
+import {useLocation, useNavigate} from 'react-router';
+
+import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {fieldId, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
@@ -8,21 +11,41 @@ export const REVEAL_FIELD = 'protocol:reveal-field';
 /** A closed section needs a render before its field exists; a few frames are plenty. */
 const FRAMES_TO_WAIT = 5;
 
-function arrive(key: ProtocolFieldKey, framesLeft: number): void {
+function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number): void {
   const field = document.getElementById(fieldId(key));
-  if (field) {
+  if (!field) {
+    if (framesLeft > 0) requestAnimationFrame(() => arrive(key, onBoard, framesLeft - 1));
+  } else if (onBoard) {
+    // The board's pane scrolls both ways: the browser's own focus brings the field in.
+    field.focus();
+  } else {
     scrollIntoPane(field, 'center');
     field.focus({preventScroll: true});
-    return;
   }
-  if (framesLeft > 0) requestAnimationFrame(() => arrive(key, framesLeft - 1));
 }
 
-/** Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More details" opens it first. */
+/**
+ * Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More
+ * details" opens it first. A field the board does not draw opens the document, which is handed the
+ * field through the history entry (`ProtocolBody` takes it from there).
+ */
 export function useGoToField(): (key: ProtocolFieldKey) => void {
+  const location = useLocation();
+  const navigate = useNavigate();
   return (key) => {
-    if (!document.getElementById(fieldId(key))) window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
-    arrive(key, FRAMES_TO_WAIT);
+    const params = new URLSearchParams(location.search);
+    const onBoard = viewFromUrl(getSectionViews('protocol'), params).value === 'board';
+    if (!document.getElementById(fieldId(key))) {
+      if (onBoard) {
+        params.delete(getSectionViews('protocol')[0].urlParam);
+        params.delete('section');
+        // An entry of its own: Back returns to the board.
+        navigate({search: params.toString()}, {state: {goToField: key}});
+        return;
+      }
+      window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
+    }
+    arrive(key, onBoard, FRAMES_TO_WAIT);
   };
 }
 

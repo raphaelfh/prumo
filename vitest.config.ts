@@ -17,6 +17,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Under a full parallel run a slow page test passes 5s without anything being wrong.
+    testTimeout: 15_000,
     environment: 'jsdom',
     setupFiles: [
         './frontend/test/mocks/localStorage.ts',

@@ -11,6 +11,7 @@ import {
   openNeeds,
   PROTOCOL_FIELDS,
   readValue,
+  sideOf,
   sameValue,
   type ProtocolFieldKey,
 } from './fields';
@@ -87,7 +88,16 @@ describe('protocol fields', () => {
     const labels = {population: 'Population'};
     expect(fieldLabel('picots.population.description', labels)).toBe('Population');
     expect(fieldLabel('picots.population.inclusion', labels)).toBe('Population: Include');
-    expect(fieldLabel('eligibility_criteria.exclusion', labels)).toBe('Exclude');
+    expect(fieldLabel('eligibility_criteria.exclusion', labels)).toBe('General criteria: Exclude');
+    // No label from the server: the side alone, never a colon with no owner before it.
+    expect(fieldLabel('picots.outcomes.inclusion', labels)).toBe('Include');
     expect(fieldId('protocol_metadata.funding')).toBe('protocol-protocol_metadata-funding');
+  });
+});
+
+describe('sideOf', () => {
+  it('says which side a criteria list is on', () => {
+    expect(sideOf('picots.outcomes.inclusion')).toBe('include');
+    expect(sideOf('eligibility_criteria.exclusion')).toBe('exclude');
   });
 });

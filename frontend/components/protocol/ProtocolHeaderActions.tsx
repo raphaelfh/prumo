@@ -1,4 +1,4 @@
-import {Copy, Download, History, MoreHorizontal, Save, type LucideIcon} from 'lucide-react';
+import {Copy, Download, History, ListTodo, MoreHorizontal, Save, type LucideIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -16,18 +16,22 @@ import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/pr
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
+import {cn} from '@/lib/utils';
 
 const SAVE_BUTTON_ID = 'protocol-save-button';
+const MISSING_TOTAL_ID = 'protocol-missing-total';
 
 const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
  * project name and unsaved edits). Above 48rem the right half of the bar is half the free width.
- * Versions is drawn as a button from 68rem (1,088px), where about 150px stay free for one more
- * button; below it Versions is an item of the menu. The Save label comes from 52rem for the same
- * reason. Copy and Export are in the menu at every width. Tailwind needs the class names written out
- * in full, so these widths are repeated below: change them together.
+ * Versions is drawn as a button from 68rem (1,088px), where about 30px stay free beside the view
+ * pills; below it Versions is an item of the menu. One more labelled button fits from 88rem. The Save
+ * label comes from 52rem for the same reason. On a small phone the view menu takes the missing total's
+ * room: below 25rem the total is the first item of the menu, and "Nothing missing" is drawn from 30rem.
+ * Copy and Export are in the menu at every width. Tailwind needs the class names written out in full,
+ * so these widths are repeated below: change them together.
  */
 
 /** One action of the bar: a menu item, or a button and a menu item in turn (Versions). */
@@ -40,8 +44,8 @@ export interface HeaderAction {
 
 /**
  * The page's actions in the top bar slot, and the two dialogs they open. Left to right: what is
- * missing, Versions, the More actions menu (Copy for PROSPERO, Export, and Versions where the bar has
- * no room for its button), Save while there are unsaved edits.
+ * missing, Versions, the More actions menu (Copy for PROSPERO, Export, and the missing total and
+ * Versions where the bar has no room for their buttons), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
   const {can_edit: canEdit, version} = doc.ledger.read;
@@ -54,13 +58,19 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
-  // The menu is portaled out of the bar, so no container query reaches it: whether the button is
-  // drawn is read from the page when the menu opens, and the menu offers Versions only if it is not.
+  // The menu is portaled out of the bar, so no container query reaches it: whether a control is
+  // drawn is read from the page when the menu opens, and the menu offers it only if it is not.
   const [versionsFolded, setVersionsFolded] = useState(false);
-  const measureVersions = (open: boolean) => {
+  const [missingFolded, setMissingFolded] = useState(false);
+  const choseMissing = useRef(false);
+  const measureFolded = (open: boolean) => {
     if (!open) return;
-    const button = document.getElementById(VERSIONS_BUTTON_ID);
-    setVersionsFolded(!button || !isShown(button));
+    const folded = (id: string) => {
+      const control = document.getElementById(id);
+      return !control || !isShown(control);
+    };
+    setVersionsFolded(folded(VERSIONS_BUTTON_ID));
+    setMissingFolded(folded(MISSING_TOTAL_ID));
   };
 
   /** The text as it is on screen: the loaded document with what is typed on top. */
@@ -114,11 +124,15 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     <div className="flex items-center gap-1.5">
       {!starting &&
         (left > 0 && canEdit ? (
-          <Button variant="ghost" size="sm" onClick={goToFirstMissing}>
+          <Button id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[25rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
             {total}
           </Button>
         ) : (
-          <span className="whitespace-nowrap px-2 text-[13px] text-muted-foreground">{total}</span>
+          <span
+            id={MISSING_TOTAL_ID}
+            className={cn('hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground', left > 0 ? '@[25rem]/headerbar:inline' : '@[30rem]/headerbar:inline')}>
+            {total}
+          </span>
         ))}
       {versions && (
         <Button id={VERSIONS_BUTTON_ID} variant="ghost" size="sm" className="hidden @[68rem]/headerbar:inline-flex" onClick={versions.onSelect}>
@@ -127,13 +141,42 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         </Button>
       )}
       {(menu.length > 0 || versions) && (
-        <DropdownMenu onOpenChange={measureVersions}>
+        <DropdownMenu onOpenChange={measureFolded}>
           <DropdownMenuTrigger asChild>
             <Button id={MORE_BUTTON_ID} variant="ghost" size="sm" aria-label={t('protocol', 'headerMore')}>
               <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (!choseMissing.current) return;
+              choseMissing.current = false;
+              // The field takes the focus, not the menu button. Moved only now: the open menu would take it back.
+              event.preventDefault();
+              goToFirstMissing();
+            }}>
+            {!starting &&
+              left > 0 &&
+              missingFolded &&
+              (canEdit ? (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    choseMissing.current = true;
+                  }}
+                  className="text-[13px] [@media(pointer:coarse)]:min-h-11">
+                  <ListTodo className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  {total}
+                </DropdownMenuItem>
+              ) : (
+                // Nothing to go and do, but an item all the same: a label is skipped by the arrow keys.
+                <DropdownMenuItem
+                  onSelect={(event) => event.preventDefault()}
+                  className="text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11">
+                  <ListTodo className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  {total}
+                </DropdownMenuItem>
+              ))}
             {menu.map(({id, label, icon: Icon, onSelect}) => (
               <DropdownMenuItem key={id} onSelect={onSelect} className="text-[13px] [@media(pointer:coarse)]:min-h-11">
                 <Icon className="mr-2 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />

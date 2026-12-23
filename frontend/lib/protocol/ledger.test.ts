@@ -178,3 +178,78 @@ describe('ledger', () => {
     expect(adopt(ledger, at(4, {[FUNDING]: 'y'}), {})).not.toBe(ledger);
   });
 });
+
+/** "Load latest" gives up the list a criterion was moved to: it must not end up in no list (B10). */
+describe('a moved criterion whose new list is given up', () => {
+  const POP = 'picots.population.inclusion';
+  const OUT = 'picots.outcomes.inclusion';
+  const lists = (base: number, values: Record<string, string[]>) =>
+    protocolReadWith(values, {base_version: base, version: base});
+  const read = lists(3, {[POP]: ['Adults', 'Stroke'], [OUT]: ['AUROC']});
+  const theirs = ['AUROC', 'Calibration'];
+  const loadLatest = (mine: Edits, latest = lists(4, {[POP]: ['Adults', 'Stroke'], [OUT]: theirs}), before = read) => {
+    const waiting = {...newLedger(before), clashes: [{key: OUT, current: theirs}]};
+    return rebase(waiting, mine, latest, {asked: mine});
+  };
+  const listed = (values: ReturnType<typeof loadLatest>['values'], key: typeof POP | typeof OUT | 'picots.population.exclusion' | 'picots.timing.inclusion') =>
+    readValue(values, key);
+
+  it('goes home to the list it came from', () => {
+    const {values, ledger} = loadLatest({[POP]: ['Adults'], [OUT]: ['AUROC', 'Stroke']});
+    expect(listed(values, POP)).toEqual(['Adults', 'Stroke']);
+    expect(listed(values, OUT)).toEqual(theirs);
+    expect(editsIn(values, ledger)).toEqual({});
+  });
+
+  it('leaves the other edits of the list it came from', () => {
+    const {values, ledger} = loadLatest({[POP]: ['Adults', 'Aged 18'], [OUT]: ['AUROC', 'Stroke']});
+    expect(listed(values, POP)).toEqual(['Adults', 'Stroke', 'Aged 18']);
+    expect(editsIn(values, ledger)).toEqual({[POP]: ['Adults', 'Stroke', 'Aged 18']});
+  });
+
+  it('asks about that list still, when a colleague changed it too', () => {
+    const latest = lists(4, {[POP]: ['Adults', 'Stroke', 'Men'], [OUT]: theirs});
+    const {values, ledger} = loadLatest({[POP]: ['Adults', 'Women'], [OUT]: ['AUROC', 'Stroke']}, latest);
+    expect(listed(values, POP)).toEqual(['Adults', 'Stroke', 'Women']);
+    expect(ledger.clashes).toEqual([{key: POP, current: ['Adults', 'Stroke', 'Men']}]);
+  });
+
+  it('does not bring back what another list of that side still holds', () => {
+    const {values} = loadLatest({[POP]: ['Adults'], [OUT]: ['AUROC', 'Stroke'], 'picots.timing.inclusion': ['Stroke']});
+    expect(listed(values, POP)).toEqual(['Adults']);
+  });
+
+  it('does not cross sides', () => {
+    const before = lists(3, {'picots.population.exclusion': ['Stroke'], [OUT]: ['AUROC']});
+    const latest = lists(4, {'picots.population.exclusion': ['Stroke'], [OUT]: theirs});
+    const {values} = loadLatest({'picots.population.exclusion': [], [OUT]: ['AUROC', 'Stroke']}, latest, before);
+    expect(listed(values, 'picots.population.exclusion')).toEqual([]);
+  });
+
+  it('does not bring back a criterion nobody stores any more', () => {
+    const latest = lists(4, {[POP]: ['Adults'], [OUT]: theirs});
+    const {values} = loadLatest({[POP]: ['Adults', 'Aged 18'], [OUT]: ['AUROC', 'Stroke']}, latest);
+    expect(listed(values, POP)).toEqual(['Adults', 'Aged 18']);
+  });
+
+  it('asks nothing when putting it back makes the list the stored one', () => {
+    // The colleague added to the source what I added there: with the criterion home, both say the same.
+    const stored = ['Adults', 'Stroke', 'Aged 18'];
+    const latest = lists(4, {[POP]: stored, [OUT]: theirs});
+    const {values, ledger} = loadLatest({[POP]: ['Adults', 'Aged 18'], [OUT]: ['AUROC', 'Stroke']}, latest);
+    expect(listed(values, POP)).toEqual(stored);
+    expect(ledger.clashes).toEqual([]);
+    expect(editsIn(values, ledger)).toEqual({});
+  });
+
+  // Moved back to where the old read has it, a criterion is no edit: the newer read replaces that list too.
+  it('keeps a criterion moved back to a list a colleague had taken it from', () => {
+    const TIM = 'picots.timing.inclusion';
+    const before = lists(3, {[OUT]: ['Stroke']});
+    const latest = lists(4, {[TIM]: ['Stroke']});
+    const ledger = {...newLedger(before), kept: [{key: TIM, current: ['Stroke']}]};
+    const {values} = rebase(ledger, {[TIM]: ['Onset']}, latest);
+    expect(readValue(values, TIM)).toEqual(['Onset', 'Stroke']);
+    expect(readValue(values, OUT)).toEqual([]);
+  });
+});

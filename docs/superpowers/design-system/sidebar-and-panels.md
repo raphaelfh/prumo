@@ -58,20 +58,24 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 | Typography | `text-[13px]` |
 | Icon | 16 px (`h-4 w-4`), `strokeWidth={1.5}` |
 | Active | `bg-muted text-foreground font-medium` |
-| Inactive | `text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground` |
+| Inactive | `text-muted-foreground hover:bg-muted/50 hover:text-foreground` |
 | Hover transition | `duration-75` |
 | Active state aria | `aria-current="page"` |
 
 ### Nested groups
 
-A nested group (Planning & Protocol) is a label: always open, never a button, with no chevron and
-no collapsed state. Its children are ordinary nav items (§4) set one step in. The child whose view
-is shown carries the active state; the group never does. A group with one child still renders as a
+A nested group (Planning & Protocol) is a label: always open, never a button, with no chevron,
+icon, hover or collapsed state. It is small muted text in sentence case
+(`text-[11px] font-medium text-muted-foreground`), and its children are ordinary nav items (§4)
+hung on a hairline under it (`border-l border-border`). The child whose view is shown carries the
+active state; the group never does. A nested child may open a view of a section (Criteria board is
+a view of Protocol); the section's own entry is then active only while its default view shows. A group with one child still renders as a
 group, so the next child needs no layout change. Nothing is listed in it before it works.
 
 ## 5. Section title rules
 
-- Text: `text-[11px] uppercase tracking-wider text-muted-foreground/50`
+- Text: `text-[11px] font-medium uppercase tracking-wider text-muted-foreground`
+- Sidebar text takes no opacity modifier: a faded muted colour is under 4.5:1 (`tokens.contrast.test.ts`).
 - Padding: `px-2.5 pb-1 pt-2`
 - Non-selectable: `select-none`
 
@@ -114,7 +118,7 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 
 ## 8. Accessibility
 
-- Drag handle: `role="separator" aria-orientation="vertical" aria-controls={panelId} aria-valuemin aria-valuemax aria-valuenow`. Arrow keys adjust ±16 px when focused; Enter/Space toggles collapse.
+- Drag handle: `role="separator" aria-orientation="vertical" aria-controls={panelId} aria-valuemin aria-valuemax aria-valuenow`, where `panelId` is the panel element's own `id`, so the handle always controls something. Arrow keys adjust ±16 px when focused; Enter/Space toggles collapse.
 - Focus management: collapsing via shortcut returns focus to the topbar toggle; expanding moves focus to the first nav item.
 - Reduced motion: when `prefers-reduced-motion: reduce`, all transitions become `duration-0`.
 

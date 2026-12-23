@@ -6,6 +6,16 @@ import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {AI_CONTEXT_LIMIT} from '@/lib/protocol/rules';
 
+/** Says that the text for the AI is cut, when it is: the rule and the words once, for both views. */
+export function AiLimitWarning({preview}: {preview: string | null}) {
+  if (preview === null || preview.length < AI_CONTEXT_LIMIT) return null;
+  return (
+    <p role="alert" className="text-[13px] text-warning">
+      {fillCopy(t('protocol', 'previewLimit'), {max: AI_CONTEXT_LIMIT.toLocaleString('en-US')})}
+    </p>
+  );
+}
+
 /** The text the AI is sent, as the last save left it: the server owns it, the form does not change it. */
 export function AiContextPreview({preview}: {preview: string | null}) {
   const max = AI_CONTEXT_LIMIT.toLocaleString('en-US');
@@ -19,11 +29,7 @@ export function AiContextPreview({preview}: {preview: string | null}) {
         </CollapsibleTrigger>
         <span className="text-muted-foreground">{preview === null ? t('protocol', 'previewEmpty') : counter}</span>
       </div>
-      {preview !== null && preview.length >= AI_CONTEXT_LIMIT && (
-        <p role="alert" className="text-[13px] text-warning">
-          {fillCopy(t('protocol', 'previewLimit'), {max})}
-        </p>
-      )}
+      <AiLimitWarning preview={preview} />
       <CollapsibleContent>
         <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-3 font-sans text-[13px] text-foreground">
           {preview ?? t('protocol', 'previewEmpty')}

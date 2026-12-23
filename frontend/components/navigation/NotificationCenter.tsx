@@ -470,7 +470,7 @@ function NotificationItem({ job, onRemove, onClick, onCancelBatch }: Notificatio
           )}
 
           {/* Timestamp */}
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             {getJobTimestamp(job)}
           </p>
         </div>

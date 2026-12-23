@@ -299,14 +299,23 @@ export function fieldsOf(edits: Edits): ProtocolFieldsWrite {
   return body as unknown as ProtocolFieldsWrite;
 }
 
-/** "Population: Include" for a slot's list, the slot's server label for its description. */
+/** Whose list it is: the element's server label, or "General criteria". */
+export function ownerLabel(key: ProtocolFieldKey, labels: Record<string, string>): string {
+  const {slot} = PROTOCOL_FIELDS[key];
+  return slot ? (labels[slot] ?? '') : t('protocol', 'generalCriteria');
+}
+
+/** "Population: Include" for a list, the slot's server label for its description. */
 export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>): string {
   const spec = PROTOCOL_FIELDS[key];
   const own = t('protocolFields', spec.label);
-  const slotLabel = spec.slot ? labels[spec.slot] : undefined;
-  if (!slotLabel) return own;
-  return spec.control === 'criteria' ? `${slotLabel}: ${own}` : slotLabel;
+  if (spec.control === 'criteria') return [ownerLabel(key, labels), own].filter(Boolean).join(': ');
+  return (spec.slot && labels[spec.slot]) || own;
 }
+
+/** Which side of a criterion a list is on; the one place that reads it from the field's spec. */
+export const sideOf = (key: ProtocolFieldKey): 'include' | 'exclude' =>
+  PROTOCOL_FIELDS[key].label === 'inclusionLabel' ? 'include' : 'exclude';
 
 export const fieldId = (key: ProtocolFieldKey): string => `protocol-${key.replaceAll('.', '-')}`;
 

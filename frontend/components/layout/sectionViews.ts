@@ -10,6 +10,10 @@ export interface SectionView {
 }
 
 const sectionViews: Record<string, SectionView[]> = {
+  protocol: [
+    { value: 'document', label: t('protocolBoard', 'viewDocument'), urlParam: 'protocolTab', isDefault: true },
+    { value: 'board', label: t('protocolBoard', 'viewBoard'), urlParam: 'protocolTab' },
+  ],
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },
@@ -39,6 +43,11 @@ const sectionViews: Record<string, SectionView[]> = {
 
 export function defaultSectionView(views: SectionView[]): SectionView {
   return views.find((v) => v.isDefault) ?? views[0];
+}
+
+/** The view the URL names; the default when it names none or an unknown one. `views` is not empty. */
+export function viewFromUrl(views: SectionView[], params: URLSearchParams): SectionView {
+  return views.find((v) => v.value === params.get(v.urlParam)) ?? defaultSectionView(views);
 }
 
 export function getSectionViews(sectionId: string): SectionView[] {
