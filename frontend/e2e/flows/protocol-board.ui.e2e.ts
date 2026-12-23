@@ -52,8 +52,9 @@ const documentUrl = (projectId: string) => `/projects/${projectId}?tab=protocol`
 const column = (page: Page, name: string): Locator => page.getByRole("region", { name, exact: true });
 const criterion = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const moveButton = (page: Page, name: string): Locator => page.getByRole("button", { name: `Move to… ${name}`, exact: true });
-/** The sentence the board says after a move. */
-const moved = (page: Page, text: string, to: string): Locator => page.getByRole("main").getByText(`Moved “${text}” to ${to}`);
+/** The sentence the toast says after a move: its one voice. */
+const moved = (page: Page, text: string, to: string): Locator =>
+  page.locator("[data-sonner-toast]").getByText(`Moved “${text}” to ${to}`, { exact: true });
 const viewTab = (page: Page, name: "Document" | "Board"): Locator => page.getByRole("tab", { name, exact: true });
 const saveDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Save changes" });
 const changeOf = (page: Page, field: string): Locator =>
@@ -393,6 +394,8 @@ test.describe("Criteria board", () => {
     await moveButton(other, "Population: Include 1").click();
     await other.getByRole("menuitem", { name: OUTCOMES, exact: true }).click();
     await expect(criterion(other, `${OUTCOMES}: Include 1`)).toHaveValue("Adults");
+    // A pointer's move stays in the column it worked in: no row took the place, so the side's Add.
+    await expect(other.getByRole("button", { name: "Add include criterion for Population" })).toBeFocused();
     await (await openSaveDialog(other)).getByRole("button", { name: "Save", exact: true }).click();
     const notice = other.getByRole("group", { name: /^Someone else changed these fields/ });
     await expect(notice).toContainText(`${OUTCOMES}: Include`);
@@ -401,6 +404,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(other, "Population: Include 1"), "the moved criterion is in no list").toHaveValue("Adults");
     await expect(criterion(other, `${OUTCOMES}: Include 1`)).toHaveValue("Mortality");
     await expect(criterion(other, `${OUTCOMES}: Include 2`)).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Save", exact: true }), "something is left unsaved").toHaveCount(0);
 
     const reader = await freshWindow(browser, projectId);
     await expect(criterion(reader, "Population: Include 1")).toHaveValue("Adults");
