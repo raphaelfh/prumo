@@ -18,6 +18,7 @@ import {t} from "@/lib/copy";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import React from "react";
 import {useGlobalShortcuts} from "./hooks/useGlobalShortcuts";
+import {queryDefaultOptions} from "./lib/query-client";
 
 const GlobalShortcuts: React.FC<{children: React.ReactNode}> = ({children}) => {
   useGlobalShortcuts();
@@ -52,16 +53,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const PageLoader = () => <ShellSkeleton />;
 
 // QueryClient configured with optimized options
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-        staleTime: 5 * 60 * 1000, // 5 minutes
-        gcTime: 10 * 60 * 1000, // 10 minutes (formerly cacheTime)
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
+const queryClient = new QueryClient({defaultOptions: queryDefaultOptions});
 
 const App = () => {
   return (

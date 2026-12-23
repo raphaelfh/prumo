@@ -18,6 +18,9 @@ const handlers = [
     });
   }),
 
+  // No app connected: the protocol header reads this for every manager.
+  http.get('*/api/v1/me/oauth-connections', () => HttpResponse.json({ok: true, data: []})),
+
   // Mock database queries
   http.get('*/rest/v1/*', () => {
     return HttpResponse.json([]);

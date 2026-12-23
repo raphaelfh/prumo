@@ -3,6 +3,8 @@
  * with no stored row prints "not recorded"; nothing is estimated or invented.
  * Every figure is a PRISMA count or a count the same read returns, so the text
  * and the diagram cannot disagree. No pending or disagreement count is read.
+ * The eligibility sentence also needs when screening began, from the protocol
+ * read: it says when the history does not reach back that far.
  */
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
@@ -75,6 +77,21 @@ function reviewerLines(facts: MethodsFacts): string[] {
   return lines;
 }
 
+function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
+  const changes = facts.eligibility_changes_after_screening;
+  // Null facts: screening has not begun. The caller holds the text back when the two reads disagree.
+  if (changes === null || screeningBeganAt === null) return [];
+  const from = changes.recorded_from;
+  if (from === null) return [t('reporting', 'mEligibilityUnrecorded')];
+  const late = Date.parse(from) > Date.parse(screeningBeganAt);
+  const days = [...new Set(changes.dates.map(formatCalendarDate))].join('; ');
+  const line =
+    changes.count === 0
+      ? t('reporting', late ? 'mEligibilityNoneRecorded' : 'mEligibilityNone')
+      : fill(t('reporting', changes.count === 1 ? 'mEligibilityOne' : 'mEligibility'), {n: changes.count, dates: days});
+  return [late ? `${line} ${fill(t('reporting', 'mEligibilityBefore'), {date: formatCalendarDate(from)})}` : line];
+}
+
 function retrievalLines(facts: MethodsFacts): string[] {
   const n = facts.reports_not_retrieved;
   const line =
@@ -102,13 +119,14 @@ function externalLines(facts: MethodsFacts): string[] {
 }
 
 /** `aiText` is the AI-use statement, or the sentence saying none is recorded: the caller decides, after both AI reads succeeded. */
-export function buildMethodsText(facts: MethodsFacts, aiText: string): string {
+export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
     ...reviewerLines(facts),
+    ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
     fill(t('reporting', 'mAi'), {text: aiText}),

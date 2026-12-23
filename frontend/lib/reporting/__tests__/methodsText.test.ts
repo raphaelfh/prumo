@@ -20,6 +20,7 @@ const FACTS = {
   full_text_in_progress: false,
   reports_not_retrieved: 1,
   external_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  eligibility_changes_after_screening: null,
   counts: COUNTS,
 } as unknown as MethodsFacts;
 
@@ -27,7 +28,7 @@ const NO_AI = 'No AI pre-screening is recorded.';
 
 describe('buildMethodsText', () => {
   it('states sources with import dates, deduplication, reviewers and retrieval', () => {
-    const text = buildMethodsText(FACTS, NO_AI);
+    const text = buildMethodsText(FACTS, NO_AI, null);
     expect(text).toContain('PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026)');
     expect(text).toContain('Records identified: 10');
     expect(text).toContain('Records screened: 8');
@@ -51,7 +52,7 @@ describe('buildMethodsText', () => {
         externally_selected_groups: [{source: 'Registry', selected_on: null, count: 1}]},
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
     } as unknown as MethodsFacts;
-    const text = buildMethodsText(one, NO_AI);
+    const text = buildMethodsText(one, NO_AI, null);
     expect(text).toContain('RIS (n = 1, imported Nov 1, 2026)');
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
     expect(text).toContain('Each title and abstract was screened by 1 reviewer.');
@@ -61,15 +62,15 @@ describe('buildMethodsText', () => {
 
   it('says nothing about disagreements with one reviewer, or without an arbitrator', () => {
     const solo = {...FACTS, title_abstract_reviewers: 1, full_text_reviewers: 1} as unknown as MethodsFacts;
-    expect(buildMethodsText(solo, NO_AI)).not.toContain('Disagreements');
+    expect(buildMethodsText(solo, NO_AI, null)).not.toContain('Disagreements');
     const none = {...FACTS, arbitrators: 0} as unknown as MethodsFacts;
-    expect(buildMethodsText(none, NO_AI)).not.toContain('Disagreements');
+    expect(buildMethodsText(none, NO_AI, null)).not.toContain('Disagreements');
   });
 
   it('prints "not recorded" for every fact with no stored row', () => {
     const empty = {...FACTS, sources: [], dedup_bases: [], title_abstract_reviewers: null,
       full_text_reviewers: null, reports_not_retrieved: null, external_groups: []} as unknown as MethodsFacts;
-    const text = buildMethodsText(empty, NO_AI);
+    const text = buildMethodsText(empty, NO_AI, null);
     expect(text).toContain('Sources and import dates: not recorded.');
     expect(text).toContain('Deduplication: not recorded.');
     expect(text).toContain('Reviewers per record: not recorded.');
@@ -80,19 +81,86 @@ describe('buildMethodsText', () => {
   it('reports no duplicates, and flags full-text screening still in progress', () => {
     const f = {...FACTS, dedup_bases: [], full_text_in_progress: true, reports_not_retrieved: 0,
       counts: {...COUNTS, duplicates_removed: 0}} as unknown as MethodsFacts;
-    const text = buildMethodsText(f, NO_AI);
+    const text = buildMethodsText(f, NO_AI, null);
     expect(text).toContain('Deduplication: no duplicates were removed.');
     expect(text).toContain('Full-text retrieval: every report sought was retrieved.');
     expect(text).toContain('Full-text screening was still in progress');
   });
 
   it('keeps the AI statement paragraphs as given', () => {
-    const text = buildMethodsText(FACTS, 'First paragraph.\n\nSecond paragraph.');
+    const text = buildMethodsText(FACTS, 'First paragraph.\n\nSecond paragraph.', null);
     expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
   });
 
   it('never mentions pending, conflict or disagreement counts', () => {
-    const text = buildMethodsText(FACTS, NO_AI);
+    const text = buildMethodsText(FACTS, NO_AI, null);
     expect(text).not.toMatch(/pending|in conflict|\d+ conflicts?|\d+ disagreements?/i);
+  });
+});
+
+const BEGAN = '2026-11-20T10:00:00Z';
+const EARLY = '2026-11-01T00:00:00Z';
+const LATE = '2026-12-04T09:00:00Z';
+const P = 'Changes to eligibility (criteria and PICOTS) after screening began: ';
+const recordingBegan = (day: string) =>
+  `Recording of changes began during ${day} (UTC); changes made before then were not recorded.`;
+
+function changes(count: number, dates: string[], recorded_from: string | null, began = BEGAN) {
+  const facts = {...FACTS, eligibility_changes_after_screening: {count, dates, recorded_from}};
+  return buildMethodsText(facts, NO_AI, began);
+}
+
+const line = (...args: Parameters<typeof changes>) =>
+  changes(...args)
+    .split('\n')
+    .find((l) => l.startsWith('Changes to eligibility'));
+
+const STATES: [string, number, string[], string | null, string][] = [
+  ['none', 0, [], EARLY, 'none.'],
+  ['one', 1, ['2026-12-05T09:00:00Z'], EARLY, '1 change, on Dec 5, 2026 (UTC).'],
+  ['several, a shared day named once', 3,
+    ['2026-12-05T09:00:00Z', '2026-12-05T11:00:00Z', '2026-12-09T09:00:00Z'], EARLY,
+    '3 changes, on Dec 5, 2026; Dec 9, 2026 (UTC).'],
+  ['history starts late, none', 0, [], LATE, `none recorded. ${recordingBegan('Dec 4, 2026')}`],
+  ['history starts late, one', 1, ['2026-12-05T09:00:00Z'], LATE,
+    `1 change, on Dec 5, 2026 (UTC). ${recordingBegan('Dec 4, 2026')}`],
+  ['history starts late, several', 2, ['2026-12-05T09:00:00Z', '2026-12-09T09:00:00Z'], LATE,
+    `2 changes, on Dec 5, 2026; Dec 9, 2026 (UTC). ${recordingBegan('Dec 4, 2026')}`],
+  ['history starts later on the day screening began', 0, [], '2026-11-20T15:00:00Z',
+    `none recorded. ${recordingBegan('Nov 20, 2026')}`],
+  ['no history', 0, [], null, 'not recorded.'],
+];
+
+describe('buildMethodsText: eligibility changes after screening began', () => {
+  it.each(STATES)('%s', (_name, count, dates, from, tail) => {
+    expect(line(count, dates, from)).toBe(P + tail);
+  });
+
+  it('counts a history that starts at the very moment screening began as complete', () => {
+    expect(line(0, [], BEGAN)).toBe(`${P}none.`);
+  });
+
+  it('compares moments, not text', () => {
+    expect(line(0, [], '2026-11-20T10:00:00.000000+00:00')).toBe(`${P}none.`);
+  });
+
+  it('says nothing before screening begins', () => {
+    const text = buildMethodsText(FACTS, NO_AI, null);
+    expect(text).not.toContain('Changes to eligibility');
+  });
+
+  it('comes after the reviewers and before retrieval', () => {
+    const lines = changes(0, [], EARLY).split('\n');
+    const at = lines.findIndex((l) => l.startsWith(P));
+    expect(lines[at - 1]).toBe('Disagreements were resolved by an arbitrator.');
+    expect(lines[at + 1]).toMatch(/^Full-text retrieval/);
+  });
+
+  it.each(STATES)('%s: never dates the start of screening, nor speaks of decisions or people', (_n, count, dates, from) => {
+    const sentence = line(count, dates, from);
+    expect(sentence).toBeDefined();
+    // The day recording began may be the day screening began; no other part may name it.
+    expect(sentence?.replace(/Recording of changes began during [^;]+;/, '')).not.toContain('Nov 20, 2026');
+    expect(sentence).not.toMatch(/decision|reviewer|record(s)? screened|by /i);
   });
 });

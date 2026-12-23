@@ -641,6 +641,10 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || 'sk-e2e-stub' }}
       CORS_ORIGINS: "http://127.0.0.1:8080"
       DEBUG: "true"
+      # OAuth for /mcp is off without the first; without the second its consent
+      # redirect goes to the production site (protocol-connect.ui.e2e.ts).
+      PUBLIC_API_URL: http://127.0.0.1:8000
+      PUBLIC_APP_URL: http://127.0.0.1:8080
     steps:
       - uses: actions/checkout@v7
         with:

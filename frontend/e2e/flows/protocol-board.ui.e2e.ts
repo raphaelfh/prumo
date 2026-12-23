@@ -374,8 +374,13 @@ test.describe("Criteria board", () => {
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
 
-    // The focus goes back to the bar, on Versions: the way to see what was just saved.
-    await expect(page.getByRole("button", { name: /^Versions/ })).toBeFocused();
+    // The focus goes back to the bar, on More actions, which holds Versions at this width.
+    await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    const versionsItem = page.getByRole("menuitem", { name: /^Versions/ });
+    for (let presses = 0; presses < 10 && !(await versionsItem.evaluate((e) => e === document.activeElement)); presses++) {
+      await page.keyboard.press("ArrowDown");
+    }
     await page.keyboard.press("Enter");
     const items = page.getByRole("dialog", { name: "Versions" }).getByRole("list", { name: "Versions" }).getByRole("listitem");
     await expect(items.first()).toContainText("Edited");
@@ -483,7 +488,7 @@ test.describe("Criteria board", () => {
       await expect(header.getByRole("tab", { name: "Board" })).toBeVisible();
       await expect(header.getByRole("button", { name: /^\d+ left$/ })).toBeVisible();
       await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-      if (bar >= 1088) {
+      if (bar >= 1440) {
         await expect(header.getByRole("button", { name: /^Versions/ })).toBeVisible();
       } else {
         await header.getByRole("button", { name: "More actions" }).click();

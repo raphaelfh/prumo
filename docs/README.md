@@ -25,7 +25,7 @@ tutorial lives here.*
 | --- | --- |
 | [Seed the database](./how-to/seed-database.md) | After `make reset-db` or when bootstrapping a new env |
 | [Use the agent skills](./how-to/use-agent-skills.md) | Choosing which Claude Code skill to run at each step of a change |
-| [Connect an AI agent](./how-to/connect-an-ai-agent.md) | Pairing Claude Code, Cursor, VS Code or Gemini CLI with your prumo projects through a personal access token |
+| [Connect an AI agent](./how-to/connect-an-ai-agent.md) | Connecting Claude (web, desktop, phone) from the Protocol page without a token, or Claude Code, Cursor, VS Code and Gemini CLI with a personal access token |
 
 ## Reference — *information lookup*
 

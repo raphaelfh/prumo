@@ -167,9 +167,17 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
   }, roots);
 }
 
+/** Versions is a button on a wide bar only; on this window it is an item of More actions. */
+async function openVersions(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: /^Versions/ }).click();
+}
+
 test.describe("Protocol page", () => {
   // A click that cannot land fails in seconds, with the reason, not at the test timeout.
   test.use({ actionTimeout: 10_000 });
+  // CI runners differ in speed by half; ten page loads in one test do not fit 30 s on a slow one.
+  test.beforeEach(() => test.slow());
 
   test("from a question to a saved protocol, by keyboard alone", async ({ page }) => {
     await loginViaUi(page);
@@ -204,7 +212,7 @@ test.describe("Protocol page", () => {
     await expect(page.getByRole("button", { name: /^\d+ left$/ })).toHaveText(`${before - 1} left`);
     await expect(title).toHaveValue("Machine learning for readmission");
 
-    await page.getByRole("button", { name: /^Versions/ }).first().click();
+    await openVersions(page);
     const versions = page.getByRole("dialog", { name: "Versions" });
     const items = versions.getByRole("list", { name: "Versions" }).getByRole("listitem");
     await expect(items.first()).toContainText("Edited");
@@ -323,7 +331,7 @@ test.describe("Protocol page", () => {
     await title.fill("Second title");
     await save(page);
 
-    await page.getByRole("button", { name: /^Versions/ }).first().click();
+    await openVersions(page);
     const versions = page.getByRole("dialog", { name: "Versions" });
     const items = versions.getByRole("list", { name: "Versions" }).getByRole("listitem");
     await items.nth(1).getByRole("button").first().click();
@@ -333,7 +341,7 @@ test.describe("Protocol page", () => {
     await page.getByRole("dialog", { name: `Restore v${number}` }).getByRole("button", { name: `Restore v${number}` }).click();
 
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Base title");
-    await page.getByRole("button", { name: /^Versions/ }).first().click();
+    await openVersions(page);
     await expect(items.first()).toContainText(`Restored from v${number}`);
   });
 
@@ -477,7 +485,6 @@ test.describe("Protocol page", () => {
   });
 
   test("a phone: one column, no sideways scroll, 44px targets", async ({ browser }) => {
-    test.slow(); // four screens and two dialogs, each measured settled
     const context = await browser.newContext({
       baseURL: loadE2EEnv().frontendUrl,
       viewport: { width: 360, height: 740 },
@@ -546,7 +553,6 @@ test.describe("Protocol page", () => {
   });
 
   test("axe is clean in light and dark", async ({ page }) => {
-    test.slow();
     await loginViaUi(page);
     await createProject(page, "axe");
     /** The same state in both themes, back to light after. */
@@ -572,7 +578,7 @@ test.describe("Protocol page", () => {
     await saving.getByRole("button", { name: "Save", exact: true }).click();
     await expect(saving).toBeHidden();
 
-    await page.getByRole("button", { name: /^Versions/ }).first().click();
+    await openVersions(page);
     const versions = page.getByRole("dialog", { name: "Versions" });
     await expect(versions.getByRole("list", { name: "Versions" })).toBeVisible();
     await settled(page);
