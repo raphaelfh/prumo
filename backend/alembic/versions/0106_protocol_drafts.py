@@ -5,8 +5,8 @@ of it (constitution IX). A project has at most one unfinished draft
 (``uq_protocol_drafts_one_open``), and one draft per request of its author
 (``uq_protocol_drafts_request``).
 
-``deployment_key`` says whether the run may use the deployment's own key; it is false
-unless the start says so.
+``deployment_key`` says whether the run may use the key the deployment keeps for drafts;
+it is false unless the start says so.
 
 ``protocol_draft_uses`` has one row per draft started on that key, for the limit per
 person. It names no project and its draft id is no foreign key, so deleting a project or
@@ -17,9 +17,11 @@ every privilege revoked from ``authenticated`` / ``anon``. The text is private t
 author, and only the API decides who reads it.
 
 ``ai_usage_ledger.pass_kind`` accepts ``draft``: the CHECK is dropped and re-added
-``NOT VALID`` then validated, as in 0099. The migration is one transaction, so the
-ledger stays locked until it commits, scan included; count its rows before a deploy.
-A lock it cannot get in 10 seconds fails the upgrade and leaves 0105 as it was.
+``NOT VALID`` then validated, as in 0099. The migration is one transaction, so its locks
+last until it commits. The ledger is closed to reads and writes, scan included; count its
+rows before a deploy. ``projects`` and ``profiles`` can be read but not written: the new
+foreign keys lock them (SHARE ROW EXCLUSIVE). A lock it cannot get in 10 seconds fails the
+upgrade and leaves 0105 as it was.
 The downgrade deletes the ``draft`` ledger rows BEFORE narrowing the CHECK, then drops
 both tables.
 

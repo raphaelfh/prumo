@@ -177,7 +177,13 @@ async def test_no_engine_answers_409_missing_api_key_and_stores_nothing(
     kicked: list[UUID],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "OLLAMA_API_KEY"):
+    for name in (
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GOOGLE_API_KEY",
+        "OLLAMA_API_KEY",
+        "PROTOCOL_DRAFT_ANTHROPIC_API_KEY",
+    ):
         monkeypatch.setattr(settings, name, None)
 
     response = await _post(db_session, project_id)
@@ -326,7 +332,7 @@ async def test_at_the_limit_a_start_answers_429_with_the_time_and_the_text_stays
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The real engine choice: the deployment has a Claude key, the person has none."""
-    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-deployment")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_ANTHROPIC_API_KEY", "sk-deployment")
     monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 1)
     assert (await _post(db_session, project_id)).status_code == 202
     await ProtocolDraftRepository(db_session).finish(

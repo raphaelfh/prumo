@@ -53,5 +53,5 @@ class ProtocolDraftUseRepository:
         )
 
     async def remove(self, draft_id: UUID) -> None:
-        """Give back the use of a draft that never ran."""
+        """Give back the use of a draft that ended before any request was made."""
         await self.db.execute(delete(ProtocolDraftUse).where(ProtocolDraftUse.draft_id == draft_id))

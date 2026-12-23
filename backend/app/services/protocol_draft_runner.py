@@ -6,6 +6,9 @@ one transaction, under the project row lock every protocol writer takes: only a 
 that is empty there, and that nobody changed since the start, is written. A process that dies after the claim leaves an open
 draft, which reads as stopped at its deadline; nobody runs it again.
 
+A counted draft that ends before its request was made gives its use back, in the
+transaction that closes it. From the moment the call begins the use stays taken.
+
 The pasted text and the reply are private. An error can quote both, so a failure is
 logged by its type and its code only.
 """
@@ -40,6 +43,7 @@ from app.llm.extractor import (
 )
 from app.llm.prompts import protocol_draft as prompt_module
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldValue
 from app.schemas.protocol_draft import DraftErrorCode
@@ -47,7 +51,6 @@ from app.services.ai_usage_metering import UsageContext, UsageSink, metered
 from app.services.extraction_errors import classify_extraction_error
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
-from app.services.protocol_draft_engine import deployment_key_allowed
 from app.services.protocol_draft_fields import (
     DraftSource,
     SkippedField,
@@ -117,7 +120,8 @@ class _Request:
 class _Trace:
     """What is known of the call so far, for the record of a success or a failure."""
 
-    snapshot: Callable[[LlmUsage], dict[str, Any]] | None = None  # set once the call begins
+    # Set just before the call: once it is, a request may have left.
+    snapshot: Callable[[LlmUsage], dict[str, Any]] | None = None
     usage: LlmUsage | None = None  # set once it answered
 
     @property
@@ -174,7 +178,7 @@ async def run_protocol_draft(
     logger.warning(
         "protocol_draft.failed", draft_id=str(draft_id), error_code=code, error_type=error_type
     )
-    await ProtocolDraftRepository(db).finish(
+    closed = await ProtocolDraftRepository(db).finish(
         request.project_id,
         request.draft_id,
         outcome="failed",
@@ -182,6 +186,9 @@ async def run_protocol_draft(
         seen_version=await latest_version_number(db, request.project_id) or 0,
         snapshot=trace.snapshot(trace.usage or spent) if trace.snapshot else None,
     )
+    if closed and trace.snapshot is None:
+        # No request was made, and this draft can make none any more.
+        await ProtocolDraftUseRepository(db).remove(request.draft_id)
     await db.commit()
 
 
@@ -204,7 +211,7 @@ async def _ask(
         target,
         user_id=request.user_id,
         project_id=request.project_id,
-        allow_global_key=request.deployment_key and deployment_key_allowed(),
+        deployment_key=request.deployment_key,
     )
     await db.commit()
     schema = output_model(request.source, prompt_module.FIELD_HINTS)

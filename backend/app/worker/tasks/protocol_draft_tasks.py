@@ -12,6 +12,7 @@ from uuid import UUID
 from celery import Task
 
 from app.core.logging import get_logger
+from app.services.protocol_draft_engine import draft_model_for
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
 
@@ -29,7 +30,6 @@ def run_protocol_draft_task(self: Task[Any, Any], draft_id: str) -> None:
         from app.llm.extractor import extract_structured
         from app.services.ai_usage_metering import LedgerSink
         from app.services.protocol_draft_runner import run_protocol_draft
-        from app.worker._model import model_for
         from app.worker._session import worker_engine, worker_session
 
         async with worker_engine() as db_engine, worker_session(db_engine) as db:
@@ -38,7 +38,7 @@ def run_protocol_draft_task(self: Task[Any, Any], draft_id: str) -> None:
                 UUID(draft_id),
                 llm=extract_structured,
                 sink=LedgerSink(create_ledger_session_factory(db_engine)),
-                model_for=model_for(db),
+                model_for=draft_model_for(db),
             )
 
     logger.info("protocol_draft.run", draft_id=draft_id, task_id=self.request.id)

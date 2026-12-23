@@ -16,6 +16,7 @@ import pydantic_ai.models
 import pytest
 import pytest_asyncio
 from logfire.testing import CaptureLogfire
+from pydantic import SecretStr
 from pydantic_ai import ModelResponse, TextPart
 from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior, UsageLimitExceeded
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -33,17 +34,23 @@ from app.repositories.protocol_draft_repository import (
     ProtocolDraftRepository,
     ProtocolDraftWriteError,
 )
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
+from app.schemas.llm_connection import ProjectConnectionCreateRequest
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldsWrite
 from app.schemas.protocol_draft import ProtocolDraftRead
 from app.services import protocol_draft_runner as runner
 from app.services import protocol_draft_service as service
-from app.services.llm_connection_service import ConnectionUnavailableError
+from app.services.llm_connection_service import (
+    ConnectionUnavailableError,
+    LlmConnectionService,
+)
 from app.services.llm_engine_service import EngineRetiredError
+from app.services.protocol_draft_engine import draft_model_for
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_page_service import ProtocolConflictError, read_protocol, save_protocol
 from app.services.protocol_version_service import latest_version_number
-from app.worker import _model
+from app.worker.tasks import protocol_draft_tasks
 from app.worker.tasks.protocol_draft_tasks import run_protocol_draft_task
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
@@ -123,12 +130,14 @@ async def _start(
         return draft.id
 
 
-def _model_for(error: BaseException | None = None) -> Callable[..., Awaitable[Any]]:
+def _model_for(
+    error: BaseException | None = None, *, promised: bool = False
+) -> Callable[..., Awaitable[Any]]:
     async def model_for(
-        target: LlmTarget, *, user_id: UUID, project_id: UUID, allow_global_key: bool
+        target: LlmTarget, *, user_id: UUID, project_id: UUID, deployment_key: bool
     ) -> Any:
         del project_id
-        assert (target, user_id, allow_global_key) == (_ENGINE, _USER, False)
+        assert (target, user_id, deployment_key) == (_ENGINE, _USER, promised)
         if error is not None:
             raise error
         return TestModel(), "user_byok"
@@ -143,6 +152,7 @@ async def _run(
     *,
     sink: Any = None,
     engine_error: BaseException | None = None,
+    promised: bool = False,
     run_seconds: float = 30,
 ) -> RecordingUsageSink:
     sink = sink or RecordingUsageSink()
@@ -152,7 +162,7 @@ async def _run(
             draft_id,
             llm=llm,
             sink=sink,
-            model_for=_model_for(engine_error),
+            model_for=_model_for(engine_error, promised=promised),
             run_seconds=run_seconds,
         )
     return sink
@@ -744,26 +754,30 @@ async def test_nothing_to_fill_makes_no_version(
     assert row["seen_version"] == len(before)
 
 
+async def _demote(sessions: Sessions, pid: UUID) -> None:
+    await _sql(  # a project keeps at least one manager
+        sessions,
+        "INSERT INTO project_members (id, project_id, user_id, role) "
+        "VALUES (gen_random_uuid(), :p, :u, 'manager')",
+        p=str(pid),
+        u=str(_COLLEAGUE),
+    )
+    await _sql(
+        sessions,
+        "UPDATE project_members SET role = 'reviewer' WHERE project_id = :p AND user_id = :u",
+        p=str(pid),
+        u=str(_USER),
+    )
+
+
 @pytest.mark.parametrize("when", ["before_the_call", "during_it"])
 async def test_a_requester_who_is_no_longer_a_manager_writes_nothing(
     session_factory: Sessions, project_id: UUID, when: str
 ) -> None:
     draft_id = await _start(session_factory, project_id)
-    await _sql(  # a project keeps at least one manager
-        session_factory,
-        "INSERT INTO project_members (id, project_id, user_id, role) "
-        "VALUES (gen_random_uuid(), :p, :u, 'manager')",
-        p=str(project_id),
-        u=str(_COLLEAGUE),
-    )
 
     async def demote(_call: Any = None) -> None:
-        await _sql(
-            session_factory,
-            "UPDATE project_members SET role = 'reviewer' WHERE project_id = :p AND user_id = :u",
-            p=str(project_id),
-            u=str(_USER),
-        )
+        await _demote(session_factory, project_id)
 
     if when == "before_the_call":
         await demote()
@@ -1012,7 +1026,7 @@ async def test_the_whole_task_writes_and_leaks_nothing(
 
         return build
 
-    monkeypatch.setattr(_model, "model_for", model_for)
+    monkeypatch.setattr(protocol_draft_tasks, "draft_model_for", model_for)
     draft_id = await _start(session_factory, project_id)
 
     with capture_logs() as logs:
@@ -1049,7 +1063,9 @@ _CLAUDE = LlmTarget(provider="anthropic", model="claude-opus-5-6")
 def claude(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], list[dict[str, Any]]]:
     """Claude answers a usable title and gives this reason for stopping."""
     monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
-    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-deployment")
+    # The deployment's other Claude key is never the one a draft runs on.
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-everybody")
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_ANTHROPIC_API_KEY", "sk-deployment")
     monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 10)
 
     def install(stop: str) -> list[dict[str, Any]]:
@@ -1090,7 +1106,7 @@ async def _run_for_real(sessions: Sessions, draft_id: UUID) -> RecordingUsageSin
     sink = RecordingUsageSink()
     async with sessions() as db:
         await runner.run_protocol_draft(
-            db, draft_id, llm=extract_structured, sink=sink, model_for=_model.model_for(db)
+            db, draft_id, llm=extract_structured, sink=sink, model_for=draft_model_for(db)
         )
     return sink
 
@@ -1111,11 +1127,44 @@ async def test_a_draft_promised_the_deployment_key_runs_on_it(
     )
     row = await _draft(session_factory, draft_id)
     assert (row["outcome"], row["filled"]) == ("done", ["review_title"])
-    assert "temperature" not in row["generation_snapshot"]["params"]
+    params = row["generation_snapshot"]["params"]
+    assert (params.get("temperature"), params["effort"]) == (None, "medium")
     assert [entry.ctx.key_scope for entry in sink.entries] == ["global_service"]
+    assert "sk-deployment" not in repr(row) + repr(sink.entries)
 
 
-@pytest.mark.parametrize("why", ["own_key_gone", "switched_off"])
+async def _own_claude_key(sessions: Sessions, pid: UUID) -> None:
+    """The project's, so that it goes with the project."""
+    async with sessions() as db:
+        await LlmConnectionService(db).create_project(
+            project_id=pid,
+            created_by=_USER,
+            payload=ProjectConnectionCreateRequest(
+                provider="anthropic", label="k", api_key=SecretStr("sk-own")
+            ),
+        )
+        await db.commit()
+
+
+@pytest.mark.parametrize("promised", [True, False])
+async def test_an_own_key_comes_first_when_the_draft_runs(
+    session_factory: Sessions,
+    project_id: UUID,
+    claude: Callable[[str], list[dict[str, Any]]],
+    promised: bool,
+) -> None:
+    """Also one that was added after the start."""
+    sent = claude("tool_use")
+    await _own_claude_key(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, engine=_CLAUDE, deployment_key=promised)
+
+    sink = await _run_for_real(session_factory, draft_id)
+
+    assert [body["key"] for body in sent] == ["sk-own"]
+    assert [entry.ctx.key_scope for entry in sink.entries] == ["project_shared"]
+
+
+@pytest.mark.parametrize("why", ["own_key_gone", "switched_off", "key_taken_away"])
 async def test_a_draft_without_the_promise_never_falls_back_to_the_deployment_key(
     session_factory: Sessions,
     project_id: UUID,
@@ -1123,12 +1172,15 @@ async def test_a_draft_without_the_promise_never_falls_back_to_the_deployment_ke
     monkeypatch: pytest.MonkeyPatch,
     why: str,
 ) -> None:
-    """Admitted on an own key that was removed since, or the owner set the limit to 0."""
+    """Admitted on an own key that was removed since, or the owner set the limit to 0, or
+    took the key away. The deployment's other Claude key does not step in."""
     sent = claude("tool_use")
     if why == "switched_off":
         monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 0)
+    elif why == "key_taken_away":
+        monkeypatch.setattr(settings, "PROTOCOL_DRAFT_ANTHROPIC_API_KEY", None)
     draft_id = await _start(
-        session_factory, project_id, engine=_CLAUDE, deployment_key=why == "switched_off"
+        session_factory, project_id, engine=_CLAUDE, deployment_key=why != "own_key_gone"
     )
 
     sink = await _run_for_real(session_factory, draft_id)
@@ -1163,3 +1215,117 @@ async def test_a_reply_claude_did_not_finish_is_a_failed_draft(
     assert row["generation_snapshot"]["usage"] == spent
     (entry,) = sink.entries
     assert (entry.outcome, entry.usage) == ("failed", LlmUsage(100, 7, ["msg_1"]))
+
+
+# =================== THE USE OF A DRAFT THAT ASKED NOBODY ===================
+
+
+@pytest_asyncio.fixture
+async def uses(
+    session_factory: Sessions, project_id: UUID
+) -> AsyncGenerator[Callable[[UUID], Awaitable[int]], None]:
+    """Take a use for a draft, once; then count the uses it has."""
+    del project_id
+    taken: list[UUID] = []
+
+    async def count(draft_id: UUID) -> int:
+        async with session_factory() as db:
+            if draft_id not in taken:
+                taken.append(draft_id)
+                await ProtocolDraftUseRepository(db).add(_USER, draft_id)
+                await db.commit()
+            found = await db.scalar(
+                text("SELECT count(*) FROM public.protocol_draft_uses WHERE draft_id = :d"),
+                {"d": str(draft_id)},
+            )
+            assert isinstance(found, int)
+            return found
+
+    yield count
+    for draft_id in taken:
+        await _sql(
+            session_factory,
+            "DELETE FROM public.protocol_draft_uses WHERE draft_id = :d",
+            d=str(draft_id),
+        )
+
+
+Uses = Callable[[UUID], Awaitable[int]]
+
+
+@pytest.mark.parametrize("why", ["no_key", "retired", "connection", "access_lost"])
+async def test_a_draft_that_asked_nobody_gives_its_use_back(
+    session_factory: Sessions, project_id: UUID, uses: Uses, why: str
+) -> None:
+    draft_id = await _start(session_factory, project_id, deployment_key=True)
+    assert await uses(draft_id) == 1
+    errors: dict[str, Exception] = {
+        "no_key": MissingLLMKeyError("no key"),
+        "retired": EngineRetiredError("gone"),
+        "connection": ConnectionUnavailableError("gone"),
+    }
+    if why == "access_lost":
+        await _demote(session_factory, project_id)
+    llm = RecordedLlm(draft=_REPLY)
+
+    await _run(session_factory, draft_id, llm, engine_error=errors.get(why), promised=True)
+
+    assert (llm.calls, (await _draft(session_factory, draft_id))["outcome"]) == ([], "failed")
+    assert await uses(draft_id) == 0
+    again = RecordedLlm(draft=_REPLY)
+    await _run(session_factory, draft_id, again, promised=True)  # it cannot run for free later
+    assert (again.calls, await uses(draft_id)) == ([], 0)
+
+
+@pytest.mark.parametrize("why", ["provider", "timeout", "done", "access_lost_after"])
+async def test_a_draft_whose_request_may_have_left_keeps_its_use(
+    session_factory: Sessions, project_id: UUID, uses: Uses, why: str
+) -> None:
+    draft_id = await _start(session_factory, project_id, deployment_key=True)
+    assert await uses(draft_id) == 1
+    llm = RecordedLlm(draft=_REPLY)
+    if why == "provider":  # nobody can tell whether it arrived
+        llm.fail = {prompt.NAME: ModelAPIError("m", "cannot connect")}
+    elif why == "timeout":
+        llm.fail = {prompt.NAME: TimeoutError()}
+    elif why == "access_lost_after":
+
+        async def removed(_call: Any) -> None:
+            await _demote(session_factory, project_id)
+
+        llm.during = removed
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert (await _draft(session_factory, draft_id))["outcome"] == (
+        "done" if why == "done" else "failed"
+    )
+    assert await uses(draft_id) == 1
+
+
+async def test_a_draft_that_was_closed_before_its_worker_noticed_keeps_its_use(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    """A later start already closed it: whoever closes a draft settles its use."""
+    draft_id = await _start(session_factory, project_id, deployment_key=True)
+    assert await uses(draft_id) == 1
+
+    async def closed_meanwhile(*_args: Any, **_kwargs: Any) -> Any:
+        async with session_factory() as db:
+            await ProtocolDraftRepository(db).finish(
+                project_id, draft_id, outcome="failed", error_code="STOPPED", seen_version=0
+            )
+            await db.commit()
+        raise MissingLLMKeyError("no key")
+
+    async with session_factory() as db:
+        await runner.run_protocol_draft(
+            db,
+            draft_id,
+            llm=RecordedLlm(draft=_REPLY),
+            sink=RecordingUsageSink(),
+            model_for=closed_meanwhile,
+        )
+
+    assert (await _draft(session_factory, draft_id))["error_code"] == "STOPPED"
+    assert await uses(draft_id) == 1

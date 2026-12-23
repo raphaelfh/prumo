@@ -171,13 +171,18 @@ change.
   If someone fills a field meanwhile, theirs stays.
 - **Whose key.** With an own key or connection for the engine of the project
   (the person's or the project's), it runs on that engine. Otherwise it runs on
-  Claude: on an own Anthropic key if there is one, else on the deployment's.
-  The deployment's other keys are never used for a draft, and only drafts change
-  engine: screening and extraction keep theirs (ADR 0028).
-- **The limit.** On the deployment's key a person can start 10 drafts in any 24
-  hours, over all projects; deleting a project gives none back. With an own key
-  there is no limit. When they are used, the button is replaced by a line that
-  says when the next one is free. There is no counter before that.
+  Claude: on an own Anthropic key if there is one, else on a key the deployment
+  keeps for drafts alone (`PROTOCOL_DRAFT_ANTHROPIC_API_KEY`). No other key of
+  the deployment is used for a draft, `ANTHROPIC_API_KEY` included: that one opens
+  screening and extraction on Claude to every member, without a limit. Only
+  drafts change engine: screening and extraction keep theirs (ADR 0028).
+- **The limit.** On the drafts' key a person can start 10 drafts in any 24
+  hours, over all projects; deleting a project gives none back. A draft that
+  ends before anything was sent to the AI does. With an own key there is no
+  limit. When they are used, the button is replaced by a line that says when the
+  next one is free, also above a written protocol. There is no counter before
+  that. That time is in the reader's own time zone, the one exception to times in
+  UTC: it is a time to come back, not a record.
 - Anthropic keeps what is sent to the default model for 30 days.
 - With no key it may use, the button is replaced by a line that says so. Both
   lines come with links to add a key, to connect Claude and to start by hand.
@@ -361,7 +366,7 @@ is drawn from 480px.
   AI set them.
 - **Tables.** Three new ones: protocol versions (insert-only, enforced in the
   database), protocol drafts (the run's state and its AI trace) and draft uses
-  (who started one on the deployment's key, and when). All follow
+  (who started one on the drafts' key, and when). All follow
   the house rules for new tables: row-level security with no client access,
   privilege manifest, a named row-in-project guard.
 - **The draft runs as a background task** behind the manager guard, on the engine
