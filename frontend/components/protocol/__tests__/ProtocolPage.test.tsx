@@ -35,9 +35,10 @@ function Slot() {
   return <div data-testid="slot">{useHeaderActions()}</div>;
 }
 function Where() {
+  const {search, state} = useLocation();
   return (
-    <div data-testid="where" data-nav={useNavigationType()}>
-      {useLocation().search}
+    <div data-testid="where" data-nav={useNavigationType()} data-state={JSON.stringify(state)}>
+      {search}
     </div>
   );
 }
@@ -180,12 +181,14 @@ describe('ProtocolPage: the sidebar beside it', () => {
     expect(useProtocolOutline.getState()).toEqual({active: 'question', left: null});
   });
 
-  const click = (section: string) => [{pathname: '/projects/p1', search: `?tab=protocol&section=${section}`, state: {goToSection: true}}];
+  const click = (section: string): InitialEntry[] => [{pathname: '/projects/p1', search: `?tab=protocol&section=${section}`, state: {goToSection: true}}];
 
   it('a later section asked for on the start box opens the document there, with no word about a colleague', async () => {
     mount({read: empty(), entries: click('methods')});
     await waitFor(() => expect(screen.getByRole('region', {name: 'Methods'})).toHaveFocus());
     expect(screen.queryByText(/Someone started this protocol/)).toBeNull();
+    // Taken once: after a reload the start box is back.
+    expect(screen.getByTestId('where')).toHaveAttribute('data-state', 'null');
   });
 
   it('the research question asked for on the start box stays there', async () => {

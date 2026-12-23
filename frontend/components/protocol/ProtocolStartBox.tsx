@@ -4,6 +4,7 @@ import {Loader2, PenLine, Plug, Sparkles} from 'lucide-react';
 import {useEffect, useRef} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
+import {toast} from 'sonner';
 import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
@@ -371,7 +372,11 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
     return () => useProtocolOutline.setState({active: null});
   }, []);
   const draft = useProtocolDraft(projectId, doc.ledger.read.can_edit);
-  const start = useStartDraft(projectId);
+  // The document can be opened while the request is on its way: the box that would say no is gone then.
+  const start = useStartDraft(projectId, (error) => {
+    const sentence = refusalSentence(error);
+    if (sentence) toast.error(sentence);
+  });
   const latest = draft.data?.draft;
   // Done, but the page has not read what it wrote: the wait goes on, the box does not come back.
   const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);

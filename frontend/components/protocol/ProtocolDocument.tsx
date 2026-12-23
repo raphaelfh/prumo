@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {useLocation, useSearchParams} from 'react-router';
+import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
 import {ProtocolSection} from '@/components/protocol/ProtocolSection';
@@ -28,6 +28,7 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
   useEffect(() => () => useProtocolOutline.setState({active: null}), []);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const wanted = sectionOfParam(params.get('section'));
   // A click in the sidebar is a request of its own, also for the section the address names already.
   const request = (location.state as {goToSection?: unknown} | null)?.goToSection === true ? location.key : null;
@@ -46,6 +47,11 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
     if (before?.wanted === wanted && (request === null || request === before.request)) return;
     scrollToSection(wanted);
   }, [wanted, request, scrollToSection]);
+  // Taken once: the entry is replaced, so that a reload or Back is not a new request.
+  useEffect(() => {
+    if (request !== null) navigate(location, {replace: true, state: null});
+    // Only a new request: the rest are new values every render.
+  }, [request]);
   const select = (id: string) => {
     scrollToSection(id);
     const section = PROTOCOL_OUTLINE.find((item) => item.id === id)?.id;

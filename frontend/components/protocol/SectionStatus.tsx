@@ -17,7 +17,7 @@ export function SectionStatus({left}: {left: number}) {
     <>
       {/* The name and the status are two spans of one button: without this its name runs them together. */}
       <span className="sr-only">, </span>
-      <span className="ml-auto shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+      <span className="ml-auto shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground in-data-[active=true]:text-foreground">
         {fillCopy(t('protocol', 'outlineLeft'), {n: left})}
       </span>
     </>

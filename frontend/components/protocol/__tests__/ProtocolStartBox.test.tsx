@@ -2,6 +2,7 @@
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -223,6 +224,26 @@ describe('the start box: asking for a draft', () => {
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(await box()).toHaveValue('Do statins help?');
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a refusal that comes after the document was opened is still said', async () => {
+    let refuse = () => undefined as void;
+    const wait = new Promise<void>((resolve) => (refuse = resolve));
+    mountDraft();
+    await typeIn('Do statins help?');
+    await ready();
+    server.use(
+      http.post('*/api/v1/projects/p1/protocol/draft', async () => {
+        await wait;
+        return HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 429});
+      }),
+    );
+    await userEvent.click(draftButton());
+    await userEvent.click(fillButton());
+    expect(await screen.findByLabelText('Title')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    refuse();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many requests. Wait a minute and try again.'));
   });
 
   it('a 409 because a colleague just started: reads the state, says who, keeps my text', async () => {
