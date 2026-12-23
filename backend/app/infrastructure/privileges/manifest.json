@@ -474,6 +474,16 @@
       ],
       "public": []
     },
+    "protocol_draft_uses": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "protocol_drafts": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "protocol_versions": {
       "anon": [],
       "authenticated": [],

@@ -19,7 +19,7 @@ class SaveCredentialsRequest(BaseModel):
     api_key: str = Field(..., alias="apiKey", min_length=1)
     library_type: Literal["user", "group"] = Field(..., alias="libraryType")
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class FetchItemsRequest(BaseModel):
@@ -29,7 +29,7 @@ class FetchItemsRequest(BaseModel):
     limit: int = Field(default=100, ge=1, le=100)
     start: int = Field(default=0, ge=0)
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class FetchAttachmentsRequest(BaseModel):
@@ -37,7 +37,7 @@ class FetchAttachmentsRequest(BaseModel):
 
     item_key: str = Field(..., alias="itemKey", min_length=1)
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class DownloadAttachmentRequest(BaseModel):
@@ -45,7 +45,7 @@ class DownloadAttachmentRequest(BaseModel):
 
     attachment_key: str = Field(..., alias="attachmentKey", min_length=1)
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class ImportToProjectRequest(BaseModel):
@@ -56,7 +56,7 @@ class ImportToProjectRequest(BaseModel):
     item_keys: list[str] = Field(default=[], alias="itemKeys")
     import_pdfs: bool = Field(default=True, alias="importPdfs")
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class SyncCollectionRequest(BaseModel):
@@ -66,20 +66,20 @@ class SyncCollectionRequest(BaseModel):
     include_attachments: bool = Field(default=True, alias="includeAttachments")
     update_existing: bool = Field(default=True, alias="updateExisting")
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class SyncStatusRequest(BaseModel):
     sync_run_id: str = Field(..., alias="syncRunId")
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class SyncRetryFailedRequest(BaseModel):
     sync_run_id: str = Field(..., alias="syncRunId")
     limit: int = Field(default=100, ge=1, le=1000)
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 class SyncItemResultRequest(BaseModel):
@@ -88,7 +88,7 @@ class SyncItemResultRequest(BaseModel):
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=50, ge=1, le=200)
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
 # =================== RESPONSE SCHEMAS ===================

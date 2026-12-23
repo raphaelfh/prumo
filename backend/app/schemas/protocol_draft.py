@@ -1,0 +1,92 @@
+"""Wire shapes of the AI draft of a protocol."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+
+DRAFT_MAX_CHARS = 60_000
+
+DraftErrorCode = Literal[
+    "MISSING_API_KEY",
+    "ENGINE_RETIRED",
+    "LLM_ENDPOINT_UNAVAILABLE",
+    "INVALID_OUTPUT",
+    "TIMEOUT",
+    "STOPPED",
+    "ACCESS_LOST",
+    "DRAFT_FAILED",
+]
+DraftOutcome = Literal["done", "nothing", "failed"]
+SkipReason = Literal["too_long", "invalid", "not_in_text"]
+EngineProblem = Literal[
+    "MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE", "PROTOCOL_DRAFT_LIMIT"
+]
+
+
+def _without_nul(value: Any) -> Any:
+    # Text copied from a PDF often carries NULs, which Postgres cannot store.
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
+class ProtocolDraftStart(BaseModel):
+    """The text to draft from: a question, an idea or a protocol.
+
+    ``request_id`` is made by the client, one per text: a repeated start with the same id
+    answers with the draft it already made and never runs another.
+    """
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
+        BeforeValidator(_without_nul),
+    ]
+    request_id: UUID
+
+
+class ProtocolDraftSkipped(BaseModel):
+    """A field the AI answered and the draft left empty. It never quotes the answer."""
+
+    key: str
+    reason: SkipReason | None = Field(
+        description="``too_long`` or ``invalid``: the field cannot hold the answer. "
+        "``not_in_text``: the fact is not in the text sent. Null when none was stored."
+    )
+
+
+class ProtocolDraftRead(BaseModel):
+    """One AI draft of the protocol, as one caller sees it."""
+
+    id: UUID
+    request_id: UUID | None = Field(description="The id its author sent; null for anybody else.")
+    status: Literal["running", "done", "nothing", "failed"]
+    source: Literal["idea", "protocol"]
+    mine: bool
+    author_name: str | None
+    created_at: datetime
+    error_code: DraftErrorCode | None
+    version: int | None
+    filled: list[str]
+    skipped: list[ProtocolDraftSkipped]
+    input_text: str | None
+
+
+class ProtocolDraftState(BaseModel):
+    """Whether the caller can start a draft, the latest one, and their own unused text."""
+
+    engine_problem: EngineProblem | None = Field(
+        description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
+        "used all of theirs on the deployment's key; ``limit_until`` says when the next is free."
+    )
+    limit_until: datetime | None = Field(description="Set only with ``PROTOCOL_DRAFT_LIMIT``.")
+    draft: ProtocolDraftRead | None
+    kept: ProtocolDraftRead | None = Field(
+        description="The caller's own draft that gave back nothing, with its text, "
+        "when another person's draft is the latest. In the answer to a start: the draft of "
+        "that request, when it is not ``draft``."
+    )

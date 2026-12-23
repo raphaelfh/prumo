@@ -15,6 +15,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.security import is_project_member
@@ -84,6 +85,11 @@ async def _assert_project_member(db: AsyncSession, project_id: UUID, user_sub: s
     """
     if not await is_project_member(db, project_id, user_sub):
         raise AuthorizationError("User is not authorized for this project")
+
+
+def _invalid_fields(error: ValidationError) -> str:
+    names = sorted({str(item["loc"][0]) for item in error.errors() if item["loc"]})
+    return f"Invalid or missing fields: {', '.join(names)}"
 
 
 @router.post(
@@ -321,18 +327,20 @@ async def zotero_action(
     except AppError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
+        # A refused body can hold the API key: its error answers with field names only.
+        detail = _invalid_fields(e) if isinstance(e, ValidationError) else str(e)
         logger.warning(
             "zotero_action_validation_error",
             action=action.value,
-            error=str(e),
+            error=detail,
         )
         if action in {
             ZoteroAction.SYNC_RETRY_FAILED,
             ZoteroAction.SYNC_STATUS,
             ZoteroAction.SYNC_ITEM_RESULT,
         }:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail) from e
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from e
     except Exception as e:
         logger.error(
             "zotero_action_error",

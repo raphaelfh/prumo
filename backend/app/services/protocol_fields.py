@@ -13,7 +13,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from app.schemas.protocol import (
     REVIEW_STAGE_PHASES,
@@ -212,6 +212,77 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
 )
 
 _BY_KEY = {field.key: field for field in PROTOCOL_FIELDS}
+
+DraftRule = Literal["idea", "paste", "quote", "never"]
+
+
+def _rule(rule: DraftRule, *keys: str) -> dict[str, DraftRule]:
+    return dict.fromkeys(keys, rule)
+
+
+def _meta_rule(rule: DraftRule, *names: str) -> dict[str, DraftRule]:
+    return _rule(rule, *(f"{_METADATA}.{name}" for name in names))
+
+
+#: What an AI draft may do with each field: fill it from a bare question
+#: (``idea``), only move it from a pasted protocol (``paste``), only when its
+#: words are found in that text (``quote``), or never.
+DRAFT_RULES: Mapping[str, DraftRule] = {
+    **_rule("idea", "review_title", "review_type", "condition_studied", "review_keywords"),
+    **_meta_rule("idea", "review_question"),
+    **_rule("idea", *(field.key for field in _slot_fields()), "study_design.types"),
+    **_rule(
+        "paste",
+        "review_rationale",
+        "review_context",
+        "search_strategy",
+        "eligibility_criteria.inclusion",
+        "eligibility_criteria.exclusion",
+        "eligibility_criteria.notes",
+        "study_design.notes",
+    ),
+    **_meta_rule(
+        "paste",
+        "check_similar",
+        "original_language_title",
+        "study_date_restrictions",
+        "additional_outcomes",
+        "databases",
+        "language_restrictions",
+        "other_id_methods",
+        "unpublished_studies",
+        "screening_plan",
+        "data_extraction_plan",
+        "rob_plan",
+        "data_synthesis_strategy",
+        "subgroups",
+        "reporting_bias",
+        "certainty",
+        "publication_plans",
+        "additional_info",
+    ),
+    **_meta_rule(
+        "quote",
+        "search_date_from",
+        "search_date_to",
+        "start_date",
+        "completion_date",
+        "review_status",
+        "named_contact",
+        "named_contact_email",
+        "organisational_affiliation",
+        "funding",
+        "registration_id",
+        "published_search_url",
+        "conflicts_of_interest",
+        "country",
+        "published_protocol_url",
+        "other_registration_details",
+        "same_author_existing_review",
+    ),
+    **_rule("never", "picots_enabled"),
+    **_meta_rule("never", "is_living_review", "review_stage"),
+}
 
 #: The ``projects`` columns a snapshot carries (the switch lives in ``settings``).
 SNAPSHOT_COLUMNS: tuple[str, ...] = (

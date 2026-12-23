@@ -1,0 +1,52 @@
+{
+  "name": "idea_two_words",
+  "note": "The shortest input worth drafting from: a topic and nothing else. The reply stays broad and proposes few criteria.",
+  "text": "telehealth diabetes",
+  "reply": {
+    "review_title": "Telehealth for glycaemic control in adults with diabetes: a systematic review",
+    "protocol_metadata__review_question": "In adults with diabetes, does care delivered by telehealth, compared with usual care, improve glycaemic control?",
+    "review_type": "interventional",
+    "condition_studied": "Diabetes mellitus",
+    "review_keywords": [
+      "telehealth",
+      "telemedicine",
+      "diabetes mellitus",
+      "remote monitoring",
+      "HbA1c"
+    ],
+    "picots__population__description": "Adults with diabetes",
+    "picots__population__inclusion": [
+      "Adults aged 18 years or older with type 1 or type 2 diabetes"
+    ],
+    "picots__index_models__description": "Care delivered at a distance by telephone, video, app or remote monitoring",
+    "picots__comparator_models__description": "Usual face-to-face care",
+    "picots__outcomes__description": "HbA1c; severe hypoglycaemia; quality of life",
+    "study_design__types": [
+      "Randomised controlled trial"
+    ]
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.index_models.description",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "review_rationale",
+      "search_strategy",
+      "protocol_metadata.databases",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.named_contact"
+    ]
+  }
+}

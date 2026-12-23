@@ -4,6 +4,9 @@
 # sits with luna; 3.8 Flash ($1.50/$7.50 standard) and 3.1 Pro ($2/$12)
 # sit with terra. Google's model page states no context window; 1M is the
 # documented Gemini generation window.
+#
+# No max_output_tokens: https://ai.google.dev/gemini-api/docs/models/<id>
+# (2026-12-22) publishes 65,536 for each row.
 - model: gemini-3.1-flash-lite
   label: Gemini 3.1 Flash-Lite
   best_for: Cheapest Gemini for high-volume extraction

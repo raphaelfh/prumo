@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 owner: '@raphaelfh'
 ---
 
@@ -153,18 +153,46 @@ change.
 - **From a question or an idea** it drafts: title, review question, condition,
   keywords, review type, the PICOTS descriptions and criteria, and study designs.
   It writes no rationale, no method and no fact about the literature or the team,
-  because it would be inventing them **[call]**.
+  because it would be inventing them **[call]**. A text of 1,000 characters or
+  more is read as a protocol, a shorter one as a question or an idea. A value
+  longer than its field is left out and named, never cut; the page says why each
+  field was left out.
 - **From a pasted protocol** it moves what the text says into the matching
   fields, as close to the original wording as the field allows, methods and
-  registration included. What the text does not say stays empty.
+  registration included. What the text does not say stays empty. Facts such as
+  dates, names, funding, status and the registration number are filled only when
+  they stand in the text word for word; a date in another written form counts
+  only when it can be read one way. A review status is read only from a labelled
+  entry. The review stage is not drafted: it is a set of states, not words, and
+  the page asks for it.
 - A field filled by an AI carries a small **AI draft** mark, one per field as
   defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
   If someone fills a field meanwhile, theirs stays.
-- It runs on the project's AI engine. With none set up, the button is replaced by
-  a line that says so, with links to set one up, to connect Claude and to start
-  by hand.
-- A failed draft keeps the typed text and offers another try.
+- **Whose key.** With an own key or connection for the engine of the project
+  (the person's or the project's), it runs on that engine. Otherwise it runs on
+  Claude: on an own Anthropic key if there is one, else on a key the deployment
+  keeps for drafts alone (`PROTOCOL_DRAFT_ANTHROPIC_API_KEY`). No other key of
+  the deployment is used for a draft, `ANTHROPIC_API_KEY` included: that one opens
+  screening and extraction on Claude to every member, without a limit. Only
+  drafts change engine: screening and extraction keep theirs (ADR 0028).
+- **The limit.** On the drafts' key a person can start 10 drafts in any 24
+  hours, over all projects; deleting a project gives none back. A draft that
+  ends before anything was sent to the AI does. With an own key there is no
+  limit. When they are used, the button is replaced by a line that says when the
+  next one is free, also above a written protocol. There is no counter before
+  that. That time is in the reader's own time zone, the one exception to times in
+  UTC: it is a time to come back, not a record.
+- **Which Claude.** A draft with no own key for its engine runs on `claude-sonnet-5-6`
+  (`PROTOCOL_DRAFT_MODEL`). Every draft on a Claude model that takes an effort asks
+  for `low` (`PROTOCOL_DRAFT_EFFORT`), also on an own key; screening and extraction
+  keep `medium`. The default model does not require 30-day data
+  retention.
+- With no key it may use, the button is replaced by a line that says so. Both
+  lines come with links to add a key, to connect Claude and to start by hand.
+- A failed draft keeps the typed text and offers another try: the text comes
+  back to its author for seven days.
+- A draft is asked for under a request id, so a repeated click never runs twice.
 - The box takes up to 60,000 characters, about a 20-page protocol. Longer text is
   refused with that limit stated, never cut silently **[call]**.
 
@@ -286,7 +314,7 @@ a version.
 |---|---|
 | Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (a warning; today there is only a counter) |
 | Board | a column with no criteria; a move that fails to save behaves as any unsaved edit |
-| Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill |
+| Start box | nothing typed; over the limit; no AI engine; today's drafts used; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill; checking for a running draft; that check failed |
 | Versions | loading; error; one version: loading, error, not found; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
 | Connect | checking; check failed; none, read-only, editing |
 | Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
@@ -340,12 +368,13 @@ is drawn from 480px.
   draft: no field of 6.4 has content. Review type, yes/no, stage and status fields
   hold defaults from creation, so they count only when a version by a person or an
   AI set them.
-- **Tables.** Two new ones: protocol versions (insert-only, enforced in the
-  database) and protocol drafts (the run's state and its AI trace). Both follow
+- **Tables.** Three new ones: protocol versions (insert-only, enforced in the
+  database), protocol drafts (the run's state and its AI trace) and draft uses
+  (who started one on the drafts' key, and when). All follow
   the house rules for new tables: row-level security with no client access,
   privilege manifest, a named row-in-project guard.
-- **The draft runs as a background task** through the existing manager AI gate and
-  engine rules, metered like every AI call, one at a time per project.
+- **The draft runs as a background task** behind the manager guard, on the engine
+  and key 6.3 names, metered like every AI call, one at a time per project.
 - **Numbering is separate from `protocol_revision`.** Only today's fields move
   that counter. Moving it for a funding edit would restart AI calibration. Each
   version records the counter's value.

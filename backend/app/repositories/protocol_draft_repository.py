@@ -1,0 +1,219 @@
+"""Protocol drafts: reads and writes. Flushes only; the caller commits.
+
+Every time is the database's ``clock_timestamp()``. No client ever sends a draft id;
+only the worker's two reads (``claim``, ``lock_open``) go by the id alone, which its own
+start queued.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
+
+from app.models.protocol_draft import ProtocolDraft
+from app.schemas.protocol_draft import DraftErrorCode, DraftOutcome
+
+#: How long a claimed draft stays open past its run: time to write or to record the failure.
+CLAIM_MARGIN_SECONDS = 30
+#: How long after its deadline an ended draft still counts as recent: its author gets the
+#: text of one that gave back nothing until then.
+TEXT_KEPT_FOR = timedelta(days=7)
+
+
+class ProtocolDraftWriteError(Exception):
+    """The database refused to close a draft. Carries no cause: its error quotes the row."""
+
+
+@dataclass(frozen=True, slots=True)
+class LatestDraft:
+    """A draft without its large columns, and what the database's clock says of it."""
+
+    draft: ProtocolDraft
+    expired: bool  # its deadline has passed
+    recent: bool  # by less than TEXT_KEPT_FOR, or not at all
+    skipped: list[dict[str, str]]
+
+
+class ProtocolDraftRepository:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def latest(
+        self,
+        project_id: UUID,
+        *,
+        created_by: UUID | None = None,
+        request_id: UUID | None = None,
+    ) -> LatestDraft | None:
+        """The project's newest draft, or ``created_by``'s, or the one their request made.
+
+        An open one is the newest.
+
+        The large columns stay in the database: a page polls this.
+        """
+        statement = (
+            select(
+                ProtocolDraft,
+                ProtocolDraft.deadline <= func.clock_timestamp(),
+                ProtocolDraft.deadline > func.clock_timestamp() - TEXT_KEPT_FOR,
+                ProtocolDraft.result["skipped"],
+            )
+            .options(
+                *(
+                    defer(column, raiseload=True)
+                    for column in (
+                        ProtocolDraft.input_text,
+                        ProtocolDraft.engine,
+                        ProtocolDraft.prompt,
+                        ProtocolDraft.result,
+                        ProtocolDraft.generation_snapshot,
+                    )
+                )
+            )
+            .where(ProtocolDraft.project_id == project_id)
+            .order_by(ProtocolDraft.created_at.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        if created_by is not None:
+            statement = statement.where(ProtocolDraft.created_by == created_by)
+        if request_id is not None:
+            statement = statement.where(ProtocolDraft.request_id == request_id)
+        row = (await self.db.execute(statement)).first()
+        if row is None:
+            return None
+        return LatestDraft(draft=row[0], expired=row[1], recent=row[2], skipped=row[3] or [])
+
+    async def input_text(self, project_id: UUID, draft_id: UUID) -> str:
+        return (
+            await self.db.execute(
+                select(ProtocolDraft.input_text).where(
+                    ProtocolDraft.id == draft_id, ProtocolDraft.project_id == project_id
+                )
+            )
+        ).scalar_one()
+
+    async def add(
+        self,
+        *,
+        project_id: UUID,
+        created_by: UUID,
+        request_id: UUID,
+        source: str,
+        input_text: str,
+        engine: dict[str, Any],
+        prompt: dict[str, Any],
+        deployment_key: bool,
+        seen_version: int,
+        queue_seconds: int,
+    ) -> ProtocolDraft:
+        draft = ProtocolDraft(
+            project_id=project_id,
+            created_by=created_by,
+            request_id=request_id,
+            source=source,
+            input_text=input_text,
+            engine=engine,
+            prompt=prompt,
+            deployment_key=deployment_key,
+            seen_version=seen_version,
+            deadline=func.clock_timestamp() + timedelta(seconds=queue_seconds),
+        )
+        self.db.add(draft)
+        await self.db.flush()
+        return draft
+
+    async def claim(self, draft_id: UUID, run_seconds: float) -> ProtocolDraft | None:
+        """Take a waiting draft, once, and give it its one deadline; ``None`` for any other."""
+        return (
+            await self.db.execute(
+                update(ProtocolDraft)
+                .where(
+                    ProtocolDraft.id == draft_id,
+                    ProtocolDraft.claimed_at.is_(None),
+                    ProtocolDraft.finished_at.is_(None),
+                    ProtocolDraft.deadline > func.clock_timestamp(),
+                )
+                .values(
+                    claimed_at=func.clock_timestamp(),
+                    deadline=func.clock_timestamp()
+                    + timedelta(seconds=run_seconds + CLAIM_MARGIN_SECONDS),
+                )
+                .returning(ProtocolDraft)
+                .execution_options(synchronize_session=False, populate_existing=True)
+            )
+        ).scalar_one_or_none()
+
+    async def lock_open(self, draft_id: UUID) -> ProtocolDraft | None:
+        """The claimed draft, row-locked, while it is still open and in time.
+
+        A successful ``finish`` needs it first, in the same transaction.
+        """
+        return (
+            await self.db.execute(
+                select(ProtocolDraft)
+                .where(
+                    ProtocolDraft.id == draft_id,
+                    ProtocolDraft.claimed_at.is_not(None),
+                    ProtocolDraft.finished_at.is_(None),
+                    ProtocolDraft.deadline > func.clock_timestamp(),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+
+    async def finish(
+        self,
+        project_id: UUID,
+        draft_id: UUID,
+        *,
+        outcome: DraftOutcome,
+        seen_version: int,
+        error_code: DraftErrorCode | None = None,
+        filled: Sequence[str] = (),
+        result: dict[str, Any] | None = None,
+        snapshot: dict[str, Any] | None = None,
+        unclaimed: bool = False,
+    ) -> bool:
+        """Close an open draft; ``False`` when it was already over.
+
+        ``unclaimed`` closes it only while no worker has taken it. A database error is
+        raised as :class:`ProtocolDraftWriteError`, without the original.
+        """
+        where = [
+            ProtocolDraft.id == draft_id,
+            ProtocolDraft.project_id == project_id,
+            ProtocolDraft.finished_at.is_(None),
+        ]
+        if unclaimed:
+            where.append(ProtocolDraft.claimed_at.is_(None))
+        statement = (
+            update(ProtocolDraft)
+            .where(*where)
+            .values(
+                finished_at=func.clock_timestamp(),
+                outcome=outcome,
+                seen_version=seen_version,
+                error_code=error_code,
+                filled=list(filled),
+                result=result,
+                generation_snapshot=snapshot,
+            )
+            .returning(ProtocolDraft.id)
+            .execution_options(synchronize_session=False)
+        )
+        try:
+            return (await self.db.execute(statement)).first() is not None
+        except DBAPIError as error:
+            refused = type(error).__name__
+        # Raised out here, so the original is not even its context.
+        raise ProtocolDraftWriteError(refused)

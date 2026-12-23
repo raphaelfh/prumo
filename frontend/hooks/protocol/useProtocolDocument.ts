@@ -27,6 +27,7 @@ import {
   restoreProtocolVersion,
   saveProtocol,
 } from '@/services/protocolService';
+import {AccountChanged, forThisAccount} from '@/stores/protocolStartText';
 
 /** A criterion the page put back into a list, said where it happens (see the ledger). */
 function tellPutBack(putBack: {key: ProtocolFieldKey; text: string}[], labels: Record<string, string>): void {
@@ -145,8 +146,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     if (busy.current) return busyAs;
     busy.current = true;
     setSaving(true);
-    const result = await operation().catch(() => {
-      toast.error(t('protocolFields', failure));
+    const result = await operation().catch((error: unknown) => {
+      if (!(error instanceof AccountChanged)) toast.error(t('protocolFields', failure));
       return failedAs;
     });
     busy.current = false;
@@ -168,7 +169,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /** A write answered: the read it returned becomes the base; edits typed meanwhile survive or clash. */
   const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
-    await queryClient.cancelQueries({queryKey: documentKey});
+    await forThisAccount(queryClient.cancelQueries({queryKey: documentKey}));
     if (read.base_version < latest.current.read.base_version) return;
     // A newer read that reached the cache meanwhile stays: it is adopted when the operation ends.
     keepNewest(read);
@@ -182,7 +183,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /** The stored protocol now, never an older one than the page shows. Null when it could not be read. */
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
-    const result = await fetchProtocol(projectId);
+    const result = await forThisAccount(fetchProtocol(projectId));
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
     return keepNewest(result.data);
   };
@@ -229,7 +230,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       }
     }
     const ledgerSent = latest.current;
-    const result = await saveProtocol(projectId, saveBody(ledgerSent, sent, note));
+    const result = await forThisAccount(saveProtocol(projectId, saveBody(ledgerSent, sent, note)));
     if (result.ok) {
       setNote('');
       await land(result.data, sent);
@@ -274,7 +275,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const restore = (number: number, shownBase: number) =>
     exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', 'restoreFailed', async () => {
       const asked = edits();
-      const result = await restoreProtocolVersion(projectId, number, shownBase);
+      const result = await forThisAccount(restoreProtocolVersion(projectId, number, shownBase));
       if (result.ok) {
         await land(result.data, {});
         return 'restored';

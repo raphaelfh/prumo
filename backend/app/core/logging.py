@@ -72,6 +72,9 @@ def configure_logging() -> None:
         stream=sys.stdout,
         level=logging.DEBUG if settings.DEBUG else logging.INFO,
     )
+    # At DEBUG these SDKs log every request body: prompts and pasted text.
+    for sdk in ("openai", "anthropic"):
+        logging.getLogger(sdk).setLevel(logging.INFO)
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

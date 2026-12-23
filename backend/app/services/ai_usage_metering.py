@@ -4,9 +4,13 @@
 is classified by its prompt name through the one map
 (``app.llm.pass_kinds.PASS_KIND_BY_PROMPT``) and recorded once — ``ok`` with
 the usage it returned, or ``failed`` with the usage the adapter attached to
-the exception (zero when none) before the exception propagates. The context
-(project, owner, run, attempt, engine, key scope) is read per call, never
-captured at wrap time: the run and the frozen engine settle after the wrap.
+the exception (zero when none) before the exception propagates. A cancelled
+call is a failed one. Each row is written once, and one cancel does not cut
+that write short: a cancelled caller waits ``LEDGER_GRACE_SECONDS`` for it, and
+its ``CancelledError`` carries the usage. A write that takes longer, or that a
+further cancel meets, is given up, and the row with it. The context (project, owner, run, attempt,
+engine, key scope) is read per call, never captured at wrap time: the run and
+the frozen engine settle after the wrap.
 
 A ledger write failure is surfaced, never swallowed: on an answered call it
 is raised as :class:`~app.llm.extractor.UsageLedgerWriteError` (the output is
@@ -22,7 +26,9 @@ builder; tests inject a recording fake.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import asyncio
+from collections.abc import Callable, Coroutine, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -35,10 +41,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.logging import get_logger
 from app.llm.extractor import (
     OUTPUT_RETRIES_DEFAULT,
+    CallOptions,
     LlmUsage,
     OutputT,
     StructuredCall,
     UsageLedgerWriteError,
+    attach_failed_usage,
     failed_usage,
 )
 from app.llm.pass_kinds import PASS_KIND_BY_PROMPT, PassKind
@@ -48,6 +56,11 @@ from app.repositories.ai_usage_ledger_repository import AiUsageLedgerRepository
 logger = get_logger(__name__)
 
 Outcome = Literal["ok", "failed"]
+
+#: How long a cancelled call waits for its ledger row before giving it up.
+LEDGER_GRACE_SECONDS = 10
+#: How long a given-up ledger write may take to let go of its connection.
+LEDGER_CANCEL_SECONDS = 1
 
 
 @dataclass(frozen=True)
@@ -144,6 +157,60 @@ class LedgerSink:
         return self._origins[attempt_id]
 
 
+def _log_lost_row(ctx: UsageContext, kind: PassKind, error: Exception) -> None:
+    logger.error(
+        "usage_ledger_write_failed",
+        pass_kind=kind,
+        run_id=_id(ctx.run_id),
+        attempt_id=_id(ctx.attempt_id),
+        error_type=type(error).__name__,
+    )
+
+
+async def _give_up(write: asyncio.Future[None]) -> None:
+    """Cancel ``write`` and wait a moment, so it is off its connection before the
+    caller disposes the engine. Only a cancelled call gives a write up, so a
+    cancel that arrives here changes nothing.
+    """
+    # Its error is read here, or asyncio would log it with its text.
+    write.add_done_callback(lambda done: done.cancelled() or done.exception())
+    write.cancel()
+    with suppress(asyncio.CancelledError):
+        await asyncio.wait([write], timeout=LEDGER_CANCEL_SECONDS)
+
+
+async def _write_once(
+    record: Coroutine[Any, Any, None],
+    ctx: UsageContext,
+    kind: PassKind,
+    usage: LlmUsage,
+    *,
+    cancelled: bool,
+) -> None:
+    """Run one ledger write to its end, or give it up after a cancel (module docstring).
+
+    A sink error is raised to the caller, unless a cancel arrived during the
+    write: then it is logged and the ``CancelledError``, with the call's usage,
+    is what propagates. ``cancelled`` bounds the wait from the start.
+    """
+    write = asyncio.ensure_future(record)
+    try:
+        try:
+            async with asyncio.timeout(LEDGER_GRACE_SECONDS if cancelled else None):
+                await asyncio.shield(write)
+        except asyncio.CancelledError as cancel:
+            attach_failed_usage(cancel, usage)
+            try:
+                async with asyncio.timeout(LEDGER_GRACE_SECONDS):
+                    await asyncio.shield(write)
+            except Exception as sink_error:
+                _log_lost_row(ctx, kind, sink_error)
+            raise
+    finally:
+        if not write.done():
+            await _give_up(write)
+
+
 def metered(
     llm: StructuredCall, sink: UsageSink, context: Callable[[], UsageContext]
 ) -> StructuredCall:
@@ -160,6 +227,7 @@ def metered(
         validators: Sequence[Callable[..., Any]] = (),
         output_retries: int = OUTPUT_RETRIES_DEFAULT,
         usage_limits: UsageLimits | None = None,
+        options: CallOptions | None = None,
     ) -> tuple[OutputT, LlmUsage]:
         kind = PASS_KIND_BY_PROMPT[prompt_name]
         try:
@@ -173,37 +241,52 @@ def metered(
                 validators=validators,
                 output_retries=output_retries,
                 usage_limits=usage_limits,
+                options=options,
             )
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             ctx = context()
+            spent = failed_usage(exc)
             try:
-                await sink.record(
+                await _write_once(
+                    sink.record(
+                        ctx,
+                        pass_kind=kind,
+                        prompt_version=prompt_version,
+                        usage=spent,
+                        outcome="failed",
+                    ),
                     ctx,
-                    pass_kind=kind,
-                    prompt_version=prompt_version,
-                    usage=failed_usage(exc),
-                    outcome="failed",
+                    kind,
+                    spent,
+                    cancelled=isinstance(exc, asyncio.CancelledError),
                 )
             except Exception as sink_error:
-                logger.error(
-                    "usage_ledger_write_failed",
-                    pass_kind=kind,
-                    run_id=_id(ctx.run_id),
-                    attempt_id=_id(ctx.attempt_id),
-                    error_type=type(sink_error).__name__,
-                )
+                _log_lost_row(ctx, kind, sink_error)
                 exc.add_note(
                     f"usage ledger write failed: {type(sink_error).__name__}: {sink_error}"
                 )
             raise
+        ctx = context()
         try:
-            await sink.record(
-                context(), pass_kind=kind, prompt_version=prompt_version, usage=usage, outcome="ok"
+            await _write_once(
+                sink.record(
+                    ctx,
+                    pass_kind=kind,
+                    prompt_version=prompt_version,
+                    usage=usage,
+                    outcome="ok",
+                ),
+                ctx,
+                kind,
+                usage,
+                cancelled=False,
             )
         except Exception as sink_error:
-            raise UsageLedgerWriteError(
+            lost = UsageLedgerWriteError(
                 f"usage ledger write failed for a {kind} call: {type(sink_error).__name__}"
-            ) from sink_error
+            )
+            attach_failed_usage(lost, usage)
+            raise lost from sink_error
         return output, usage
 
     return call

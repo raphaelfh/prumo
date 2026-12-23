@@ -14,9 +14,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.extractor import LlmUsage
+from app.llm.extractor import LlmUsage, extract_structured
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_workflow import ExtractionReviewerDecisionType
+from app.schemas.llm_target import LlmTarget
 from app.services.ai_extraction import (
     BatchAllSectionsFailed,
     BatchExtractionResult,
@@ -24,7 +25,9 @@ from app.services.ai_extraction import (
 )
 from app.services.extraction_review_service import ExtractionReviewService
 from app.services.template_versioning import TemplateVersionService
+from tests.fakes.claude_wire import install, message, nothing_found, tool_call
 from tests.fakes.recorded_llm import Call, RecordedLlm
+from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED, make_proposal
 from tests.integration.helpers.ai_extraction import (
     extraction,
@@ -238,6 +241,43 @@ async def test_one_failing_section_is_recorded_and_the_sweep_completes(
     assert result.failed_sections == 1
     assert result.successful_sections == result.total_sections - 1
     assert (await _refreshed(db_session, run.id)).status == "completed"
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal", "a_reason_nobody_knows"])
+async def test_a_section_claude_did_not_finish_proposes_nothing(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, stop: str
+) -> None:
+    """The real call on a stand-in wire: the reply is valid, and still not a result."""
+    whole, cut = await _sections(db_session, ("whole", ("x",)), ("cut_short", ("y",)))
+    run = await run_in_extract(db_session)
+    await seed_article_text(db_session)
+
+    def reply(body: dict[str, Any]) -> dict[str, Any]:
+        fields = body["tools"][0]["input_schema"]["properties"]
+        unfinished = "y" in fields
+        call = tool_call(body, nothing_found(body))
+        return message(body, stop if unfinished else "tool_use", [call])
+
+    sent, sink = install(monkeypatch, reply), RecordingUsageSink()
+
+    result = await extraction(db_session, extract_structured, usage_sink=sink).run_from_request(
+        request(run_id=run.id), engine=LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
+    )
+
+    outcomes = {s["entity_type_name"]: (s["success"], s.get("error")) for s in result.sections}
+    assert outcomes["whole"] == (True, None)
+    assert outcomes["cut_short"] == (False, "The model stopped before its reply was complete.")
+    proposed = await db_session.execute(
+        text(
+            "SELECT i.entity_type_id, count(*) FROM extraction_proposal_records p "
+            "JOIN extraction_instances i ON i.id = p.instance_id "
+            "WHERE p.run_id = :run AND i.entity_type_id IN (:whole, :cut) GROUP BY 1"
+        ),
+        {"run": run.id, "whole": whole, "cut": cut},
+    )
+    assert [tuple(row) for row in proposed] == [(whole, 1)]
+    assert sum("y" in b["tools"][0]["input_schema"]["properties"] for b in sent) == 1
+    assert [e.usage for e in sink.entries if e.outcome == "failed"] == [LlmUsage(100, 7, ["msg_1"])]
 
 
 async def test_a_sweep_where_every_section_fails_fails_the_run(graph, _engine) -> None:

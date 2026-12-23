@@ -1,0 +1,64 @@
+{
+  "name": "question_prediction",
+  "text": "Which prognostic models predict acute kidney injury after cardiac surgery in adults, and how well do they perform when externally validated?",
+  "reply": {
+    "review_title": "Prognostic models for acute kidney injury after cardiac surgery in adults: a systematic review",
+    "protocol_metadata__review_question": "Which models predict acute kidney injury after cardiac surgery in adults, and how well do they perform when externally validated?",
+    "review_type": "predictive_model",
+    "condition_studied": "Acute kidney injury after cardiac surgery",
+    "review_keywords": [
+      "acute kidney injury",
+      "cardiac surgery",
+      "prediction model",
+      "risk score",
+      "external validation",
+      "calibration",
+      "discrimination"
+    ],
+    "picots__population__description": "Adults undergoing cardiac surgery",
+    "picots__population__inclusion": [
+      "Adults aged 18 years or older undergoing coronary artery bypass grafting, valve surgery or both"
+    ],
+    "picots__population__exclusion": [
+      "Dialysis before surgery"
+    ],
+    "picots__index_models__description": "Multivariable models that estimate the risk of postoperative acute kidney injury",
+    "picots__index_models__inclusion": [
+      "Development or external validation of a multivariable prediction model"
+    ],
+    "picots__outcomes__description": "Acute kidney injury, preferably defined by KDIGO, RIFLE or AKIN criteria; acute kidney injury requiring dialysis; discrimination and calibration of each model",
+    "picots__timing__description": "Prediction made before or at the end of surgery, for injury within 7 days",
+    "picots__setting_and_intended_use__description": "Perioperative risk stratification in hospitals performing cardiac surgery",
+    "study_design__types": [
+      "Model development study",
+      "External validation study"
+    ]
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.description",
+      "picots.index_models.inclusion",
+      "picots.outcomes.description",
+      "picots.timing.description",
+      "picots.setting_and_intended_use.description",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "review_rationale",
+      "search_strategy",
+      "protocol_metadata.databases",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.named_contact"
+    ]
+  }
+}

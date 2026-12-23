@@ -12,7 +12,6 @@ This module configures the main FastAPI application with:
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-import logfire
 from alembic.config import Config as AlembicConfig
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
@@ -32,7 +31,7 @@ from app.core.error_handler import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import PathScopedCORSMiddleware, register_middlewares
 from app.core.security import check_encryption_key, get_jwks
-from app.llm.observability import configure_observability
+from app.llm.observability import configure_observability, instrument_api
 from app.utils.rate_limiter import limiter, log_storage_backend
 
 logger = get_logger(__name__)
@@ -80,7 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup
     configure_observability(service_name="prumo-api")
     configure_logging()
-    logfire.instrument_fastapi(app)
+    instrument_api(app)
     check_encryption_key()
     check_pending_migrations()
     logger.info(

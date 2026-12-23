@@ -1,0 +1,17 @@
+{
+  "name": "gibberish",
+  "note": "No topic a review could be about: every field stays empty.",
+  "text": "asdf qwer zxcv lorem 0000 ??? jjjj kkkk",
+  "reply": {},
+  "expect": {
+    "source": "idea",
+    "filled": [],
+    "skipped": {},
+    "empty": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "condition_studied",
+      "picots.population.description"
+    ]
+  }
+}
