@@ -75,7 +75,7 @@ describe('the protocol page beside the sidebar', () => {
     await waitFor(() => expect(screen.getByRole('region', {name: 'Methods'})).toHaveFocus());
     expect(screen.queryByText(/Someone started this protocol/)).toBeNull();
     // Taken once: after a reload the start box is back.
-    expect(screen.getByTestId('where')).toHaveAttribute('data-state', 'null');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', 'null'));
   });
 
   it('the research question asked for on the start box stays there', async () => {
