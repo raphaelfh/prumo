@@ -17,11 +17,14 @@ import { extraction } from '@/lib/copy/extraction';
 import type { components } from '@/types/api/schema';
 
 import { makeRunView } from '../helpers/runScreenFixtures';
+import { settleRequestsBetweenTests } from '../helpers/settleRequests';
 
 type CreateDecisionRequest = components['schemas']['CreateDecisionRequest'];
 
 vi.mock('@/integrations/supabase/client', () => ({supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test'}}}))}}}));
 vi.mock('sonner', () => ({toast: {error: vi.fn()}}));
+
+settleRequestsBetweenTests();
 
 const KINDS = ['extraction', 'quality_assessment'] as const;
 type Kind = typeof KINDS[number];

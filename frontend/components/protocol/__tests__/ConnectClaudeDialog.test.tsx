@@ -11,8 +11,11 @@ vi.mock('@/integrations/supabase/client', () => ({
 import {ConnectClaudeDialog} from '@/components/protocol/ConnectClaudeDialog';
 import {addConnectorUrl, CLAUDE_CONNECTORS_URL} from '@/lib/mcp/claudeConnection';
 import {queryDefaultOptions} from '@/lib/query-client';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
+
+settleRequestsBetweenTests();
 
 const CONNECTIONS = '*/api/v1/me/oauth-connections';
 const SERVER = 'https://api.test/mcp';
