@@ -69,7 +69,7 @@ what extraction or screening prompts contain.
 
 ## 4. What exists today
 
-This section describes the state before slice 1.
+This is the state before the slices `versions` and `document`; the files and routes named here were replaced by them.
 
 - `ProjectProtocol.tsx` has six tabs: Overview, Eligibility, Searches, Methods,
   Timeline, Team & admin. **Two separate saves** live on it: `PicotsPane` saves
