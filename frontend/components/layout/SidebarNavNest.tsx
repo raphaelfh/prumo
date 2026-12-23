@@ -19,7 +19,7 @@ export const SidebarNavNest: React.FC<SidebarNavNestProps> = ({label, children})
           {label}
         </span>
       </div>
-      <div className="ml-3 border-l border-border/40 pl-1.5 space-y-0.5">{children}</div>
+      <div className="ml-3 border-l border-border pl-1.5 space-y-0.5">{children}</div>
     </div>
   );
 };

@@ -8,7 +8,7 @@
  * own foreground (1.4.3, 4.5:1), and muted text on the surfaces and tints it
  * is drawn over.
  */
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
@@ -183,17 +183,13 @@ describe('dark ramp steps', () => {
   });
 });
 
-/** The sidebar's text stays at full strength: at 80% and below it fails 4.5:1. */
-it.each([
-  'layout/SidebarNavNest',
-  'layout/SidebarNavItem',
-  'layout/SidebarSection',
-  'layout/SidebarHeader',
-  'layout/UserMenu',
-  'layout/ProjectSidebar',
-  'layout/MobileSidebar',
-  'ui/kbd-badge',
-])('%s paints no faded muted text', (file) => {
-  const source = readFileSync(resolve(__dirname, `../components/${file}.tsx`), 'utf8');
-  expect(source).not.toMatch(/text-muted-foreground\/\d/);
+/** Sidebar and header text stays at full strength: at 80% and below it fails 4.5:1. */
+const sourcesUnder = (folder: string): string[] =>
+  readdirSync(resolve(__dirname, `../components/${folder}`), {recursive: true, encoding: 'utf8'})
+    .filter((file) => file.endsWith('.tsx') && !file.includes('__tests__') && !file.endsWith('.test.tsx'))
+    .map((file) => `${folder}/${file}`);
+
+it.each([...sourcesUnder('layout'), ...sourcesUnder('navigation'), 'ui/kbd-badge.tsx'])('%s paints no faded muted text', (file) => {
+  const source = readFileSync(resolve(__dirname, `../components/${file}`), 'utf8');
+  expect(source).not.toMatch(/text-muted-foreground\/[\d[]/);
 });
