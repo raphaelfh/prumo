@@ -150,6 +150,9 @@ during the cutover.
 | `DIRECT_DATABASE_URL` | Supabase direct (used by Alembic at boot) |
 | `REDIS_URL` | `redis://prumo-redis:6379/0` style URL on the Coolify internal network (copy the internal URL from the `prumo-redis` resource) |
 | `OPENAI_API_KEY` | OpenAI dashboard |
+| `ANTHROPIC_API_KEY` | Anthropic Console. Set the same key on web AND worker: web decides whether a person without an AI key may start a protocol draft, the worker runs it (ADR 0028). Unset on web, those people are asked for a key; unset on the worker only, their drafts fail. It is also the last rung for Claude engines in extraction and screening, like `OPENAI_API_KEY` for OpenAI. Set a spending limit on it in the Console |
+| `PROTOCOL_DRAFT_MODEL` | Optional. The Claude model of drafts by people with no key for their own engine. Default `claude-opus-5-6`; it must be in [`anthropic.yaml`](../../backend/app/llm/models/anthropic.yaml), or web refuses to boot. **Anthropic keeps requests to the default model, the pasted protocol text included, for 30 days**, and refuses an organization with zero data retention |
+| `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on the deployment's Anthropic key one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. Set the same value on web and worker |
 | `LLM_DEFAULT_MODEL` | `gpt-4o-mini` — set with `LLM_PROVIDER`; since C1b this pair is the FALLBACK for projects with no stored `llm_engine` setting (the ⚙ popover writes `projects.settings.llm_engine`, which wins). MUST still be the same value across web + worker: unset projects resolve it independently in each service (`/api/v1/extraction/models` in **web**, `/api/v1/extraction/sections` in the **worker**) — a per-service mismatch silently runs two different engines for those projects. The former `OPENAI_DEFAULT_MODEL` was defined but never read at runtime |
 | `DEBUG` | `false` |
 | `RATE_LIMIT_PER_MINUTE` | `60` |

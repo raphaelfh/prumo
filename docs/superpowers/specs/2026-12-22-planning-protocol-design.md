@@ -169,9 +169,18 @@ change.
   defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
   If someone fills a field meanwhile, theirs stays.
-- It runs on the project's AI engine. With none set up, the button is replaced by
-  a line that says so, with links to set one up, to connect Claude and to start
-  by hand.
+- **Whose key.** With an own key or connection for the engine of the project
+  (the person's or the project's), it runs on that engine. Otherwise it runs on
+  Claude: on an own Anthropic key if there is one, else on the deployment's.
+  The deployment's other keys are never used for a draft, and only drafts change
+  engine: screening and extraction keep theirs (ADR 0028).
+- **The limit.** On the deployment's key a person can start 10 drafts in any 24
+  hours, over all projects; deleting a project gives none back. With an own key
+  there is no limit. When they are used, the button is replaced by a line that
+  says when the next one is free. There is no counter before that.
+- Anthropic keeps what is sent to the default model for 30 days.
+- With no key it may use, the button is replaced by a line that says so. Both
+  lines come with links to add a key, to connect Claude and to start by hand.
 - A failed draft keeps the typed text and offers another try: the text comes
   back to its author for seven days.
 - A draft is asked for under a request id, so a repeated click never runs twice.
@@ -296,7 +305,7 @@ a version.
 |---|---|
 | Document, board | loading (skeleton); load error with retry; project missing or not yours (today's project view); read-only for non-managers, saying why; save refused or offline, edits kept; over the 4,000-character AI limit (a warning; today there is only a counter) |
 | Board | a column with no criteria; a move that fails to save behaves as any unsaved edit |
-| Start box | nothing typed; over the limit; no AI engine; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill; checking for a running draft; that check failed |
+| Start box | nothing typed; over the limit; no AI engine; today's drafts used; too many requests; already running, also when a colleague started it; failed; finished with nothing it could fill; checking for a running draft; that check failed |
 | Versions | loading; error; one version: loading, error, not found; none yet; long list, loaded in pages; author no longer in the project; restoring what is already current is not offered; restore refused because someone saved |
 | Connect | checking; check failed; none, read-only, editing |
 | Methods sentence | no change; one change; several changes; "changes before <date> were not recorded", when the history starts after screening began |
@@ -350,12 +359,13 @@ is drawn from 480px.
   draft: no field of 6.4 has content. Review type, yes/no, stage and status fields
   hold defaults from creation, so they count only when a version by a person or an
   AI set them.
-- **Tables.** Two new ones: protocol versions (insert-only, enforced in the
-  database) and protocol drafts (the run's state and its AI trace). Both follow
+- **Tables.** Three new ones: protocol versions (insert-only, enforced in the
+  database), protocol drafts (the run's state and its AI trace) and draft uses
+  (who started one on the deployment's key, and when). All follow
   the house rules for new tables: row-level security with no client access,
   privilege manifest, a named row-in-project guard.
-- **The draft runs as a background task** through the existing manager AI gate and
-  engine rules, metered like every AI call, one at a time per project.
+- **The draft runs as a background task** behind the manager guard, on the engine
+  and key 6.3 names, metered like every AI call, one at a time per project.
 - **Numbering is separate from `protocol_revision`.** Only today's fields move
   that counter. Moving it for a funding edit would restart AI calibration. Each
   version records the counter's value.
