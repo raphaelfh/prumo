@@ -90,7 +90,7 @@ The steps that result:
 | C15 | The line gives each day once and the full count | Five agent writes in one day are five changes (spec 7), but the date five times is noise | Copy |
 | C16 | CI's browser job gets `PUBLIC_API_URL` and `PUBLIC_APP_URL` | OAuth is off without the first. Without the second the consent redirect goes to the production site (`provider.py:68`, default in `config.py:54`) | Remove two lines and the test |
 | C17 | Facts that hold an eligibility block (even with 0 changes) while the protocol read says screening has not begun are two reads out of step: loading while either is being fetched, the error with its retry once both have settled | The server gives null facts exactly when screening has not begun, so silence would be false | A retry button in a race that hardly happens |
-| C18 | Connect comes before Versions. It is a button with its words from the smallest bar where it fits alone beside the pills (start at 70rem, Task 5 measures); Versions joins it from 88rem. Below 70rem both are items of "More actions", Connect first. For a member who gets no Connect, Versions keeps 68rem. This replaces `board`'s B25 | `board` measured with the pills: both together are 3px short at 1,376px and fit at 1,408px (88rem); Connect alone is 9px short at 1,088px. Connecting is the step a new user must find; Versions is one click further | Change two widths |
+| C18 | Connect comes before Versions. It is a button with its words from the smallest bar where it fits alone beside the pills (start at 70rem, Task 5 measures); Versions joins it from 90rem. Below 70rem both are items of "More actions", Connect first. For a member who gets no Connect, Versions keeps 68rem. This replaces `board`'s B25 | Measured in Task 5 on a touch screen with the pills: Connect alone meets them at 1,104px and fits at 1,120px (70rem); both together meet them at 1,408px with "Versions v10" and at 1,424px with "Versions v100", and fit at 1,440px (90rem). Connecting is the step a new user must find; Versions is one click further | Change two widths |
 | C19 | Focus after closing: opened from the bar or the menu, it goes to whichever of the two is drawn; opened by a link elsewhere (the start box), back to that control | Same rule as Versions; the dialog has no trigger of its own | One handler |
 
 ## File Structure
@@ -346,8 +346,8 @@ it('never says approved', ...)                                          // in th
 |---|---|---|---|
 | below 25rem (400px) | menu, first | menu | menu |
 | 25rem to 70rem | bar | menu | menu |
-| 70rem to 88rem | bar | button with its words | menu |
-| from 88rem (1,408px) | bar | button with its words | button |
+| 70rem to 90rem | bar | button with its words | menu |
+| from 90rem (1,440px) | bar | button with its words | button |
 
 Without Connect (not a manager): Versions is a button from 68rem, as today. 70rem is the starting value; Task 5 measures it.
 
@@ -357,7 +357,7 @@ Without Connect (not a manager): Versions is a button from 68rem, as today. 70re
 it('a manager opens it from the button, and from the menu when the bar has folded the button', ...)   // heading 'Connect my Claude'
 it('is offered once: not in the menu while the button is drawn', ...)
 it('folded, the menu reads: missing total, Connect, Versions, Copy, Export', ...)
-it('Versions waits for 88rem beside Connect, and keeps 68rem for a member who has no Connect', ...)   // class names; jsdom sees no container query
+it('Versions waits for 90rem beside Connect, and keeps 68rem for a member who has no Connect', ...)   // class names; jsdom sees no container query
 it('a member who is not a manager sees nothing, asks the server nothing and cannot open it by link', ...)
   // can_edit false, ?tab=protocol&connect=claude: no button, no item, no dialog, 0 connection requests
 it('is there while the start box shows, with and without a version', ...)            // folded too: 'More actions' holds it
@@ -374,9 +374,9 @@ it('unsaved text and start-box text are still there after opening and closing', 
 
 - [ ] **Step 2: Run** `npx vitest run frontend/components/protocol/__tests__/ProtocolHeaderActions.connect.test.tsx`. Expected: FAIL, no such button.
 - [ ] **Step 3: Implement.**
-  - The total, Connect and Versions become ONE list of foldable actions, `{action: HeaderAction, buttonId, buttonClass}`, with one measure on open that stores the folded ids, and one map to menu items. Do not write a second copy of the fold logic; keep the total's own look and its rule on focus. Class names stay whole literals: Connect `hidden @[70rem]/headerbar:inline-flex`; Versions `hidden @[88rem]/headerbar:inline-flex` when Connect is offered, else `hidden @[68rem]/headerbar:inline-flex`. Buttons in order: total, Connect, Versions, menu, Save. Menu items: what is folded, in that order, then Copy, Export.
+  - The total, Connect and Versions become ONE list of foldable actions, `{action: HeaderAction, buttonId, buttonClass}`, with one measure on open that stores the folded ids, and one map to menu items. Do not write a second copy of the fold logic; keep the total's own look and its rule on focus. Class names stay whole literals: Connect `hidden @[70rem]/headerbar:inline-flex`; Versions `hidden @[90rem]/headerbar:inline-flex` when Connect is offered, else `hidden @[68rem]/headerbar:inline-flex`. Buttons in order: total, Connect, Versions, menu, Save. Menu items: what is folded, in that order, then Copy, Export.
   - Connect exists when `canEdit`, `starting` included. Label from new keys `claudeButton` "Connect my Claude" and `claudeConnected` "Connected"; icon `Plug` or `Check`. `useMyOAuthConnections({enabled: canEdit})`.
-  - The trigger must never open an empty menu. When Copy and Export are absent (`starting`), it takes `@[88rem]/headerbar:hidden` if Versions is offered, else `@[70rem]/headerbar:hidden` (only a manager sees the start box, so Connect is always there). This also removes today's empty menu on a wide bar for a start box with a version.
+  - The trigger must never open an empty menu. When Copy and Export are absent (`starting`), it takes `@[90rem]/headerbar:hidden` if Versions is offered, else `@[70rem]/headerbar:hidden` (only a manager sees the start box, so Connect is always there). This also removes today's empty menu on a wide bar for a start box with a version.
   - `open = canEdit && params.get('connect') === 'claude'`. Opening and closing go through the functional `setSearchParams` with `{replace: true}`, setting or deleting only `connect`. `ProtocolDocument` scrolls on the VALUE of `section`, so this moves nothing. A ref remembers that the header opened it; only then does `onCloseAutoFocus` prevent the default and call `focusConnectControl()`.
   - Rewrite the two comments at the top of the file: they still describe the older fold.
   - In `ProtocolPage.test.tsx`, case "only offers Versions, and only once a version exists": the line that expects no "More actions" goes (Connect is in it on a phone); its other lines stay.
@@ -421,8 +421,8 @@ test('none and read-only, by keyboard alone', ...)           // open, Tab to eve
 test('the bar holds everything at each width', ...)
   // project name of 62 characters, unsaved edits, connections none ('Connect my Claude' is the longest label); then connected.
   // The pills of `board` are present. Set the BAR's width, not the window's: viewport = target + (innerWidth - bar width), rail open
-  // where the shell shows it. Targets: 360, 399, 400, 768, 1088, 1119, 1120, 1376, 1407, 1408, 1600; with hasTouch (larger buttons) also
-  // 400, 768, 1120 and 1408. Expect the table of Task 4 at each. Once as a reviewer at 1088: Versions drawn, no Connect.
+  // where the shell shows it. Targets: 360, 399, 400, 768, 1088, 1119, 1120, 1408, 1439, 1440, 1600; with hasTouch (larger buttons) also
+  // 400, 768, 1120, 1408 and 1440, with "Versions v100". Expect the table of Task 4 at each. Once as a reviewer at 1088: Versions drawn, no Connect.
   // At each: the header's scrollWidth <= clientWidth; no two visible controls of the header overlap; each lies inside the header
   // with its text not cut (scrollWidth <= clientWidth); the menu offers exactly what is not drawn. Same with the start box: no empty menu.
 test('a phone: the menu opens it, no sideways scroll, 44px targets', ...)
@@ -432,7 +432,7 @@ test('axe is clean in light and dark, in the three states and on the consent pag
 test('Methods shows the sentence', ...)   // stub the methods and protocol reads: several changes, history that starts late
 ```
 
-  **Fixing the two widths:** first measure Connect alone at 68rem and up in steps of 1rem and take the smallest that holds in every state above, touch included; if it is not 70rem, use it. If both together fail at 88rem with touch, raise Versions in the same steps. Change the classes, the trigger's rule, the comment, the table of Task 4, C18 and this test together, and report the measured pixels. Do not shorten the label and do not draw it as an icon.
+  **Fixing the two widths:** first measure Connect alone at 68rem and up in steps of 1rem and take the smallest that holds in every state above, touch included; if it is not 70rem, use it. If both together fail at 88rem with touch (they did: 90rem), raise Versions in the same steps. Change the classes, the trigger's rule, the comment, the table of Task 4, C18 and this test together, and report the measured pixels. Do not shorten the label and do not draw it as an icon.
 - [ ] **Step 2: Run it against this worktree's servers.** Copy the root `.env` and `backend/.env` from the main checkout. Pick two free ports and pass to the backend process `PUBLIC_API_URL=http://127.0.0.1:<api port>`, `PUBLIC_APP_URL=http://127.0.0.1:<vite port>` and the Vite origin in `CORS_ORIGINS` (the copied file names other ports), to Vite `VITE_API_URL`, and to Playwright the same two origins as `E2E_API_URL` and `E2E_FRONTEND_URL`, spelled with `127.0.0.1` everywhere. Then `npx playwright test frontend/e2e/flows/protocol-connect.ui.e2e.ts --project=local-ui`. The first test must run, not skip. See the guard work once: start the backend with `PUBLIC_APP_URL=http://127.0.0.1:9`; the test must fail with the PUBLIC_APP_URL message and open no page there. Then run `protocol.ui.e2e.ts` and `protocol-board.ui.e2e.ts` as regression. Stop only the servers you started.
 - [ ] **Step 3: Look at it** with the `design-review` skill: the dialog in its states, and the header at 1680, 1440, 1024 and 360, light and dark. The bar should read calmly: Save stays the only filled button.
 - [ ] **Step 4: Update the how-to.**

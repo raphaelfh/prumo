@@ -167,10 +167,10 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     expect(await openMenu()).toEqual(['5 left', CONNECT, 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
   });
 
-  it('Versions waits for 88rem beside Connect', async () => {
+  it('Versions waits for 90rem beside Connect', async () => {
     await mount();
     expect(connectButton()).toHaveClass('hidden', '@[70rem]/headerbar:inline-flex');
-    expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveClass('hidden', '@[88rem]/headerbar:inline-flex');
+    expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveClass('hidden', '@[90rem]/headerbar:inline-flex');
   });
 
   it('a member who has no Connect keeps Versions from 68rem', async () => {
@@ -201,7 +201,7 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
 
   it.each([
     ['without a version', empty(), '@[70rem]/headerbar:hidden'],
-    ['with a version', empty(3), '@[88rem]/headerbar:hidden'],
+    ['with a version', empty(3), '@[90rem]/headerbar:hidden'],
   ])('on the start box %s, More actions goes where it would open empty', async (_name, read, hiddenFrom) => {
     await mount({read});
     expect(connectButton()).toBeInTheDocument();

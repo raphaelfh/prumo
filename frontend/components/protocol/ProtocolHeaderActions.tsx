@@ -40,8 +40,9 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
  * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
  * project name and unsaved edits). Above 48rem the right half of the bar is half the free width.
  * The missing total, Connect my Claude and Versions are buttons where they fit and items of More
- * actions below that. Connect has its words from 70rem. Versions joins it from 88rem, or from 68rem
- * (about 30px free beside the view pills) for a member who has no Connect. The Save label comes from
+ * actions below that. Connect has its words from 70rem. Versions joins it from 90rem (on a touch
+ * screen "Versions v100" meets the view pills below that), or from 68rem (about 30px free beside
+ * the view pills) for a member who has no Connect. The Save label comes from
  * 52rem. On a small phone the view menu takes the missing total's room: below 25rem the total is in
  * the menu, and "Nothing missing" is drawn from 30rem. Copy and Export are in the menu at every
  * width. Tailwind needs the class names written out in full, so these widths are repeated below:
@@ -169,7 +170,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     icon: History,
     onSelect: () => setVersionsOpen(true),
   };
-  const versionsClass = canEdit ? 'hidden @[88rem]/headerbar:inline-flex' : 'hidden @[68rem]/headerbar:inline-flex';
+  const versionsClass = canEdit ? 'hidden @[90rem]/headerbar:inline-flex' : 'hidden @[68rem]/headerbar:inline-flex';
   // In the order of the bar, which is the order of the menu too.
   const foldable: Foldable[] = [
     ...(!starting && left > 0
@@ -234,7 +235,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             id={MORE_BUTTON_ID}
             variant="ghost"
             size="sm"
-            className={cn(starting && (hasVersions ? '@[88rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
+            className={cn(starting && (hasVersions ? '@[90rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
             aria-label={t('protocol', 'headerMore')}>
             <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </Button>
