@@ -1,4 +1,4 @@
-import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {focusManager, onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
@@ -83,6 +83,7 @@ beforeEach(() => vi.stubEnv('VITE_API_URL', 'https://api.test'));
 afterEach(() => {
   vi.stubEnv('VITE_API_URL', '');
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   window.matchMedia = matchMedia;
 });
 
@@ -389,6 +390,22 @@ describe('ConnectClaudeDialog', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Checking…'));
     expect(screen.getByRole('link', {name: 'Open Claude'})).toBeInTheDocument();
     await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+  });
+
+  it('a check clicked while offline fails and says so', async () => {
+    connections([row()]);
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('Checked just now.'));
+
+    act(() => onlineManager.setOnline(false));
+    server.use(http.get(CONNECTIONS, () => HttpResponse.error()));
+    await user.click(checkButton());
+
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+    expect(status()).not.toHaveTextContent('Checked just now.');
   });
 
   it('opens with focus on the dialog, not on a button that the steps then push down', async () => {

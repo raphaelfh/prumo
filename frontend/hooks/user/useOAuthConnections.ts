@@ -14,6 +14,8 @@ export function useMyOAuthConnections(options: {enabled?: boolean; live?: boolea
   return useQuery({
     queryKey: meKeys.oauthConnections(),
     enabled,
+    // Offline, a check fails and says so; a paused one would leave the last answer looking checked.
+    networkMode: 'always',
     ...(live && {refetchOnMount: 'always' as const, refetchOnWindowFocus: 'always' as const}),
     queryFn: async (): Promise<OAuthConnectionRead[]> => {
       const result = await fetchMyConnections();
