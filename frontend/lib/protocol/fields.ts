@@ -313,6 +313,10 @@ export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>
   return (spec.slot && labels[spec.slot]) || own;
 }
 
+/** Which side of a criterion a list is on; the one place that reads it from the field's spec. */
+export const sideOf = (key: ProtocolFieldKey): 'include' | 'exclude' =>
+  PROTOCOL_FIELDS[key].label === 'inclusionLabel' ? 'include' : 'exclude';
+
 export const fieldId = (key: ProtocolFieldKey): string => `protocol-${key.replaceAll('.', '-')}`;
 
 /** The needs still open, counting what is typed and not yet saved. */

@@ -9,11 +9,10 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
-import {fieldId, fieldLabel, listItems, ownerLabel, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, fieldLabel, listItems, ownerLabel, PROTOCOL_FIELDS, sideOf, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 
-export const sideOf = (key: ProtocolFieldKey) => (PROTOCOL_FIELDS[key].label === 'inclusionLabel' ? 'include' : 'exclude');
 export const SIDE_TINT = {include: 'bg-success/10', exclude: 'bg-destructive/10'} as const;
 
 /** The text box of one criterion, by its place in the list. */

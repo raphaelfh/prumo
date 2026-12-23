@@ -7,6 +7,7 @@ import {
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
   readValue,
+  sideOf,
   type ProtocolDocument,
   type ProtocolFieldKey,
   type SlotKey,
@@ -28,11 +29,11 @@ const columnIdOf = (key: ProtocolFieldKey): ColumnId => PROTOCOL_FIELDS[key].slo
 export const CRITERIA_COLUMNS: readonly CriteriaColumn[] = (() => {
   const columns = new Map<ColumnId, Partial<CriteriaColumn>>();
   for (const key of PROTOCOL_KEYS) {
-    const {control, label, slot} = PROTOCOL_FIELDS[key];
+    const {control, slot} = PROTOCOL_FIELDS[key];
     if (control !== 'criteria' && !(slot && control === 'prose')) continue;
     const id = columnIdOf(key);
     const column = columns.get(id) ?? {id, ...(slot ? {slot} : {})};
-    const part = control === 'prose' ? 'description' : label === 'inclusionLabel' ? 'inclusion' : 'exclusion';
+    const part = control === 'prose' ? 'description' : sideOf(key) === 'include' ? 'inclusion' : 'exclusion';
     columns.set(id, {...column, [part]: key});
   }
   return [...columns.values()] as CriteriaColumn[];

@@ -7,7 +7,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
 import {columnOf, CRITERIA_COLUMNS, type ColumnId} from '@/lib/protocol/criteria';
-import {fieldId, ownerLabel, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, ownerLabel, sideOf, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
 export const moveButtonId = (key: ProtocolFieldKey, index: number): string => `${fieldId(key)}-move-${index}`;
 
@@ -62,7 +62,7 @@ export function MoveMenu({
         }}
       >
         <DropdownMenuLabel className="text-[13px] font-normal text-muted-foreground">
-          {t('protocolBoard', from === home?.inclusion ? 'moveMenuInclude' : 'moveMenuExclude')}
+          {t('protocolBoard', sideOf(from) === 'include' ? 'moveMenuInclude' : 'moveMenuExclude')}
         </DropdownMenuLabel>
         {CRITERIA_COLUMNS.filter((column) => column !== home).map((column) => (
           <DropdownMenuItem

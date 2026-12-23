@@ -23,10 +23,10 @@ import {GripVertical} from 'lucide-react';
 import {useState, type ComponentProps, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 
-import {sideOf, SIDE_TINT, type CriterionAt} from '@/components/protocol/CriteriaField';
+import {SIDE_TINT, type CriterionAt} from '@/components/protocol/CriteriaField';
 import {t} from '@/lib/copy';
 import {columnOf, type ColumnId} from '@/lib/protocol/criteria';
-import {PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {PROTOCOL_FIELDS, sideOf, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {cn} from '@/lib/utils';
 
 interface CriterionDrag {
