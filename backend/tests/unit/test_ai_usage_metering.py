@@ -222,11 +222,14 @@ def _refuse(_output: _Answer) -> _Answer:
 
 
 async def test_a_call_under_a_timeout_writes_one_failed_ledger_entry() -> None:
+    """The time runs out while the second request waits, however slowly the first began."""
     counter = {"n": 0}
+    budget = asyncio.timeout(None)
 
     async def respond(messages, info: AgentInfo) -> ModelResponse:  # noqa: ARG001
         counter["n"] += 1
         if counter["n"] > 1:
+            budget.reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
         return ModelResponse(
             parts=[TextPart(json.dumps({"answer": "42"}))],
@@ -237,7 +240,7 @@ async def test_a_call_under_a_timeout_writes_one_failed_ledger_entry() -> None:
     sink = RecordingUsageSink()
 
     with pytest.raises(TimeoutError):
-        async with asyncio.timeout(0.5):
+        async with budget:
             await metered(extract_structured, sink, _ctx)(
                 output_model=_Answer,
                 system_prompt="sys",
