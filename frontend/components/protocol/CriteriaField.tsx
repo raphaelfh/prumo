@@ -1,5 +1,5 @@
 import {Plus, X} from 'lucide-react';
-import {useState, type KeyboardEvent} from 'react';
+import {Fragment, useState, type KeyboardEvent, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes';
@@ -9,7 +9,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useListDraft} from '@/hooks/protocol/useListDraft';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
-import {fieldId, fieldLabel, ownerLabel, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, fieldLabel, listItems, ownerLabel, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 
@@ -20,12 +20,26 @@ function Word({children}: {children: string}) {
   return <span className="w-14 shrink-0 pt-1.5 text-[11px] font-medium text-foreground">{children}</span>;
 }
 
+/** One criterion's row, as the board is told about it. */
+export interface CriterionAt {
+  fieldKey: ProtocolFieldKey;
+  index: number;
+  text: string;
+  /** "Population: Include 2". */
+  name: string;
+}
+
+/** The board's row: the field with its own controls around it. */
+type BoardRow = (at: CriterionAt, field: ReactNode) => ReactNode;
+
 interface CriteriaFieldProps {
   doc: ProtocolDocumentApi;
   fieldKey: ProtocolFieldKey;
   /** The add row is open (the pair owns it, so that one side at a time is). */
   adding?: boolean;
   onAddingChange?: (open: boolean) => void;
+  /** With it the list is laid out for a column: a heading names the side, no word leads each row. */
+  column?: {row: BoardRow; add: ReactNode};
 }
 
 /**
@@ -34,7 +48,7 @@ interface CriteriaFieldProps {
  * row opens on request, Enter adds and stays ready, leaving it empty closes it. What is typed in it is
  * the list's last item from its first character (useListDraft). Read-only, only the rows show.
  */
-export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: CriteriaFieldProps) {
+export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, column}: CriteriaFieldProps) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<string[]>(doc, fieldKey);
   const {rows: criteria, setRows, text, type, add, leave} = useListDraft(value, setValue);
   const spec = PROTOCOL_FIELDS[fieldKey];
@@ -51,16 +65,20 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
     add();
   };
 
-  const rows = criteria.map((criterion, index) => (
-    <div key={index} className="flex items-start gap-2">
-      <Word>{own}</Word>
+  const word = column ? null : <Word>{own}</Word>;
+  // Room for the X, and on the board for Move to beside it (44px apart on a coarse pointer).
+  const room = !column ? 'pr-8' : canEdit ? 'pr-14 [@media(pointer:coarse)]:pr-[5.5rem]' : '';
+  const rowName = (index: number) => fillCopy(t('protocol', 'criterionName'), {n: index + 1, label: name});
+  const row = (criterion: string, index: number) => (
+    <div className="flex items-start gap-2">
+      {word}
       <div className="relative min-w-0 flex-1">
         <Textarea
           size="sm"
-          className={cn('pr-8', TINT[side])}
+          className={cn(room, TINT[side])}
           value={criterion}
           readOnly={!canEdit}
-          aria-label={fillCopy(t('protocol', 'criterionName'), {n: index + 1, label: name})}
+          aria-label={rowName(index)}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={note}
           onChange={(event) => setRows(criteria.map((item, at) => (at === index ? event.target.value : item)))}
@@ -78,10 +96,22 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
         )}
       </div>
     </div>
+  );
+  const rows = criteria.map((criterion, index) => (
+    <Fragment key={index}>
+      {column ? column.row({fieldKey, index, text: criterion, name: rowName(index)}, row(criterion, index)) : row(criterion, index)}
+    </Fragment>
   ));
+  const count = column ? listItems(value).length : 0;
 
   return (
     <div className="space-y-1.5">
+      {column && (
+        <h3 className="text-[11px] font-semibold text-foreground">
+          {own}{' '}
+          {count > 0 && <span className="font-normal text-muted-foreground">{count}</span>}
+        </h3>
+      )}
       {aiDraft && <AiMark id={id} />}
       {canEdit ? (
         rows
@@ -91,7 +121,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
         </div>
       ) : (
         <div id={id} tabIndex={-1} className="flex items-start gap-2 outline-hidden">
-          <Word>{own}</Word>
+          {word}
           <p className="pt-1.5 text-[13px] text-muted-foreground">
             <span className="sr-only">{`${name}: `}</span>
             {t('protocol', 'notSpecified')}
@@ -100,7 +130,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
       )}
       {canEdit && adding && (
         <div className="flex items-start gap-2">
-          <Word>{own}</Word>
+          {word}
           <Textarea
             id={id}
             size="sm"
@@ -122,19 +152,25 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange}: C
         </div>
       )}
       <FieldError id={id} message={error} />
+      {column?.add}
     </div>
   );
 }
 
-/** The Include and Exclude lists of one element, and the two quiet buttons that add to them. */
+/**
+ * The Include and Exclude lists of one element, and the two quiet buttons that add to them: side by
+ * side under both lists in the document, each under its own list in a column of the board.
+ */
 export function CriteriaPair({
   doc,
   includeKey,
   excludeKey,
+  boardRow,
 }: {
   doc: ProtocolDocumentApi;
   includeKey: ProtocolFieldKey;
   excludeKey: ProtocolFieldKey;
+  boardRow?: BoardRow;
 }) {
   const [adding, setAdding] = useState<'include' | 'exclude' | null>(null);
   const canEdit = doc.ledger.read.can_edit;
@@ -156,15 +192,26 @@ export function CriteriaPair({
         }}
       >
         <Plus aria-hidden="true" strokeWidth={1.5} />
-        <span aria-hidden="true">{t('protocolFields', side === 'include' ? 'inclusionLabel' : 'exclusionLabel')}</span>
+        <span aria-hidden="true">
+          {boardRow ? t('protocolBoard', 'add') : t('protocolFields', side === 'include' ? 'inclusionLabel' : 'exclusionLabel')}
+        </span>
         <span className="sr-only">{`${t('protocol', side === 'include' ? 'addIncludeCriterion' : 'addExcludeCriterion')} ${owner}`}</span>
       </Button>
     );
+  const list = (side: 'include' | 'exclude', key: ProtocolFieldKey) => (
+    <CriteriaField
+      doc={doc}
+      fieldKey={key}
+      adding={adding === side}
+      onAddingChange={(open) => setAdding(open ? side : null)}
+      column={boardRow && {row: boardRow, add: canEdit && <div className="-ml-2.5 flex [@media(pointer:coarse)]:-ml-3.5">{button(side, key)}</div>}}
+    />
+  );
   return (
-    <div className="space-y-2">
-      <CriteriaField doc={doc} fieldKey={includeKey} adding={adding === 'include'} onAddingChange={(open) => setAdding(open ? 'include' : null)} />
-      <CriteriaField doc={doc} fieldKey={excludeKey} adding={adding === 'exclude'} onAddingChange={(open) => setAdding(open ? 'exclude' : null)} />
-      {canEdit && (
+    <div className={boardRow ? 'space-y-4' : 'space-y-2'}>
+      {list('include', includeKey)}
+      {list('exclude', excludeKey)}
+      {canEdit && !boardRow && (
         <div className="-ml-2.5 flex [@media(pointer:coarse)]:-ml-3.5">
           {button('include', includeKey)}
           {button('exclude', excludeKey)}

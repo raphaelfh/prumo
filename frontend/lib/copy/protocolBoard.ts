@@ -4,4 +4,13 @@
 export const protocolBoard = {
     viewDocument: 'Document',
     viewBoard: 'Board',
+
+    boardLabel: 'Criteria by element',
+    notDescribed: 'Not described yet',
+    add: 'Add',
+    moveTo: 'Move to…',
+    moveMenuInclude: 'Move to, still under Include',
+    moveMenuExclude: 'Move to, still under Exclude',
+    moved: 'Moved “{{text}}” to {{label}}',
+    alreadyThere: '“{{text}}” is already in {{label}}. Nothing was moved.',
 } as const;

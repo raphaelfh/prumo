@@ -1,0 +1,182 @@
+/**
+ * The board inside the page: what the bar and the notices do while it is on screen, and how a field
+ * that only the document draws is reached from it.
+ */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {MemoryRouter, useLocation} from 'react-router';
+import {useEffect} from 'react';
+import {describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
+import {ProtocolPage} from '@/components/protocol/ProtocolPage';
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
+import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {server} from '@/test/mocks/server';
+
+const BOARD = '/projects/p1?tab=protocol&protocolTab=board';
+
+/** The top bar's slot, drawn the way the shell draws it. */
+function Slot() {
+  return <div data-testid="slot">{useHeaderActions()}</div>;
+}
+const slot = () => within(screen.getByTestId('slot'));
+
+const probe = {search: '', state: null as unknown};
+
+/** The rail, as the shell navigates it. */
+function Rail() {
+  const go = useGuardedNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    probe.search = location.search;
+    probe.state = location.state;
+  });
+  return (
+    <>
+      <button type="button" onClick={() => go(BOARD)}>
+        board view
+      </button>
+      <button type="button" onClick={() => go('/projects/p1?tab=protocol')}>
+        document view
+      </button>
+      <button type="button" onClick={() => go('/projects/p1?tab=extraction')}>
+        extraction
+      </button>
+    </>
+  );
+}
+
+function mount(entry: string | {pathname: string; search: string; state: unknown} = BOARD, values: Parameters<typeof protocolReadWith>[0] = {}, read?: ProtocolRead) {
+  const fake = createProtocolServer(values);
+  server.use(...fake.handlers);
+  if (read) server.use(http.get('*/api/v1/projects/p1/protocol', () => HttpResponse.json({ok: true, data: read})));
+  render(
+    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+      <MemoryRouter initialEntries={[entry]}>
+        <HeaderActionsProvider>
+          <Slot />
+          <ProtocolPage projectId="p1" projectName="Heart study" />
+          <LeaveGuardDialog />
+          <Rail />
+        </HeaderActionsProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return fake;
+}
+
+const pane = () => screen.queryByRole('region', {name: 'Criteria by element'});
+const onBoard = () => screen.findByRole('region', {name: 'Criteria by element'});
+const at = (key: ProtocolFieldKey) => waitFor(() => expect(document.activeElement?.id).toBe(fieldId(key)));
+/** Something stored, so the page does not open on the start box. */
+const WRITTEN = {'picots.outcomes.inclusion': ['Death']};
+/** The next save is refused for this field. */
+const refuse = (path: string[]) =>
+  server.use(
+    http.patch('*/api/v1/projects/p1/protocol', () =>
+      HttpResponse.json(
+        {ok: false, error: {code: 'VALIDATION_ERROR', message: 'no', details: {errors: [{type: 'value_error', loc: ['body', 'fields', ...path], msg: 'Refused'}]}}},
+        {status: 422},
+      ),
+    ),
+  );
+/** A change on the board, saved from the bar. */
+async function saveChange() {
+  fireEvent.change(screen.getByDisplayValue('Death'), {target: {value: 'Mortality'}});
+  await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+}
+const withState = (state: unknown) => ({pathname: '/projects/p1', search: '?tab=protocol&protocolTab=board', state});
+
+describe('ProtocolPage on the board', () => {
+  it('changing view with unsaved edits does not ask, from the board or back; leaving the tab does', async () => {
+    mount(BOARD, WRITTEN);
+    await onBoard();
+    fireEvent.change(screen.getByDisplayValue('Death'), {target: {value: 'Mortality'}});
+    await userEvent.click(screen.getByRole('button', {name: 'document view'}));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(pane()).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'board view'}));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByDisplayValue('Mortality')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'extraction'}));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('the missing total opens the document at the field when the board does not show it', async () => {
+    mount(`${BOARD}&section=methods`, WRITTEN);
+    await onBoard();
+    await userEvent.click(slot().getByRole('button', {name: /left$/}));
+    await at('review_title');
+    expect(pane()).toBeNull();
+    expect(probe.search).toBe('?tab=protocol');
+    expect(probe.state).toBeNull();
+  });
+
+  it('a field behind More details is reached from the board too', async () => {
+    mount(BOARD, WRITTEN);
+    refuse(['protocol_metadata', 'publication_plans']);
+    await onBoard();
+    await saveChange();
+    await waitFor(() => expect(screen.getByLabelText('Publication plans')).toHaveFocus());
+    expect(pane()).toBeNull();
+    expect(probe.state).toBeNull();
+  });
+
+  it.each([{goToField: 'nope'}, {goToField: 7}, {goToField: 'toString'}])(
+    'ignores a field name in the history that is no field of the page: %j',
+    async (state) => {
+      mount(withState(state), WRITTEN);
+      await onBoard();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pane()).toBeInTheDocument();
+      expect(document.body).toHaveFocus();
+    },
+  );
+
+  it('a refused criteria list is reached on the board itself', async () => {
+    mount(BOARD, WRITTEN);
+    refuse(['picots', 'outcomes', 'inclusion']);
+    await onBoard();
+    await saveChange();
+    await at('picots.outcomes.inclusion');
+    expect(pane()).toBeInTheDocument();
+  });
+
+  it('an empty protocol opens on the start box at the board address, and Fill it in myself opens the document', async () => {
+    mount(BOARD, {}, {...protocolReadWith({}), is_empty: true});
+    await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
+    await at('protocol_metadata.review_question');
+    expect(pane()).toBeNull();
+    expect(probe.search).toBe('?tab=protocol');
+  });
+
+  it('a member who is not a manager sees the empty columns, not the start box', async () => {
+    mount(BOARD, {}, {...protocolReadWith({}), can_edit: false, is_empty: true});
+    await onBoard();
+    expect(screen.queryByRole('button', {name: 'Fill it in myself'})).toBeNull();
+  });
+
+  it('a clash found on the board is asked about above it', async () => {
+    const fake = mount(BOARD, {...WRITTEN, 'eligibility_criteria.exclusion': ['Not in English']});
+    await onBoard();
+    fireEvent.change(screen.getByDisplayValue('Not in English'), {target: {value: 'Mine'}});
+    fake.externalWrite({'picots.outcomes.inclusion': ['Falls'], 'eligibility_criteria.exclusion': ['Theirs']});
+    await saveChange();
+    await screen.findByRole('alert');
+    const fields = screen.getByRole('list', {name: 'Fields that changed under you'});
+    expect(fields).toHaveTextContent('outcomes: Include');
+    expect(fields).toHaveTextContent('General criteria: Exclude');
+    expect(pane()).toBeInTheDocument();
+  });
+});
