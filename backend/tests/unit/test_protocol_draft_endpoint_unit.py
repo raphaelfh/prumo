@@ -41,6 +41,7 @@ _read = pd.read_protocol_draft.__wrapped__
 
 _MARKER = "PASTED-MARKER-7f3a"
 _ENGINE = LlmTarget(provider="openai", model="gpt-test")
+_BODY = ProtocolDraftStart(text="Does X help?", request_id=uuid4())
 _STATE = ProtocolDraftState(engine_problem=None, draft=None, kept=None)
 
 
@@ -90,11 +91,10 @@ def _request() -> Any:
 
 
 async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
-    project, manager = uuid4(), uuid4()
+    project, manager, request_id = uuid4(), uuid4(), uuid4()
+    body = ProtocolDraftStart(text="Does X help?", request_id=request_id)
 
-    answer = await _start(
-        project, ProtocolDraftStart(text="Does X help?"), _request(), collaborators.db, manager
-    )
+    answer = await _start(project, body, _request(), collaborators.db, manager)
 
     assert collaborators.order == ["gate", "start", "commit", "kick"]
     assert collaborators.gate.await_args.kwargs == {
@@ -105,11 +105,22 @@ async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
     assert collaborators.start.await_args.args == (collaborators.db, project)
     assert collaborators.start.await_args.kwargs == {
         "user_id": manager,
+        "request_id": request_id,
         "text": "Does X help?",
         "engine": _ENGINE,
     }
     assert collaborators.kicks == [collaborators.start.return_value]
+    assert collaborators.state.await_args.kwargs == {"user_id": manager, "request_id": request_id}
     assert (answer.data, answer.trace_id) == (_STATE, "t-1")
+
+
+async def test_a_repeated_start_commits_and_kicks_nothing(collaborators: SimpleNamespace) -> None:
+    collaborators.start.return_value = None
+
+    answer = await _start(uuid4(), _BODY, _request(), collaborators.db, uuid4())
+
+    assert collaborators.order == ["gate", "start"]
+    assert answer.data == _STATE
 
 
 async def test_a_failed_kick_closes_the_draft_and_answers_503(
@@ -118,9 +129,7 @@ async def test_a_failed_kick_closes_the_draft_and_answers_503(
     collaborators.queued = False
     project = uuid4()
 
-    answer = await _start(
-        project, ProtocolDraftStart(text="Does X help?"), _request(), collaborators.db, uuid4()
-    )
+    answer = await _start(project, _BODY, _request(), collaborators.db, uuid4())
 
     assert collaborators.order == ["gate", "start", "commit", "kick", "close", "commit"]
     assert collaborators.close.await_args.args == (
@@ -137,9 +146,7 @@ async def test_a_dead_queue_answers_503_without_commit(
 ) -> None:
     monkeypatch.setattr(pd, "start_draft", AsyncMock(side_effect=QueueUnavailableError))
 
-    answer = await _start(
-        uuid4(), ProtocolDraftStart(text="Does X help?"), _request(), collaborators.db, uuid4()
-    )
+    answer = await _start(uuid4(), _BODY, _request(), collaborators.db, uuid4())
 
     assert answer.status_code == 503
     collaborators.db.commit.assert_not_awaited()
@@ -178,7 +185,7 @@ _JSON = {"content-type": "application/json"}
 
 
 def _body(**values: Any) -> dict[str, Any]:
-    return {"content": json.dumps(values), "headers": _JSON}
+    return {"content": json.dumps({"request_id": str(uuid4()), **values}), "headers": _JSON}
 
 
 _ACTIVE = AppError(
@@ -194,6 +201,7 @@ _ACTIVE = AppError(
         (_body(text=_MARKER), None, 202),
         (_body(text=_MARKER + "x" * 60_000), None, 422),
         (_body(text=[_MARKER]), None, 422),
+        (_body(text=_MARKER, request_id=_MARKER), None, 422),
         (_body(text="x", note=_MARKER), None, 422),
         (_body(text=_MARKER + "\ud800"), None, 422),
         ({"content": f'{{"text": "{_MARKER}', "headers": _JSON}, None, 422),
@@ -206,6 +214,7 @@ _ACTIVE = AppError(
         "valid",
         "too_long",
         "not_a_string",
+        "bad_request_id",
         "extra_field",
         "lone_surrogate",
         "broken_json",
@@ -241,7 +250,7 @@ async def test_the_text_of_a_start_is_nowhere_but_the_draft(
     assert _MARKER not in repr(spans) + repr(logs) + caplog.text + response.text
 
 
-async def test_other_routes_keep_their_arguments_in_the_trace(
+async def test_the_read_keeps_its_project_id_in_the_trace(
     traced: AsyncClient, capfire: CaptureLogfire
 ) -> None:
     project = uuid4()

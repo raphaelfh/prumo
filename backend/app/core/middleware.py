@@ -91,7 +91,8 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             trace_id=trace_id,
             method=request.method,
             path=request.url.path,
-            query=str(request.query_params) if request.query_params else None,
+            # Names only: a value can be what somebody typed in a search box.
+            query=sorted(request.query_params.keys()) or None,
         )
 
         try:

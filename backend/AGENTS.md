@@ -146,9 +146,8 @@ guard that drifted or was never made.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; which fields it may fill is
   `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
-- **A request body that holds private text** → its route is listed in
-  `app/llm/observability.py` (`_PRIVATE_ROUTES`). Otherwise the request span records
-  the body, also when it is refused.
+- **What a request trace records** → `app/llm/observability.py`: argument names,
+  path UUIDs and the type and place of a validation error. Never a value, for any route.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
   the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →
