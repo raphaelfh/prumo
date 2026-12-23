@@ -92,11 +92,7 @@ export const AppBreadcrumb: React.FC = () => {
         <>
           <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @[34rem]/headerbar:block" aria-hidden="true" />
           <TruncatedText
-            className={cn(
-              'min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0',
-              // On Protocol a compact bar has no room for it beside the view menu, which names the page.
-              activeSection === 'protocol' && 'sr-only @[34rem]/headerbar:not-sr-only @[34rem]/headerbar:overflow-hidden @[34rem]/headerbar:whitespace-nowrap',
-            )}
+            className="min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0"
             text={tabIdToLabel[activeSection] ?? ''}
           />
           {descriptionKey !== undefined && (

@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult} from '@tanstack/react-query';
-import {useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type RefObject} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject} from 'react';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {focusVersionsControl} from '@/hooks/protocol/headerFocus';
@@ -135,11 +135,22 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
   throw new DraftRefused(named && state?.engine_problem ? state : 'notStarted', id);
 }
 
-export function useStartDraft(projectId: string): UseMutationResult<ProtocolDraftState | null, Error, void> {
+/** `onRefusedAway` hears a refusal that comes when the screen that asked, and would say it, is gone. */
+export function useStartDraft(projectId: string, onRefusedAway?: (error: Error) => void): UseMutationResult<ProtocolDraftState | null, Error, void> {
   const queryClient = useQueryClient();
   const {user} = useAuth();
+  const away = useRef(false);
+  useEffect(() => {
+    away.current = false;
+    return () => {
+      away.current = true;
+    };
+  }, []);
   return useMutation<ProtocolDraftState | null, Error, void>({
     mutationFn: () => sendDraft(queryClient, projectId, user?.id),
+    onError: (error) => {
+      if (away.current) onRefusedAway?.(error);
+    },
     networkMode: 'always',
   });
 }

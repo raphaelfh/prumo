@@ -9,6 +9,8 @@
 import React from 'react';
 import {useLocation} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
+import {SectionStatus} from '@/components/protocol/SectionStatus';
+import {useProtocolOutline} from '@/stores/protocolOutline';
 import {ROW_BASE} from './sidebarRow';
 import {SidebarSection} from './SidebarSection';
 import {SidebarFooter} from './SidebarFooter';
@@ -31,11 +33,12 @@ interface MobileSidebarProps {
 export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange, projectId, activeTab, projectName}) => {
   const navigate = useGuardedNavigate();
   const {pathname, search} = useLocation();
-  const groups = deriveSidebarNav({projectId, activeTab, pathname, search});
+  const outline = useProtocolOutline();
+  const groups = deriveSidebarNav({projectId, activeTab, pathname, search, outline});
 
   // The drawer closes when the navigation runs, not when it is asked for: a
   // question about unsaved edits leaves it open, with focus on the item.
-  const go = (path: string) => navigate(path, undefined, () => onOpenChange(false));
+  const go = ({path, state}: SidebarNavEntry) => navigate(path, {state}, () => onOpenChange(false));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -70,7 +73,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                       <button
                         key={entry.id}
                         type="button"
-                        onClick={() => go(entry.path)}
+                        onClick={() => go(entry)}
                         aria-current={entry.active ? 'page' : undefined}
                         className={cn(
                           ROW_BASE,
@@ -82,6 +85,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                       >
                         <Icon className={cn('h-4 w-4 shrink-0', entry.active && 'text-foreground')} strokeWidth={1.5} />
                         <span className="text-[13px]">{entry.label}</span>
+                        {entry.left !== undefined && <SectionStatus left={entry.left} />}
                       </button>
                     );
                   };

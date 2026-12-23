@@ -10,6 +10,7 @@
 import React from 'react';
 import type {LucideIcon} from 'lucide-react';
 import {ROW_BASE} from './sidebarRow';
+import {SectionStatus} from '@/components/protocol/SectionStatus';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {cn} from '@/lib/utils';
 
@@ -19,6 +20,8 @@ interface SidebarNavItemProps {
   /** Letter pressed after `G`. Omit for an item with no sequence binding. */
   shortcut?: string;
   active: boolean;
+  /** Needed fields still open: shown in the place of the shortcut. */
+  left?: number;
   onClick: () => void;
 }
 
@@ -27,6 +30,7 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   label,
   shortcut,
   active,
+  left,
   onClick,
 }) => (
   <button
@@ -44,7 +48,8 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   >
     <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'group-hover:text-foreground/80')} strokeWidth={1.5} />
     <span className="text-[13px] flex-1 text-left truncate">{label}</span>
-    {shortcut !== undefined && (
+    {left !== undefined && <SectionStatus left={left} />}
+    {left === undefined && shortcut !== undefined && (
       <KbdBadge
         keys={['G', shortcut]}
         variant="sequence"

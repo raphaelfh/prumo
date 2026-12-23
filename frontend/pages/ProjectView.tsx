@@ -107,12 +107,12 @@ export default function ProjectView() {
     };
 
     useEffect(() => {
-        if (activeTab !== 'articles') {
+        // Checked here, not in the updater: the updater navigates whatever it returns, and that drops
+        // the state the entry came with (the section a sidebar click asked for).
+        const leftover = ['articleEditor', 'articleId', 'articleView'].some((key) => searchParams.get(key));
+        if (activeTab !== 'articles' && leftover) {
             setSearchParams(
                 (prev) => {
-                    if (!prev.get('articleEditor') && !prev.get('articleId') && !prev.get('articleView')) {
-                        return prev;
-                    }
                     const next = new URLSearchParams(prev);
                     next.delete('articleEditor');
                     next.delete('articleId');
@@ -122,7 +122,7 @@ export default function ProjectView() {
                 {replace: true}
             );
         }
-    }, [activeTab, setSearchParams]);
+    }, [activeTab, searchParams, setSearchParams]);
 
     useEffect(() => {
         if (activeTab !== 'articles') {

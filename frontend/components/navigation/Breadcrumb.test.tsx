@@ -94,15 +94,8 @@ describe('AppBreadcrumb', () => {
         expect(seen.size).toBe(4);
     });
 
-    it('on Protocol the section crumb folds to sr-only on a compact bar, where the view menu names the page', () => {
-        const crumbs = renderAt('/projects/p1?tab=protocol', RESOLVED);
-
-        const section = within(crumbs).getByText('Protocol');
-        expect(section).toHaveClass('sr-only', '@[34rem]/headerbar:not-sr-only');
-    });
-
-    it('on a section without that rule the crumb stays', () => {
-        const section = within(renderAt('/projects/p1?tab=extraction', RESOLVED)).getByText('Data extraction');
+    it('the section crumb stays on a compact bar', () => {
+        const section = within(renderAt('/projects/p1?tab=protocol', RESOLVED)).getByText('Protocol');
         expect(section).not.toHaveClass('sr-only');
     });
 

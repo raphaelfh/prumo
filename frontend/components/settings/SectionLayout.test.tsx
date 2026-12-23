@@ -52,6 +52,13 @@ describe('SectionLayout', () => {
     expect(layout.className).not.toMatch(/(^|\s)(sm|md|lg):/);
   });
 
+  it('listed in the sidebar: a strip at every width, gone while the sidebar shows it', () => {
+    setup({listedInSidebar: true});
+    const aside = screen.getByRole('button', {name: 'Alpha'}).closest('aside')!;
+    expect(aside.className).toContain('lg:group-data-[rail=shown]/shell:hidden');
+    expect(aside.parentElement!.outerHTML).not.toContain('@[42rem]');
+  });
+
   it('scrolls the strip so the active item is in view', () => {
     const scrollTo = vi.fn();
     const proto = HTMLElement.prototype;
