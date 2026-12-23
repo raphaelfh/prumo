@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.protocol import ProtocolFieldsWrite, ProtocolFieldValue
+from app.schemas.protocol_draft import SkipReason
 from app.services.protocol_draft_quotes import quoted_fact
 from app.services.protocol_fields import DRAFT_RULES, PROTOCOL_FIELDS, ProtocolField
 from app.utils.nul import nul_path
@@ -26,7 +27,7 @@ PROTOCOL_MIN_CHARS = 1_000
 @dataclass(frozen=True, slots=True)
 class SkippedField:
     key: str
-    reason: Literal["too_long", "invalid", "not_in_text"]
+    reason: SkipReason
 
 
 def source_of(text: str) -> DraftSource:

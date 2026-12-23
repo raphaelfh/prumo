@@ -155,7 +155,8 @@ change.
   It writes no rationale, no method and no fact about the literature or the team,
   because it would be inventing them **[call]**. A text of 1,000 characters or
   more is read as a protocol, a shorter one as a question or an idea. A value
-  longer than its field is left out and named, never cut.
+  longer than its field is left out and named, never cut; the page says why each
+  field was left out.
 - **From a pasted protocol** it moves what the text says into the matching
   fields, as close to the original wording as the field allows, methods and
   registration included. What the text does not say stays empty. Facts such as

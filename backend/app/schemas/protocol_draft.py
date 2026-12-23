@@ -21,6 +21,7 @@ DraftErrorCode = Literal[
     "DRAFT_FAILED",
 ]
 DraftOutcome = Literal["done", "nothing", "failed"]
+SkipReason = Literal["too_long", "invalid", "not_in_text"]
 EngineProblem = Literal["MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"]
 
 
@@ -46,6 +47,16 @@ class ProtocolDraftStart(BaseModel):
     request_id: UUID
 
 
+class ProtocolDraftSkipped(BaseModel):
+    """A field the AI answered and the draft left empty. It never quotes the answer."""
+
+    key: str
+    reason: SkipReason | None = Field(
+        description="``too_long`` or ``invalid``: the field cannot hold the answer. "
+        "``not_in_text``: the fact is not in the text sent. Null when none was stored."
+    )
+
+
 class ProtocolDraftRead(BaseModel):
     """One AI draft of the protocol, as one caller sees it."""
 
@@ -59,7 +70,7 @@ class ProtocolDraftRead(BaseModel):
     error_code: DraftErrorCode | None
     version: int | None
     filled: list[str]
-    skipped: list[str]
+    skipped: list[ProtocolDraftSkipped]
     input_text: str | None
 
 

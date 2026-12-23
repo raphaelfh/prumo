@@ -8646,7 +8646,7 @@ export interface components {
              */
             request_id: string | null;
             /** Skipped */
-            skipped: string[];
+            skipped: components["schemas"]["ProtocolDraftSkipped"][];
             /**
              * Source
              * @enum {string}
@@ -8659,6 +8659,19 @@ export interface components {
             status: "running" | "done" | "nothing" | "failed";
             /** Version */
             version: number | null;
+        };
+        /**
+         * ProtocolDraftSkipped
+         * @description A field the AI answered and the draft left empty. It never quotes the answer.
+         */
+        ProtocolDraftSkipped: {
+            /** Key */
+            key: string;
+            /**
+             * Reason
+             * @description ``too_long`` or ``invalid``: the field cannot hold the answer. ``not_in_text``: the fact is not in the text sent. Null when none was stored.
+             */
+            reason: ("too_long" | "invalid" | "not_in_text") | null;
         };
         /**
          * ProtocolDraftStart

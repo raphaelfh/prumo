@@ -48,6 +48,9 @@ export const protocolStart = {
     noticeDone: 'Drafted with AI: {{n}} fields. Check each one marked AI draft.',
     noticeDoneOne: 'Drafted with AI: 1 field. Check it: it is marked AI draft.',
     noticePending: 'The draft is in. Save or discard your edits to see it.',
-    noticeSkipped: 'Could not fill: {{labels}}. Check your text for them.',
+    noticeSkipped: 'Could not fill: {{labels}}.',
+    noticeSkippedNotInText: 'Could not fill: {{labels}}. Check your text for them.',
+    noticeSkippedTooLong: 'Too long for the field, so left empty: {{labels}}. Write a shorter version.',
+    noticeSkippedInvalid: 'Not usable as the AI wrote it, so left empty: {{labels}}. Fill it in yourself.',
     noticeReviewStage: 'The review stage is not drafted: set it yourself.',
 } as const;

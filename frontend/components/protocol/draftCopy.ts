@@ -1,6 +1,8 @@
 /** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
 import {DraftRefused} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
+import {fieldLabel, isFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 
 /** What one draft reads; the server's own bound. */
@@ -22,6 +24,23 @@ const FAILURES = {
   INVALID_OUTPUT: 'draftFailed',
   DRAFT_FAILED: 'draftFailed',
 } as const satisfies Record<NonNullable<ProtocolDraft['error_code']>, string>;
+
+const SKIPPED = [
+  ['not_in_text', 'noticeSkippedNotInText'],
+  ['too_long', 'noticeSkippedTooLong'],
+  ['invalid', 'noticeSkippedInvalid'],
+  // Stored without a reason.
+  [null, 'noticeSkipped'],
+] as const satisfies readonly (readonly [ProtocolDraft['skipped'][number]['reason'], string])[];
+
+/** What a draft left empty: one sentence per reason, with the fields it holds for. */
+export function skippedSentences(draft: ProtocolDraft, labels: ProtocolRead['labels']): string[] {
+  return SKIPPED.flatMap(([reason, copyKey]) => {
+    const fields = draft.skipped.filter((item) => item.reason === reason).map(({key}) => key);
+    const names = fields.filter(isFieldKey).map((key) => fieldLabel(key, labels));
+    return names.length > 0 ? [fillCopy(t('protocolStart', copyKey), {labels: names.join(', ')})] : [];
+  });
+}
 
 export const engineSentence = (problem: EngineProblem): string => t('protocolStart', ENGINE[problem]);
 

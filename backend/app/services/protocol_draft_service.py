@@ -172,7 +172,9 @@ async def _read(
             "error_code": error_code,
             "version": draft.seen_version if status == "done" else None,
             "filled": draft.filled,
-            "skipped": [item["key"] for item in found.skipped],
+            "skipped": [
+                {"key": item["key"], "reason": item.get("reason")} for item in found.skipped
+            ],
             "input_text": input_text,
         }
     )

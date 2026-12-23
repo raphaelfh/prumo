@@ -384,6 +384,33 @@ async def test_an_expired_draft_reads_as_failed_stopped_before_anything_writes_i
 
 
 @pytest.mark.asyncio
+async def test_a_field_left_out_says_why_and_a_stored_one_without_a_reason_still_reads(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    draft_id = await _start(db_session, pid, "my words")
+    stored = [
+        {"key": "condition_studied", "reason": "too_long"},
+        {"key": "review_keywords", "reason": "invalid"},
+        {"key": "protocol_metadata.country", "reason": "not_in_text"},
+        {"key": "review_title"},
+    ]
+    assert await ProtocolDraftRepository(db_session).finish(
+        pid,
+        draft_id,
+        outcome="nothing",
+        seen_version=0,
+        result={"values": {}, "skipped": stored},
+        snapshot={},
+    )
+
+    read = await _read(db_session, pid)
+
+    assert read is not None
+    assert read.model_dump(mode="json")["skipped"] == [*stored[:3], {**stored[3], "reason": None}]
+
+
+@pytest.mark.asyncio
 async def test_only_the_author_gets_the_text_back_and_only_after_failed_or_nothing(
     db_session: AsyncSession,
 ) -> None:
@@ -405,7 +432,10 @@ async def test_only_the_author_gets_the_text_back_and_only_after_failed_or_nothi
         assert mine.input_text == (None if outcome == "done" else "my words")
         assert theirs.input_text is None
 
-    assert (mine.version, mine.filled, mine.skipped) == (0, ["review_title"], ["condition_studied"])
+    assert (mine.version, mine.filled) == (0, ["review_title"])
+    assert [item.model_dump() for item in mine.skipped] == [
+        {"key": "condition_studied", "reason": "too_long"}
+    ]
     assert (mine.source, mine.error_code) == ("idea", None)
     name = await db_session.execute(
         text("SELECT full_name FROM public.profiles WHERE id = :id"), {"id": str(_USER)}

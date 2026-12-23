@@ -14423,7 +14423,7 @@
           },
           "skipped": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ProtocolDraftSkipped"
             },
             "title": "Skipped",
             "type": "array"
@@ -14473,6 +14473,38 @@
           "input_text"
         ],
         "title": "ProtocolDraftRead",
+        "type": "object"
+      },
+      "ProtocolDraftSkipped": {
+        "description": "A field the AI answered and the draft left empty. It never quotes the answer.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_long",
+                  "invalid",
+                  "not_in_text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``too_long`` or ``invalid``: the field cannot hold the answer. ``not_in_text``: the fact is not in the text sent. Null when none was stored.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "key",
+          "reason"
+        ],
+        "title": "ProtocolDraftSkipped",
         "type": "object"
       },
       "ProtocolDraftStart": {

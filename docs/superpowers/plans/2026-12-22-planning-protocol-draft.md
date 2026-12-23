@@ -388,7 +388,7 @@ class ProtocolDraftRead(BaseModel):
     id: UUID; status: Literal["running", "done", "nothing", "failed"]
     source: Literal["idea", "protocol"]; mine: bool; author_name: str | None
     created_at: datetime; error_code: DraftErrorCode | None
-    version: int | None; filled: list[str]; skipped: list[str]
+    version: int | None; filled: list[str]; skipped: list[ProtocolDraftSkipped]   # key, reason (null when none was stored)
     input_text: str | None             # only when mine and failed or nothing
 EngineProblem = Literal["MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"]
 class ProtocolDraftState(BaseModel):
@@ -629,7 +629,7 @@ export const useReturnedDraft = (projectId: string): string                   //
 | no state yet, the read failed | "Could not check for a running draft." with "Check again" |
 | done, page shows it | "Drafted with AI: {{n}} fields. Check each one marked AI draft." |
 | done, unsaved edits keep it out (`draft.version` > `ledger.read.version`) | "The draft is in. Save or discard your edits to see it." |
-| done, `skipped` not empty | adds "Could not fill: {{labels}}. Check your text for them." |
+| done, `skipped` not empty | adds one sentence per reason. `not_in_text`: "Could not fill: {{labels}}. Check your text for them."; `too_long`: "Too long for the field, so left empty: {{labels}}. Write a shorter version."; `invalid`: "Not usable as the AI wrote it, so left empty: {{labels}}. Fill it in yourself."; no reason stored: "Could not fill: {{labels}}." |
 | done, source `protocol` | adds "The review stage is not drafted: set it yourself." |
 | text held (`KeptText`, as shipped) | its lead is `textKept`; when my last draft failed or filled nothing, the matching sentence of the box takes its place. One more button, "Draft the empty fields" (`outline`), before "Dismiss"; hidden while a draft runs, with an engine problem, or over 60,000. The button row may wrap at 360 px. A refused start shows the box's sentence as an error toast; a started one moves focus to the running line |
 

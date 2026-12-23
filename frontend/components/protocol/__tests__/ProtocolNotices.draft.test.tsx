@@ -46,10 +46,33 @@ describe('the document notices for a draft', () => {
     await waitFor(() => expect(screen.queryByText('Could not check for a running draft.')).toBeNull());
   });
 
-  it('says how many fields were drafted and which could not be filled', async () => {
-    mountDraft({...written, state: {draft: done({skipped: ['review_rationale', 'review_keywords']})}});
-    expect(await screen.findByText(DONE, {exact: false})).toHaveTextContent('Could not fill: Rationale, Keywords. Check your text for them.');
+  it('says how many fields were drafted, and of those left out, why', async () => {
+    const skipped = [
+      {key: 'protocol_metadata.funding', reason: 'not_in_text'},
+      {key: 'review_rationale', reason: 'too_long'},
+      {key: 'protocol_metadata.country', reason: 'not_in_text'},
+      {key: 'review_keywords', reason: 'invalid'},
+      {key: 'review_type', reason: null},
+    ] as const;
+    mountDraft({...written, state: {draft: done({skipped: [...skipped]})}});
+    const line = await screen.findByText(DONE, {exact: false});
+    expect(line).toHaveTextContent(
+      `${DONE} Could not fill: Funding, Country. Check your text for them. ` +
+        'Too long for the field, so left empty: Rationale. Write a shorter version. ' +
+        'Not usable as the AI wrote it, so left empty: Keywords. Fill it in yourself. ' +
+        'Could not fill: Review type.',
+    );
     expect(screen.queryByText('The review stage is not drafted: set it yourself.', {exact: false})).toBeNull();
+  });
+
+  it.each([
+    ['too_long', 'Too long for the field, so left empty: Rationale. Write a shorter version.'],
+    ['invalid', 'Not usable as the AI wrote it, so left empty: Rationale. Fill it in yourself.'],
+  ] as const)('a field left out as %s is not looked for in my text', async (reason, sentence) => {
+    mountDraft({...written, state: {draft: done({skipped: [{key: 'review_rationale', reason}]})}});
+    const line = await screen.findByText(DONE, {exact: false});
+    expect(line).toHaveTextContent(sentence);
+    expect(line).not.toHaveTextContent('Check your text');
   });
 
   it('one field is one field', async () => {

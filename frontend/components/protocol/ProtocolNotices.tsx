@@ -5,7 +5,7 @@ import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {ClashSides} from '@/components/protocol/ChangeList';
-import {DRAFT_LIMIT, endedSentence, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
@@ -20,7 +20,7 @@ import {
 } from '@/hooks/protocol/useProtocolDraft';
 import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
-import {fieldLabel, isFieldKey, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
@@ -122,11 +122,10 @@ function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: 
       </div>
     );
   }
-  const skipped = draft.skipped.filter(isFieldKey).map((key) => fieldLabel(key, labels));
   const count = draft.filled.length;
   const sentences = [
     count === 1 ? t('protocolStart', 'noticeDoneOne') : fillCopy(t('protocolStart', 'noticeDone'), {n: count}),
-    skipped.length > 0 ? fillCopy(t('protocolStart', 'noticeSkipped'), {labels: skipped.join(', ')}) : '',
+    ...skippedSentences(draft, labels),
     draft.source === 'protocol' ? t('protocolStart', 'noticeReviewStage') : '',
   ];
   return (
