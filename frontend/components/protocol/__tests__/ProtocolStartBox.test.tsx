@@ -1,0 +1,211 @@
+/** The start box: ask for a draft, wait for it, and every way it can be refused or end. */
+import {act, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+
+import {clearAllStartText, startTextOf, useStartTextStore} from '@/stores/protocolStartText';
+import {aDraft, draftState} from '@/test/helpers/protocolDraft';
+
+import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
+
+beforeEach(() => {
+  clearAllStartText();
+  useStartTextStore.setState({dismissed: []});
+});
+
+const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
+const WAIT = /This can take up to 5 minutes. You can leave this page: the draft goes on, and what you fill in yourself stays./;
+const KEEPS = 'Your text is kept. You can start over.';
+
+describe('the start box: asking for a draft', () => {
+  it.each(['', '   \n'])('nothing typed (%j): says so on the field and sends nothing', async (text) => {
+    const {fake} = mountDraft();
+    await typeIn(text);
+    await ready();
+    await userEvent.click(draftButton());
+    expect(await screen.findByText('Write something first.')).toBeInTheDocument();
+    await waitFor(async () => expect(await box()).toHaveFocus());
+    expect(fake.posts).toHaveLength(0);
+  });
+
+  it('sends the text, shows the wait with the focus on it, and closing the tab asks nothing', async () => {
+    const {fake} = mountDraft();
+    await typeIn('Do statins help?');
+    await ready();
+    expect(closingAsks()).toBe(true);
+    await userEvent.click(draftButton());
+    const wait = await screen.findByText(WAIT);
+    expect(wait).toHaveTextContent('Drafting your protocol.');
+    await waitFor(() => expect(wait).toHaveFocus());
+    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+    expect(screen.queryByLabelText('Your question or idea')).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
+    expect(startTextOf('p1')).toBe('');
+    expect(closingAsks()).toBe(false);
+    await userEvent.click(fillButton());
+    expect(await screen.findByLabelText('Review question')).toHaveValue('');
+  });
+
+  it('waits for the first state read before it can draft', async () => {
+    let release = () => {};
+    mountDraft({prepare: (fake) => (fake.hold = new Promise<void>((resolve) => (release = resolve)))});
+    await typeIn('Do statins help?');
+    expect(draftButton()).toBeDisabled();
+    expect(fillButton()).toBeEnabled();
+    release();
+    await ready();
+  });
+
+  it('a failed state read says so, offers Check again, and still lets me draft', async () => {
+    const {fake} = mountDraft({prepare: (f) => (f.failReads = true)});
+    expect(await screen.findByText('Could not check for a running draft. Your text is kept.')).toBeInTheDocument();
+    expect(draftButton()).toBeEnabled();
+    fake.failReads = false;
+    await userEvent.click(screen.getByRole('button', {name: 'Check again'}));
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Check again'})).toBeNull());
+  });
+
+  it('refuses more than 60,000 characters with the count and keeps every character', async () => {
+    mountDraft();
+    await typeIn('x'.repeat(60_001));
+    expect(await screen.findByText('The draft takes up to 60,000 characters. You have 60,001. Nothing was cut.')).toBeInTheDocument();
+    expect(draftButton()).toBeDisabled();
+    expect((await box()) as HTMLTextAreaElement).toHaveValue('x'.repeat(60_001));
+    expect(startTextOf('p1')).toHaveLength(60_001);
+  });
+
+  it('gives both limits the same count', async () => {
+    mountDraft();
+    await typeIn(`${'x '.repeat(30_500)}`);
+    expect(await screen.findByText('The draft takes up to 60,000 characters. You have 61,000. Nothing was cut.')).toBeInTheDocument();
+    expect(screen.getByText('The review question holds 4,000 characters. You have 61,000.')).toBeInTheDocument();
+  });
+
+  it('offers the examples only for an empty box, so one click never replaces a pasted text', async () => {
+    mountDraft();
+    await box();
+    expect(screen.getByRole('button', {name: /heart failure/})).toBeInTheDocument();
+    await typeIn('My own pasted protocol');
+    expect(screen.queryByRole('button', {name: /heart failure/})).toBeNull();
+  });
+
+  it('a pasted text over 4,000 can be drafted but not used as the review question', async () => {
+    const {fake} = mountDraft();
+    await typeIn('x'.repeat(4001));
+    await ready();
+    expect(screen.getByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
+    expect(await box()).not.toHaveAttribute('aria-invalid');
+    expect(fillButton()).toBeDisabled();
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(fake.posts[0].text).toHaveLength(4001);
+  });
+
+  it.each([
+    ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
+    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.'],
+  ] as const)('%s: the button gives way to three ways on', async (problem, sentence) => {
+    mountDraft({state: {engine_problem: problem}});
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
+    expect(screen.getByRole('link', {name: 'Set one up'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
+    expect(screen.getByText('or fill it in yourself.')).toBeInTheDocument();
+    expect(fillButton()).toBeEnabled();
+  });
+
+  it('Connect Claude adds connect=claude and keeps tab, section and protocolTab', async () => {
+    mountDraft({state: {engine_problem: 'MISSING_API_KEY'}, path: '/projects/p1?tab=protocol&section=methods&protocolTab=board'});
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
+    const search = new URLSearchParams(screen.getByTestId('where').textContent ?? '');
+    expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
+  });
+
+  it.each([
+    ['429', {status: 429}, 'Too many requests. Wait a minute and try again.'],
+    ['503', {status: 503}, 'Could not start the draft. Your text is kept.'],
+    ['offline', 'offline', 'Could not start the draft. Your text is kept.'],
+  ] as const)('%s keeps the text and says why', async (_name, answer, sentence) => {
+    mountDraft({prepare: (f) => (f.post = answer)});
+    await typeIn('Do statins help?');
+    await ready();
+    await userEvent.click(draftButton());
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(await box()).toHaveValue('Do statins help?');
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a 409 because a colleague just started: reads the state, says who, keeps my text', async () => {
+    const {fake} = mountDraft({prepare: (f) => (f.post = {status: 409, code: 'PROTOCOL_DRAFT_ACTIVE'})});
+    await typeIn('Do statins help?');
+    await ready();
+    fake.onPost = () => (fake.state = draftState({draft: aDraft({mine: false, author_name: 'Bia Lima'})}));
+    await userEvent.click(draftButton());
+    expect(await screen.findByText(/Bia Lima started a draft./)).toHaveTextContent(WAIT);
+    expect(screen.getByText('Your text is kept.')).toBeInTheDocument();
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+});
+
+describe('the start box: a draft that gave nothing', () => {
+  const ERROR_SENTENCES = [
+    ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
+    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'Your AI connection cannot be used.'],
+    ['TIMEOUT', 'The AI took too long.'],
+    ['STOPPED', 'The draft stopped before it finished.'],
+    ['ACCESS_LOST', 'You were no longer a manager when the draft ended.'],
+    ['INVALID_OUTPUT', 'The AI could not draft this text.'],
+    ['DRAFT_FAILED', 'The AI could not draft this text.'],
+  ] as const;
+  const failed = (code: (typeof ERROR_SENTENCES)[number][0], input_text = 'Do statins help?') =>
+    aDraft({status: 'failed', error_code: code, input_text});
+
+  it.each(ERROR_SENTENCES)('failed with %s says "%s"', async (code, sentence) => {
+    mountDraft({state: {draft: failed(code)}});
+    expect(await screen.findByText(`${sentence} ${KEEPS}`)).toBeInTheDocument();
+    expect(await box()).toHaveValue('Do statins help?');
+  });
+
+  it('starting over after a failure sends the same text again', async () => {
+    const {fake} = mountDraft({state: {draft: failed('TIMEOUT')}});
+    await waitFor(async () => expect(await box()).toHaveValue('Do statins help?'));
+    await userEvent.click(draftButton());
+    await screen.findByText(WAIT);
+    expect(fake.posts).toEqual([{text: 'Do statins help?'}]);
+  });
+
+  it('a failed draft brings the text back after a reload', async () => {
+    mountDraft({state: {draft: aDraft({mine: false, status: 'failed', error_code: 'TIMEOUT'}), kept: failed('STOPPED')}});
+    expect(await screen.findByText(`The draft stopped before it finished. ${KEEPS}`)).toBeInTheDocument();
+    expect(await box()).toHaveValue('Do statins help?');
+    expect(closingAsks()).toBe(true);
+  });
+
+  it('does not say I can start over while there is no engine', async () => {
+    mountDraft({state: {engine_problem: 'MISSING_API_KEY', draft: failed('TIMEOUT')}});
+    expect(await screen.findByText('The AI took too long. Your text is kept.')).toBeInTheDocument();
+  });
+
+  it('a text I cleared does not come back, and nothing says it is kept', async () => {
+    const {reread} = mountDraft({state: {draft: failed('TIMEOUT')}});
+    await waitFor(async () => expect(await box()).toHaveValue('Do statins help?'));
+    await typeIn('');
+    await act(() => reread());
+    expect(await box()).toHaveValue('');
+    expect(screen.queryByText(`The AI took too long. ${KEEPS}`)).toBeNull();
+  });
+
+  it('nothing to fill says so and keeps the text', async () => {
+    mountDraft({state: {draft: aDraft({status: 'nothing', input_text: 'Hm'})}});
+    expect(await screen.findByText('The AI found nothing it could fill. Add some detail, or fill it in yourself.')).toBeInTheDocument();
+    expect(await box()).toHaveValue('Hm');
+  });
+});

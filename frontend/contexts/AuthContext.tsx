@@ -1,4 +1,4 @@
-import {clearAllStartText} from "@/stores/protocolStartText";
+import {clearAllStartText, useStartTextStore} from "@/stores/protocolStartText";
 import {createContext, ReactNode, useContext, useEffect, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {Session, User} from "@supabase/supabase-js";
@@ -125,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       useBackgroundJobs.getState().adoptOwner(userId);
       useSectionExtractionJobs.getState().adoptOwner(userId);
       usePubmedImportRuns.getState().adoptOwner(userId);
+      useStartTextStore.getState().adoptOwner(userId);
 
       const previous = cachedIdentity.current;
       cachedIdentity.current = userId;

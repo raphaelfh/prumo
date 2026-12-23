@@ -1,17 +1,20 @@
-import {useId} from 'react';
+import {useEffect, useId, useRef} from 'react';
 import {get, useFormState, useWatch} from 'react-hook-form';
 import {toast} from 'sonner';
 
 import {ClashSides} from '@/components/protocol/ChangeList';
+import {DRAFT_LIMIT, endedSentence, refusalSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {myEndedDraft, useProtocolDraft, useStartDraft} from '@/hooks/protocol/useProtocolDraft';
+import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
-import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldLabel, isFieldKey, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {clearStartText, useStartText} from '@/stores/protocolStartText';
+import type {ProtocolDraft} from '@/services/protocolDraftService';
+import {clearStartText, useDraftDismissed, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -26,7 +29,7 @@ const CHOICES = 'flex shrink-0 items-center gap-2';
  * colleague or an agent wrote while the person typed). It goes into the review question, as an
  * unsaved edit, when that field is empty; otherwise it can be copied. Dismissing drops it.
  */
-function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
+function KeptText({doc, text, lead, onDraft}: {doc: ProtocolDocumentApi; text: string; lead: string; onDraft?: () => void}) {
   const goTo = useGoToField();
   const questionEmpty = useProtocolFact(doc, (edits, ledger) => {
     const value = QUESTION in edits ? edits[QUESTION] : readValue(ledger.read.document, QUESTION);
@@ -53,8 +56,9 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
   };
   return (
     <div role="status" className={LINE}>
-      <p className="min-w-0 flex-1 basis-56">{t('protocolStart', 'textKept')}</p>
-      <div className={CHOICES}>
+      <p className="min-w-0 flex-1 basis-56">{lead}</p>
+      {/* Three buttons at times: they wrap on a phone. */}
+      <div className="flex flex-wrap items-center gap-2">
         {questionEmpty ? (
           <Button size="sm" onClick={put}>
             {t('protocolStart', 'textPut')}
@@ -64,11 +68,109 @@ function KeptText({doc, text}: {doc: ProtocolDocumentApi; text: string}) {
             {t('protocolStart', 'textCopy')}
           </Button>
         )}
+        {onDraft && (
+          <Button size="sm" variant="outline" onClick={onDraft}>
+            {t('protocolStart', 'draftEmptyFields')}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={dismiss}>
           {t('protocolStart', 'textDismiss')}
         </Button>
       </div>
     </div>
+  );
+}
+
+/** A draft that filled fields: how many, what it could not, and whether the page shows them yet. */
+function DoneLine({doc, draft}: {doc: ProtocolDocumentApi; draft: ProtocolDraft}) {
+  const dirty = useProtocolFact(doc, isDirty);
+  const {version, labels} = doc.ledger.read;
+  const drafted = draft.version ?? 0;
+  // Saved over since, by me or anyone: the news is old.
+  if ((version ?? 0) > drafted) return null;
+  if ((version ?? 0) < drafted) {
+    // With nothing edited the page is about to read it; only edits keep it out.
+    if (!dirty) return null;
+    return (
+      <p role="status" className={LINE}>
+        {t('protocolStart', 'noticePending')}
+      </p>
+    );
+  }
+  const skipped = draft.skipped.filter(isFieldKey).map((key) => fieldLabel(key, labels));
+  const count = draft.filled.length;
+  const sentences = [
+    count === 1 ? t('protocolStart', 'noticeDoneOne') : fillCopy(t('protocolStart', 'noticeDone'), {n: count}),
+    skipped.length > 0 ? fillCopy(t('protocolStart', 'noticeSkipped'), {labels: skipped.join(', ')}) : '',
+    draft.source === 'protocol' ? t('protocolStart', 'noticeReviewStage') : '',
+  ];
+  return (
+    <p role="status" className={LINE}>
+      {sentences.filter(Boolean).join(' ')}
+    </p>
+  );
+}
+
+/**
+ * Where the AI draft is, above the document, and the text still waiting. One state read serves both,
+ * so a text that can be drafted again is never offered twice.
+ */
+function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: string}) {
+  const state = useProtocolDraft(doc.projectId, true);
+  const start = useStartDraft(doc.projectId);
+  const data = state.data;
+  const draft = data?.draft;
+  const running = draft?.status === 'running';
+  const ended = myEndedDraft(data);
+  const dismissed = useDraftDismissed(ended?.id ?? '');
+  const line = useRef<HTMLParagraphElement>(null);
+  // Asked from the kept text, which goes once the server has it: focus moves to what happens next,
+  // once, never to a later draft somebody else starts.
+  const wantsFocus = useRef(false);
+  useEffect(() => {
+    if (!wantsFocus.current || !start.isSuccess || !running) return;
+    wantsFocus.current = false;
+    line.current?.focus();
+  }, [start.isSuccess, running]);
+
+  const canDraft = data && !running && !data.engine_problem && keptText.trim().length <= DRAFT_LIMIT;
+  const ask = () => {
+    wantsFocus.current = true;
+    start.mutate(keptText, {
+      onError: (error) => {
+        wantsFocus.current = false;
+        const sentence = refusalSentence(error);
+        if (sentence) toast.error(sentence);
+      },
+    });
+  };
+
+  return (
+    <>
+      {running && (
+        <p ref={line} tabIndex={-1} role="status" className={`${LINE} focus-visible:outline-2 focus-visible:outline-ring`}>
+          {t('protocolStart', 'noticeRunning')}
+          {state.isError && <span>{t('protocolStart', 'noticeRetrying')}</span>}
+        </p>
+      )}
+      {state.isError && !data && (
+        <div role="status" className={LINE}>
+          <p>{t('protocolStart', 'noticeCheckFailed')}</p>
+          <Button size="sm" variant="outline" onClick={() => void state.refetch()}>
+            {t('protocolStart', 'draftCheckAgain')}
+          </Button>
+        </div>
+      )}
+      {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} />}
+      {keptText !== '' && (
+        <KeptText
+          doc={doc}
+          text={keptText}
+          lead={ended && !dismissed ? endedSentence(ended, !running && !data?.engine_problem) : t('protocolStart', 'textKept')}
+          onDraft={canDraft ? ask : undefined}
+        />
+      )}
+    </>
   );
 }
 
@@ -112,7 +214,7 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
           {t('protocol', 'readOnlyNote')}
         </p>
       )}
-      {canEdit && !starting && keptText !== '' && <KeptText doc={doc} text={keptText} />}
+      {canEdit && !starting && <DraftNotices doc={doc} keptText={keptText} />}
       {clashing > 0 && (
         <div role="group" aria-labelledby={leadId} className="flex max-h-[60vh] flex-col gap-2 overflow-hidden border-b border-border/40 px-4 py-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">

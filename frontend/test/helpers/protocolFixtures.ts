@@ -275,6 +275,8 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
     );
 
   const handlers = [
+    // No draft, nothing to say: the page reads it on every visit. A test of the draft overrides it.
+    http.get(`${route}/draft`, () => HttpResponse.json({ok: true, data: {engine_problem: null, draft: null, kept: null}})),
     http.get(route, async () => {
       requests.push({method: 'GET', path: 'protocol', body: null});
       const answer = read();

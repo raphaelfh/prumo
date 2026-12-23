@@ -1,0 +1,76 @@
+/** The protocol body and its notices over the real hooks, the fake protocol server and the fake draft routes. */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {fireEvent, render, screen} from '@testing-library/react';
+import {useState} from 'react';
+import {MemoryRouter, useLocation} from 'react-router';
+
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
+import {ProtocolBody} from '@/components/protocol/ProtocolBody';
+import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
+import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
+import type {ProtocolRead} from '@/lib/protocol/fields';
+import {protocolKeys} from '@/lib/query-keys/protocol';
+import {serveDraft} from '@/test/helpers/protocolDraft';
+import {createProtocolServer} from '@/test/helpers/protocolFixtures';
+import {server} from '@/test/mocks/server';
+import type {ProtocolDraftState} from '@/services/protocolDraftService';
+
+function Body({initial}: {initial: ProtocolRead}) {
+  const doc = useProtocolDocument('p1', initial);
+  const location = useLocation();
+  // The Board slice's two views of one page: another `protocolTab`, the box mounted again.
+  const [shown, setShown] = useState(true);
+  const tab = new URLSearchParams(location.search).get('protocolTab') ?? 'document';
+  return (
+    <>
+      <ProtocolNotices doc={doc} />
+      {shown && <ProtocolBody key={tab} doc={doc} />}
+      <button type="button" onClick={() => setShown(!shown)}>
+        toggle body
+      </button>
+      <div data-testid="where">{location.search}</div>
+    </>
+  );
+}
+
+export function mountDraft({
+  values = {},
+  empty = true,
+  state = {},
+  path = '/projects/p1?tab=protocol',
+  prepare,
+}: {
+  values?: Parameters<typeof createProtocolServer>[0];
+  empty?: boolean;
+  state?: Partial<ProtocolDraftState>;
+  path?: string;
+  prepare?: (fake: ReturnType<typeof serveDraft>) => void;
+} = {}) {
+  const page = createProtocolServer(values);
+  server.use(...page.handlers);
+  const fake = serveDraft(state);
+  prepare?.(fake);
+  const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  queryClient.setQueryData(protocolKeys.document('p1'), initial);
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Body initial={initial} />
+        <LeaveGuardDialog />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const reread = () => queryClient.refetchQueries({queryKey: protocolKeys.draft('p1')});
+  return {page, fake, queryClient, reread, ...view};
+}
+
+export const box = () => screen.findByLabelText('Your question or idea');
+export const draftButton = () => screen.getByRole('button', {name: 'Draft my protocol'});
+export const fillButton = () => screen.getByRole('button', {name: 'Fill it in myself'});
+export const typeIn = async (text: string) => fireEvent.change(await box(), {target: {value: text}});
+export const closingAsks = () => {
+  const event = new Event('beforeunload', {cancelable: true});
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
