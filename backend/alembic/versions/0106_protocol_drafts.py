@@ -12,6 +12,7 @@ author, and only the API decides who reads it.
 ``ai_usage_ledger.pass_kind`` accepts ``draft``: the CHECK is dropped and re-added
 ``NOT VALID`` then validated, as in 0099. The migration is one transaction, so the
 ledger stays locked until it commits, scan included; count its rows before a deploy.
+A lock it cannot get in 10 seconds fails the upgrade and leaves 0105 as it was.
 The downgrade deletes the ``draft`` ledger rows BEFORE narrowing the CHECK, then drops
 the table.
 
@@ -49,6 +50,9 @@ def _pass_kind(expression: str) -> None:
 
 
 def upgrade() -> None:
+    # The app upgrades at boot: a stuck session must fail that at once, not hang it. For the
+    # rest of the upgrade's one transaction, which rolls back whole.
+    op.execute("SET LOCAL lock_timeout = '10s'")
     op.create_table(
         "protocol_drafts",
         sa.Column("id", PG_UUID(as_uuid=True), primary_key=True),
