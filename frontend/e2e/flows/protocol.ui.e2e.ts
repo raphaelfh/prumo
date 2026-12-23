@@ -176,6 +176,8 @@ async function openVersions(page: Page): Promise<void> {
 test.describe("Protocol page", () => {
   // A click that cannot land fails in seconds, with the reason, not at the test timeout.
   test.use({ actionTimeout: 10_000 });
+  // CI runners differ in speed by half; ten page loads in one test do not fit 30 s on a slow one.
+  test.beforeEach(() => test.slow());
 
   test("from a question to a saved protocol, by keyboard alone", async ({ page }) => {
     await loginViaUi(page);
@@ -483,7 +485,6 @@ test.describe("Protocol page", () => {
   });
 
   test("a phone: one column, no sideways scroll, 44px targets", async ({ browser }) => {
-    test.slow(); // four screens and two dialogs, each measured settled
     const context = await browser.newContext({
       baseURL: loadE2EEnv().frontendUrl,
       viewport: { width: 360, height: 740 },
@@ -552,7 +553,6 @@ test.describe("Protocol page", () => {
   });
 
   test("axe is clean in light and dark", async ({ page }) => {
-    test.slow();
     await loginViaUi(page);
     await createProject(page, "axe");
     /** The same state in both themes, back to light after. */
