@@ -132,7 +132,6 @@ async def test_who_may_start_and_read(
     assert (await _stored(db_session, project_id), len(kicked)) == ((1, 1) if allowed else (0, 0))
 
 
-@pytest.mark.usefixtures("engine_ready")
 async def test_a_project_that_does_not_exist_answers_as_one_that_is_not_yours(
     db_session: AsyncSession, kicked: list[UUID]
 ) -> None:
@@ -145,6 +144,7 @@ async def test_a_project_that_does_not_exist_answers_as_one_that_is_not_yours(
     assert (await _stored(db_session, missing), kicked) == (0, [])
 
 
+@pytest.mark.usefixtures("engine_ready")
 async def test_an_author_who_is_no_longer_a_manager_gets_nothing_back(
     db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
 ) -> None:

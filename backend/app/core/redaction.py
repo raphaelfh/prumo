@@ -87,12 +87,15 @@ def logged_path(request: Request) -> str:
     template = getattr(route, "path_format", None)
     if template is None:
         return "*"
-    return str(template).format(
-        **{
-            name: value if _cannot_be_prose(str(value)) else f"{{{name}}}"
-            for name, value in params.items()
-        }
-    )
+    try:
+        return str(template).format(
+            **{
+                name: value if _cannot_be_prose(str(value)) else f"{{{name}}}"
+                for name, value in params.items()
+            }
+        )
+    except KeyError:  # a Mount's template names what is left of the path, not a parameter
+        return "*"
 
 
 def logged_query(request: Request) -> dict[str, str | None] | None:

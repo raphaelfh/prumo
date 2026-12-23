@@ -67,3 +67,16 @@ async def test_any_other_trace_id_is_replaced(sent: str) -> None:
     _, trace_id = await _get("/things/1", headers={"X-Trace-Id": sent})
 
     assert UUID(trace_id)
+
+
+async def test_a_mounted_app_is_logged_as_no_route_and_still_answers() -> None:
+    app = _app()
+    app.mount("/files", FastAPI())
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        with capture_logs() as logs:
+            response = await client.get("/files/typed words")
+
+    assert response.status_code == 404
+    assert [e["path"] for e in logs if e["event"].startswith("request_")] == ["*", "*"]

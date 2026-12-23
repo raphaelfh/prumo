@@ -38,19 +38,46 @@ from starlette.types import Scope
 
 from app.core.redaction import cleaned_errors
 
-_FRAME = re.compile(r'^ *File "(?P<file>[^"]+)", line \d+, in [\w<>]+$', re.MULTILINE)
-_TYPE_NAME = re.compile(r"[\w.]+")
+_FRAME = re.compile(r'^ *File "(?P<file>[^"]+)", line \d+, in [\w<>]+$')
+#: What an ``ExceptionGroup`` draws left of its lines, and the rule between its members.
+_GROUP_MARGIN = re.compile(r"^ *[|+] ")
+_GROUP_RULE = re.compile(r"^ *\+[-+]")
+_TYPE_LINE = re.compile(r"([A-Za-z_][\w.<>]*)(?::|$)")
+#: The lines of a traceback after which frames and a type line follow.
+_BLOCK_STARTS = (
+    "Traceback (most recent call last):",
+    "Exception Group Traceback (most recent call last):",
+    "The above exception was the direct cause of the following exception:",
+    "During handling of the above exception, another exception occurred:",
+)
 #: Attributes that are a message: Celery's retry reason and Logfire's copy of the
 #: errors of a ``ValidationError``, input included.
 _MESSAGES = ("celery.reason", "exception.logfire.data")
 
 
 def _code_locations(stacktrace: str) -> str:
-    """The frame lines of a traceback. A message line cannot pass for one: its file
-    would have to exist."""
-    return "\n".join(
-        found[0].strip() for found in _FRAME.finditer(stacktrace) if Path(found["file"]).is_file()
-    )
+    """The frames of a traceback and the type of each exception in it.
+
+    Only the first unindented line after the frames is read as a type: what follows it is
+    the message. A message cannot pass for a frame either, whose file would have to exist.
+    """
+    kept: list[str] = []
+    in_block = True
+    for line in stacktrace.splitlines():
+        if _GROUP_RULE.match(line):
+            in_block = True
+            continue
+        body = _GROUP_MARGIN.sub("", line)
+        if body in _BLOCK_STARTS:
+            in_block = True
+        elif not in_block or not body:
+            continue
+        elif (frame := _FRAME.match(body)) and Path(frame["file"]).is_file():
+            kept.append(body.strip())
+        elif kind := _TYPE_LINE.match(body):
+            kept.append(f"{kind[1]}:")
+            in_block = False
+    return "\n".join(kept)
 
 
 def _without_message(event: Event) -> Event:
@@ -104,10 +131,14 @@ class _WithoutTypedText(SpanProcessor):
         }
         description = span.status.description
         if description:
+            # "Type: message" from the recording of an exception; anything else is text.
             kind = description.partition(":")[0]
-            span._status = Status(
-                span.status.status_code, kind if _TYPE_NAME.fullmatch(kind) else None
-            )
+            raised = {
+                str((event.attributes or {}).get("exception.type", "")).rsplit(".", 1)[-1]
+                for event in span.events
+                if event.name == "exception"
+            }
+            span._status = Status(span.status.status_code, kind if kind in raised else None)
 
 
 def configure_observability(

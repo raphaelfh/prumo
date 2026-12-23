@@ -13,19 +13,23 @@ import os
 import re
 import subprocess
 import sys
+import traceback
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
+import logfire
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from logfire.testing import TestExporter
+from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.trace import Status, StatusCode
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from structlog.testing import capture_logs
@@ -295,6 +299,60 @@ def test_what_is_exported_has_no_marker(exported: dict[str, Any], name: str) -> 
     assert found == []
     if not quoted_by_the_route:
         assert not case["printed"]
+
+
+def _fail(message: str) -> None:
+    raise KeyError(message)
+
+
+def test_a_traceback_keeps_the_frames_and_types_of_a_group_and_of_each_cause() -> None:
+    try:
+        try:
+            try:
+                _fail(_MARKER)
+            except KeyError as inner:
+                raise ExceptionGroup(_MARKER, [inner, OSError(_MARKER)]) from None
+        except ExceptionGroup as group:
+            raise RuntimeError(f"{_MARKER}\nSecondLine: {_MARKER}\n{_MARKER}") from group
+    except RuntimeError as error:
+        stacktrace = "".join(traceback.format_exception(error))
+
+    kept = observability._code_locations(stacktrace).splitlines()
+
+    assert [line for line in kept if not line.startswith("File ")] == [
+        "ExceptionGroup:",
+        "KeyError:",
+        "OSError:",
+        "RuntimeError:",
+    ]
+    assert any(line.endswith("in _fail") for line in kept)
+    assert _MARKER not in repr(kept)
+
+
+@pytest.mark.parametrize(
+    ("description", "raised", "kept"),
+    [
+        ("ValueError: typed", ValueError("typed"), "ValueError"),
+        ("typed", ValueError("typed"), None),
+        ("typed", None, None),
+        ("typed: words", None, None),
+    ],
+)
+def test_a_status_keeps_only_the_type_of_the_exception_on_its_span(
+    exporter: TestExporter, description: str, raised: Exception | None, kept: str | None
+) -> None:
+    with logfire.span("probe"):
+        span = trace.get_current_span()
+        if raised is not None:
+            span.record_exception(raised)
+        span.set_status(Status(StatusCode.ERROR, description))
+
+    (ended,) = [
+        s
+        for s in exporter.exported_spans
+        if (s.attributes or {}).get("logfire.span_type") == "span"
+    ]
+    assert ended.status.description == kept
 
 
 _APP = create_app()
