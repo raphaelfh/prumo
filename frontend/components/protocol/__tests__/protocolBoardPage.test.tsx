@@ -6,7 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, useNavigate} from 'react-router';
 import {useEffect} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -31,13 +31,15 @@ function Slot() {
 }
 const slot = () => within(screen.getByTestId('slot'));
 
-const probe = {search: '', state: null as unknown};
+const probe = {search: '', state: null as unknown, navigate: null as ReturnType<typeof useNavigate> | null};
 
 /** The rail, as the shell navigates it. */
 function Rail() {
   const go = useGuardedNavigate();
   const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
+    probe.navigate = navigate;
     probe.search = location.search;
     probe.state = location.state;
   });
@@ -121,6 +123,17 @@ describe('ProtocolPage on the board', () => {
     expect(pane()).toBeNull();
     expect(probe.search).toBe('?tab=protocol');
     expect(probe.state).toBeNull();
+  });
+
+  it('"N left" for a field of the document can be gone back from, to the board', async () => {
+    mount(BOARD, WRITTEN);
+    await onBoard();
+    await userEvent.click(slot().getByRole('button', {name: /^\d+ left$/}));
+    await waitFor(() => expect(pane()).toBeNull());
+    await waitFor(() => expect(probe.state).toBeNull());
+    await act(async () => void (await probe.navigate?.(-1)));
+    await onBoard();
+    expect(probe.search).toBe('?tab=protocol&protocolTab=board');
   });
 
   it('a field behind More details is reached from the board too', async () => {

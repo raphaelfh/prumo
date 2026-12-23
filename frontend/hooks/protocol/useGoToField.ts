@@ -37,9 +37,10 @@ export function useGoToField(): (key: ProtocolFieldKey) => void {
     const onBoard = viewFromUrl(getSectionViews('protocol'), params).value === 'board';
     if (!document.getElementById(fieldId(key))) {
       if (onBoard) {
-        params.delete('protocolTab');
+        params.delete(getSectionViews('protocol')[0].urlParam);
         params.delete('section');
-        navigate({search: params.toString()}, {replace: true, state: {goToField: key}});
+        // An entry of its own: Back returns to the board.
+        navigate({search: params.toString()}, {state: {goToField: key}});
         return;
       }
       window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
