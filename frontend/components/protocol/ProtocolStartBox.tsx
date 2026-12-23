@@ -52,22 +52,28 @@ const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
 
 const NOTE = 'text-[13px] text-muted-foreground';
 
-/** Where the draft cannot run: the ways on, in place of its button. */
-function NoEngine({problem}: {problem: NonNullable<ProtocolDraftState['engine_problem']>}) {
+/** Where no draft can start: why, and the ways on, in place of its button. */
+function NoEngine({state}: {state: ProtocolDraftState}) {
   const [, setSearchParams] = useSearchParams();
-  // The connect dialog opens on this; every other part of the address stays.
+  // The connect dialog opens on this; every other part of the address stays. Replaced, not added:
+  // Back would open the dialog again.
   const connect = () =>
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set('connect', 'claude');
-      return next;
-    });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set('connect', 'claude');
+        return next;
+      },
+      {replace: true},
+    );
   return (
     <div className="space-y-2">
-      <p className="text-[13px] text-foreground">{engineSentence(problem)}</p>
+      <p className="text-[13px] text-foreground">{engineSentence(state)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">
-          <Link to="/settings?tab=integrations">{t('protocolStart', 'draftSetUp')}</Link>
+          <Link to="/settings?tab=integrations">
+            {state.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? t('protocolStart', 'draftAddKey') : t('protocolStart', 'draftSetUp')}
+          </Link>
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={connect}>
           {t('protocolStart', 'draftConnectClaude')}
@@ -114,9 +120,10 @@ function StartForm({doc, draft, start}: FormProps) {
 
   const engine = draft.data?.engine_problem;
   const unchecked = draft.isError && !draft.data;
-  // A refusal whose POST turned out to arrive is taken back; the engine row already says its own.
-  const words = unsettled ? refusalSentence(start.error) : null;
-  const refused = engine && words === engineSentence(engine) ? null : words;
+  // A refusal whose POST turned out to arrive is taken back; one the state read names is said by
+  // the engine row, for as long as it holds.
+  const named = start.error instanceof DraftRefused && typeof start.error.why === 'object';
+  const refused = unsettled && !named ? refusalSentence(start.error) : null;
 
   return (
     <form
@@ -188,7 +195,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {refused}
         </p>
       )}
-      {engine && <NoEngine problem={engine} />}
+      {draft.data && engine && <NoEngine state={draft.data} />}
       <div className="flex flex-wrap items-center gap-2">
         {!engine && (
           <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>

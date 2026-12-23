@@ -139,6 +139,21 @@ describe('the text still waiting', () => {
     expect(startTextOf('p1')).toBe('Do statins help?');
   });
 
+  it('a start past the limit says when the next is free, and keeps the text', async () => {
+    keepStartText('p1', 'Do statins help?');
+    const {fake} = mountDraft({...written, prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
+    const again = await screen.findByRole('button', {name: AGAIN});
+    const until = new Date(2026, 11, 23, 14, 5).toISOString();
+    fake.onPost = () => (fake.state = draftState({engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: until}));
+    await userEvent.click(again);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. With your own AI key there is no limit.",
+      ),
+    );
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
   it.each([
     ['a draft runs', {draft: aDraft({mine: false})}, 'Do statins help?'],
     ['the engine cannot be used', {engine_problem: 'MISSING_API_KEY' as const}, 'Do statins help?'],

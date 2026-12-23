@@ -8695,10 +8695,18 @@ export interface components {
          */
         ProtocolDraftState: {
             draft: components["schemas"]["ProtocolDraftRead"] | null;
-            /** Engine Problem */
-            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE") | null;
+            /**
+             * Engine Problem
+             * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free.
+             */
+            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
             /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
+            /**
+             * Limit Until
+             * @description Set only with ``PROTOCOL_DRAFT_LIMIT``.
+             */
+            limit_until: string | null;
         };
         /** ProtocolFieldChange */
         ProtocolFieldChange: {
@@ -15240,6 +15248,13 @@ export interface operations {
             };
             /** @description text is empty, too long or invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

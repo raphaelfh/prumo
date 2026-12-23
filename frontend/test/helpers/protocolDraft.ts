@@ -29,6 +29,7 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
 
 export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraftState => ({
   engine_problem: null,
+  limit_until: null,
   draft: null,
   kept: null,
   ...over,

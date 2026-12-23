@@ -1,6 +1,7 @@
 /** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
 import {DraftRefused} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
+import {formatLocalFrom} from '@/lib/format-date';
 import {fieldLabel, isFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
@@ -8,13 +9,15 @@ import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftSe
 /** What one draft reads; the server's own bound. */
 export const DRAFT_LIMIT = 60_000;
 
-type EngineProblem = NonNullable<ProtocolDraftState['engine_problem']>;
+/** Why no draft can start now, as the state read says it. */
+type EngineBlock = Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>;
 
+/** The problems a draft can also end with; the limit only ever stops a start. */
 const ENGINE = {
   MISSING_API_KEY: 'draftNoEngine',
   ENGINE_RETIRED: 'draftEngineRetired',
   LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
-} as const satisfies Record<EngineProblem, string>;
+} as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
 
 const FAILURES = {
   ...ENGINE,
@@ -42,7 +45,12 @@ export function skippedSentences(draft: ProtocolDraft, labels: ProtocolRead['lab
   });
 }
 
-export const engineSentence = (problem: EngineProblem): string => t('protocolStart', ENGINE[problem]);
+/** Why a draft cannot start, in words; null when it can. */
+export function engineSentence({engine_problem: problem, limit_until: until}: EngineBlock): string | null {
+  if (problem === null) return null;
+  if (problem !== 'PROTOCOL_DRAFT_LIMIT') return t('protocolStart', ENGINE[problem]);
+  return fillCopy(t('protocolStart', 'draftLimitReached'), {time: until ? formatLocalFrom(until) : ''});
+}
 
 export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;
 

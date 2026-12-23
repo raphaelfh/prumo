@@ -31,7 +31,7 @@ describe('the start box: asking for a draft', () => {
     mountDraft();
     expect(
       await screen.findByText(
-        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to this project's AI engine.",
+        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to the AI service that writes the draft.",
       ),
     ).toBeInTheDocument();
   });
@@ -149,6 +149,13 @@ describe('the start box: asking for a draft', () => {
     expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
   });
 
+  it('Connect Claude leaves no page behind: Back does not open the dialog again', async () => {
+    mountDraft({state: {engine_problem: 'MISSING_API_KEY'}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+    expect(screen.getByTestId('navigation')).toHaveTextContent('REPLACE');
+  });
+
   it.each([
     ['429', {status: 429}, 'Too many requests. Wait a minute and try again.'],
     ['503', {status: 503}, 'Could not start the draft. Your text is kept.'],
@@ -172,6 +179,72 @@ describe('the start box: asking for a draft', () => {
     expect(await screen.findByText(/Bia Lima started a draft./)).toHaveTextContent(WAIT);
     expect(screen.getByText('Your text is kept.')).toBeInTheDocument();
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+});
+
+describe('the start box: today\'s drafts are used', () => {
+  // Shown in the reader's own time, to the next full minute.
+  const until = new Date(2026, 11, 23, 14, 4, 30).toISOString();
+  const SENTENCE = "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. With your own AI key there is no limit.";
+  const limited = {engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: until} as const;
+
+  it('says when the next one is free, and offers the other ways on', async () => {
+    keepStartText('p1', 'Do statins help?');
+    mountDraft({state: limited});
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
+    expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
+    expect(fillButton()).toBeEnabled();
+    expect(await box()).toHaveValue('Do statins help?');
+  });
+
+  it('a start refused with it shows it once and keeps the text', async () => {
+    const {fake} = mountDraft({prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
+    await typeIn('Do statins help?');
+    await ready();
+    fake.onPost = () => (fake.state = draftState(limited));
+    await userEvent.click(draftButton());
+    expect(await screen.findAllByText(SENTENCE)).toHaveLength(1);
+    expect(screen.queryByText('Too many requests. Wait a minute and try again.')).toBeNull();
+    expect(await box()).toHaveValue('Do statins help?');
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('after a refusal the sentence goes when the next one is free', async () => {
+    const {fake, reread} = mountDraft({prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
+    await typeIn('Do statins help?');
+    await ready();
+    fake.onPost = () => (fake.state = draftState(limited));
+    await userEvent.click(draftButton());
+    await screen.findByText(SENTENCE);
+    fake.state = draftState();
+    await act(() => reread());
+    await waitFor(() => expect(screen.queryByText(SENTENCE)).toBeNull());
+    expect(draftButton()).toBeEnabled();
+  });
+
+  it('refused, and the state cannot be read: the draft did not start, the text stays', async () => {
+    const {fake} = mountDraft({prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
+    await typeIn('Do statins help?');
+    await ready();
+    fake.failReads = true;
+    await userEvent.click(draftButton());
+    expect(await screen.findByText('Could not start the draft. Your text is kept.')).toBeInTheDocument();
+    expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a draft that failed is still said, without offering to start over', async () => {
+    mountDraft({state: {...limited, draft: aDraft({status: 'failed', error_code: 'TIMEOUT', input_text: 'Do statins help?'})}});
+    expect(await screen.findByText('The AI took too long. Your text is kept.')).toBeInTheDocument();
+    expect(screen.getByText(SENTENCE)).toBeInTheDocument();
+  });
+
+  it('asks again once the time has come, without a reload', async () => {
+    const {fake} = mountDraft({state: {...limited, limit_until: new Date(Date.now() + 300).toISOString()}});
+    await screen.findByText(/^You have used today's AI drafts./);
+    fake.state = draftState();
+    await waitFor(() => expect(draftButton()).toBeInTheDocument(), {timeout: 3000});
   });
 });
 

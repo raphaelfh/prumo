@@ -72,6 +72,14 @@ const readOptions = (queryClient: QueryClient, projectId: string, userId: string
   networkMode: 'always' as const,
 });
 
+/** With today's drafts used: how long to wait before asking again. */
+function untilFree(state: ProtocolDraftState | undefined): number | false {
+  if (!state?.limit_until) return false;
+  const wait = Date.parse(state.limit_until) - Date.now();
+  // Past it and still refused: this clock is ahead of the server's.
+  return wait > 0 ? wait + 1000 : 60_000;
+}
+
 /** Where the project's draft is. `enabled` is the right to edit: only managers may ask. */
 export function useProtocolDraft(projectId: string, enabled: boolean): UseQueryResult<ProtocolDraftState, Error> {
   const queryClient = useQueryClient();
@@ -82,14 +90,14 @@ export function useProtocolDraft(projectId: string, enabled: boolean): UseQueryR
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
     // A failed poll keeps the last answer, so polling goes on while that answer says running.
-    refetchInterval: (query) => (query.state.data?.draft?.status === 'running' ? DRAFT_POLL_MS : false),
+    refetchInterval: ({state: {data}}) => (data?.draft?.status === 'running' ? DRAFT_POLL_MS : untilFree(data)),
   });
 }
 
 /** Why a start was refused; `why` is null when what the state now shows says it all. */
 export class DraftRefused extends Error {
   constructor(
-    readonly why: 'tooMany' | 'notStarted' | NonNullable<ProtocolDraftState['engine_problem']> | null,
+    readonly why: 'tooMany' | 'notStarted' | Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'> | null,
     /** A later read can still name this request's draft, and so take the refusal back. */
     readonly requestId: string,
   ) {
@@ -111,14 +119,16 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
     queryClient.setQueryData(queryKey, result.data);
     return result.data;
   }
-  const status = result.error instanceof ApiError ? result.error.status : 0;
-  const look = status === 0 || status === 408 || status === 409 || status >= 500;
+  const {status, code} = result.error instanceof ApiError ? result.error : {status: 0, code: ''};
+  // Refused for a reason the state read names, unlike the 429 of too many requests a minute.
+  const named = status === 409 || code === 'PROTOCOL_DRAFT_LIMIT';
+  const look = status === 0 || status === 408 || named || status >= 500;
   if (!look) throw new DraftRefused(status === 429 ? 'tooMany' : 'notStarted', id);
   // The draft may exist, or another one does: look before saying anything.
   const state = await forThisAccount(queryClient.fetchQuery(options).catch(() => null));
   if ([state?.draft, state?.kept].some((draft) => draft?.request_id === id)) return state;
   if (status === 409 && state?.draft?.status === 'running') throw new DraftRefused(null, id);
-  throw new DraftRefused((status === 409 && state?.engine_problem) || 'notStarted', id);
+  throw new DraftRefused(named && state?.engine_problem ? state : 'notStarted', id);
 }
 
 export function useStartDraft(projectId: string): UseMutationResult<ProtocolDraftState | null, Error, void> {

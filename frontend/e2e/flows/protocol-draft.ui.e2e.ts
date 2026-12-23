@@ -22,6 +22,8 @@ type Start = components["schemas"]["ProtocolDraftStart"];
 const QUESTION = "In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?";
 /** As long as a draft takes: a pasted protocol of about 20 pages. */
 const LONG_TEXT = "Adults admitted with heart failure are followed for 30 days after discharge. ".repeat(800).slice(0, 60_000);
+const LIMIT = /^You have used today's AI drafts\. You can start another one after /;
+const inFiveHours = () => new Date(Date.now() + 5 * 3_600_000).toISOString();
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const DRAFTED = { review_title: "Drafted title", condition_studied: "Heart failure" };
 
@@ -43,7 +45,7 @@ test.afterEach(async () => {
  */
 async function draftRoute(page: Page) {
   const server = {
-    state: { engine_problem: null, draft: null, kept: null } as State,
+    state: { engine_problem: null, limit_until: null, draft: null, kept: null } as State,
     posts: [] as Start[],
     /** The latest start's draft, ended as given. */
     end(over: Partial<Draft>) {
@@ -271,7 +273,12 @@ test.describe("Protocol draft", () => {
     await expect(page.getByText("Drafting needs an AI engine.")).toBeVisible();
     await expectFitsPhone(page, "no engine");
 
-    server.state = { ...server.state, engine_problem: null };
+    server.state = { ...server.state, engine_problem: "PROTOCOL_DRAFT_LIMIT", limit_until: inFiveHours() };
+    await page.reload();
+    await expect(page.getByText(LIMIT)).toBeVisible();
+    await expectFitsPhone(page, "limit");
+
+    server.state = { ...server.state, engine_problem: null, limit_until: null };
     await page.reload();
     await box(page).fill(LONG_TEXT);
     await expect(draftButton(page)).toBeEnabled();
@@ -311,7 +318,12 @@ test.describe("Protocol draft", () => {
     await expect(page.getByText("Drafting needs an AI engine.")).toBeVisible();
     await scanBoth("no engine");
 
-    server.state = { ...server.state, engine_problem: null };
+    server.state = { ...server.state, engine_problem: "PROTOCOL_DRAFT_LIMIT", limit_until: inFiveHours() };
+    await page.reload();
+    await expect(page.getByText(LIMIT)).toBeVisible();
+    await scanBoth("limit");
+
+    server.state = { ...server.state, engine_problem: null, limit_until: null };
     await page.reload();
     await expect(draftButton(page)).toBeEnabled();
     await scanBoth("box");

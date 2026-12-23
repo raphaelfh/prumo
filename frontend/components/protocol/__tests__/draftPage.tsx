@@ -2,7 +2,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {useState} from 'react';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
@@ -18,6 +18,7 @@ import type {ProtocolDraftState} from '@/services/protocolDraftService';
 function Body({initial}: {initial: ProtocolRead}) {
   const doc = useProtocolDocument('p1', initial);
   const location = useLocation();
+  const navigation = useNavigationType();
   // The Board slice's two views of one page: another `protocolTab`, the box mounted again.
   const [shown, setShown] = useState(true);
   const tab = new URLSearchParams(location.search).get('protocolTab') ?? 'document';
@@ -29,6 +30,7 @@ function Body({initial}: {initial: ProtocolRead}) {
         toggle body
       </button>
       <div data-testid="where">{location.search}</div>
+      <div data-testid="navigation">{navigation}</div>
     </>
   );
 }
