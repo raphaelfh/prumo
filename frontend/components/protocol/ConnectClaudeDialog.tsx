@@ -1,0 +1,192 @@
+/**
+ * "Connect my Claude": what to do in Claude, whether it worked, and what to ask
+ * first. prumo sees only the connection the person allowed, so the dialog speaks
+ * of that access, under the name the app gave itself, and checks again when the
+ * person comes back from the Claude tab. Every link opens a new tab, so none can
+ * lose protocol text that is not saved.
+ */
+import {Check, Info} from 'lucide-react';
+import type {ReactNode} from 'react';
+
+import {Button} from '@/components/ui/button';
+import {Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {CopyBlock} from '@/components/user/CopyBlock';
+import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
+import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
+import {addConnectorUrl, CLAUDE_CONNECTORS_URL, connectionAccess, requestText, type ConnectionAccess} from '@/lib/mcp/claudeConnection';
+import {mcpServerUrl} from '@/lib/mcp/serverUrl';
+import {relativeTime} from '@/lib/relative-time';
+import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
+
+interface Project {
+  id: string;
+  name: string;
+}
+
+const NEW_TAB = {target: '_blank', rel: 'noopener noreferrer'};
+const TEXT_LINK = 'rounded-xs font-medium text-foreground underline underline-offset-2 outline-hidden focus-visible:outline-2 focus-visible:outline-ring';
+
+const Step = ({title, children}: {title: string; children: ReactNode}) => (
+  <li className="space-y-2">
+    <p className="font-medium text-foreground">{title}</p>
+    {children}
+  </li>
+);
+
+function SetUpSteps() {
+  const serverUrl = mcpServerUrl();
+  return (
+    <ol className="list-decimal space-y-4 pl-5">
+      <Step title={t('connectedApps', 'claudeStepAdd')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAddBody')}</p>
+        <Button asChild size="sm">
+          <a href={addConnectorUrl(serverUrl, false)} {...NEW_TAB}>
+            {t('connectedApps', 'claudeOpen')}
+          </a>
+        </Button>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudeByHand')}</p>
+        <CopyBlock label={t('connectedApps', 'claudeAddress')} code={serverUrl} copyAriaLabel={t('connectedApps', 'claudeCopyAddress')} />
+        <p className="text-muted-foreground">
+          {t('connectedApps', 'claudeTeam')}{' '}
+          <a className={TEXT_LINK} href={addConnectorUrl(serverUrl, true)} {...NEW_TAB}>
+            {t('connectedApps', 'claudeTeamLink')}
+          </a>
+        </p>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudePhone')}</p>
+      </Step>
+      <Step title={t('connectedApps', 'claudeStepAllow')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAllowBody')}</p>
+      </Step>
+      <Step title={t('connectedApps', 'claudeStepBack')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepBackBody')}</p>
+      </Step>
+    </ol>
+  );
+}
+
+/** When the connection was allowed, when it ends and when it was last used. */
+function since(connection: OAuthConnectionRead): string {
+  const dates = t('connectedApps', 'claudeSince')
+    .replace('{{from}}', formatCalendarDate(connection.created_at))
+    .replace('{{to}}', formatCalendarDate(connection.expires_at));
+  const used = connection.last_used_at
+    ? t('connectedApps', 'lastUsed').replace('{{when}}', relativeTime(connection.last_used_at))
+    : t('connectedApps', 'neverUsed');
+  return `${dates} ${used}`;
+}
+
+function statusLine(checking: boolean, failed: boolean, access: ConnectionAccess | null): string {
+  if (checking) return t('connectedApps', 'claudeChecking');
+  if (failed || !access) return t('connectedApps', 'claudeCheckFailed');
+  if (access.kind === 'none') return t('connectedApps', 'claudeNone');
+  const template = t('connectedApps', access.kind === 'edit' ? 'claudeEdit' : 'claudeRead');
+  return template.replace('{{name}}', () => access.connection.client_name);
+}
+
+const REQUESTS = {
+  missing: {label: 'claudeAskMissingLabel', text: 'claudeAskMissing'},
+  draft: {label: 'claudeAskDraftLabel', text: 'claudeAskDraft'},
+} as const;
+
+function FirstRequests({project, canEdit}: {project: Project; canEdit: boolean}) {
+  const requests = canEdit ? [REQUESTS.missing, REQUESTS.draft] : [REQUESTS.missing];
+  return (
+    <section className="space-y-2">
+      <h3 className="font-medium text-foreground">{t('connectedApps', 'claudeRequestsHeading')}</h3>
+      {requests.map((request) => {
+        const label = t('connectedApps', request.label);
+        return (
+          <CopyBlock
+            key={request.text}
+            prose
+            label={label}
+            code={requestText(t('connectedApps', request.text), project)}
+            copyAriaLabel={t('connectedApps', 'claudeCopyRequest').replace('{{label}}', label)}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+function ConnectClaudeBody({project}: {project: Project}) {
+  const {data, isError, isFetched, isFetching, refetch} = useMyOAuthConnections({live: true});
+  const known = data ? connectionAccess(data) : null;
+  // What a failed check leaves behind is not said again: it may no longer be true.
+  const access = isError ? null : known;
+  const connected = access && access.kind !== 'none' ? access : null;
+  // A later check that fails or repeats keeps the steps: the person may be in the middle of them.
+  const showSteps = known ? known.kind === 'none' : isFetched;
+  const checking = isFetching && !data;
+  const Icon = connected?.kind === 'edit' ? Check : connected ? Info : null;
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t('connectedApps', 'claudeTitle')}</DialogTitle>
+        <DialogDescription>{t('connectedApps', 'claudeDescription')}</DialogDescription>
+      </DialogHeader>
+      <DialogBody className="space-y-5 text-[13px]">
+        {showSteps && <SetUpSteps />}
+        <section className="space-y-2">
+          <h3 className="font-medium text-foreground">{t('connectedApps', 'claudeStatusHeading')}</h3>
+          <p role="status" className="flex items-start gap-2 text-foreground">
+            {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
+            <span className="min-w-0 break-words">{statusLine(checking, isError, access)}</span>
+          </p>
+          {connected && <p className="text-muted-foreground">{since(connected.connection)}</p>}
+          {connected?.kind === 'read' && (
+            <>
+              <p className="text-foreground">{t('connectedApps', 'claudeReadFix')}</p>
+              <Button asChild size="sm" variant="outline">
+                <a href={CLAUDE_CONNECTORS_URL} {...NEW_TAB}>
+                  {t('connectedApps', 'claudeReadFixLink')}
+                </a>
+              </Button>
+            </>
+          )}
+          {/* aria-disabled, not disabled: a disabled button would drop the focus it holds. */}
+          <div>
+            <Button type="button" variant="outline" size="sm" aria-disabled={isFetching} onClick={() => !isFetching && void refetch()}>
+              {t('connectedApps', isFetching && data ? 'claudeChecking' : 'claudeCheck')}
+            </Button>
+          </div>
+        </section>
+        {connected && <FirstRequests project={project} canEdit={connected.kind === 'edit'} />}
+        <div className="space-y-2 text-muted-foreground">
+          <p>{t('connectedApps', 'claudeWrites')}</p>
+          <p>
+            {t('connectedApps', 'claudeOther')}{' '}
+            <a className={TEXT_LINK} href="/settings?tab=integrations" {...NEW_TAB}>
+              {t('connectedApps', 'claudeOtherLink')}
+            </a>
+          </p>
+        </div>
+      </DialogBody>
+    </>
+  );
+}
+
+/** The first control changes with the check, so the dialog itself takes focus on open. */
+function focusDialog(event: Event) {
+  event.preventDefault();
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+}
+
+interface ConnectClaudeDialogProps {
+  project: Project;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}
+
+export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFocus}: ConnectClaudeDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="md" onOpenAutoFocus={focusDialog} onCloseAutoFocus={onCloseAutoFocus}>
+        <ConnectClaudeBody project={project} />
+      </DialogContent>
+    </Dialog>
+  );
+}

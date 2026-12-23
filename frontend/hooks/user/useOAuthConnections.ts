@@ -8,9 +8,13 @@ import {
   type OAuthConnectionRead,
 } from '@/services/oauthConnectionsService';
 
-export function useMyOAuthConnections() {
+/** `live` reads again on every mount and each time the tab comes back: the answer changes in another tab. */
+export function useMyOAuthConnections(options: {enabled?: boolean; live?: boolean} = {}) {
+  const {enabled = true, live = false} = options;
   return useQuery({
     queryKey: meKeys.oauthConnections(),
+    enabled,
+    ...(live && {refetchOnMount: 'always' as const, refetchOnWindowFocus: 'always' as const}),
     queryFn: async (): Promise<OAuthConnectionRead[]> => {
       const result = await fetchMyConnections();
       if (!result.ok) throw result.error;

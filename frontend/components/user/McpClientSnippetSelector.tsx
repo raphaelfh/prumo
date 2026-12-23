@@ -9,8 +9,8 @@ import {useState} from 'react';
 
 import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
 import {CopyBlock} from '@/components/user/CopyBlock';
-import {getApiBaseUrl} from '@/integrations/api/client';
 import {buildClientSnippet, type ClientId} from '@/lib/mcp/clientSnippets';
+import {mcpServerUrl} from '@/lib/mcp/serverUrl';
 import {t} from '@/lib/copy';
 import type {personalAccessTokens} from '@/lib/copy/personalAccessTokens';
 
@@ -53,7 +53,7 @@ export function McpClientSnippetSelector({token, clients}: {token: string; clien
       <p className="text-[13px] text-muted-foreground">{t('personalAccessTokens', INSTRUCTION_KEY[client])}</p>
       <CopyBlock
         label={t('personalAccessTokens', CHIP_KEY[client])}
-        code={buildClientSnippet(client, {url: `${getApiBaseUrl()}/mcp`, token})}
+        code={buildClientSnippet(client, {url: mcpServerUrl(), token})}
       />
     </div>
   );
