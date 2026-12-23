@@ -101,6 +101,8 @@ coverage.json
 diff-coverage.md
 # Vitest report from `npm run test:coverage`
 /coverage/
+# Vitest report and attachment root
+/.vitest/
 *.cover
 .hypothesis/
 .pytest_cache/

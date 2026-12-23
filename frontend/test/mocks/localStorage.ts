@@ -22,14 +22,13 @@ const localStorageMock = (() => {
   };
 })();
 
-// Assign to global before any import
-if (typeof global !== 'undefined') {
-  (global as any).localStorage = localStorageMock;
-}
-
-if (typeof window !== 'undefined') {
-  (window as any).localStorage = localStorageMock;
-}
+// Defined, not assigned: `localStorage` is a getter-only property of the jsdom
+// window, and an assignment to the global reaches that window. `window` is the
+// global object here, so one definition covers both names.
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  writable: true,
+  value: localStorageMock,
+});
 
 export {};
-
