@@ -261,7 +261,7 @@ async def test_a_section_claude_did_not_finish_proposes_nothing(
     sent, sink = install(monkeypatch, reply), RecordingUsageSink()
 
     result = await extraction(db_session, extract_structured, usage_sink=sink).run_from_request(
-        request(run_id=run.id), engine=LlmTarget(provider="anthropic", model="claude-opus-5-6")
+        request(run_id=run.id), engine=LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
     )
 
     outcomes = {s["entity_type_name"]: (s["success"], s.get("error")) for s in result.sections}

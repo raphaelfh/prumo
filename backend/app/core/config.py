@@ -7,6 +7,7 @@ using Pydantic Settings.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from pydantic import Field, PostgresDsn, field_validator
@@ -16,6 +17,10 @@ from app.core.config_validators import validate_linear_team_id
 
 API_VERSION = "0.1.0"
 """The published API version: ``FastAPI(version=…)``, ``/health``, ``/`` and the MCP server."""
+
+
+ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
+"""How hard a newer Claude model works on a reply; its thinking follows it."""
 
 
 def _to_asyncpg_url(database_url: str) -> str:
@@ -235,7 +240,10 @@ class Settings(BaseSettings):
     # screening on Claude to every member, without a limit, and no draft uses it.
     PROTOCOL_DRAFT_ANTHROPIC_API_KEY: str | None = Field(default=None, repr=False)
     # The model those drafts run on; it must be in the catalogue.
-    PROTOCOL_DRAFT_MODEL: str = "claude-opus-5-6"
+    PROTOCOL_DRAFT_MODEL: str = "claude-sonnet-5-6"
+    # How hard Claude works on a draft, on an own key too. Extraction and screening
+    # keep the medium of app.llm.adapters; a model that takes no effort is sent none.
+    PROTOCOL_DRAFT_EFFORT: ClaudeEffort = "low"
     # How many such drafts one person may start in any 24 hours, over all their
     # projects. 0: drafts never use that key.
     PROTOCOL_DRAFT_DAILY_LIMIT: int = Field(default=10, ge=0)

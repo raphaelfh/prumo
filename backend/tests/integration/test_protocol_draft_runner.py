@@ -251,6 +251,7 @@ async def test_a_draft_fills_the_empty_fields_as_one_ai_version(
         private=True,
         sdk_retries=False,
         complete_only=True,
+        effort="low",
     )
 
 
@@ -1056,7 +1057,7 @@ async def test_the_whole_task_writes_and_leaks_nothing(
 
 # =================== WHOSE KEY, AND CLAUDE STOPPING EARLY ===================
 
-_CLAUDE = LlmTarget(provider="anthropic", model="claude-opus-5-6")
+_CLAUDE = LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
 
 
 @pytest.fixture
@@ -1128,7 +1129,7 @@ async def test_a_draft_promised_the_deployment_key_runs_on_it(
     row = await _draft(session_factory, draft_id)
     assert (row["outcome"], row["filled"]) == ("done", ["review_title"])
     params = row["generation_snapshot"]["params"]
-    assert (params.get("temperature"), params["effort"]) == (None, "medium")
+    assert (params.get("temperature"), params["effort"]) == (None, "low")
     assert [entry.ctx.key_scope for entry in sink.entries] == ["global_service"]
     assert "sk-deployment" not in repr(row) + repr(sink.entries)
 

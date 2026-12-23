@@ -434,7 +434,7 @@ async def test_a_list_of_entries_claude_did_not_finish_creates_none(
     with pytest.raises(UnfinishedReplyError):
         await extraction(db_session, extract_structured).run_from_request(
             request(run_id=run.id, entity_type_id=section),
-            engine=LlmTarget(provider="anthropic", model="claude-opus-5-6"),
+            engine=LlmTarget(provider="anthropic", model="claude-sonnet-5-6"),
         )
 
     assert len(sent) == 1

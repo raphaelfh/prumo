@@ -27,7 +27,7 @@ RECORDED: dict[str, str] = json.loads(
 NEWER_CLAUDE = {
     "anthropic:claude-sonnet-5",
     "anthropic:claude-opus-5",
-    "anthropic:claude-opus-5-6",
+    "anthropic:claude-sonnet-5-6",
 }
 
 

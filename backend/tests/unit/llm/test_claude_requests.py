@@ -13,6 +13,7 @@ import pytest
 from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
+from app.core.config import ClaudeEffort
 from app.llm import catalog
 from app.llm.catalog import CATALOG
 from app.llm.entailment import GateSpec, run_entailment_gate
@@ -30,7 +31,7 @@ from tests.fakes.claude_wire import Reply, answering, install, message, tool_cal
 
 CLAUDE = [entry.model for entry in CATALOG if entry.provider == "anthropic"]
 HAIKU = "claude-haiku-4-5"
-NEWEST = "claude-opus-5-6"
+NEWEST = "claude-sonnet-5-6"
 NEW_SHAPE = [name for name in CLAUDE if name != HAIKU]
 UNFINISHED = ["refusal", "max_tokens", "model_context_window_exceeded", "a_reason_nobody_knows"]
 DRAFT = CallOptions(
@@ -39,7 +40,9 @@ DRAFT = CallOptions(
     private=True,
     sdk_retries=False,
     complete_only=True,
+    effort="low",
 )
+EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
 
 class Demo(BaseModel):
@@ -92,7 +95,20 @@ async def test_each_claude_model_gets_a_request_it_accepts(
     else:
         assert body["tool_choice"]["type"] == "auto"
         assert not {"temperature", "top_p", "top_k"} & body.keys()
-        assert body["output_config"] == {"effort": "medium"}
+        # Extraction and screening name none and keep medium; a draft names its own.
+        assert body["output_config"] == {"effort": "medium" if options is None else "low"}
+
+
+@pytest.mark.parametrize("effort", EFFORTS)
+@pytest.mark.parametrize("name", CLAUDE)
+async def test_a_call_may_name_its_effort(
+    claude: Callable[[Reply], list[dict[str, Any]]], name: str, effort: ClaudeEffort
+) -> None:
+    sent = claude(_answers())
+
+    await _call(name, CallOptions(effort=effort))
+
+    assert sent[0].get("output_config") == (None if name == HAIKU else {"effort": effort})
 
 
 @pytest.mark.parametrize("options", [None, DRAFT], ids=["extraction", "draft"])

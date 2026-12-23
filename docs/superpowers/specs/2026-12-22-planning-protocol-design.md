@@ -183,7 +183,11 @@ change.
   next one is free, also above a written protocol. There is no counter before
   that. That time is in the reader's own time zone, the one exception to times in
   UTC: it is a time to come back, not a record.
-- Anthropic keeps what is sent to the default model for 30 days.
+- **Which Claude.** A draft with no own key for its engine runs on `claude-sonnet-5-6`
+  (`PROTOCOL_DRAFT_MODEL`). Every draft on a Claude model that takes an effort asks
+  for `low` (`PROTOCOL_DRAFT_EFFORT`), also on an own key; screening and extraction
+  keep `medium`. The default model does not require 30-day data
+  retention.
 - With no key it may use, the button is replaced by a line that says so. Both
   lines come with links to add a key, to connect Claude and to start by hand.
 - A failed draft keeps the typed text and offers another try: the text comes

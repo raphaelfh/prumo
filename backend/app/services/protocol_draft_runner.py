@@ -31,6 +31,7 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded
 from pydantic_ai.models import Model
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.llm.extractor import (
     OUTPUT_RETRIES_DEFAULT,
@@ -79,6 +80,7 @@ OPTIONS = CallOptions(
     private=True,
     sdk_retries=False,
     complete_only=True,
+    effort=settings.PROTOCOL_DRAFT_EFFORT,
 )
 
 _ENGINE_PROBLEMS: tuple[DraftErrorCode, ...] = (

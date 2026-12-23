@@ -25,7 +25,7 @@ from app.services.proposal_generation_read import _snapshot
 from app.services.run_engine_freeze import build_run_provenance
 
 # A host of the user's own may give its model any name, OpenAI's and Claude's too.
-HOSTED = ["llama3", "gpt-5.6-luna", "gpt-5.2", "o3", "claude-opus-5-6"]
+HOSTED = ["llama3", "gpt-5.6-luna", "gpt-5.2", "o3", "claude-sonnet-5-6"]
 ENGINES = [(entry.provider, entry.model) for entry in CATALOG] + [
     ("openai_compatible", name) for name in HOSTED
 ]
@@ -97,8 +97,17 @@ async def test_the_snapshot_holds_what_was_sent(
     assert {key: params[key] for key in SENT if key in params} == _said(body)
 
 
+def test_only_drafts_run_at_their_own_effort() -> None:
+    newest = _snapshots(LlmTarget(provider="anthropic", model="claude-sonnet-5-6"))
+    haiku = _snapshots(LlmTarget(provider="anthropic", model="claude-haiku-4-5"))
+
+    efforts = {feature: raw["params"]["effort"] for feature, raw in newest.items()}
+    assert efforts == {"extraction": "medium", "screening": "medium", "draft": "low"}
+    assert not any("effort" in raw["params"] for raw in haiku.values())
+
+
 def test_the_reader_of_a_proposal_keeps_the_new_facts() -> None:
-    raw = _snapshots(LlmTarget(provider="anthropic", model="claude-opus-5-6"))["extraction"]
+    raw = _snapshots(LlmTarget(provider="anthropic", model="claude-sonnet-5-6"))["extraction"]
 
     read = _snapshot(raw)
 

@@ -34,6 +34,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
 
+from app.core.config import ClaudeEffort
+
 if TYPE_CHECKING:
     import httpx
     from pydantic_ai.models import Model
@@ -116,7 +118,7 @@ _CLAUDE_FORCED_TOOL = frozenset({"claude-haiku-4-5"})
 _CLAUDE_REPLY_TOKENS = 16_000
 #: What the library asks for when nobody says: Haiku 4.5 is still sent this.
 _CLAUDE_LIBRARY_TOKENS = 4_096
-_CLAUDE_EFFORT: Literal["medium"] = "medium"
+_CLAUDE_EFFORT: ClaudeEffort = "medium"
 
 
 def is_newer_claude(provider: str, model_name: str) -> bool:
@@ -139,9 +141,23 @@ def takes_temperature(provider: str, model_name: str) -> bool:
     return not is_newer_claude(provider, model_name)
 
 
-def effort_for(provider: str, model_name: str) -> Literal["medium"] | None:
-    """The effort a request to this model names; ``None`` when it names none."""
-    return _CLAUDE_EFFORT if is_newer_claude(provider, model_name) else None
+def effort_for(
+    provider: str, model_name: str, asked: ClaudeEffort | None = None
+) -> ClaudeEffort | None:
+    """The effort a request to this model names, ``asked`` or medium; ``None`` when the
+    model takes none."""
+    return (asked or _CLAUDE_EFFORT) if is_newer_claude(provider, model_name) else None
+
+
+def effort_settings(provider: str, model_name: str, asked: ClaudeEffort | None) -> ModelSettings:
+    """What a call adds to say its effort: nothing when it asks for none (the model's own
+    settings hold the default) or the model takes none."""
+    from pydantic_ai.models.anthropic import AnthropicModelSettings
+
+    effort = effort_for(provider, model_name, asked)
+    if asked is None or effort is None:
+        return {}
+    return AnthropicModelSettings(anthropic_effort=effort)
 
 
 def reply_tokens(provider: str, model_name: str) -> int | None:
@@ -165,10 +181,10 @@ def build_anthropic(
     newest also refuse a forced tool call; the installed pydantic-ai has no
     profile for them, so it would send all three. They get ``tool_choice: auto``
     (the reask covers a reply that calls no tool), no ``thinking`` (it is on by
-    default) and effort ``medium``, said out loud because the default differs
-    between models. The output tool is not strict: a strict schema can end in a
-    stop reason of its own, and the reply is validated here anyway. A call that
-    names no output maximum gets ``_CLAUDE_REPLY_TOKENS``. Haiku 4.5 takes no
+    default) and an effort, ``medium`` unless the call names one, said out loud
+    because the default differs between models. The output tool is not strict: a
+    strict schema can end in a stop reason of its own, and the reply is validated
+    here anyway. A call that names no output maximum gets ``_CLAUDE_REPLY_TOKENS``. Haiku 4.5 takes no
     effort and keeps the older request.
     """
     from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings

@@ -26,7 +26,7 @@ from tests.integration.conftest import SEED
 from tests.integration.helpers.committed_project import session_factory  # noqa: F401 - fixture
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
-_CLAUDE = LlmTarget(provider="anthropic", model="claude-opus-5-6")
+_CLAUDE = LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
 _COUNTED = DraftEngine(_CLAUDE, deployment_key=True)
 _OWN = DraftEngine(_CLAUDE, deployment_key=False)
 _USER = SEED.primary_profile

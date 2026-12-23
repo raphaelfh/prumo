@@ -34,9 +34,10 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.settings import ModelSettings
 
-from app.core.config import settings
+from app.core.config import ClaudeEffort, settings
 from app.llm.adapters import (
     effort_for,
+    effort_settings,
     is_newer_claude,
     reply_tokens,
     takes_temperature,
@@ -164,6 +165,7 @@ class CallOptions:
     # True: a reply the model did not finish fails the call. The newer Claude models
     # are always held to it.
     complete_only: bool = False
+    effort: ClaudeEffort | None = None  # None: medium; only the newer Claude models take one
 
 
 def recorded_settings(
@@ -174,7 +176,7 @@ def recorded_settings(
     asked = options.max_output_tokens if options else None
     sent = {
         "temperature": temperature_for(provider, model_name),
-        "effort": effort_for(provider, model_name),
+        "effort": effort_for(provider, model_name, options.effort if options else None),
         "max_output_tokens": reply_tokens(provider, model_name)
         if asked is None
         else ceiling_for(provider, model_name, asked),
@@ -222,7 +224,10 @@ async def extract_structured(
     options: CallOptions | None = None,
 ) -> tuple[OutputT, LlmUsage]:
     options = options or CallOptions()
-    model_settings: ModelSettings = {"timeout": settings.LLM_TIMEOUT_SECONDS}
+    model_settings: ModelSettings = {
+        "timeout": settings.LLM_TIMEOUT_SECONDS,
+        **effort_settings(model.system, model.model_name, options.effort),
+    }
     temperature = temperature_for(model.system, model.model_name)
     if temperature is not None:
         model_settings["temperature"] = temperature

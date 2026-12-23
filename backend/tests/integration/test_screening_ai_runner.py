@@ -238,7 +238,7 @@ async def test_an_answer_claude_did_not_finish_is_a_failed_row(
 ) -> None:
     """The real call on a stand-in wire: a complete-looking suggestion is not stored."""
     project_id, (assignment,) = await _project(db_session, [ABSTRACT])
-    claude = {**ENGINE, "provider": "anthropic", "model": "claude-opus-5-6"}
+    claude = {**ENGINE, "provider": "anthropic", "model": "claude-sonnet-5-6"}
     run_id = await make_run(
         db_session, project_id, SEED.primary_profile, [assignment], engine=claude
     )

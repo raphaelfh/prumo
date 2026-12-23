@@ -47,22 +47,42 @@ def test_the_settings_do_not_print_it(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _KEY not in repr(settings) + str(settings)
 
 
-@pytest.mark.parametrize(("model", "boots"), [("claude-opus-5-6", True), ("claude-typo", False)])
-def test_a_worker_with_an_unknown_draft_model_does_not_boot(model: str, boots: bool) -> None:
-    """What ``celery worker`` runs before it takes a task: its loader imports every task."""
-    worker = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from app.worker.celery_app import celery_app; celery_app.loader.init_worker()",
-        ],
+def test_the_defaults_of_a_draft() -> None:
+    fields = Settings.model_fields
+    assert fields["PROTOCOL_DRAFT_MODEL"].default == "claude-sonnet-5-6"
+    assert fields["PROTOCOL_DRAFT_EFFORT"].default == "low"
+    assert fields["PROTOCOL_DRAFT_DAILY_LIMIT"].default == 10
+
+
+_BOOTS = {
+    "web": "import app.main",
+    # What ``celery worker`` runs before it takes a task: its loader imports every task.
+    "worker": "from app.worker.celery_app import celery_app; celery_app.loader.init_worker()",
+}
+
+
+@pytest.mark.parametrize("service", _BOOTS)
+@pytest.mark.parametrize(
+    ("name", "value", "boots"),
+    [
+        ("PROTOCOL_DRAFT_MODEL", "claude-sonnet-5-6", True),
+        ("PROTOCOL_DRAFT_MODEL", "claude-typo", False),
+        ("PROTOCOL_DRAFT_EFFORT", "max", True),
+        ("PROTOCOL_DRAFT_EFFORT", "lowest", False),
+    ],
+)
+def test_a_service_with_a_wrong_draft_setting_does_not_boot(
+    service: str, name: str, value: str, boots: bool
+) -> None:
+    process = subprocess.run(
+        [sys.executable, "-c", _BOOTS[service]],
         cwd=_APP.parent,
-        env={**os.environ, "PROTOCOL_DRAFT_MODEL": model},
+        env={**os.environ, name: value},
         capture_output=True,
         text=True,
         timeout=60,
     )
 
-    assert (worker.returncode == 0) is boots, worker.stderr[-2_000:]
+    assert (process.returncode == 0) is boots, process.stderr[-2_000:]
     if not boots:
-        assert "PROTOCOL_DRAFT_MODEL is not in" in worker.stderr
+        assert name in process.stderr
