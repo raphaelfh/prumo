@@ -77,6 +77,8 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
 }
 
 const column = (name: string) => within(screen.getByRole('region', {name}));
+/** The board's live region; dnd-kit's own, silent, comes after it in the page. */
+const said = () => screen.getAllByRole('status')[0];
 const moveButton = (name: string) => screen.getByRole('button', {name: `Move to… ${name}`});
 const view = async (url: string) => act(async () => void (await probe.navigate?.(url)));
 const saveOnBoard = async () => act(async () => void (await probe.doc?.save('')));
@@ -188,7 +190,7 @@ describe('ProtocolBoard', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('menu');
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByRole('status')).toHaveTextContent('Moved “Stroke” to Index models: Include');
+    expect(said()).toHaveTextContent('Moved “Stroke” to Index models: Include');
     expect(edits()['picots.index_models.inclusion']).toEqual(['Stroke']);
     expect(edits()['picots.population.inclusion']).toEqual(['Adults']);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -203,7 +205,7 @@ describe('ProtocolBoard', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByRole('menu');
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    expect(screen.getByRole('status')).toHaveTextContent('Moved “Adults” to Comparators: Include');
+    expect(said()).toHaveTextContent('Moved “Adults” to Comparators: Include');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(moveButton('Comparators: Include 1')).toHaveFocus();
   });
@@ -261,7 +263,7 @@ describe('ProtocolBoard', () => {
     // A new node inside the live region: a screen reader says it again.
     const second = screen.getByText('Moved “Stroke” to Outcomes: Include');
     expect(second).not.toBe(first);
-    expect(screen.getByRole('status')).toContainElement(second);
+    expect(said()).toContainElement(second);
   });
 
   it('scrolls an add row into view as it opens', async () => {
@@ -279,7 +281,7 @@ describe('ProtocolBoard', () => {
     expect(await screen.findByText('Move to, still under Exclude')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('menuitem', {name: 'General criteria'}));
     expect(edits()).toEqual({'picots.population.exclusion': [], 'eligibility_criteria.exclusion': ['Children']});
-    expect(screen.getByRole('status')).toHaveTextContent('Moved “Children” to General criteria: Exclude');
+    expect(said()).toHaveTextContent('Moved “Children” to General criteria: Exclude');
   });
 
   it('says so, in sight, when the destination already has the criterion, and moves nothing', async () => {

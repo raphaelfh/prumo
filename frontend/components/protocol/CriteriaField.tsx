@@ -13,8 +13,11 @@ import {fieldId, fieldLabel, listItems, ownerLabel, PROTOCOL_FIELDS, type Protoc
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
 
-const isInclude = (key: ProtocolFieldKey): boolean => PROTOCOL_FIELDS[key].label === 'inclusionLabel';
-const TINT = {include: 'bg-success/10', exclude: 'bg-destructive/10'} as const;
+export const sideOf = (key: ProtocolFieldKey) => (PROTOCOL_FIELDS[key].label === 'inclusionLabel' ? 'include' : 'exclude');
+export const SIDE_TINT = {include: 'bg-success/10', exclude: 'bg-destructive/10'} as const;
+
+/** The text box of one criterion, by its place in the list. */
+export const criterionId = (key: ProtocolFieldKey, index: number): string => `${fieldId(key)}-${index}`;
 
 function Word({children}: {children: string}) {
   return <span className="w-14 shrink-0 pt-1.5 text-[11px] font-medium text-foreground">{children}</span>;
@@ -54,7 +57,7 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
   const spec = PROTOCOL_FIELDS[fieldKey];
   const canEdit = doc.ledger.read.can_edit;
   const id = fieldId(fieldKey);
-  const side = isInclude(fieldKey) ? 'include' : 'exclude';
+  const side = sideOf(fieldKey);
   const own = t('protocolFields', spec.label);
   const name = fieldLabel(fieldKey, doc.ledger.read.labels);
   const note = describedBy(id, aiDraft, error);
@@ -74,8 +77,9 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
       {word}
       <div className="relative min-w-0 flex-1">
         <Textarea
+          id={criterionId(fieldKey, index)}
           size="sm"
-          className={cn(room, TINT[side])}
+          className={cn(room, SIDE_TINT[side])}
           value={criterion}
           readOnly={!canEdit}
           aria-label={rowName(index)}
@@ -136,9 +140,10 @@ export function CriteriaField({doc, fieldKey, adding = false, onAddingChange, co
           {word}
           <Textarea
             id={id}
+            data-add-row
             size="sm"
             autoFocus
-            className={cn('min-w-0 flex-1', TINT[side])}
+            className={cn('min-w-0 flex-1', column && 'scroll-mx-3', SIDE_TINT[side])}
             value={text}
             placeholder={t('protocolFields', spec.ask ?? spec.label)}
             aria-label={name}
