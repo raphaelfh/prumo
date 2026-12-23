@@ -1,4 +1,4 @@
-import {clearAllStartText, useStartTextStore} from "@/stores/protocolStartText";
+import {adoptDraftOwner, clearAllStartText} from "@/stores/protocolStartText";
 import {createContext, ReactNode, useContext, useEffect, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {Session, User} from "@supabase/supabase-js";
@@ -121,18 +121,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      *     the store instead, against an ownerId persisted with the jobs.
      */
     const adoptIdentity = (userId: string | null) => {
-      // Compares against its own persisted record; see above.
+      const previous = cachedIdentity.current;
+      cachedIdentity.current = userId;
+      if (previous !== userId) {
+        // First, so that no store failing to write its own record can leave the data behind.
+        queryClient.clear();
+        // Typed and never sent: the next person at this browser must not find it.
+        clearAllStartText();
+      }
+      // Each compares against its own persisted record; see above.
       useBackgroundJobs.getState().adoptOwner(userId);
       useSectionExtractionJobs.getState().adoptOwner(userId);
       usePubmedImportRuns.getState().adoptOwner(userId);
-      useStartTextStore.getState().adoptOwner(userId);
-
-      const previous = cachedIdentity.current;
-      cachedIdentity.current = userId;
-      if (previous === userId) return;
-      queryClient.clear();
-      // Typed and never sent: the next person at this browser must not find it.
-      clearAllStartText();
+      adoptDraftOwner(userId);
     };
 
     // Set up auth state listener

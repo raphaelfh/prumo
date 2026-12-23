@@ -10,14 +10,14 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
-import {clearAllStartText, keepStartText, startTextOf, useStartTextStore} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 
 import {mountDraft} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
-  useStartTextStore.setState({dismissed: []});
+  useDismissedDrafts.setState({ownerId: null, ids: []});
   vi.mocked(toast.error).mockClear();
 });
 

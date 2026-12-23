@@ -9,14 +9,14 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
-import {clearAllStartText, startTextOf, useStartTextStore} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 
 import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
-  useStartTextStore.setState({dismissed: []});
+  useDismissedDrafts.setState({ownerId: null, ids: []});
 });
 
 const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
@@ -83,6 +83,7 @@ describe('the start box: asking for a draft', () => {
   });
 
   it('a failed state read says so, offers Check again, and still lets me draft', async () => {
+    keepStartText('p1', 'Do statins help?');
     const {fake} = mountDraft({prepare: (f) => (f.failReads = true)});
     expect(await screen.findByText('Could not check for a running draft. Your text is kept.')).toBeInTheDocument();
     expect(draftButton()).toBeEnabled();

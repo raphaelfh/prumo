@@ -1,18 +1,28 @@
 import {zodResolver} from '@hookform/resolvers/zod';
+import {useQueryClient} from '@tanstack/react-query';
 import {Lightbulb, Loader2} from 'lucide-react';
 import {useEffect, useRef} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
 import {z} from 'zod';
 
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {myEndedDraft, useProtocolDraft, useStartDraft} from '@/hooks/protocol/useProtocolDraft';
+import {
+  DraftRefused,
+  myEndedDraft,
+  OUTCOME,
+  useDocumentReadFailed,
+  useFocusHandOff,
+  useProtocolDraft,
+  useStartDraft,
+} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 import {
   clearStartText,
@@ -21,6 +31,7 @@ import {
   useDraftDismissed,
   useReturnedDraft,
   useStartText,
+  useUnsettledText,
 } from '@/stores/protocolStartText';
 
 /** The review question's own limit: the box names it when it is passed, and never cuts a paste. */
@@ -73,7 +84,7 @@ interface FormProps {
   start: ReturnType<typeof useStartDraft>;
 }
 
-/** The text and what can be done with it. Mounted anew when a draft gives a text back. */
+/** The text and what can be done with it. */
 function StartForm({doc, draft, start}: FormProps) {
   const {projectId} = doc;
   const keep = (text: string) => keepStartText(projectId, text);
@@ -82,6 +93,13 @@ function StartForm({doc, draft, start}: FormProps) {
     defaultValues: {question: startTextOf(projectId)},
   });
   const question = useWatch({control: form.control, name: 'question'});
+  // A draft gave its text back: it goes into this same box, so the focus stays in it.
+  const returned = useReturnedDraft(projectId);
+  useEffect(() => {
+    const held = startTextOf(projectId);
+    if (returned && held !== form.getValues('question')) form.reset({question: held});
+  }, [returned]);
+  const unsettled = useUnsettledText(projectId);
   const tooLongForQuestion = question.length > QUESTION_LIMIT;
   const length = question.trim().length;
   const error = length > DRAFT_LIMIT ? overLimit('draftLimit', question.length) : form.formState.errors.question?.message;
@@ -96,7 +114,10 @@ function StartForm({doc, draft, start}: FormProps) {
 
   const engine = draft.data?.engine_problem;
   const unchecked = draft.isError && !draft.data;
-  const refused = start.error ? refusalSentence(start.error) : null;
+  // A refusal whose POST turned out to arrive is taken back; the engine row already says its own.
+  const taken = start.error instanceof DraftRefused && start.error.unknown && !unsettled;
+  const words = taken ? null : refusalSentence(start.error);
+  const refused = engine && words === engineSentence(engine) ? null : words;
 
   return (
     <form
@@ -119,7 +140,8 @@ function StartForm({doc, draft, start}: FormProps) {
           {...form.register('question', {
             onChange: (event: {target: {value: string}}) => {
               keep(event.target.value);
-              start.reset();
+              // Not while it is on its way: the reset would turn the button back on.
+              if (!start.isPending) start.reset();
             },
           })}
         />
@@ -159,7 +181,7 @@ function StartForm({doc, draft, start}: FormProps) {
       )}
       {unchecked && (
         <div role="status" className="flex flex-wrap items-center gap-2 text-[13px]">
-          <p>{t('protocolStart', 'draftCheckFailed')}</p>
+          <p>{t('protocolStart', question.trim() ? 'draftCheckFailed' : 'noticeCheckFailed')}</p>
           <Button type="button" size="sm" variant="outline" onClick={() => void draft.refetch()}>
             {t('protocolStart', 'draftCheckAgain')}
           </Button>
@@ -187,21 +209,28 @@ function StartForm({doc, draft, start}: FormProps) {
 
 interface WaitProps {
   doc: ProtocolDocumentApi;
-  running: ProtocolDraft;
+  waiting: ProtocolDraft;
   checkFailed: boolean;
+  /** The draft is in and the page's read of the protocol failed. */
+  unread: boolean;
   /** The person asked just now: the form they were in is gone, so focus comes here. */
   takeFocus: boolean;
 }
 
-/** A draft is running: mine or a colleague's. The page can be left, or the document filled by hand. */
-function Waiting({doc, running, checkFailed, takeFocus}: WaitProps) {
+/**
+ * A draft is running (mine or a colleague's), or done and not yet on the page. The page can be left,
+ * or the document filled by hand.
+ */
+function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
+  const queryClient = useQueryClient();
   const holdsText = useStartText(doc.projectId) !== '';
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (takeFocus) line.current?.focus();
   }, [takeFocus]);
-  const name = running.author_name;
-  const lead = running.mine
+  useFocusHandOff(line);
+  const name = waiting.author_name;
+  const lead = waiting.mine
     ? t('protocolStart', 'draftRunning')
     : name
       ? fillCopy(t('protocolStart', 'draftRunningBy'), {name})
@@ -209,20 +238,29 @@ function Waiting({doc, running, checkFailed, takeFocus}: WaitProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-2">
-        <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
-        <p ref={line} tabIndex={-1} role="status" className="rounded text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-          {lead} {t('protocolStart', 'draftRunningRest')}
+        {!unread && (
+          <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
+        )}
+        <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
+          {unread ? t('protocolStart', 'draftUnread') : `${lead} ${t('protocolStart', 'draftRunningRest')}`}
         </p>
       </div>
       {holdsText && <p className={NOTE}>{t('protocolStart', 'draftTextKept')}</p>}
-      {checkFailed && (
+      {checkFailed && !unread && (
         <p role="status" className={NOTE}>
           {t('protocolStart', 'noticeRetrying')}
         </p>
       )}
-      <Button type="button" size="sm" variant="outline" onClick={() => doc.start('')}>
-        {t('protocolStart', 'fillMyself')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {unread && (
+          <Button type="button" size="sm" onClick={() => void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)})}>
+            {t('protocolStart', 'draftCheckAgain')}
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" onClick={() => doc.start('')}>
+          {t('protocolStart', 'fillMyself')}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -236,12 +274,17 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const {projectId} = doc;
   const draft = useProtocolDraft(projectId, doc.ledger.read.can_edit);
   const start = useStartDraft(projectId);
-  const returned = useReturnedDraft(projectId);
-  const running = draft.data?.draft?.status === 'running' ? draft.data.draft : null;
+  const latest = draft.data?.draft;
+  // Done, but the page has not read what it wrote: the wait goes on, the box does not come back.
+  const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);
+  const waiting = latest && (latest.status === 'running' || arriving) ? latest : null;
+  const readFailed = useDocumentReadFailed(projectId);
+  const holds = useStartText(projectId) !== '';
   const ended = myEndedDraft(draft.data);
   const dismissed = useDraftDismissed(ended?.id ?? '');
+  const engine = draft.data?.engine_problem;
   // With no usable engine now, the ways on say it: a second sentence about the engine adds nothing.
-  const showEnded = !running && ended && !dismissed && !(draft.data?.engine_problem && isEngineCode(ended.error_code));
+  const showEnded = !waiting && ended && !dismissed && !(engine && isEngineCode(ended.error_code));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -249,17 +292,23 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
         <div className="space-y-1.5">
           <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
           {/* The hint is about the box, which gives way while a draft runs. */}
-          {!running && <p className={NOTE}>{t('protocolStart', 'hint')}</p>}
+          {!waiting && <p className={NOTE}>{t('protocolStart', 'hint')}</p>}
         </div>
         {showEnded && (
-          <p role="status" className="text-[13px] text-foreground">
-            {endedSentence(ended, !draft.data?.engine_problem)}
+          <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
+            {endedSentence(ended, {holds, canStart: !engine})}
           </p>
         )}
-        {running ? (
-          <Waiting doc={doc} running={running} checkFailed={draft.isError} takeFocus={start.isSuccess || start.isError} />
+        {waiting ? (
+          <Waiting
+            doc={doc}
+            waiting={waiting}
+            checkFailed={draft.isError}
+            unread={arriving && readFailed}
+            takeFocus={start.isSuccess || start.isError}
+          />
         ) : (
-          <StartForm key={returned} doc={doc} draft={draft} start={start} />
+          <StartForm doc={doc} draft={draft} start={start} />
         )}
       </div>
     </div>

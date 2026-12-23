@@ -15,7 +15,15 @@ import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {DRAFT_POLL_MS, useProtocolDraft} from '@/hooks/protocol/useProtocolDraft';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {clearAllStartText, clearStartText, keepStartText, returnStartText, startTextOf} from '@/stores/protocolStartText';
+import {
+  adoptDraftOwner,
+  clearAllStartText,
+  clearStartText,
+  keepStartText,
+  returnStartText,
+  startTextOf,
+  useDismissedDrafts,
+} from '@/stores/protocolStartText';
 import {aDraft, serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
@@ -141,25 +149,58 @@ describe('useProtocolDraft', () => {
     expect(startTextOf('p1')).toBe('Sent again');
   });
 
-  it('remembers a dropped returned text in this browser, for this account only', async () => {
-    const {useStartTextStore} = await import('@/stores/protocolStartText');
-    const adopt = (id: string | null) => useStartTextStore.getState().adoptOwner(id);
-    adopt('u1');
-    returnStartText('p1', 'dropped', 'Sent');
-    keepStartText('p1', '');
-    expect(localStorage.getItem('prumo:protocol-draft-dismissed')).toContain('dropped');
-    // A reload: nothing in memory, the same account announced again.
+  it('does nothing with a read the page cancelled: an account switch never hands a text over', async () => {
+    let release = () => {};
+    const fake = serveDraft({draft: aDraft({status: 'failed', error_code: 'TIMEOUT', input_text: 'PRIVATE of A'})});
+    fake.hold = new Promise<void>((resolve) => (release = resolve));
+    const {queryClient, wrapper} = client();
+    const hook = renderHook(() => useProtocolDraft('p1', true), {wrapper});
+    await waitFor(() => expect(fake.reads).toBe(1));
+    // What AuthContext does for another account, with the read still on its way.
+    hook.unmount();
+    queryClient.clear();
     clearAllStartText();
-    adopt('u1');
-    returnStartText('p1', 'dropped', 'Sent');
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 40)));
     expect(startTextOf('p1')).toBe('');
-    // Bounded: an old one is forgotten after many.
-    for (let n = 0; n < 60; n += 1) {
-      returnStartText('p1', `later-${n}`, 'x');
-      clearStartText('p1');
-    }
-    expect(useStartTextStore.getState().dismissed).toHaveLength(50);
-    adopt('u2');
-    expect(useStartTextStore.getState().dismissed).toEqual([]);
+  });
+});
+
+describe('the drafts whose text was dropped', () => {
+  const KEY = 'prumo:protocol-draft-dismissed';
+  const drop = (id: string) => {
+    returnStartText('p1', id, 'Sent');
+    keepStartText('p1', '');
+  };
+  const comesBack = (id: string) => {
+    clearAllStartText();
+    returnStartText('p1', id, 'Sent');
+    return startTextOf('p1') === 'Sent';
+  };
+  beforeEach(() => useDismissedDrafts.setState({ownerId: null, ids: []}));
+
+  it('survive a reload and a sign-out of the same person, and go for another account', () => {
+    adoptDraftOwner('u1');
+    drop('dropped');
+    expect(localStorage.getItem(KEY)).toContain('dropped');
+    useDismissedDrafts.setState({ownerId: null, ids: []});
+    adoptDraftOwner('u1');
+    expect(comesBack('dropped')).toBe(false);
+    adoptDraftOwner(null);
+    adoptDraftOwner('u1');
+    expect(comesBack('dropped')).toBe(false);
+    adoptDraftOwner('u2');
+    expect(useDismissedDrafts.getState().ids).toEqual([]);
+  });
+
+  it('merge with what another tab wrote, and stay bounded', () => {
+    adoptDraftOwner('u1');
+    localStorage.setItem(KEY, JSON.stringify({ownerId: 'u1', ids: ['other-tab']}));
+    expect(comesBack('other-tab')).toBe(false);
+    drop('mine');
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').ids).toEqual(['other-tab', 'mine']);
+    clearAllStartText();
+    for (let n = 0; n < 60; n += 1) drop(`later-${n}`);
+    expect(useDismissedDrafts.getState().ids).toHaveLength(50);
   });
 });

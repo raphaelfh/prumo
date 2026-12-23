@@ -1,5 +1,5 @@
 /** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
-import {ApiError} from '@/integrations/api/client';
+import {DraftRefused} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 
@@ -27,19 +27,23 @@ export const engineSentence = (problem: EngineProblem): string => t('protocolSta
 
 export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;
 
+export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
+
 /**
- * What happened to a draft of mine that gave nothing back, and that the text is still here.
- * `canStart`: no draft runs and the engine can be used, so starting over is offered.
+ * What happened to a draft of mine that gave nothing back. `holds`: a text is held, so it can be
+ * said to be kept. `canStart`: no draft runs and the engine can be used, so starting over is offered.
  */
-export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
+export function endedSentence(draft: ProtocolDraft, {holds, canStart}: {holds: boolean; canStart: boolean}): string {
   if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
-  const then = t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept');
-  return `${t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED'])} ${then}`;
+  const failure = t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED']);
+  if (!holds) return failure;
+  return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;
 }
 
-/** A refused start in words; null for a 409, which the state read explains by itself. */
-export function refusalSentence(error: Error): string | null {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 409) return null;
-  return t('protocolStart', status === 429 ? 'draftTooMany' : 'draftNotStarted');
+/** A refused start in words; null when what the page shows says it by itself. */
+export function refusalSentence(error: Error | null): string | null {
+  if (!(error instanceof DraftRefused) || error.why === null) return null;
+  if (error.why === 'tooMany') return t('protocolStart', 'draftTooMany');
+  if (error.why === 'notStarted') return t('protocolStart', 'draftNotStarted');
+  return engineSentence(error.why);
 }
