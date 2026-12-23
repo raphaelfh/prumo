@@ -79,7 +79,7 @@ export const personalAccessTokens = {
     chipWindsurf: 'Windsurf',
     instructionClaudeCode: 'Run this in your terminal.',
     instructionClaudeAi:
-        'In claude.ai, open Settings > Connectors > Add custom connector and paste this URL. No token: you approve access in prumo. Claude Desktop picks the connector up from your account.',
+        'In claude.ai, open Customize > Connectors, choose Add, then Add custom connector, and paste this URL. No token: you allow access in prumo. Claude Desktop and the mobile app get the connector from your account.',
     instructionCursor: 'In Cursor, open Settings > MCP > Add, or edit ~/.cursor/mcp.json directly.',
     instructionVsCode: 'In VS Code, run "MCP: Add Server" from the Command Palette, or edit .vscode/mcp.json directly.',
     instructionGeminiCli: 'Add this to ~/.gemini/settings.json, or run "gemini mcp add" with these values.',

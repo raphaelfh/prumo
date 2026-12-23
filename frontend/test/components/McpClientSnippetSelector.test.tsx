@@ -54,6 +54,14 @@ describe('McpClientSnippetSelector', () => {
     expect(screen.queryByText(new RegExp(TOKEN))).not.toBeInTheDocument();
   });
 
+  it('claude-ai: names the menu Claude has today', async () => {
+    render(<McpClientSnippetSelector token={TOKEN} clients={CLIENT_IDS} />);
+    await userEvent.click(screen.getByRole('radio', {name: t('personalAccessTokens', 'chipClaudeAi')}));
+
+    expect(screen.getByText(/Customize > Connectors/)).toBeInTheDocument();
+    expect(screen.queryByText(/Settings > Connectors/)).toBeNull();
+  });
+
   it('offers no claude-ai chip when only token clients are passed', () => {
     render(<McpClientSnippetSelector token={TOKEN} clients={TOKEN_CLIENT_IDS} />);
     expect(screen.queryByRole('radio', {name: t('personalAccessTokens', 'chipClaudeAi')})).not.toBeInTheDocument();

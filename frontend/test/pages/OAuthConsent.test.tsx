@@ -97,6 +97,17 @@ describe('OAuthConsent', () => {
     expect(screen.getByText(t('oauthConsent', 'editHint'))).toBeInTheDocument();
   });
 
+  it('says protocol edits apply at once and only forms wait for a manager', async () => {
+    renderAt(`?request=${ID}`);
+
+    const box = await screen.findByRole('checkbox', {name: 'Edit project setup'});
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'Works only in projects you manage. Changes to the protocol and project details apply at once; each protocol change is saved as a version you can restore. Changes to extraction forms stay a draft until a manager publishes them in prumo.',
+    );
+    expect(screen.queryByText(/nothing goes live/i)).toBeNull();
+  });
+
   it('Allow with the box ticked posts write: true and leaves to the returned URL', async () => {
     const user = userEvent.setup();
     renderAt(`?request=${ID}`);
