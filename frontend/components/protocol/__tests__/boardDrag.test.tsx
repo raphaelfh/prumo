@@ -296,6 +296,18 @@ describe('the board', () => {
     expect(toast.info).toHaveBeenLastCalledWith(`“${text}” is no longer in Population: Include. Nothing was moved.`);
   });
 
+  it('outlines the column that would take the carried criterion, and not its own', async () => {
+    layOut();
+    mount();
+    const column = (name: string) => screen.getByRole('region', {name});
+    await carry(grips()[0], OUTCOMES_X);
+    expect(column('Outcomes')).toHaveClass('ring-2', 'ring-inset', 'ring-muted-foreground');
+    await act(async () => void fireEvent.mouseMove(document, {clientX: 150, clientY: 300}));
+    expect(column('Population')).not.toHaveClass('ring-2');
+    expect(column('Outcomes')).not.toHaveClass('ring-2');
+    await escape();
+  });
+
   it('takes no drop outside the visible pane, though a scrolled-out column lies there', async () => {
     // The first four columns are under the rail: the pane starts after them.
     layOut(4 * COLUMN);

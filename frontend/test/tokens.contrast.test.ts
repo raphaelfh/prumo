@@ -78,6 +78,13 @@ const FILL_DEBT: Record<string, Record<string, number>> = {
 };
 
 describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
+  // The board outlines the column that would take a drop (boardDrag.tsx): 1.4.11 against both fills.
+  it('draws the outline of a drop target at 3:1 on the page and on the column it shades', () => {
+    const edge = t['muted-foreground'];
+    expect(ratio(edge, t.background)).toBeGreaterThanOrEqual(3);
+    expect(ratio(edge, tint(t.muted, t.background, 0.6))).toBeGreaterThanOrEqual(3);
+  });
+
   it.each(['background', 'card', 'muted', 'popover'])('field boundary (--input) is >= 3:1 on %s', (surface) => {
     expect(ratio(t.input, t[surface])).toBeGreaterThanOrEqual(3);
   });

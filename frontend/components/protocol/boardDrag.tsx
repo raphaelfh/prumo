@@ -107,13 +107,13 @@ export function BoardDragContext({onMove, children}: {onMove: OnMove; children: 
   );
 }
 
-/** The whole column is the target; it is shaded while it would take the carried criterion. */
+/** The whole column is the target; it is shaded and outlined while it would take the carried criterion. */
 export function DropColumn({id, className, ...props}: Omit<ComponentProps<'section'>, 'id'> & {id: ColumnId}) {
   const {setNodeRef, isOver, active} = useDroppable({id});
   // From the id, which stays when the row goes during the drag; its data does not.
   const from = active ? columnOf(String(active.id).split('#')[0] as ProtocolFieldKey) : undefined;
   const taking = isOver && from !== undefined && from.id !== id;
-  return <section ref={setNodeRef} className={cn(className, taking && 'bg-muted/60')} {...props} />;
+  return <section ref={setNodeRef} className={cn(className, taking && 'bg-muted/60 ring-2 ring-inset ring-muted-foreground')} {...props} />;
 }
 
 /** The only part that starts a drag, so that text in a criterion is still selected with the mouse. */
