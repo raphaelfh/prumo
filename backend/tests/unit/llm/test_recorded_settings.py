@@ -29,6 +29,8 @@ HOSTED = ["llama3", "gpt-5.6-luna", "gpt-5.2", "o3", "claude-sonnet-5-6"]
 ENGINES = [(entry.provider, entry.model) for entry in CATALOG] + [
     ("openai_compatible", name) for name in HOSTED
 ]
+# Outside the catalogue; the library drops the temperature of the last by itself.
+ENGINES += [("anthropic", "claude-haiku-4-5-20251001"), ("anthropic", "claude-opus-4-8")]
 SENT = ("temperature", "effort", "max_output_tokens")
 
 

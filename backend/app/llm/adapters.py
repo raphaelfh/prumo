@@ -109,28 +109,36 @@ def without_sdk_retries(model: Model) -> Model:
     )
 
 
-#: Claude models asked the older way: a forced tool call, a temperature, no effort.
+#: The Claude models of the catalogue asked the older way: a forced tool call, a
+#: temperature, no effort.
 _CLAUDE_FORCED_TOOL = frozenset({"claude-haiku-4-5"})
 
 
 #: Room for one reply of a newer Claude model when the call names none. Its thinking
 #: counts in it, so the library's 4,096 would cut answers in the middle.
 _CLAUDE_REPLY_TOKENS = 16_000
-#: What the library asks for when nobody says: Haiku 4.5 is still sent this.
+#: What the library asks for when nobody says: the older ones are still sent this.
 _CLAUDE_LIBRARY_TOKENS = 4_096
 _CLAUDE_EFFORT: ClaudeEffort = "medium"
 
 
 def is_newer_claude(provider: str, model_name: str) -> bool:
     """Whether this is a Claude model asked the newer way (``build_anthropic``): every
-    one but Haiku 4.5. It answers a request that carries a temperature with a 400, and
-    a reply it did not finish is never a result."""
-    return provider == "anthropic" and model_name not in _CLAUDE_FORCED_TOOL
+    one of the catalogue but Haiku 4.5. It answers a request that carries a temperature
+    with a 400, and a reply it did not finish is never a result. A name outside the
+    catalogue (a deployment's own default, such as a dated id) is an older model's."""
+    from app.llm.catalog import find_entry  # the catalogue reads the registry, which reads us
+
+    return (
+        provider == "anthropic"
+        and model_name not in _CLAUDE_FORCED_TOOL
+        and find_entry(provider, model_name) is not None
+    )
 
 
 def takes_temperature(provider: str, model_name: str) -> bool:
-    """Whether a request to this model carries a temperature. The OpenAI adapter drops it
-    for a model it knows to reason always, by its name, also on a user's own host."""
+    """Whether a request to this model carries a temperature. The library's adapters drop it
+    for a model they know to refuse one, by its name, also on a user's own host."""
     if provider in ("openai", "openai_compatible"):
         from pydantic_ai.profiles.openai import OpenAIModelProfile, openai_model_profile
 
@@ -138,7 +146,14 @@ def takes_temperature(provider: str, model_name: str) -> bool:
         return (
             not profile.openai_supports_reasoning or profile.openai_supports_reasoning_effort_none
         )
-    return not is_newer_claude(provider, model_name)
+    if provider == "anthropic":
+        from pydantic_ai.profiles.anthropic import AnthropicModelProfile, anthropic_model_profile
+
+        known = AnthropicModelProfile.from_profile(anthropic_model_profile(model_name))
+        return not (
+            is_newer_claude(provider, model_name) or known.anthropic_disallows_sampling_settings
+        )
+    return True
 
 
 def effort_for(
@@ -184,8 +199,9 @@ def build_anthropic(
     default) and an effort, ``medium`` unless the call names one, said out loud
     because the default differs between models. The output tool is not strict: a
     strict schema can end in a stop reason of its own, and the reply is validated
-    here anyway. A call that names no output maximum gets ``_CLAUDE_REPLY_TOKENS``. Haiku 4.5 takes no
-    effort and keeps the older request.
+    here anyway. A call that names no output maximum gets
+    ``_CLAUDE_REPLY_TOKENS``. Haiku 4.5, and any name outside the catalogue, keeps
+    the request the library makes by itself.
     """
     from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
     from pydantic_ai.providers.anthropic import AnthropicProvider

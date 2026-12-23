@@ -29,6 +29,15 @@ NEWER_CLAUDE = {
     "anthropic:claude-opus-5",
     "anthropic:claude-sonnet-5-6",
 }
+# A deployment's default model may be one of these; the catalogue never offered them.
+OLDER_CLAUDE = {
+    "anthropic:claude-haiku-4-5-20251001",
+    "anthropic:claude-sonnet-4-5",
+    "anthropic:claude-sonnet-4-5-20250929",
+    "anthropic:claude-sonnet-4-6",
+    "anthropic:claude-opus-4-1",
+    "anthropic:claude-opus-4-8",
+}
 
 
 class Demo(BaseModel):
@@ -37,7 +46,8 @@ class Demo(BaseModel):
 
 def test_every_other_model_of_the_catalogue_is_recorded() -> None:
     catalogue = {f"{entry.provider}:{entry.model}" for entry in CATALOG}
-    assert set(RECORDED) == catalogue - NEWER_CLAUDE | {"openai_compatible:llama3"}
+    others = {"openai_compatible:llama3", *OLDER_CLAUDE}
+    assert set(RECORDED) == catalogue - NEWER_CLAUDE | others
 
 
 @pytest.mark.parametrize("engine", RECORDED)
