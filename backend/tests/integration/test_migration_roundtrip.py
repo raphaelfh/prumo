@@ -3381,6 +3381,10 @@ _R106_SEED = (
     "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
     f"('{_R106_PROJECT}', 'openai', 'm', 'draft', 'v1', 1, 1, 'ok'), "
     f"('{_R106_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, source, input_text, "
+    "engine, prompt, seen_version, deadline) VALUES (gen_random_uuid(), "
+    f"'{_R106_PROJECT}', '{_R106_PROFILE}', 'idea', 'a question', '{{}}', '{{}}', 0, "
+    "clock_timestamp())",
 )
 _R106_LEDGER = text(
     "SELECT count(*) FILTER (WHERE pass_kind = 'draft'), count(*) "
@@ -3402,8 +3406,8 @@ async def test_0106_protocol_drafts_roundtrip(
     migration_db_url: str, migration_session: AsyncSession
 ) -> None:
     """At head the drafts table is closed by RLS (one ``deny_all`` policy) and the ledger
-    takes the ``draft`` pass kind; the downgrade to 0105 drops the table, deletes the
-    ``draft`` ledger rows (keeping the others) and narrows the CHECK; the re-upgrade
+    takes the ``draft`` pass kind; the downgrade to 0105 drops the table (a draft row in
+    it), deletes the ``draft`` ledger rows (keeping the others) and narrows the CHECK; the re-upgrade
     restores all of it."""
     session = migration_session
     params = {"pid": _R106_PROJECT}

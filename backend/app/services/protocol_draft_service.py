@@ -4,6 +4,11 @@
 role and credential gate (``assert_ai_kickoff``, ``role="manager"``) runs in the endpoint,
 which hands this service the engine it checked. The text is private: it reaches the draft
 row and, on the state read, its author; never a log line or an error.
+
+The state read has two sides. The author keeps their own draft that gave back nothing
+(failed, nothing, or past its deadline) for ``TEXT_KEPT_FOR``, whatever happened since,
+until they start another. Everybody else sees only the project's latest draft, never a
+text, and an ended one only until the protocol is saved again.
 """
 
 from __future__ import annotations
@@ -13,15 +18,20 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.error_handler import AppError
+from app.core.error_handler import AppError, NotFoundError
 from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.project_repository import ProjectRepository
-from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.repositories.protocol_draft_repository import LatestDraft, ProtocolDraftRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
-from app.schemas.protocol_draft import EngineProblem, ProtocolDraftRead, ProtocolDraftState
+from app.schemas.protocol_draft import (
+    DraftErrorCode,
+    EngineProblem,
+    ProtocolDraftRead,
+    ProtocolDraftState,
+)
 from app.services.engine_credentials import assert_engine_ready
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
@@ -54,16 +64,16 @@ async def start_draft(
 ) -> UUID:
     """One open draft for the project (flush only). ``text`` is already cleaned."""
     # The project row first: it orders two starts, and it is the writer's lock order.
-    await ProjectRepository(db).lock_for_update(project_id)
+    if await ProjectRepository(db).lock_for_update(project_id) is None:
+        raise NotFoundError("Project")
     drafts = ProtocolDraftRepository(db)
     seen = await _seen_version(db, project_id)
     found = await drafts.latest(project_id)
-    if found is not None and found[0].outcome is None:
-        open_draft, expired = found
-        if not expired:
+    if found is not None and found.draft.outcome is None:
+        if not found.expired:
             raise _already_running()
         await drafts.finish(
-            project_id, open_draft.id, outcome="failed", error_code="STOPPED", seen_version=seen
+            project_id, found.draft.id, outcome="failed", error_code="STOPPED", seen_version=seen
         )
     if not queue_health.is_queue_available():
         raise QueueUnavailableError
@@ -116,22 +126,28 @@ async def _engine_problem(
     return None
 
 
-async def _latest_read(
-    db: AsyncSession, project_id: UUID, user_id: UUID
-) -> ProtocolDraftRead | None:
-    found = await ProtocolDraftRepository(db).latest(project_id)
-    if found is None:
-        return None
-    draft, expired = found
-    status, error_code = draft.outcome, draft.error_code
-    if status is None:
-        # Past its deadline it is over for the reader, before anything writes that.
-        status, error_code = ("failed", "STOPPED") if expired else ("running", None)
-    elif draft.seen_version < await _seen_version(db, project_id):
-        return None  # a finished draft is news only until the next save
+def _status(found: LatestDraft) -> tuple[str, DraftErrorCode | str | None]:
+    """The status and error code a reader sees."""
+    if found.draft.outcome is not None:
+        return found.draft.outcome, found.draft.error_code
+    # Past its deadline it is over for the reader, before anything writes that.
+    return ("failed", "STOPPED") if found.expired else ("running", None)
+
+
+def _gave_nothing(found: LatestDraft) -> bool:
+    return _status(found)[0] in ("failed", "nothing")
+
+
+async def _read(
+    db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID
+) -> ProtocolDraftRead:
+    draft = found.draft
+    status, error_code = _status(found)
     mine = draft.created_by == user_id
     names = await profile_names(db, {draft.created_by})
-    skipped = (draft.result or {}).get("skipped", [])
+    input_text = None
+    if mine and _gave_nothing(found):
+        input_text = await ProtocolDraftRepository(db).input_text(project_id, draft.id)
     return ProtocolDraftRead.model_validate(
         {
             "id": draft.id,
@@ -143,17 +159,35 @@ async def _latest_read(
             "error_code": error_code,
             "version": draft.seen_version if status == "done" else None,
             "filled": draft.filled,
-            "skipped": [item["key"] for item in skipped],
-            "input_text": draft.input_text if mine and status in ("failed", "nothing") else None,
+            "skipped": [item["key"] for item in found.skipped],
+            "input_text": input_text,
         }
     )
 
 
+async def _is_news(db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID) -> bool:
+    """Whether the project's latest draft is still shown to this caller."""
+    if _status(found)[0] == "running":
+        return True
+    if found.draft.created_by == user_id and _gave_nothing(found):
+        return found.recent
+    return found.draft.seen_version >= await _seen_version(db, project_id)
+
+
 async def draft_state(db: AsyncSession, project_id: UUID, *, user_id: UUID) -> ProtocolDraftState:
-    """What the caller sees: why they could not start a draft, and the latest one."""
+    """What the caller sees: why they could not start, the latest draft, their unused text."""
+    drafts = ProtocolDraftRepository(db)
+    latest = await drafts.latest(project_id)
+    draft = kept = None
+    if latest is not None:
+        if await _is_news(db, project_id, latest, user_id):
+            draft = await _read(db, project_id, latest, user_id)
+        if latest.draft.created_by != user_id:
+            own = await drafts.latest(project_id, created_by=user_id)
+            if own is not None and own.recent and _gave_nothing(own):
+                kept = await _read(db, project_id, own, user_id)
     return ProtocolDraftState(
-        engine_problem=await _engine_problem(db, project_id, user_id),
-        draft=await _latest_read(db, project_id, user_id),
+        engine_problem=await _engine_problem(db, project_id, user_id), draft=draft, kept=kept
     )
 
 

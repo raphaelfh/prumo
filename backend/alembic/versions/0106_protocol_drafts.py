@@ -9,8 +9,10 @@ every privilege revoked from ``authenticated`` / ``anon``. The text is private t
 author, and only the API decides who reads it.
 
 ``ai_usage_ledger.pass_kind`` accepts ``draft``: the CHECK is dropped and re-added
-``NOT VALID`` then validated (short lock), as in 0099. The downgrade deletes the
-``draft`` ledger rows BEFORE narrowing the CHECK, then drops the table.
+``NOT VALID`` then validated, as in 0099. The migration is one transaction, so the
+ledger stays locked until it commits, scan included; count its rows before a deploy.
+The downgrade deletes the ``draft`` ledger rows BEFORE narrowing the CHECK, then drops
+the table.
 
 Revision ID: 0106_protocol_drafts
 Revises: 0105_protocol_versions
@@ -34,7 +36,7 @@ _PASS_NARROW = "pass_kind IN ('extract', 'identify', 'verify', 'entailment', 'sc
 
 def _pass_kind(expression: str) -> None:
     # Raw DDL names the full constraint (``ck_<table>_<name>``). NOT VALID then VALIDATE
-    # keeps the ACCESS EXCLUSIVE lock to the swap: the scan runs under a weaker lock.
+    # shortens no lock here: the DROP's ACCESS EXCLUSIVE lock lasts to the commit.
     op.execute("ALTER TABLE public.ai_usage_ledger DROP CONSTRAINT ck_ai_usage_ledger_pass_kind")
     op.execute(
         "ALTER TABLE public.ai_usage_ledger ADD CONSTRAINT ck_ai_usage_ledger_pass_kind "

@@ -8,6 +8,7 @@ start queued.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
@@ -15,34 +16,82 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.models.protocol_draft import ProtocolDraft
 from app.schemas.protocol_draft import DraftErrorCode, DraftOutcome
 
 #: How long a claimed draft stays open past its run: time to write or to record the failure.
 CLAIM_MARGIN_SECONDS = 30
+#: How long after its deadline an ended draft still counts as recent: its author gets the
+#: text of one that gave back nothing until then.
+TEXT_KEPT_FOR = timedelta(days=7)
 
 
 class ProtocolDraftWriteError(Exception):
     """The database refused to close a draft. Carries no cause: its error quotes the row."""
 
 
+@dataclass(frozen=True, slots=True)
+class LatestDraft:
+    """A draft without its large columns, and what the database's clock says of it."""
+
+    draft: ProtocolDraft
+    expired: bool  # its deadline has passed
+    recent: bool  # by less than TEXT_KEPT_FOR, or not at all
+    skipped: list[dict[str, str]]
+
+
 class ProtocolDraftRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def latest(self, project_id: UUID) -> tuple[ProtocolDraft, bool] | None:
-        """The newest draft, and whether its deadline has passed. An open one is the newest."""
-        row = (
-            await self.db.execute(
-                select(ProtocolDraft, ProtocolDraft.deadline <= func.clock_timestamp())
-                .where(ProtocolDraft.project_id == project_id)
-                .order_by(ProtocolDraft.created_at.desc())
-                .limit(1)
-                .execution_options(populate_existing=True)
+    async def latest(
+        self, project_id: UUID, *, created_by: UUID | None = None
+    ) -> LatestDraft | None:
+        """The project's newest draft, or ``created_by``'s. An open one is the newest.
+
+        The large columns stay in the database: a page polls this.
+        """
+        statement = (
+            select(
+                ProtocolDraft,
+                ProtocolDraft.deadline <= func.clock_timestamp(),
+                ProtocolDraft.deadline > func.clock_timestamp() - TEXT_KEPT_FOR,
+                ProtocolDraft.result["skipped"],
             )
-        ).first()
-        return None if row is None else (row[0], row[1])
+            .options(
+                *(
+                    defer(column, raiseload=True)
+                    for column in (
+                        ProtocolDraft.input_text,
+                        ProtocolDraft.engine,
+                        ProtocolDraft.prompt,
+                        ProtocolDraft.result,
+                        ProtocolDraft.generation_snapshot,
+                    )
+                )
+            )
+            .where(ProtocolDraft.project_id == project_id)
+            .order_by(ProtocolDraft.created_at.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        if created_by is not None:
+            statement = statement.where(ProtocolDraft.created_by == created_by)
+        row = (await self.db.execute(statement)).first()
+        if row is None:
+            return None
+        return LatestDraft(draft=row[0], expired=row[1], recent=row[2], skipped=row[3] or [])
+
+    async def input_text(self, project_id: UUID, draft_id: UUID) -> str:
+        return (
+            await self.db.execute(
+                select(ProtocolDraft.input_text).where(
+                    ProtocolDraft.id == draft_id, ProtocolDraft.project_id == project_id
+                )
+            )
+        ).scalar_one()
 
     async def add(
         self,

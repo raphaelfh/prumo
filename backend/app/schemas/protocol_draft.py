@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 DRAFT_MAX_CHARS = 60_000
 
@@ -42,7 +42,7 @@ class ProtocolDraftStart(BaseModel):
 
 
 class ProtocolDraftRead(BaseModel):
-    """The project's latest AI draft."""
+    """One AI draft of the protocol, as one caller sees it."""
 
     id: UUID
     status: Literal["running", "done", "nothing", "failed"]
@@ -58,7 +58,11 @@ class ProtocolDraftRead(BaseModel):
 
 
 class ProtocolDraftState(BaseModel):
-    """Whether the caller can start a draft, and the latest one."""
+    """Whether the caller can start a draft, the latest one, and their own unused text."""
 
     engine_problem: EngineProblem | None
     draft: ProtocolDraftRead | None
+    kept: ProtocolDraftRead | None = Field(
+        description="The caller's own draft that gave back nothing, with its text, "
+        "when another person's draft is the latest."
+    )
