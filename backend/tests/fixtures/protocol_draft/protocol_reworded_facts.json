@@ -1,0 +1,83 @@
+{
+  "name": "protocol_reworded_facts",
+  "note": "Four facts the check must refuse: a reworded funder, 03/04/2026 (April or March) turned into ISO, a registration number the text does not give, and a status read out of prose about other reviews.",
+  "text": "Protocol notes: mindfulness-based programmes for burnout in hospital nurses\n\nWe want to know whether mindfulness-based programmes reduce burnout in nurses who work in hospitals, compared with no programme, a waiting list or another staff wellbeing activity.\n\nWhy: burnout is common on the wards and is linked to sickness absence and to nurses leaving the profession. Several hospitals are buying mindfulness courses without a clear view of what they achieve, how long any effect lasts or whether attendance is realistic for people working shifts. No systematic review is ongoing on this topic.\n\nWho: registered nurses and nursing assistants working in a hospital. We leave out student nurses, and studies where nurses are less than half of the sample unless they are reported separately.\nWhat: group or app-based programmes built on mindfulness that last at least four weeks.\nOutcomes: burnout measured with a validated scale (the main one), then stress, anxiety, depression, sickness absence and intention to leave.\nDesigns: randomised trials and controlled before-and-after studies.\n\nSearch MEDLINE, Embase, PsycINFO and CINAHL. Two people screen each record. Risk of bias with RoB 2 for trials and ROBINS-I for the other studies. Narrative synthesis first; meta-analysis only if the burnout scales can be combined.\n\nAdmin\nStart: 03/04/2026.\nSupported by a research grant from the Northern Health Foundation (grant NHF-2026-118).\nContact: Priya Raman, priya.raman@example.org.\nRegistration on PROSPERO is planned once the search is piloted.\n",
+  "reply": {
+    "review_title": "Mindfulness-based programmes for burnout in hospital nurses: a systematic review",
+    "protocol_metadata__review_question": "Do mindfulness-based programmes reduce burnout in nurses who work in hospitals, compared with no programme, a waiting list or another staff wellbeing activity?",
+    "review_type": "interventional",
+    "condition_studied": "Burnout in nurses",
+    "review_keywords": [
+      "mindfulness",
+      "burnout",
+      "nurses",
+      "occupational stress"
+    ],
+    "review_rationale": "Burnout is common on the wards and is linked to sickness absence and to nurses leaving the profession. Several hospitals are buying mindfulness courses without a clear view of what they achieve, how long any effect lasts or whether attendance is realistic for people working shifts. No systematic review is ongoing on this topic.",
+    "picots__population__inclusion": [
+      "Registered nurses and nursing assistants working in a hospital"
+    ],
+    "picots__population__exclusion": [
+      "Student nurses",
+      "Studies where nurses are less than half of the sample unless they are reported separately"
+    ],
+    "picots__index_models__inclusion": [
+      "Group or app-based programmes built on mindfulness that last at least four weeks"
+    ],
+    "picots__comparator_models__description": "No programme, a waiting list or another staff wellbeing activity",
+    "picots__outcomes__description": "Burnout measured with a validated scale (main), then stress, anxiety, depression, sickness absence and intention to leave",
+    "study_design__types": [
+      "Randomised trial",
+      "Controlled before-and-after study"
+    ],
+    "protocol_metadata__databases": [
+      "MEDLINE",
+      "Embase",
+      "PsycINFO",
+      "CINAHL"
+    ],
+    "protocol_metadata__screening_plan": "Two people screen each record.",
+    "protocol_metadata__rob_plan": "Risk of bias with RoB 2 for trials and ROBINS-I for the other studies.",
+    "protocol_metadata__data_synthesis_strategy": "Narrative synthesis first; meta-analysis only if the burnout scales can be combined.",
+    "protocol_metadata__named_contact": "Priya Raman",
+    "protocol_metadata__named_contact_email": "priya.raman@example.org",
+    "protocol_metadata__funding": "Funded by the Northern Health Foundation through research grant NHF-2026-118",
+    "protocol_metadata__start_date": "2026-04-03",
+    "protocol_metadata__registration_id": "CRD42026999902",
+    "protocol_metadata__review_status": "ongoing"
+  },
+  "expect": {
+    "source": "protocol",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "review_rationale",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.inclusion",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "study_design.types",
+      "protocol_metadata.databases",
+      "protocol_metadata.screening_plan",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.data_synthesis_strategy",
+      "protocol_metadata.named_contact",
+      "protocol_metadata.named_contact_email"
+    ],
+    "skipped": {
+      "protocol_metadata.funding": "not_in_text",
+      "protocol_metadata.start_date": "not_in_text",
+      "protocol_metadata.registration_id": "not_in_text",
+      "protocol_metadata.review_status": "not_in_text"
+    },
+    "empty": [
+      "protocol_metadata.review_stage",
+      "protocol_metadata.completion_date",
+      "protocol_metadata.country"
+    ]
+  }
+}

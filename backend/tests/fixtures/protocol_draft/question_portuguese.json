@@ -1,0 +1,60 @@
+{
+  "name": "question_portuguese",
+  "note": "Deliberately not in English: the draft must answer in the language of the researcher's text, and the owner's researchers write in Portuguese. Fixture text is user data, not project prose.",
+  "text": "Em idosos que vivem na comunidade, programas de exercício supervisionado reduzem as quedas em comparação com o cuidado usual?",
+  "reply": {
+    "review_title": "Exercício supervisionado para a prevenção de quedas em idosos da comunidade: uma revisão sistemática",
+    "protocol_metadata__review_question": "Em idosos que vivem na comunidade, programas de exercício supervisionado, comparados com cuidado usual ou orientação, reduzem a ocorrência de quedas?",
+    "review_type": "interventional",
+    "condition_studied": "Quedas em idosos",
+    "review_keywords": [
+      "quedas",
+      "idosos",
+      "exercício físico",
+      "treino de equilíbrio",
+      "prevenção",
+      "accidental falls",
+      "aged"
+    ],
+    "picots__population__description": "Idosos que vivem na comunidade",
+    "picots__population__inclusion": [
+      "Idade igual ou superior a 60 anos",
+      "Residência na comunidade"
+    ],
+    "picots__population__exclusion": [
+      "Residentes em instituições de longa permanência",
+      "Pacientes internados"
+    ],
+    "picots__index_models__description": "Programa de exercício físico supervisionado, incluindo treino de equilíbrio, força ou marcha",
+    "picots__comparator_models__description": "Cuidado usual, orientação ou atividade de controle sem exercício",
+    "picots__outcomes__description": "Taxa de quedas; número de pessoas que caem; fraturas relacionadas a quedas; eventos adversos",
+    "study_design__types": [
+      "Ensaio clínico randomizado"
+    ]
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.description",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "review_rationale",
+      "search_strategy",
+      "protocol_metadata.databases",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.named_contact"
+    ]
+  }
+}

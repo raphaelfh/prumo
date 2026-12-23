@@ -1,0 +1,68 @@
+{
+  "name": "question_diagnostic",
+  "text": "How accurate is point-of-care lung ultrasound for diagnosing pneumonia in children who present to the emergency department, compared with chest radiography or CT?",
+  "reply": {
+    "review_title": "Point-of-care lung ultrasound for diagnosing pneumonia in children in the emergency department: a systematic review",
+    "protocol_metadata__review_question": "In children with suspected pneumonia in the emergency department, how accurate is point-of-care lung ultrasound against chest radiography, CT or a clinical reference standard?",
+    "review_type": "diagnostic",
+    "condition_studied": "Community-acquired pneumonia in children",
+    "review_keywords": [
+      "lung ultrasound",
+      "point-of-care ultrasonography",
+      "pneumonia",
+      "child",
+      "emergency department",
+      "sensitivity and specificity"
+    ],
+    "picots__population__description": "Children with suspected community-acquired pneumonia",
+    "picots__population__inclusion": [
+      "Age under 18 years",
+      "Suspected community-acquired pneumonia at presentation"
+    ],
+    "picots__population__exclusion": [
+      "Hospital-acquired or ventilator-associated pneumonia"
+    ],
+    "picots__index_models__description": "Point-of-care lung ultrasound",
+    "picots__index_models__inclusion": [
+      "Lung ultrasound performed and read at the bedside"
+    ],
+    "picots__comparator_models__description": "Chest radiography, chest CT or a final clinical diagnosis that includes imaging",
+    "picots__outcomes__description": "Sensitivity and specificity, with the two-by-two table or data to rebuild it; failed or inconclusive examinations",
+    "picots__setting_and_intended_use__description": "Emergency department, as a first-line diagnostic test",
+    "picots__setting_and_intended_use__inclusion": [
+      "Children assessed in an emergency department"
+    ],
+    "study_design__types": [
+      "Cross-sectional diagnostic accuracy study",
+      "Prospective diagnostic cohort study"
+    ]
+  },
+  "expect": {
+    "source": "idea",
+    "filled": [
+      "review_title",
+      "protocol_metadata.review_question",
+      "review_type",
+      "condition_studied",
+      "review_keywords",
+      "picots.population.description",
+      "picots.population.inclusion",
+      "picots.population.exclusion",
+      "picots.index_models.description",
+      "picots.index_models.inclusion",
+      "picots.comparator_models.description",
+      "picots.outcomes.description",
+      "picots.setting_and_intended_use.description",
+      "picots.setting_and_intended_use.inclusion",
+      "study_design.types"
+    ],
+    "skipped": {},
+    "empty": [
+      "review_rationale",
+      "search_strategy",
+      "protocol_metadata.databases",
+      "protocol_metadata.rob_plan",
+      "protocol_metadata.named_contact"
+    ]
+  }
+}
