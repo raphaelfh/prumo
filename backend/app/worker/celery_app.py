@@ -19,6 +19,7 @@ celery_app = Celery(
         "app.worker.tasks.extraction_tasks",
         "app.worker.tasks.extraction_batch_tasks",
         "app.worker.tasks.screening_ai_tasks",
+        "app.worker.tasks.protocol_draft_tasks",
         "app.worker.tasks.import_tasks",
         "app.worker.tasks.export_tasks",
         "app.worker.tasks.extraction_export_tasks",
@@ -79,6 +80,7 @@ celery_app.conf.update(
         "app.worker.tasks.extraction_batch_tasks.*": {"queue": "extractions"},
         # Screening pre-screen steps are LLM calls: same queue as the batch dispatcher.
         "app.worker.tasks.screening_ai_tasks.*": {"queue": "extractions"},
+        "app.worker.tasks.protocol_draft_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.import_tasks.*": {"queue": "imports"},
         # Keep CPU-bound XLSX builds off the LLM-heavy `extractions` queue
         # so a long-running extraction can't starve a user-initiated export.

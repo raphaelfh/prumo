@@ -19,7 +19,8 @@ makes from scripted data, keyed by the prompt that asked:
 - the title/abstract pre-screen answers ``screens`` (a record TITLE found in the
   user prompt -> a ``StepOutput``, a dict validated into one, or an exception to
   raise), else ``screen_default``; a prompt no entry matches is a test bug and
-  raises ``AssertionError``.
+  raises ``AssertionError``;
+- the protocol draft answers ``draft`` (property name -> value; the rest empty).
 
 Usage is ``usages[prompt_name]`` or ``usage``; its ``request_ids`` are the
 scripted ones, or — when the script names none — one deterministic id per
@@ -41,7 +42,7 @@ from pydantic import BaseModel
 
 from app.llm import entailment, verify
 from app.llm.extractor import CallOptions, LlmUsage
-from app.llm.prompts import entry_identification, screening_title_abstract
+from app.llm.prompts import entry_identification, protocol_draft, screening_title_abstract
 
 #: The field-level answer for a field the script does not name.
 NOT_FOUND: dict[str, Any] = {
@@ -120,6 +121,7 @@ class RecordedLlm:
     usages: dict[str, LlmUsage] = field(default_factory=dict)
     screens: dict[str, Any] = field(default_factory=dict)
     screen_default: Any = None
+    draft: dict[str, Any] = field(default_factory=dict)
     fail: dict[str, BaseException] = field(default_factory=dict)
     during: Callable[[Call], Awaitable[None]] | None = None
     calls: list[Call] = field(default_factory=list)
@@ -163,6 +165,7 @@ class RecordedLlm:
             verify.NAME,
             entailment.NAME,
             screening_title_abstract.NAME,
+            protocol_draft.NAME,
         }
         return [c for c in self.calls if c.prompt_name not in own]
 
@@ -192,6 +195,8 @@ class RecordedLlm:
             return {"label": self.entailment, "rationale": None}
         if call.prompt_name == screening_title_abstract.NAME:
             return self._screen_reply(call)
+        if call.prompt_name == protocol_draft.NAME:
+            return self.draft
         script = self.fields(call) if callable(self.fields) else self.fields
         reply: dict[str, Any] = {}
         for attr, info in call.output_model.model_fields.items():

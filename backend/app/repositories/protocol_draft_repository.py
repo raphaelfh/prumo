@@ -1,7 +1,8 @@
 """Protocol drafts: reads and writes. Flushes only; the caller commits.
 
-Every time is the database's ``clock_timestamp()``, and every query filters by the
-project: no client ever sends a draft id.
+Every time is the database's ``clock_timestamp()``. No client ever sends a draft id;
+only the worker's two reads (``claim``, ``lock_open``) go by the id alone, which its own
+start queued.
 """
 
 from __future__ import annotations
@@ -12,9 +13,18 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.protocol_draft import ProtocolDraft
+from app.schemas.protocol_draft import DraftErrorCode, DraftOutcome
+
+#: How long a claimed draft stays open past its run: time to write or to record the failure.
+CLAIM_MARGIN_SECONDS = 30
+
+
+class ProtocolDraftWriteError(Exception):
+    """The database refused to close a draft. Carries no cause: its error quotes the row."""
 
 
 class ProtocolDraftRepository:
@@ -60,14 +70,54 @@ class ProtocolDraftRepository:
         await self.db.flush()
         return draft
 
+    async def claim(self, draft_id: UUID, run_seconds: float) -> ProtocolDraft | None:
+        """Take a waiting draft, once, and give it its one deadline; ``None`` for any other."""
+        return (
+            await self.db.execute(
+                update(ProtocolDraft)
+                .where(
+                    ProtocolDraft.id == draft_id,
+                    ProtocolDraft.claimed_at.is_(None),
+                    ProtocolDraft.finished_at.is_(None),
+                    ProtocolDraft.deadline > func.clock_timestamp(),
+                )
+                .values(
+                    claimed_at=func.clock_timestamp(),
+                    deadline=func.clock_timestamp()
+                    + timedelta(seconds=run_seconds + CLAIM_MARGIN_SECONDS),
+                )
+                .returning(ProtocolDraft)
+                .execution_options(synchronize_session=False, populate_existing=True)
+            )
+        ).scalar_one_or_none()
+
+    async def lock_open(self, draft_id: UUID) -> ProtocolDraft | None:
+        """The claimed draft, row-locked, while it is still open and in time.
+
+        A successful ``finish`` needs it first, in the same transaction.
+        """
+        return (
+            await self.db.execute(
+                select(ProtocolDraft)
+                .where(
+                    ProtocolDraft.id == draft_id,
+                    ProtocolDraft.claimed_at.is_not(None),
+                    ProtocolDraft.finished_at.is_(None),
+                    ProtocolDraft.deadline > func.clock_timestamp(),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+
     async def finish(
         self,
         project_id: UUID,
         draft_id: UUID,
         *,
-        outcome: str,
+        outcome: DraftOutcome,
         seen_version: int,
-        error_code: str | None = None,
+        error_code: DraftErrorCode | None = None,
         filled: Sequence[str] = (),
         result: dict[str, Any] | None = None,
         snapshot: dict[str, Any] | None = None,
@@ -75,7 +125,8 @@ class ProtocolDraftRepository:
     ) -> bool:
         """Close an open draft; ``False`` when it was already over.
 
-        ``unclaimed`` closes it only while no worker has taken it.
+        ``unclaimed`` closes it only while no worker has taken it. A database error is
+        raised as :class:`ProtocolDraftWriteError`, without the original.
         """
         where = [
             ProtocolDraft.id == draft_id,
@@ -84,7 +135,7 @@ class ProtocolDraftRepository:
         ]
         if unclaimed:
             where.append(ProtocolDraft.claimed_at.is_(None))
-        closed = await self.db.execute(
+        statement = (
             update(ProtocolDraft)
             .where(*where)
             .values(
@@ -99,4 +150,9 @@ class ProtocolDraftRepository:
             .returning(ProtocolDraft.id)
             .execution_options(synchronize_session=False)
         )
-        return closed.first() is not None
+        try:
+            return (await self.db.execute(statement)).first() is not None
+        except DBAPIError as error:
+            refused = type(error).__name__
+        # Raised out here, so the original is not even its context.
+        raise ProtocolDraftWriteError(refused)

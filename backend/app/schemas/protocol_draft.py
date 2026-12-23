@@ -20,6 +20,7 @@ DraftErrorCode = Literal[
     "ACCESS_LOST",
     "DRAFT_FAILED",
 ]
+DraftOutcome = Literal["done", "nothing", "failed"]
 EngineProblem = Literal["MISSING_API_KEY", "ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"]
 
 
