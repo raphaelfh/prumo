@@ -355,10 +355,16 @@ describe('ConnectClaudeDialog', () => {
 
   it('says on the button that it is checking again, and asks only once', async () => {
     let calls = 0;
+    // The second check stays open until both clicks are in: with a timed answer
+    // a slow machine clicks after it, which is a new check and not a repeat.
+    let answerSecond = () => {};
+    const secondHeld = new Promise<void>((resolve) => {
+      answerSecond = resolve;
+    });
     server.use(
       http.get(CONNECTIONS, async () => {
         calls += 1;
-        if (calls > 1) await delay(50);
+        if (calls > 1) await secondHeld;
         return ok([]);
       }),
     );
@@ -370,6 +376,7 @@ describe('ConnectClaudeDialog', () => {
     await waitFor(() => expect(checkButton()).toHaveTextContent('Checking…'));
     expect(checkButton()).toHaveAttribute('aria-disabled', 'true');
     await user.click(checkButton());
+    answerSecond();
 
     await waitFor(() => expect(checkButton()).toHaveTextContent('Check the connection'));
     expect(calls).toBe(2);
