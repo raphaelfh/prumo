@@ -23,6 +23,7 @@ from app.llm.extractor import (
     UsageLedgerWriteError,
     attach_failed_usage,
     extract_structured,
+    failed_usage,
 )
 from app.llm.prompts import section_extraction
 from app.services import ai_usage_metering
@@ -289,9 +290,10 @@ async def test_a_slow_ledger_does_not_hold_a_cancelled_call_for_ever(
     assert event["error_type"] == "TimeoutError"
 
 
-async def test_a_cancellation_is_never_swallowed() -> None:
+async def test_a_cancellation_is_never_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
     """A second cancel, arriving while the ledger row of the first is being
     written, still ends the call as cancelled."""
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
     llm, sink = _HangingLlm(), _StuckSink()
     task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
 
@@ -303,3 +305,90 @@ async def test_a_cancellation_is_never_swallowed() -> None:
         await asyncio.wait([task])
 
     assert task.cancelled()
+
+
+class _HeldSink(RecordingUsageSink):
+    """A ledger write that finishes only once ``release`` is set; ``writes``
+    counts how many were started."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writing, self.release, self.writes = asyncio.Event(), asyncio.Event(), 0
+
+    async def record(self, *args: Any, **kwargs: Any) -> None:
+        self.writes += 1
+        self.writing.set()
+        await self.release.wait()
+        await super().record(*args, **kwargs)
+
+
+def _billed_failure() -> ValueError:
+    error = ValueError("reask budget exhausted")
+    attach_failed_usage(error, LlmUsage(100, 7, ["resp-1"]))
+    return error
+
+
+@pytest.mark.parametrize(
+    ("llm", "outcome"),
+    [
+        (_Llm(LlmUsage(100, 7, ["resp-1"])), "ok"),
+        (_Llm(fail=_billed_failure()), "failed"),
+    ],
+    ids=["ok", "failed"],
+)
+async def test_a_cancel_during_the_ledger_write_keeps_the_row_and_the_usage(
+    llm: _Llm, outcome: str
+) -> None:
+    sink = _HeldSink()
+    task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
+
+    async with asyncio.timeout(5):
+        await sink.writing.wait()
+        task.cancel()
+        await asyncio.sleep(0.01)
+        assert not task.done()  # it waits for the row
+        sink.release.set()
+        await asyncio.wait([task])
+
+    assert task.cancelled()
+    with pytest.raises(asyncio.CancelledError) as raised:
+        task.result()
+    assert failed_usage(raised.value) == LlmUsage(100, 7, ["resp-1"])
+    assert sink.writes == 1
+    assert [(e.outcome, e.usage) for e in sink.entries] == [(outcome, LlmUsage(100, 7, ["resp-1"]))]
+
+
+async def test_a_second_cancel_does_not_cut_the_row_of_a_cancelled_call() -> None:
+    llm, sink = _HangingLlm(), _HeldSink()
+    task = asyncio.create_task(_call(metered(llm, sink, _ctx)))
+
+    async with asyncio.timeout(5):
+        await llm.calling.wait()
+        task.cancel()
+        await sink.writing.wait()
+        task.cancel()
+        await asyncio.sleep(0.01)
+        sink.release.set()
+        await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert sink.writes == 1
+    assert [e.outcome for e in sink.entries] == ["failed"]
+
+
+async def test_a_stuck_row_of_an_answered_call_is_given_up_after_a_cancel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_usage_metering, "LEDGER_GRACE_SECONDS", 0.05)
+    sink = _StuckSink()
+    task = asyncio.create_task(_call(metered(_Llm(), sink, _ctx)))
+
+    with capture_logs() as logs:
+        async with asyncio.timeout(5):
+            await sink.writing.wait()
+            task.cancel()
+            await asyncio.wait([task])
+
+    assert task.cancelled()
+    (event,) = [e for e in logs if e["event"] == "usage_ledger_write_failed"]
+    assert event["error_type"] == "TimeoutError"

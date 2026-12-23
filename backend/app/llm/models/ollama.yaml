@@ -5,6 +5,8 @@
 #   context_window: curl -s -X POST https://ollama.com/api/show -d '{"model":"<id>"}'
 #                   → model_info.<arch>.context_length (every row lists "tools")
 #   prices:         https://ollama.com/pricing (per-token, per model)
+# No max_output_tokens: neither https://docs.ollama.com/cloud nor /api/show
+# publishes an output maximum for any row (2026-12-22).
 # Tiers by list price against the roster above, input-weighted (extraction
 # is input-heavy): nemotron/gpt-oss sit below luna ($0.20 in); glm-5.3
 # ($1.40/$4.40) sits with haiku, kimi-k3 ($3/$15) with terra ($2/$12).

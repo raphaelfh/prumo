@@ -31,7 +31,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     import httpx
@@ -72,6 +73,32 @@ def build_openai(
 
     provider = OpenAIProvider(api_key=api_key, base_url=base_url)
     return _pinned(OpenAIChatModel, provider, model_name, output_mode)
+
+
+def is_custom_host(model: Model) -> bool:
+    """Whether ``model`` answers from a host of the user's own: the OpenAI
+    client pointed anywhere but at OpenAI. Its model names are the host's, so
+    the catalogue says nothing about them."""
+    return model.system == "openai" and urlsplit(model.base_url or "").hostname != "api.openai.com"
+
+
+def without_sdk_retries(model: Model) -> Model:
+    """``model`` on a copy of its SDK client that sends each request once.
+
+    The OpenAI and Anthropic clients otherwise re-send a failed or timed-out
+    request by themselves. Google's does not unless asked, so that model (and
+    one with no SDK client) is returned as it is. The copy shares the original's
+    HTTP client.
+    """
+    client: Any = getattr(model, "client", None)
+    if model.provider is None or not hasattr(client, "with_options"):
+        return model
+    option = "anthropic_client" if model.system == "anthropic" else "openai_client"
+    provider = type(model.provider)(**{option: client.with_options(max_retries=0)})
+    rebuild = cast("Callable[..., Model]", type(model))
+    return rebuild(
+        model.model_name, provider=provider, profile=model.profile, settings=model.settings
+    )
 
 
 def build_anthropic(

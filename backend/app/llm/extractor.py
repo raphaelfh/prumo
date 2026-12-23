@@ -33,15 +33,20 @@ from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.settings import ModelSettings
 
 from app.core.config import settings
+from app.llm.adapters import without_sdk_retries
+from app.llm.catalog import output_ceiling
 
 OutputT = TypeVar("OutputT", bound=BaseModel)
 
 # Reask ceiling: the initial request plus output retries, with headroom.
 # Under BYOK the key is the user's — a runaway reask loop is their bill.
-# Note: this caps REQUESTS per call, not tokens; per-request token spend
-# is bounded by the model's context window and visible per-span in Logfire.
-# LLM_TIMEOUT_SECONDS (below) bounds each HTTP request, so the worst-case
-# wall-clock for one call is ~ request_limit × LLM_TIMEOUT_SECONDS.
+# Note: this caps the REQUESTS the agent makes per call, not tokens; per-request
+# token spend is bounded by the model's context window and visible per-span in
+# Logfire. It does not count what an SDK re-sends on its own: the OpenAI and
+# Anthropic clients try a failed or timed-out request up to 3 times, unseen and
+# possibly billed (CallOptions.sdk_retries turns that off; Google's sends once).
+# LLM_TIMEOUT_SECONDS (below) bounds each HTTP attempt, so the worst-case
+# wall-clock for one call is ~ request_limit × 3 × LLM_TIMEOUT_SECONDS.
 DEFAULT_USAGE_LIMITS = UsageLimits(request_limit=5)
 
 # Generation params — single source of truth so run provenance records the
@@ -118,6 +123,7 @@ class CallOptions:
     max_output_tokens: int | None = None  # None: the provider's default
     timeout_seconds: float | None = None  # None: settings.LLM_TIMEOUT_SECONDS
     private: bool = False  # no prompt, reply or error text in any span
+    sdk_retries: bool = True  # False: the provider's SDK sends each request once
 
 
 class StructuredCall(Protocol):
@@ -167,9 +173,11 @@ async def extract_structured(
     if options.timeout_seconds is not None:
         model_settings["timeout"] = options.timeout_seconds
     if options.max_output_tokens is not None:
-        model_settings["max_tokens"] = options.max_output_tokens
+        ceiling = output_ceiling(model, options.max_output_tokens)
+        if ceiling is not None:
+            model_settings["max_tokens"] = ceiling
     agent: Agent[None, OutputT] = Agent(
-        model,
+        model if options.sdk_retries else without_sdk_retries(model),
         output_type=output_model,
         instructions=system_prompt,
         retries={"output": output_retries},

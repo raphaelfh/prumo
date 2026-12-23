@@ -6,18 +6,25 @@ models is a file edit, no Python. A row marked ``deprecated`` is still
 found by :func:`find_entry` (existing pins and the retirement check keep
 working) but :func:`selectable_catalog` omits it, so the picker never
 offers it.
+
+``max_output_tokens`` is set only where the provider publishes a maximum below
+what a call asks for (:func:`output_ceiling`); each file cites its source.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.llm.adapters import is_custom_host
 from app.llm.registry import llm_provider_ids
+
+if TYPE_CHECKING:
+    from pydantic_ai.models import Model
 
 _MODELS_DIR = Path(__file__).parent / "models"
 
@@ -33,6 +40,7 @@ class CatalogRow(BaseModel):
     context_window: int = Field(gt=0)
     cost_tier: Literal["$", "$$", "$$$"]
     deprecated: bool = False
+    max_output_tokens: int | None = Field(default=None, gt=0)
 
 
 @dataclass(frozen=True)
@@ -46,6 +54,7 @@ class CatalogEntry:
     context_window: int
     cost_tier: Literal["$", "$$", "$$$"]
     deprecated: bool = False
+    max_output_tokens: int | None = None
 
 
 def load_catalog(models_dir: Path, providers: tuple[str, ...]) -> tuple[CatalogEntry, ...]:
@@ -79,6 +88,21 @@ def find_entry(provider: str, model: str) -> CatalogEntry | None:
     ``None`` is the *retired* signal; a deprecated row is still found.
     """
     return _BY_PAIR.get((provider, model))
+
+
+def output_ceiling(model: Model, asked: int) -> int | None:
+    """The output ceiling to send ``model`` when a call asks for ``asked``.
+
+    The smaller of ``asked`` and the model's own maximum, above which the
+    provider refuses the call. ``None`` for a custom host: a small context there
+    would refuse the prompt plus ``asked``, so only the timeouts bound it.
+    """
+    if is_custom_host(model):
+        return None
+    entry = find_entry(model.system, model.model_name)
+    if entry is None or entry.max_output_tokens is None:
+        return asked
+    return min(asked, entry.max_output_tokens)
 
 
 def canonical_pair(provider: str, model: str) -> str:

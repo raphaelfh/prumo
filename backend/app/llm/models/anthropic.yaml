@@ -1,4 +1,7 @@
 # backend/app/llm/models/anthropic.yaml — Claude models the picker offers.
+#
+# No max_output_tokens: https://platform.claude.com/docs/en/models/overview
+# (2026-12-22) publishes 128,000 for Sonnet 5 and Opus 5, 64,000 for Haiku 4.5.
 - model: claude-sonnet-5
   label: Claude Sonnet 5
   best_for: High-quality reasoning and grounded evidence
