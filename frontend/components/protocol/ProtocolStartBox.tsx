@@ -1,5 +1,5 @@
 import {zodResolver} from '@hookform/resolvers/zod';
-import {Lightbulb} from 'lucide-react';
+import {Lightbulb, Loader2} from 'lucide-react';
 import {useEffect, useRef} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
@@ -62,7 +62,6 @@ function NoEngine({problem}: {problem: NonNullable<ProtocolDraftState['engine_pr
         <Button type="button" size="sm" variant="outline" onClick={connect}>
           {t('protocolStart', 'draftConnectClaude')}
         </Button>
-        <span className={NOTE}>{t('protocolStart', 'draftOrFill')}</span>
       </div>
     </div>
   );
@@ -209,9 +208,12 @@ function Waiting({doc, running, checkFailed, takeFocus}: WaitProps) {
       : t('protocolStart', 'draftRunningByColleague');
   return (
     <div className="space-y-3">
-      <p ref={line} tabIndex={-1} role="status" className="rounded text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        {lead} {t('protocolStart', 'draftRunningRest')}
-      </p>
+      <div className="flex items-start gap-2">
+        <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
+        <p ref={line} tabIndex={-1} role="status" className="rounded text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          {lead} {t('protocolStart', 'draftRunningRest')}
+        </p>
+      </div>
       {holdsText && <p className={NOTE}>{t('protocolStart', 'draftTextKept')}</p>}
       {checkFailed && (
         <p role="status" className={NOTE}>
@@ -246,7 +248,8 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
       <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-8 sm:py-16">
         <div className="space-y-1.5">
           <h2 className="text-xl font-semibold text-foreground">{t('protocolStart', 'title')}</h2>
-          <p className={NOTE}>{t('protocolStart', 'hint')}</p>
+          {/* The hint is about the box, which gives way while a draft runs. */}
+          {!running && <p className={NOTE}>{t('protocolStart', 'hint')}</p>}
         </div>
         {showEnded && (
           <p role="status" className="text-[13px] text-foreground">

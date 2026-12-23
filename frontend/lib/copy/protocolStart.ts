@@ -3,7 +3,7 @@
  */
 export const protocolStart = {
     title: 'What do you want to find out?',
-    hint: 'Write a question, an idea, or paste a protocol you already have. From a question, the AI proposes the title, the keywords and the eligibility criteria. From a protocol, it keeps to what the text says. Your text goes to this project\'s AI engine.',
+    hint: 'Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to this project\'s AI engine.',
     label: 'Your question or idea',
     examplesLabel: 'Or start from an example',
     exampleHeartFailure: 'In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?',
@@ -24,7 +24,6 @@ export const protocolStart = {
     draftConnectionUnavailable: 'Your AI connection cannot be used.',
     draftSetUp: 'Set one up',
     draftConnectClaude: 'Connect Claude',
-    draftOrFill: 'or fill it in yourself.',
     draftRunning: 'Drafting your protocol.',
     draftRunningBy: '{{name}} started a draft.',
     draftRunningByColleague: 'A colleague started a draft.',

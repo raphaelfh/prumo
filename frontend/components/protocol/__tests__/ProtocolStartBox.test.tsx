@@ -23,7 +23,27 @@ const ready = async () => waitFor(() => expect(draftButton()).toBeEnabled());
 const WAIT = /This can take up to 5 minutes. You can leave this page: the draft goes on, and what you fill in yourself stays./;
 const KEEPS = 'Your text is kept. You can start over.';
 
+const HINT = /^Write a question, an idea, or paste your protocol./;
+const spinner = (wait: HTMLElement) => wait.parentElement?.querySelector('svg.animate-spin');
+
 describe('the start box: asking for a draft', () => {
+  it('says what the box takes, in one short hint', async () => {
+    mountDraft();
+    expect(
+      await screen.findByText(
+        "Write a question, an idea, or paste your protocol. The AI drafts what it can; you can change everything after. Your text goes to this project's AI engine.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([true, false])('while a draft runs (mine: %s): a quiet moving sign, and no hint for a box that is gone', async (mine) => {
+    mountDraft({state: {draft: aDraft({mine})}});
+    const wait = await screen.findByText(WAIT);
+    expect(spinner(wait)).toHaveAttribute('aria-hidden', 'true');
+    expect(spinner(wait)).toHaveClass('motion-reduce:animate-none');
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
   it.each(['', '   \n'])('nothing typed (%j): says so on the field and sends nothing', async (text) => {
     const {fake} = mountDraft();
     await typeIn(text);
@@ -117,7 +137,7 @@ describe('the start box: asking for a draft', () => {
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
     expect(screen.getByRole('link', {name: 'Set one up'})).toHaveAttribute('href', '/settings?tab=integrations');
     expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
-    expect(screen.getByText('or fill it in yourself.')).toBeInTheDocument();
+    expect(screen.queryByText('or fill it in yourself.')).toBeNull();
     expect(fillButton()).toBeEnabled();
   });
 
