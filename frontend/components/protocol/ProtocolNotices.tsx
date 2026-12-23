@@ -5,17 +5,19 @@ import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {ClashSides} from '@/components/protocol/ChangeList';
-import {DRAFT_LIMIT, endedSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   OUTCOME,
+  refusalState,
   useDocumentReadFailed,
   useEndedDraft,
   useFocusHandOff,
   useProtocolDraft,
+  useRefusalFocus,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
 import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -34,12 +36,37 @@ const LINE = 'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-bord
 /** The two choices of a line, side by side and together however narrow the page is. */
 const CHOICES = 'flex shrink-0 items-center gap-2';
 
+const atLimit = (error: Error | null): boolean => refusalState(error)?.engine_problem === 'PROTOCOL_DRAFT_LIMIT';
+
+/** Today's drafts are used: why there is no button to draft, and until when. */
+function LimitLine({sentence, refused}: {sentence: string; refused: boolean}) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useRefusalFocus(line, refused);
+  return (
+    <p ref={line} tabIndex={-1} className={`${OUTCOME_CLASS} basis-full text-muted-foreground`}>
+      {sentence}
+    </p>
+  );
+}
+
+interface KeptTextProps {
+  doc: ProtocolDocumentApi;
+  text: string;
+  lead: string;
+  failed: boolean;
+  onDraft?: () => void;
+  /** Said in place of the button, when only the limit takes it away. */
+  limit: string | null;
+  /** The person asked just now and was refused. */
+  refused: boolean;
+}
+
 /**
  * Text typed in the start box that is still waiting after the protocol stopped being empty (a
  * colleague or an agent wrote while the person typed). It goes into the review question, as an
  * unsaved edit, when that field is empty; otherwise it can be copied. Dismissing drops it.
  */
-function KeptText({doc, text, lead, failed, onDraft}: {doc: ProtocolDocumentApi; text: string; lead: string; failed: boolean; onDraft?: () => void}) {
+function KeptText({doc, text, lead, failed, onDraft, limit, refused}: KeptTextProps) {
   const goTo = useGoToField();
   const questionEmpty = useProtocolFact(doc, (edits, ledger) => {
     const value = QUESTION in edits ? edits[QUESTION] : readValue(ledger.read.document, QUESTION);
@@ -89,6 +116,7 @@ function KeptText({doc, text, lead, failed, onDraft}: {doc: ProtocolDocumentApi;
           {t('protocolStart', 'textDismiss')}
         </Button>
       </div>
+      {limit && <LimitLine sentence={limit} refused={refused} />}
     </div>
   );
 }
@@ -177,7 +205,9 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     ? endedSentence(ended, !running && !data?.engine_problem)
     : t('protocolStart', draft?.mine ? 'draftTextKept' : 'textKept');
 
-  const canDraft = data && !running && !data.engine_problem && keptText.trim().length <= DRAFT_LIMIT;
+  const draftable = data && !running && keptText.trim().length <= DRAFT_LIMIT;
+  const canDraft = draftable && !data.engine_problem;
+  const limit = draftable && data.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? engineSentence(data) : null;
   const ask = () => {
     setWantsFocus(true);
     start.mutate(undefined, {
@@ -189,7 +219,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
       },
       onError: (error) => {
         setWantsFocus(false);
-        const sentence = refusalSentence(error);
+        // The limit is said where the button was.
+        const sentence = atLimit(error) ? null : refusalSentence(error);
         if (sentence) toast.error(sentence);
       },
     });
@@ -226,6 +257,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
           lead={lead}
           failed={ended !== null}
           onDraft={canDraft ? ask : undefined}
+          limit={limit}
+          refused={atLimit(start.error)}
         />
       )}
     </>

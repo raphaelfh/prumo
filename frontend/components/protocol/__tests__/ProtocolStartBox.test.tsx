@@ -185,7 +185,7 @@ describe('the start box: asking for a draft', () => {
 describe('the start box: today\'s drafts are used', () => {
   // Shown in the reader's own time, to the next full minute.
   const until = new Date(2026, 11, 23, 14, 4, 30).toISOString();
-  const SENTENCE = "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. With your own AI key there is no limit.";
+  const SENTENCE = "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. A key of your own for your project's AI engine, or for Claude, has no limit.";
   const limited = {engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: until} as const;
 
   it('says when the next one is free, and offers the other ways on', async () => {
@@ -206,9 +206,33 @@ describe('the start box: today\'s drafts are used', () => {
     fake.onPost = () => (fake.state = draftState(limited));
     await userEvent.click(draftButton());
     expect(await screen.findAllByText(SENTENCE)).toHaveLength(1);
+    // The button that held the focus is gone: the sentence takes it, and a screen reader says it.
+    await waitFor(() => expect(screen.getByText(SENTENCE)).toHaveFocus());
+    expect(screen.getByText(SENTENCE)).toHaveAttribute('role', 'status');
     expect(screen.queryByText('Too many requests. Wait a minute and try again.')).toBeNull();
     expect(await box()).toHaveValue('Do statins help?');
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('a refusal takes no focus from somebody who went on typing', async () => {
+    const {fake} = mountDraft({prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
+    await typeIn('Do statins help?');
+    await ready();
+    const text = await box();
+    fake.onPost = () => {
+      fake.state = draftState(limited);
+      text.focus();
+    };
+    await userEvent.click(draftButton());
+    await screen.findByText(SENTENCE);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(text).toHaveFocus();
+  });
+
+  it('opening the page at the limit moves no focus', async () => {
+    mountDraft({state: limited});
+    await screen.findByText(SENTENCE);
+    expect(document.body).toHaveFocus();
   });
 
   it('after a refusal the sentence goes when the next one is free', async () => {

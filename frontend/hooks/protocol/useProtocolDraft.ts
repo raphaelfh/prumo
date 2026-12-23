@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult} from '@tanstack/react-query';
-import {useCallback, useLayoutEffect, useSyncExternalStore, type RefObject} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type RefObject} from 'react';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {focusVersionsControl} from '@/hooks/protocol/headerFocus';
@@ -105,6 +105,10 @@ export class DraftRefused extends Error {
   }
 }
 
+/** The state that says why a start was refused, when the state read does: the page then shows it by itself. */
+export const refusalState = (error: Error | null) =>
+  error instanceof DraftRefused && typeof error.why === 'object' ? error.why : null;
+
 /** Sends the text held for the project, under that text's id. */
 async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined) {
   const options = readOptions(queryClient, projectId, userId);
@@ -171,4 +175,14 @@ export function useFocusHandOff(line: RefObject<HTMLElement | null>): void {
       });
     };
   }, [line]);
+}
+
+/**
+ * The sentence that took the place of the button that was `refused` takes its focus too, when the
+ * button left it nowhere. Focus anywhere else is never moved.
+ */
+export function useRefusalFocus(line: RefObject<HTMLElement | null>, refused: boolean): void {
+  useEffect(() => {
+    if (refused && document.activeElement === document.body) line.current?.focus();
+  }, [line, refused]);
 }

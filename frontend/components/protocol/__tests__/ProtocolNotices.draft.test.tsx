@@ -139,19 +139,46 @@ describe('the text still waiting', () => {
     expect(startTextOf('p1')).toBe('Do statins help?');
   });
 
-  it('a start past the limit says when the next is free, and keeps the text', async () => {
+  const LIMITED = {engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: new Date(2026, 11, 23, 14, 5).toISOString()} as const;
+  const SENTENCE =
+    "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. A key of your own for your project's AI engine, or for Claude, has no limit.";
+
+  it('a start past the limit says so once, where the button was, and keeps the text', async () => {
     keepStartText('p1', 'Do statins help?');
     const {fake} = mountDraft({...written, prepare: (f) => (f.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'})});
     const again = await screen.findByRole('button', {name: AGAIN});
-    const until = new Date(2026, 11, 23, 14, 5).toISOString();
-    fake.onPost = () => (fake.state = draftState({engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: until}));
+    fake.onPost = () => (fake.state = draftState(LIMITED));
     await userEvent.click(again);
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "You have used today's AI drafts. You can start another one after Dec 23, 2:05 PM. With your own AI key there is no limit.",
-      ),
-    );
+    const line = await screen.findByText(SENTENCE);
+    await waitFor(() => expect(line).toHaveFocus());
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', {name: AGAIN})).toBeNull();
     expect(startTextOf('p1')).toBe('Do statins help?');
+  });
+
+  it('with the limit reached, one line says until when there is no draft', async () => {
+    keepStartText('p1', 'Do statins help?');
+    const {fake, reread} = mountDraft({...written, state: LIMITED});
+    expect(await screen.findAllByText(SENTENCE)).toHaveLength(1);
+    expect(document.body).toHaveFocus();
+    fake.state = draftState();
+    await act(() => reread());
+    expect(await screen.findByRole('button', {name: AGAIN})).toBeInTheDocument();
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it.each([
+    ['a draft runs', {...LIMITED, draft: aDraft({mine: false})}, 'Do statins help?'],
+    ['the engine is the problem', {engine_problem: 'MISSING_API_KEY' as const}, 'Do statins help?'],
+    ['the text is over 60,000', LIMITED, 'x'.repeat(60_001)],
+    ['no text waits', LIMITED, ''],
+  ])('says nothing of a limit while %s', async (_name, state, text) => {
+    if (text) keepStartText('p1', text);
+    const {fake} = mountDraft({...written, state});
+    await waitFor(() => expect(fake.reads).toBeGreaterThan(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByText(/^You have used today's AI drafts/)).toBeNull();
   });
 
   it.each([

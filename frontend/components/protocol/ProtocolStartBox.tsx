@@ -15,10 +15,12 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
   OUTCOME,
+  refusalState,
   useDocumentReadFailed,
   useEndedDraft,
   useFocusHandOff,
   useProtocolDraft,
+  useRefusalFocus,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
@@ -53,7 +55,9 @@ const EXAMPLES = ['exampleHeartFailure', 'exampleMammography'] as const;
 const NOTE = 'text-[13px] text-muted-foreground';
 
 /** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({state}: {state: ProtocolDraftState}) {
+function NoEngine({state, refused}: {state: ProtocolDraftState; refused: boolean}) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useRefusalFocus(line, refused);
   const [, setSearchParams] = useSearchParams();
   // The connect dialog opens on this; every other part of the address stays. Replaced, not added:
   // Back would open the dialog again.
@@ -68,7 +72,9 @@ function NoEngine({state}: {state: ProtocolDraftState}) {
     );
   return (
     <div className="space-y-2">
-      <p className="text-[13px] text-foreground">{engineSentence(state)}</p>
+      <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
+        {engineSentence(state)}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">
           <Link to="/settings?tab=integrations">
@@ -122,7 +128,7 @@ function StartForm({doc, draft, start}: FormProps) {
   const unchecked = draft.isError && !draft.data;
   // A refusal whose POST turned out to arrive is taken back; one the state read names is said by
   // the engine row, for as long as it holds.
-  const named = start.error instanceof DraftRefused && typeof start.error.why === 'object';
+  const named = refusalState(start.error) !== null;
   const refused = unsettled && !named ? refusalSentence(start.error) : null;
 
   return (
@@ -195,7 +201,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {refused}
         </p>
       )}
-      {draft.data && engine && <NoEngine state={draft.data} />}
+      {draft.data && engine && <NoEngine state={draft.data} refused={named} />}
       <div className="flex flex-wrap items-center gap-2">
         {!engine && (
           <Button type="submit" size="sm" disabled={draft.isPending || start.isPending || length > DRAFT_LIMIT}>
