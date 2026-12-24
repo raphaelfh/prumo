@@ -1,6 +1,6 @@
 /**
  * The duplicate pair list (spec §8.4): the status views with their counts, the
- * caller's toolbar actions, and one row per pair (removed title, the kept title
+ * caller's toolbar actions and duplicate-check line, and one row per pair (removed title, the kept title
  * as a muted second line, the match chip, both sources, the year). A dense
  * table from `sm` up, a `ListRowCard` per pair below it. Selection (the open
  * pair) tints the row or card; the keyboard cursor draws a ring only, on both.
@@ -21,12 +21,11 @@ import {PILL} from '@/components/ui/pill';
 
 type CopyKey = keyof typeof duplicates;
 
-export const DUPLICATE_STATUS_VIEWS: readonly DuplicateStatusView[] = ['open', 'exact', 'likely', 'possible', 'resolved'];
+export const DUPLICATE_STATUS_VIEWS: readonly DuplicateStatusView[] = ['open', 'exact', 'possible', 'resolved'];
 
 const VIEW_LABEL: Record<DuplicateStatusView, CopyKey> = {
   open: 'viewOpen',
   exact: 'viewExact',
-  likely: 'viewLikely',
   possible: 'viewPossible',
   resolved: 'viewResolved',
 };
@@ -76,6 +75,7 @@ interface DuplicatePairListProps {
   cursorKey: string | null;
   onOpenPair: (pair: DuplicatePair) => void;
   toolbarActions: ReactNode;
+  checkLine: ReactNode;
 }
 
 export function DuplicatePairList({
@@ -87,6 +87,7 @@ export function DuplicatePairList({
   cursorKey,
   onOpenPair,
   toolbarActions,
+  checkLine,
 }: DuplicatePairListProps) {
   const isNarrow = useIsNarrow();
 
@@ -197,6 +198,8 @@ export function DuplicatePairList({
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">{toolbarActions}</div>
       </div>
+
+      {checkLine}
 
       {/* @container: columns drop on the list's own width (the docked panel halves it). */}
       <div className="@container flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40">

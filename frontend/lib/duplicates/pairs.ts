@@ -6,7 +6,7 @@
 import {t} from '@/lib/copy';
 import type {DuplicatePair, DuplicatesRead} from '@/services/duplicatesService';
 
-export type DuplicateStatusView = 'open' | 'exact' | 'likely' | 'possible' | 'resolved';
+export type DuplicateStatusView = 'open' | 'exact' | 'possible' | 'resolved';
 
 export function pairKey(pair: Pick<DuplicatePair, 'article_id' | 'kept_article_id'>): string {
   return `${pair.article_id}~${pair.kept_article_id}`;
@@ -22,7 +22,6 @@ export function viewCounts(data: DuplicatesRead): Record<DuplicateStatusView, nu
   return {
     open: data.open.length,
     exact: pairsInView(data, 'exact').length,
-    likely: pairsInView(data, 'likely').length,
     possible: pairsInView(data, 'possible').length,
     resolved: data.resolved.length,
   };

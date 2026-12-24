@@ -13,7 +13,12 @@
  * abstract, unenrolled, created one second apart in array order (Alpha oldest,
  * so the suggested keeper of its duplicate pair); the protocol lists exclusion
  * reasons (full text needs them) and Alpha carries a MAIN PDF while Gamma has none.
+ * CI has no Celery worker, so what a duplicate check would leave is written here: the
+ * waiting pair (its old row went with the articles) and a `done` check on today's rules,
+ * without which the Screening tab would ask for a check that never ends.
  */
+import { randomUUID } from "node:crypto";
+
 import { ensureArticlePdfBytes, fixtureArticlePdfKey } from "./article-pdf";
 import { SCREENING_ARTICLES, SCREENING_PROJECT_ID } from "./fixture-ids";
 import { adminDelete, adminInsert, adminUpdate } from "./supabase-admin";
@@ -29,7 +34,9 @@ const ABSTRACTS: Record<(typeof SCREENING_ARTICLES)[number]["id"], string> = {
     "A prospective cohort evaluating an early-warning score for sepsis in emergency departments.",
 };
 
-const [ALPHA] = SCREENING_ARTICLES;
+const [ALPHA, , , ALPHA_DUPLICATE] = SCREENING_ARTICLES;
+/** `RULE_VERSION` of backend/app/services/duplicate_rules.py. */
+const RULE_VERSION = 1;
 const BASE_TIME_MS = Date.UTC(2026, 0, 1);
 
 export async function resetScreeningProject(): Promise<void> {
@@ -62,4 +69,43 @@ export async function resetScreeningProject(): Promise<void> {
     },
   ]);
   await ensureArticlePdfBytes(ALPHA.id);
+  await adminDelete("article_duplicate_checks", `project_id=eq.${SCREENING_PROJECT_ID}`);
+  await adminInsert("article_duplicate_pairs", [
+    {
+      id: randomUUID(), // the table has no database default
+      project_id: SCREENING_PROJECT_ID,
+      article_id: ALPHA_DUPLICATE.id,
+      kept_article_id: ALPHA.id,
+      certain: true,
+      label: "pmid",
+      score: 0.6,
+    },
+  ]);
+  const checkedAt = new Date().toISOString();
+  await adminInsert("article_duplicate_checks", [
+    {
+      project_id: SCREENING_PROJECT_ID,
+      status: "done",
+      requested_at: checkedAt,
+      started_at: checkedAt,
+      finished_at: checkedAt,
+      rule_version: RULE_VERSION,
+    },
+  ]);
+}
+
+/** The verdict a check writes when a rule removes Alpha's copy: a rule as author, no person. */
+export async function seedRuleRemoval(): Promise<void> {
+  await adminInsert("article_duplicate_verdicts", [
+    {
+      project_id: SCREENING_PROJECT_ID,
+      article_id: ALPHA_DUPLICATE.id,
+      kept_article_id: ALPHA.id,
+      verdict: "duplicate",
+      basis: "pmid",
+      rule: "pmid",
+      rule_version: RULE_VERSION,
+      score: 0.6,
+    },
+  ]);
 }

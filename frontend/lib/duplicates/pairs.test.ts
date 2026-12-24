@@ -76,7 +76,7 @@ describe('pairsInView and viewCounts', () => {
   });
 
   it('counts each view', () => {
-    expect(viewCounts(data)).toEqual({open: 4, exact: 2, likely: 0, possible: 2, resolved: 1});
+    expect(viewCounts(data)).toEqual({open: 4, exact: 2, possible: 2, resolved: 1});
   });
 });
 

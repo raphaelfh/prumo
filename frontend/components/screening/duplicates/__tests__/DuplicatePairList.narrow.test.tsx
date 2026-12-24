@@ -44,7 +44,7 @@ const PAIRS = [pair(side('r1', 'Aspirin copy'), side('k1', 'Aspirin')), pair(sid
 function renderList(cursorKey: string | null) {
   return render(
     <DuplicatePairList
-      counts={{open: 2, exact: 0, likely: 0, possible: 2, resolved: 0}}
+      counts={{open: 2, exact: 0, possible: 2, resolved: 0}}
       view="open"
       onViewChange={() => {}}
       pairs={PAIRS}
@@ -52,6 +52,7 @@ function renderList(cursorKey: string | null) {
       cursorKey={cursorKey}
       onOpenPair={() => {}}
       toolbarActions={null}
+      checkLine={null}
     />,
   );
 }

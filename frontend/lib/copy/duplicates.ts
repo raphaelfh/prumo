@@ -7,7 +7,6 @@ export const duplicates = {
   loadError: 'Could not load duplicates',
   viewOpen: 'Open',
   viewExact: 'Exact',
-  viewLikely: 'Likely',
   viewPossible: 'Possible',
   viewResolved: 'Resolved',
   colTitle: 'Title',
@@ -28,6 +27,12 @@ export const duplicates = {
   acceptExactTitle: 'Merge {{n}} exact duplicates?',
   acceptExactTitleOne: 'Merge 1 exact duplicate?',
   acceptExactBody: 'Each keeps the suggested record. Pairs where the record to remove has review work are left out.',
+
+  // The project's duplicate check
+  checking: 'Checking {{n}} records for duplicates.',
+  checkingOne: 'Checking 1 record for duplicates.',
+  checkFailed: 'The duplicate check did not finish.',
+  checkRetry: 'Retry',
 
   // Compare panel
   fieldTitle: 'Title',
@@ -53,6 +58,7 @@ export const duplicates = {
   setAsideWarning:
     "{{removed}}'s title/abstract decisions ({{n}}) are set aside; {{kept}} will need screening",
   resolvedMerged: 'Merged by {{name}} · {{date}}',
+  resolvedByRule: 'Removed by rule · {{date}}',
   resolvedDistinct: 'Marked not duplicates by {{name}} · {{date}}',
 
   // Failures

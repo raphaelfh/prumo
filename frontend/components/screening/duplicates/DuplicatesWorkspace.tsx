@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
-import {useDuplicates, useDuplicateVerdicts} from '@/hooks/screening/useDuplicates';
+import {useDuplicates, useDuplicateVerdicts, type DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
@@ -50,6 +50,7 @@ import {
 } from '@/lib/duplicates/pairs';
 import type {DuplicatePair, DuplicateVerdictCreate} from '@/services/duplicatesService';
 
+import {DuplicateCheckLine} from './DuplicateCheckLine';
 import {DuplicateComparePanel} from './DuplicateComparePanel';
 import {DUPLICATE_STATUS_VIEWS, DuplicatePairList} from './DuplicatePairList';
 
@@ -77,7 +78,13 @@ function SkeletonRows() {
   );
 }
 
-export function DuplicatesWorkspace({projectId}: {projectId: string}) {
+export function DuplicatesWorkspace({
+  projectId,
+  checkRequest,
+}: {
+  projectId: string;
+  checkRequest: DuplicateCheckRequest;
+}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
   const keptId = searchParams.get('kept');
@@ -274,6 +281,7 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
         cursorKey={cursorKey}
         onOpenPair={openPair}
         toolbarActions={toolbarActions}
+        checkLine={<DuplicateCheckLine check={data.check} request={checkRequest} />}
       />
     );
   }
