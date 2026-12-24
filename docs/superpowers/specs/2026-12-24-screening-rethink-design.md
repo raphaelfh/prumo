@@ -223,8 +223,9 @@ Each module owns its tables; others call its functions only.
 - **Contracts (agreed with the sessions, provisional).** Protocol: `protocol_facts` for criteria
   and `set_criteria`; a decision stores the reason's id, text and protocol version, and counts
   group by the text. Search: every received record becomes an article unless it is the same
-  source id, they store occurrences and call `check`; until that lands, a file import still
-  skips known PMIDs and DOIs, as today.
+  source id from the same source; they record it on the import run (`article_sync_runs` and
+  `article_sync_events`, linked to their `search_runs`) and call `check`. They switch only
+  after `check` is on `dev`; until then a file import still skips known PMIDs and DOIs, as today.
 - **No criteria yet.** One line above the button, "No criteria yet. Add them to underline words
   and use the AI check", opens the include/exclude box (or the protocol page until
   `set_criteria` exists). The server accepts seven usual full-text reasons when the protocol
