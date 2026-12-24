@@ -8,7 +8,7 @@
  * inert, still laid out) so its scroll position, filters, search and checked
  * rows survive; Back returns focus to the cursor row.
  *
- * The shell owns the layout, the Topbar panel toggle, the shortcuts (⌘⇧B,
+ * The shell owns the layout, the pinned panel toggle, the shortcuts (⌘⇧B,
  * opt-in ⇧⌘\ maximize, opt-in Escape chain) and, unless the caller passes
  * `maximized`, the maximized flag. The caller owns whether the panel is open,
  * the selection, the panel content and any guard on closing (Articles asks
@@ -36,11 +36,11 @@ export interface ListDetailSplitShellProps {
   panel: ReactNode;
   /** Controlled: the caller owns open state (Articles guards close behind a discard dialog). */
   panelOpen: boolean;
-  /** Every open/close request: Topbar toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
+  /** Every open/close request: Panel toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
   onPanelOpenChange: (open: boolean) => void;
   /** Panel ids `${idPrefix}-list` and `${idPrefix}-panel` (also their data-testid). */
   idPrefix: string;
-  /** Accessible name + tooltip of the Topbar PanelToggleButton. */
+  /** Accessible name + tooltip of the pinned PanelToggleButton. */
   toggleLabel: string;
   /** ⇧⌘\ maximizes the panel (list stays mounted, hidden). Default false. */
   maximizable?: boolean;

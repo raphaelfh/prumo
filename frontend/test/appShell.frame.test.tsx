@@ -7,6 +7,7 @@
  * slots, as a list + detail screen does.
  */
 import {act, render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -50,6 +51,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 }));
 
 import App from '@/App';
+import {PIN_ROOM} from '@/components/layout/pinRoom';
 
 const follows = (first: Node, second: Node) =>
     Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -64,6 +66,7 @@ async function renderProjectPage() {
 describe('AppShell frame', () => {
     beforeEach(() => {
         window.history.pushState({}, '', '/');
+        localStorage.clear();
     });
 
     it('puts the sidebar beside a column that holds the header and the page', async () => {
@@ -116,5 +119,83 @@ describe('AppShell frame', () => {
         expect(within(header).getByRole('button', {name: 'Page action'})).toBeInTheDocument();
         expect(within(header).getByTestId('notification-center')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Page panel toggle'})).toBeInTheDocument();
+    });
+
+    const sidebarToggle = () => screen.getByRole('button', {name: 'Toggle sidebar'});
+    const shown = (shell: HTMLElement) => shell.getAttribute('data-rail') === 'shown';
+    // jsdom is not a Mac: `mod` is Ctrl.
+    const modB = '{Control>}b{/Control}';
+
+    it('draws one sidebar toggle, outside header and sidebar, and keeps the node through every toggle', async () => {
+        const user = userEvent.setup();
+        const shell = await renderProjectPage();
+
+        expect(screen.getAllByRole('button', {name: 'Toggle sidebar'})).toHaveLength(1);
+        const toggle = sidebarToggle();
+        expect(toggle.closest('header')).toBeNull();
+        expect(toggle.closest('aside')).toBeNull();
+        const pin = screen.getByTestId('pinned-toggle-left');
+        expect(pin).toContainElement(toggle);
+        // First in the root, so Tab goes toggle, sidebar, header, page.
+        expect(shell.firstElementChild).toBe(pin);
+
+        await user.click(toggle);
+        expect(shown(shell)).toBe(false);
+        expect(sidebarToggle()).toBe(toggle);
+
+        await user.keyboard(modB);
+        expect(shown(shell)).toBe(true);
+        expect(sidebarToggle()).toBe(toggle);
+    });
+
+    it('keeps focus on the toggle after Enter', async () => {
+        const user = userEvent.setup();
+        const shell = await renderProjectPage();
+
+        sidebarToggle().focus();
+        await user.keyboard('{Enter}');
+        expect(shown(shell)).toBe(false);
+        expect(sidebarToggle()).toHaveFocus();
+    });
+
+    it('leaves focus in the page through the shortcut and a click on the toggle', async () => {
+        const user = userEvent.setup();
+        const shell = await renderProjectPage();
+        const input = screen.getByLabelText('Page input');
+        await user.type(input, 'draft');
+
+        await user.keyboard(modB);
+        expect(shown(shell)).toBe(false);
+        expect(input).toHaveFocus();
+
+        await user.click(sidebarToggle());
+        expect(shown(shell)).toBe(true);
+        expect(input).toHaveFocus();
+        expect(screen.getByLabelText('Page input')).toBe(input);
+        expect(input).toHaveValue('draft');
+    });
+
+    it('moves focus from a sidebar entry to the toggle when the sidebar closes', async () => {
+        const user = userEvent.setup();
+        const shell = await renderProjectPage();
+        within(document.getElementById('sidebar')!).getByRole('button', {name: 'Articles'}).focus();
+
+        await user.keyboard(modB);
+        expect(shown(shell)).toBe(false);
+        expect(sidebarToggle()).toHaveFocus();
+    });
+
+    it('leaves room for the toggle in the header only while the sidebar is collapsed', async () => {
+        const user = userEvent.setup();
+        await renderProjectPage();
+        const leftSlot = () =>
+            within(screen.getByRole('banner')).getByRole('button', {name: 'Open menu'}).parentElement!;
+        const room = PIN_ROOM.headerLeft.split(' ');
+
+        for (const className of room) expect(leftSlot()).not.toHaveClass(className);
+        await user.click(sidebarToggle());
+        expect(leftSlot()).toHaveClass(...room, 'transition-[padding]');
+        await user.click(sidebarToggle());
+        for (const className of room) expect(leftSlot()).not.toHaveClass(className);
     });
 });

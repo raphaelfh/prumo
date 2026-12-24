@@ -8,6 +8,7 @@
  * route proves the same render path does produce the project state.
  */
 import {render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -46,6 +47,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 }));
 
 import App from '@/App';
+import {deriveSidebarNav, isNestEntry} from '@/components/layout/sidebarConfig';
 
 function renderAt(path: string) {
     window.history.pushState({}, '', path);
@@ -162,6 +164,22 @@ describe('AppShell', () => {
         expect(within(shell).getByRole('navigation', {name: 'Breadcrumb'})).toBeInTheDocument();
         // Exactly one "Prumo" in the shell: the sidebar brand header.
         expect(within(shell).getAllByText('Prumo')).toHaveLength(1);
+    });
+
+    it('opens every sidebar entry at its path and keeps the shell mounted', async () => {
+        const user = userEvent.setup();
+        renderAt('/projects/p1?tab=articles');
+        const shell = await screen.findByTestId('app-shell');
+        const entries = deriveSidebarNav({projectId: 'p1', activeTab: '', pathname: '', search: ''})
+            .flatMap((group) => group.items.flatMap((item) => (isNestEntry(item) ? item.children : [item])));
+        expect(entries.length).toBeGreaterThan(8);
+
+        for (const entry of entries) {
+            const sidebar = document.getElementById('sidebar')!;
+            await user.click(within(sidebar).getByRole('button', {name: entry.label}));
+            expect(`${window.location.pathname}${window.location.search}`).toBe(entry.path);
+            expect(screen.getByTestId('app-shell')).toBe(shell);
+        }
     });
 
     it('keeps the QA view-switcher testid on a quality route', async () => {

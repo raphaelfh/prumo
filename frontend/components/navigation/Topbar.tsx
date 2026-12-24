@@ -1,5 +1,5 @@
 /**
- * The shell's top bar: sidebar toggle / hamburger + breadcrumb (left),
+ * The shell's top bar: hamburger + breadcrumb (left),
  * SectionViewSwitcher (centre), page actions then NotificationCenter (right).
  *
  * `isProjectPage` used to be read from `window.location`, which never
@@ -19,7 +19,6 @@ import {IconButton} from '@/components/patterns/IconButton';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {useHeaderActions, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {HeaderShell} from '@/components/layout/HeaderShell';
-import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
 import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {useScrolled} from '@/components/layout/useScrolled';
 import {NotificationCenter} from './NotificationCenter';
@@ -31,7 +30,7 @@ import {cn} from '@/lib/utils';
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
   const scrolled = useScrolled();
-  const {sidebarCollapsed, toggleSidebar, toggleMobile} = useSidebar();
+  const {sidebarCollapsed, toggleMobile} = useSidebar();
   // Read directly here, not off a prop from a memoized ancestor — the
   // documented React Compiler hazard for a subscription like this one.
   const headerActions = useHeaderActions();
@@ -39,24 +38,22 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
-      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
-          view name beside it wins the room: it is the more specific label, so the crumb yields. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Left — hamburger + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
+          view name beside it wins the room: it is the more specific label, so the crumb yields.
+          With the sidebar closed the shell's pinned toggle is over this corner, so the slot
+          leaves room, in step with the sidebar. */}
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+          sidebarCollapsed && PIN_ROOM.headerLeft,
+        )}
+      >
         <IconButton
           label={t('navigation', 'ariaOpenMenu')}
           onClick={toggleMobile}
           className="lg:hidden"
           icon={<Menu strokeWidth={1.5} aria-hidden="true" />}
         />
-        <span className="hidden lg:flex">
-          <PanelToggleButton
-            side="left"
-            pressed={!sidebarCollapsed}
-            onToggle={toggleSidebar}
-            ariaLabel={t('layout', 'sidebarToggleAriaLabel')}
-            shortcut={['mod', 'B']}
-          />
-        </span>
         <AppBreadcrumb />
       </div>
 
