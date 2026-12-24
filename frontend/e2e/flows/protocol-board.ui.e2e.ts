@@ -249,6 +249,12 @@ async function carry(page: Page, from: Locator, over: Locator): Promise<void> {
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
 }
 
+/** Let go. The drag library swallows any click for 50ms after it, with nothing on the page to wait for. */
+async function drop(page: Page): Promise<void> {
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+}
+
 test.describe("Criteria board", () => {
   // A click that cannot land fails in seconds, with the reason, not at the test timeout.
   test.use({ actionTimeout: 10_000, viewport: { width: 1600, height: 900 } });
@@ -268,7 +274,7 @@ test.describe("Criteria board", () => {
     await dragged.focus();
     // Dropped over the Include list of the target column.
     await carry(page, dragged, criterion(page, `${OUTCOMES}: Include 1`));
-    await page.mouse.up();
+    await drop(page);
 
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("Children");
     await expect(criterion(page, `${OUTCOMES}: Include 1`)).toHaveValue("Mortality");
@@ -314,7 +320,7 @@ test.describe("Criteria board", () => {
     });
     await expect(criterion(page, "Population: Include 1")).toHaveValue("Second");
     await expect(criterion(page, "Population: Include 3")).toHaveCount(0);
-    await page.mouse.up();
+    await drop(page);
 
     await expect(criterion(page, `${OUTCOMES}: Include 1`)).toHaveValue("Second");
     await expect(criterion(page, "Population: Include 1")).toHaveValue("Third");
