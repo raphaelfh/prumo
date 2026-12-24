@@ -141,7 +141,7 @@ async function violations(page: Page, roots: string[]): Promise<string[]> {
 }
 
 /**
- * Nothing scrolls sideways, and every visible button's, link's and option's hit box under these
+ * Nothing scrolls sideways, the project view's scroller included, and every visible button's, link's and option's hit box under these
  * roots, the transparent `::after` box of ui/touch.ts included, is 44px both ways. The page scrolls
  * inside its own `main`, so the document never gets wider: no `main` may be wider than its own box,
  * nor may a list, which is portalled and clipped. The board's columns scroll sideways in their own
@@ -165,11 +165,14 @@ async function expectFitsPhone(page: Page, where: string, roots: string[]): Prom
       }
     }
     const measured = [...document.querySelectorAll(scopes.join(","))];
-    const overflowing = [...document.querySelectorAll("main, [role='listbox']")]
+    // The project view's own scroller, which holds the board too.
+    const view = [...document.querySelectorAll("div.flex-col > div.flex-1.overflow-y-auto")];
+    const overflowing = [...view, ...document.querySelectorAll("main, [role='listbox']")]
       .filter((root) => root.scrollWidth > root.clientWidth)
       .map((root) => `${root.tagName}: ${root.scrollWidth} > ${root.clientWidth}`);
-    return { small, overflowing, roots: measured.length, wider: document.documentElement.scrollWidth - window.innerWidth };
+    return { small, overflowing, views: view.length, roots: measured.length, wider: document.documentElement.scrollWidth - window.innerWidth };
   }, roots);
+  expect(found.views, `${where}: the project view's scroller`).toBe(1);
   expect(found.roots, `${where}: nothing to measure`).toBeGreaterThan(0);
   expect(found.wider, `${where}: pixels wider than the screen`).toBeLessThanOrEqual(0);
   expect(found.overflowing, `${where}: wider than its own box`).toEqual([]);

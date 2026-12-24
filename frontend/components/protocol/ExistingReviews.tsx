@@ -80,7 +80,8 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
             <dd className="break-words text-foreground">{terms}</dd>
           </dl>
           {/* Apart enough that two touch targets never overlap. */}
-          <ul className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
+          {/* Said again: Safari drops the list's role from a list drawn without bullets. */}
+          <ul role="list" className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
             {links.map((link) => (
               <li key={link.id} className="max-w-full">
                 <a
