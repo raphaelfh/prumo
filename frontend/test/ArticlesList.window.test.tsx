@@ -37,21 +37,20 @@ const name = (index: number) => `Article ${String(index).padStart(4, "0")}`;
 const makeArticles = (count: number): Article[] =>
     Array.from({length: count}, (_, index) => ({id: `a${index}`, title: name(index), project_id: "p1"}) as Article);
 
-function renderList(articles: Article[]) {
-    return render(
-        <MemoryRouter>
-            <ArticlesList
-                articles={articles}
-                onArticleClick={vi.fn()}
-                projectId="p1"
-                onOpenImport={vi.fn()}
-                onOpenAddArticle={vi.fn()}
-                onArticlesChange={vi.fn()}
-            />
-        </MemoryRouter>,
-        {wrapper: createQueryWrapper().wrapper},
-    );
-}
+const list = (articles: Article[]) => (
+    <MemoryRouter>
+        <ArticlesList
+            articles={articles}
+            onArticleClick={vi.fn()}
+            projectId="p1"
+            onOpenImport={vi.fn()}
+            onOpenAddArticle={vi.fn()}
+            onArticlesChange={vi.fn()}
+        />
+    </MemoryRouter>
+);
+
+const renderList = (articles: Article[]) => render(list(articles), {wrapper: createQueryWrapper().wrapper});
 
 /** One per mounted article, in the table and in the cards. */
 const rowCheckboxes = () => screen.getAllByRole("checkbox", {name: /^Select Article/});
@@ -92,6 +91,99 @@ describe.each([["table", false], ["cards", true]])("ArticlesList with 5,000 arti
         renderList(makeArticles(50));
         expect(await screen.findByRole("button", {name: name(49)})).toBeInTheDocument();
         expect(rowCheckboxes()).toHaveLength(50);
+    });
+});
+
+describe.each([["table", false, 37], ["cards", true, 82]])("ArticlesList keyboard focus: %s", (_layout, narrow, rowHeight) => {
+    beforeEach(() => vi.mocked(useIsNarrow).mockReturnValue(narrow));
+
+    const rowOf = (element: Element) => element.closest<HTMLElement>("[data-index]")!;
+    /** The mounted rows plus the spacers around them: the height the scroller sees. */
+    const listHeight = () => {
+        const siblings = [...rowOf(rowCheckboxes()[0]).parentElement!.children] as HTMLElement[];
+        return siblings.reduce((sum, el) => sum + (el.dataset.index ? rowHeight : parseFloat(el.style.height)), 0);
+    };
+    async function focusTitle(index: number) {
+        await screen.findByRole("button", {name: name(index)});
+        const title = titleButton(index)!;
+        act(() => title.focus());
+        return title;
+    }
+
+    it("stays on a row that is scrolled away, below the window and above it", async () => {
+        renderList(makeArticles(5000));
+        await screen.findByRole("button", {name: name(0)});
+        scrollTo(100_000);
+        await waitFor(() => expect(titleButton(0)).toBeNull());
+        const index = Number(rowOf(rowCheckboxes()[15]).dataset.index);
+        const title = await focusTitle(index);
+
+        for (const top of [200_000, 0]) {
+            scrollTo(top);
+            await waitFor(() => expect(titleButton(index + 5)).toBeNull());
+            expect(title).toBeInTheDocument();
+            expect(title).toHaveFocus();
+            expect(rowCheckboxes().length).toBeLessThan(200);
+            expect(listHeight()).toBeCloseTo(5000 * rowHeight);
+        }
+    });
+
+    it("lets the row go once focus is elsewhere, and keeps it while the window is in the background", async () => {
+        renderList(makeArticles(5000));
+        const title = await focusTitle(0);
+        scrollTo(100_000);
+        await waitFor(() => expect(titleButton(5)).toBeNull());
+
+        // The browser window loses focus: the element stays the active one.
+        fireEvent.blur(title);
+        expect(title).toHaveFocus();
+        expect(title).toBeInTheDocument();
+
+        act(() => screen.getByPlaceholderText(/^Search/).focus());
+        await waitFor(() => expect(titleButton(0)).toBeNull());
+        expect(listHeight()).toBeCloseTo(5000 * rowHeight);
+    });
+
+    it("follows the article when a refresh moves its row", async () => {
+        const articles = makeArticles(5000);
+        const view = renderList(articles);
+        const title = await focusTitle(0);
+        view.rerender(list([...articles.slice(1000), ...articles.slice(0, 1000)]));
+        await waitFor(() => expect(titleButton(5)).toBeNull());
+        expect(title).toHaveFocus();
+        expect(rowOf(title).dataset.index).toBe("4000");
+        // Filtered out, the row goes with its article.
+        fireEvent.change(screen.getByPlaceholderText(/^Search/), {target: {value: "Article 1"}});
+        await waitFor(() => expect(titleButton(0)).toBeNull());
+    });
+
+    it("moves with Tab through the row and on to its neighbour, as if every row were mounted", async () => {
+        const user = userEvent.setup();
+        renderList(makeArticles(5000));
+        const row = rowOf(await focusTitle(2));
+        scrollTo(100_000);
+        await waitFor(() => expect(titleButton(6)).toBeNull());
+
+        while (row.contains(document.activeElement)) await user.tab();
+        expect(rowOf(document.activeElement!)).toHaveAttribute("data-index", "3");
+        await user.tab({shift: true});
+        expect(row).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it("keeps the row while its menu is open", async () => {
+        const user = userEvent.setup();
+        renderList(makeArticles(5000));
+        const row = rowOf(await focusTitle(0));
+        scrollTo(100_000);
+        await waitFor(() => expect(titleButton(5)).toBeNull());
+
+        const trigger = row.querySelector<HTMLElement>("[aria-haspopup=menu]")!;
+        act(() => trigger.focus());
+        await user.keyboard("{Enter}");
+        expect(await screen.findByRole("menu")).toBeInTheDocument();
+        expect(row).toBeInTheDocument();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(trigger).toHaveFocus());
     });
 });
 
@@ -218,18 +310,7 @@ describe("ArticlesList PDF status", () => {
             ok: false,
             error: {message: "boom"},
         } as Awaited<ReturnType<typeof fetchArticleIdsWithMainFile>>);
-        view.rerender(
-            <MemoryRouter>
-                <ArticlesList
-                    articles={[...articles]}
-                    onArticleClick={vi.fn()}
-                    projectId="p1"
-                    onOpenImport={vi.fn()}
-                    onOpenAddArticle={vi.fn()}
-                    onArticlesChange={vi.fn()}
-                />
-            </MemoryRouter>,
-        );
+        view.rerender(list([...articles]));
         await screen.findByText("PDF status could not be loaded");
         expect(rowCheckboxes()).toHaveLength(2);
     });

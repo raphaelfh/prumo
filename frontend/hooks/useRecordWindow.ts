@@ -5,16 +5,18 @@
  * standing in for the rest. A cursor move (a new cursor row, never a refetch
  * that only shifts its index) scrolls the cursor row into the window and, when
  * focus was on a row, focuses the cursor row once it has mounted, so a native
- * Enter opens the cursor row.
+ * Enter opens the cursor row. A list without a cursor keeps the focused row
+ * mounted instead (`rowFocusProps`), wherever the user scrolls.
  */
 import {
   defaultKeyExtractor,
+  defaultRangeExtractor,
   measureElement as measureDomElement,
   observeElementRect,
   useVirtualizer,
   type Virtualizer,
 } from '@tanstack/react-virtual';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState, type FocusEvent} from 'react';
 
 const WINDOW_THRESHOLD = 100;
 const OVERSCAN = 10;
@@ -49,7 +51,15 @@ export interface RecordWindow {
   /** Spacer heights above and below the mounted rows. */
   before: number;
   after: number;
+  /** The spacer between the focused row and the window, above row `index`; null when the mounted rows are contiguous. */
+  gap: {index: number; height: number} | null;
   measureElement: (element: Element | null) => void;
+  /**
+   * Handlers for a row's root element (the one with `data-index`): while focus is
+   * in the row, or in a menu it opened, the row stays mounted when it leaves the
+   * window, with its two neighbours, so Tab goes on to the next row.
+   */
+  rowFocusProps: (index: number) => {onFocus: () => void; onBlur: (event: FocusEvent) => void};
 }
 
 const observeRect = (instance: Virtualizer<HTMLElement, Element>, cb: (rect: {width: number; height: number}) => void) =>
@@ -70,6 +80,14 @@ export function useRecordWindow({
   // the build on the call; the same escape hatch as useVirtualPages.
   'use no memo';
   const windowed = count > WINDOW_THRESHOLD;
+  // By key: a refetch or a sort can move the focused row to another index.
+  const [focusedKey, setFocusedKey] = useState<string | number | null>(null);
+  const pinned: number[] = [];
+  if (windowed && focusedKey !== null) {
+    let index = 0;
+    while (index < count && itemKey(index) !== focusedKey) index += 1;
+    if (index < count) pinned.push(...[index - 1, index, index + 1].filter((i) => i >= 0 && i < count));
+  }
   const virtualizer = useVirtualizer<HTMLElement, Element>({
     count,
     enabled: windowed,
@@ -77,6 +95,8 @@ export function useRecordWindow({
     estimateSize: () => rowHeight,
     getItemKey: itemKey,
     overscan: OVERSCAN,
+    rangeExtractor: (range) =>
+      [...new Set([...defaultRangeExtractor(range), ...pinned])].sort((a, b) => a - b),
     paddingStart: headerHeight,
     scrollPaddingStart: headerHeight,
     observeElementRect: observeRect,
@@ -113,14 +133,29 @@ export function useRecordWindow({
     element.focus();
   });
 
-  if (!windowed) return {indexes: null, before: 0, after: 0, measureElement: virtualizer.measureElement};
+  const rowFocusProps: RecordWindow['rowFocusProps'] = (index) => ({
+    onFocus: () => setFocusedKey(itemKey(index)),
+    onBlur: ({target, relatedTarget}) => {
+      // The browser window lost focus, not the row.
+      if (document.activeElement === target) return;
+      // Focus goes to a row, whose onFocus comes next: letting go in between
+      // would unmount a far row while focus only moves inside it.
+      if (relatedTarget?.closest('[data-index]')) return;
+      setFocusedKey(null);
+    },
+  });
+  const {measureElement} = virtualizer;
+  if (!windowed) return {indexes: null, before: 0, after: 0, gap: null, measureElement, rowFocusProps};
   const items = virtualizer.getVirtualItems();
   const first = items[0];
   const last = items[items.length - 1];
+  const split = items.findIndex((item, i) => i > 0 && item.index !== items[i - 1].index + 1);
   return {
     indexes: items.map((item) => item.index),
     before: first ? first.start - headerHeight : 0,
     after: last ? virtualizer.getTotalSize() - last.end : 0,
-    measureElement: virtualizer.measureElement,
+    gap: split > 0 ? {index: items[split].index, height: items[split].start - items[split - 1].end} : null,
+    measureElement,
+    rowFocusProps,
   };
 }

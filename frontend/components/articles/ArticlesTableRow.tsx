@@ -3,7 +3,7 @@
  * near the viewport mount (`useRecordWindow`); aria-rowindex keeps the place of
  * each in the whole list.
  */
-import type {CSSProperties} from "react";
+import {Fragment, type CSSProperties} from "react";
 import {MoreHorizontal, Plus} from "lucide-react";
 import {toast} from "sonner";
 import {IconButton} from "@/components/patterns/IconButton";
@@ -58,15 +58,18 @@ export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds,
             {mounted.map((index) => {
                 const article = articles[index];
                 return (
-                    <ArticlesTableRow
-                        key={article.id}
-                        {...row}
-                        article={article}
-                        index={index}
-                        measureElement={rowWindow.measureElement}
-                        selected={selectedIds.has(article.id)}
-                        mainFile={mainFileIds ? mainFileIds.has(article.id) : null}
-                    />
+                    <Fragment key={article.id}>
+                        {rowWindow.gap?.index === index && <WindowSpacer height={rowWindow.gap.height} as="tr"/>}
+                        <ArticlesTableRow
+                            {...row}
+                            article={article}
+                            index={index}
+                            measureElement={rowWindow.measureElement}
+                            focusProps={rowWindow.rowFocusProps(index)}
+                            selected={selectedIds.has(article.id)}
+                            mainFile={mainFileIds ? mainFileIds.has(article.id) : null}
+                        />
+                    </Fragment>
                 );
             })}
             <WindowSpacer height={rowWindow.after} as="tr"/>
@@ -78,6 +81,7 @@ interface ArticlesTableRowProps extends Pick<ArticlesTableRowsProps, 'projectId'
     article: Article;
     index: number;
     measureElement: RecordWindow['measureElement'];
+    focusProps: ReturnType<RecordWindow['rowFocusProps']>;
     selected: boolean;
     mainFile: boolean | null;
 }
@@ -86,6 +90,7 @@ function ArticlesTableRow({
     article,
     index,
     measureElement,
+    focusProps,
     selected,
     mainFile,
     projectId,
@@ -96,6 +101,7 @@ function ArticlesTableRow({
     return (
         <TableRow
             ref={measureElement}
+            {...focusProps}
             data-index={index}
             aria-rowindex={index + 2}
             className="border-b border-border/40 hover:bg-muted/50 transition-colors duration-75 group h-8"
