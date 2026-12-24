@@ -26,7 +26,6 @@ from app.schemas.project_overview import (
     OverviewFullText,
     OverviewPersonalWork,
     OverviewPhase,
-    OverviewProtocol,
     OverviewReferences,
     OverviewScreening,
     OverviewStage,
@@ -37,11 +36,9 @@ from app.schemas.screening import ScreeningPhase
 from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
 from app.services.external_selection_service import never_enrolled_groups
-from app.services.project_ai_context import protocol_exclusion_reasons, protocol_inclusion_criteria
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
-from app.services.protocol_fields import field_values, snapshot_of
-from app.services.protocol_needs import protocol_needs
+from app.services.protocol_facts_service import protocol_counts
 from app.services.screening_outcome import caller_status
 from app.services.screening_review_service import assignment_states
 from app.services.screening_settings import ScreeningRoles, reviewer_count_of, screening_roles
@@ -174,13 +171,7 @@ async def build_overview(
     extraction = await _stage(db, project_id, templates, TemplateKind.EXTRACTION, included.ids)
     quality = await _stage(db, project_id, templates, TemplateKind.QUALITY_ASSESSMENT, included.ids)
 
-    inclusion = protocol_inclusion_criteria(
-        project.picots_config_ai_review, project.eligibility_criteria
-    )
-    exclusion = protocol_exclusion_reasons(
-        project.picots_config_ai_review, project.eligibility_criteria
-    )
-    needs = protocol_needs(field_values(snapshot_of(project)))
+    protocol = protocol_counts(project)
 
     action = choose_next_action(
         OverviewFacts(
@@ -188,8 +179,8 @@ async def build_overview(
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
             total_references=total,
-            inclusion_criteria=len(inclusion),
-            exclusion_reasons=len(exclusion),
+            inclusion_criteria=protocol.inclusion_criteria,
+            exclusion_reasons=protocol.exclusion_reasons,
             screening_configured=ta_count is not None,
             not_enrolled=not_enrolled,
             full_text_enabled=ft_count is not None,
@@ -207,12 +198,7 @@ async def build_overview(
         can_manage=roles.can_manage,
         can_review=roles.can_review,
         can_arbitrate=roles.can_arbitrate,
-        protocol=OverviewProtocol(
-            inclusion_criteria=len(inclusion),
-            exclusion_reasons=len(exclusion),
-            needed_missing=sum(need.missing for need in needs),
-            needed_total=len(needs),
-        ),
+        protocol=protocol,
         references=OverviewReferences(total=total, removed_duplicates=removed),
         screening=OverviewScreening(
             configured=ta_count is not None, not_enrolled=not_enrolled, title_abstract=ta

@@ -18,6 +18,11 @@ from app.services.protocol_fields import ELIGIBILITY_CHANGE_KEYS, PROTOCOL_FIELD
 Writer = Literal["person", "ai"]
 
 _AI_ORIGINS = ("ai_draft", "agent")
+#: What a choice holds in a project where nobody made it, when that is not blank. For
+#: ``review_type``: the column's default and that of ``create_project_with_member``.
+_UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
+    "review_type": (None, "interventional", "other")
+}
 
 
 def field_origins(history: Sequence[VersionFacts]) -> dict[str, Writer]:
@@ -62,6 +67,26 @@ def field_is_empty(field: ProtocolField, value: ProtocolFieldValue, *, was_set: 
     if field.kind == "list":
         return not (isinstance(value, list) and any(item.strip() for item in value))
     return not was_set or value is None or value == ""
+
+
+def was_chosen(
+    key: str,
+    value: ProtocolFieldValue,
+    *,
+    history: Sequence[VersionFacts],
+    stale: Collection[str],
+) -> bool:
+    """Whether somebody chose the ``value`` of the field ``key``.
+
+    A choice can hold a value nobody chose, because a new project starts with it. It
+    counts as chosen when a version or a change outside the versions (``stale``) touched
+    the field, or when it is not a value the field starts with.
+    """
+    return (
+        key in stale
+        or any(key in version.changed_fields for version in history)
+        or value not in _UNCHOSEN.get(key, ("",))
+    )
 
 
 def protocol_is_empty(

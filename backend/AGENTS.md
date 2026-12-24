@@ -143,6 +143,13 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+- **Reading the protocol from another module** → `protocol_facts_service.protocol_facts`
+  (`docs/reference/protocol-facts.md`). It checks no membership: the caller has passed
+  the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read
+  the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
+  written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
+- **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
+  `interventional` or `other` alone does not say so.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
   `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
