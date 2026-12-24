@@ -1,6 +1,7 @@
 /**
- * The one authenticated shell: Topbar + sidebar + mobile drawer around every
- * shell route (`/`, `/projects/:projectId`, `/settings`).
+ * The one authenticated shell: sidebar + mobile drawer + Topbar around every
+ * shell route (`/`, `/projects/:projectId`, `/settings`). The sidebar runs the
+ * full height; the header sits in the content column, beside `<main>`.
  *
  * It derives everything from the URL and deliberately does NOT consume
  * ProjectContext — ProjectProvider stays wrapping ProjectView alone
@@ -16,6 +17,7 @@ import {Outlet} from 'react-router';
 import {Topbar} from '@/components/navigation';
 import {ProjectSidebar} from './ProjectSidebar';
 import {MobileSidebar} from './MobileSidebar';
+import {PanelTogglePin} from './PinnedToggle';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import {useShellLocation} from '@/hooks/useShellLocation';
@@ -46,12 +48,8 @@ export const AppShell: React.FC = () => {
         data-testid="app-shell"
         data-project-id={projectId ?? ''}
         data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
-        className="group/shell relative flex h-screen flex-col overflow-hidden bg-background"
+        className="group/shell relative flex h-screen overflow-hidden bg-background"
       >
-        <div className="shrink-0">
-          <Topbar />
-        </div>
-
         <MobileSidebar
           open={mobileOpen}
           onOpenChange={setMobileOpen}
@@ -60,15 +58,19 @@ export const AppShell: React.FC = () => {
           projectName={projectName}
         />
 
-        <div className="flex flex-1 overflow-hidden">
-          <ProjectSidebar
-            projectId={projectId}
-            activeTab={activeSection ?? ''}
-            projectName={projectName}
-            switcherOpen={switcherOpen}
-            onSwitcherOpenChange={setSwitcherOpen}
-          />
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ProjectSidebar
+          projectId={projectId}
+          activeTab={activeSection ?? ''}
+          projectName={projectName}
+          switcherOpen={switcherOpen}
+          onSwitcherOpenChange={setSwitcherOpen}
+        />
+
+        {/* No `relative` here: the pinned toggle is placed against the shell root. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar className="h-12 shrink-0" />
+          <PanelTogglePin />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <Outlet />
           </main>
         </div>

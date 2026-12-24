@@ -25,7 +25,7 @@ import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'reac
 import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
 import {Button} from '@/components/ui/button';
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
-import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useSetPanelToggle} from '@/contexts/HeaderActionsContext';
 import {useIsBelowDesktop, useIsPhone} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -165,7 +165,7 @@ export function ListDetailSplitShell({
     target?.focus();
   }, [panelOpen, phone]);
 
-  useSetHeaderActions(
+  useSetPanelToggle(
     <PanelToggleButton
       side={belowDesktop ? 'bottom' : 'right'}
       pressed={panelOpen}

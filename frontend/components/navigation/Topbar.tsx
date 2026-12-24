@@ -1,6 +1,6 @@
 /**
- * The shell's top bar: panel toggle / hamburger + breadcrumb (left),
- * SectionViewSwitcher (centre), NotificationCenter (right).
+ * The shell's top bar: sidebar toggle / hamburger + breadcrumb (left),
+ * SectionViewSwitcher (centre), page actions then NotificationCenter (right).
  *
  * `isProjectPage` used to be read from `window.location`, which never
  * re-rendered on client navigation. That survived only because `/` and
@@ -16,45 +16,26 @@
 import React from 'react';
 import {Menu} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
-import {useUserProfile} from '@/hooks/useNavigation';
 import {useSidebar} from '@/contexts/SidebarContext';
-import {useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useHeaderActions, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {HeaderShell} from '@/components/layout/HeaderShell';
 import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
+import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {useScrolled} from '@/components/layout/useScrolled';
 import {NotificationCenter} from './NotificationCenter';
 import {AppBreadcrumb} from './Breadcrumb';
 import type {TopbarProps} from '@/types/navigation';
 import {t} from '@/lib/copy';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
+import {cn} from '@/lib/utils';
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
-  const {isLoading} = useUserProfile();
   const scrolled = useScrolled();
   const {sidebarCollapsed, toggleSidebar, toggleMobile} = useSidebar();
   // Read directly here, not off a prop from a memoized ancestor — the
   // documented React Compiler hazard for a subscription like this one.
   const headerActions = useHeaderActions();
-
-  // Loading state: skeleton with final content dimensions to avoid layout
-  // shift. Routed through HeaderShell so it shares the exact final chrome.
-  if (isLoading) {
-    return (
-      <HeaderShell className={className}>
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="h-5 w-5 shrink-0 animate-pulse rounded bg-muted" />
-          <div className="h-[13px] w-28 shrink-0 animate-pulse rounded bg-muted" />
-        </div>
-        {/* The slot belongs to the PAGE, not to the profile query this branch
-            waits on. Dropping it here unmounted the current page's action
-            (e.g. the Articles panel toggle) and popped it back on load —
-            the very layout shift this skeleton exists to avoid. */}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-          {headerActions}
-        </div>
-      </HeaderShell>
-    );
-  }
+  const panelToggle = usePanelToggle();
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
@@ -84,13 +65,18 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
         <SectionViewSwitcher />
       </div>
 
-      {/* Right — notifications, then whatever the current page slots in
-          (e.g. the Articles panel toggle) immediately to their right. */}
+      {/* Right — whatever the current page slots in, then notifications. The page's panel
+          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room. */}
       {/* Below 48rem the right slot is only as wide as its content, so the left slot
           (the breadcrumb) gets all the room; the equal split is for centring the switcher. */}
-      <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 @[48rem]/headerbar:flex-1">
-        <NotificationCenter />
+      <div
+        className={cn(
+          'flex min-w-0 shrink-0 items-center justify-end gap-1.5 @[48rem]/headerbar:flex-1',
+          panelToggle !== null && PIN_ROOM.headerRight,
+        )}
+      >
         {headerActions}
+        <NotificationCenter />
       </div>
     </HeaderShell>
   );

@@ -12,7 +12,7 @@ import {type ReactNode, useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ListDetailSplitShell, type ListDetailSplitShellProps} from '@/components/layout/ListDetailSplitShell';
-import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, useHeaderActions, usePanelToggle} from '@/contexts/HeaderActionsContext';
 
 function setMatches(matches: boolean) {
     Object.defineProperty(window, 'matchMedia', {
@@ -52,8 +52,12 @@ function setPhone() {
 const setDesktop = () => setMatches(true);
 const setNarrow = () => setMatches(false);
 
-function HeaderActionsOutlet() {
-    return <>{useHeaderActions()}</>;
+function PanelToggleOutlet() {
+    return <>{usePanelToggle()}</>;
+}
+
+function ActionsSlot() {
+    return <div data-testid="actions-slot">{useHeaderActions()}</div>;
 }
 
 const spy = vi.fn();
@@ -96,7 +100,8 @@ function Harness({initialOpen = true, initialSelection = false, initialChecked =
                 }}
                 {...rest}
             />
-            <HeaderActionsOutlet/>
+            <PanelToggleOutlet/>
+            <ActionsSlot/>
             {sibling}
         </HeaderActionsProvider>
     );
@@ -118,6 +123,15 @@ const pressEscape = () => fireEvent.keyDown(window, {key: 'Escape'});
 beforeEach(() => {
     vi.clearAllMocks();
     setDesktop();
+});
+
+describe('ListDetailSplitShell panel toggle', () => {
+    it('fills the panel-toggle slot and leaves the header actions empty', () => {
+        render(<Harness/>);
+
+        expect(screen.getByRole('button', {name: 'Toggle panel'})).toBeInTheDocument();
+        expect(screen.getByTestId('actions-slot')).toBeEmptyDOMElement();
+    });
 });
 
 describe('ListDetailSplitShell maximize', () => {
