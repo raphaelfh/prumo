@@ -26,9 +26,9 @@ import {
 } from '@/stores/protocolStartText';
 
 /** What was chosen in the dialog. The idea itself is read from the start-text store. */
-type NewProject = {how: 'draft' | 'hand'} | {how: 'records'; name: string};
+export type NewProject = {how: 'draft' | 'hand'} | {how: 'records'; name: string};
 /** What became of it. `protocolOpened`: the Protocol page is opening, and takes the focus. */
-type Creation = 'failed' | 'created' | 'protocolOpened';
+export type Creation = 'failed' | 'created' | 'protocolOpened';
 
 interface Surroundings {
   userId: string;

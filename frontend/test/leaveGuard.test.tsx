@@ -86,11 +86,12 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
 
 import App from '@/App';
 import {layout} from '@/lib/copy/layout';
-import {project as projectCopy} from '@/lib/copy/project';
+import {newProject} from '@/lib/copy/newProject';
+import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
 import {createProject} from '@/services/projectsService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {clearAllStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
 const MOD = modifierKey() === 'metaKey' ? 'Meta' : 'Control';
 const TEXT = 'Do statins help?';
@@ -141,7 +142,7 @@ interface Exit {
   name: string;
   go: (place: Place) => Promise<unknown>;
   /** Where focus belongs after "Keep editing". */
-  asker: ((place: Place) => HTMLElement) | null;
+  asker: (place: Place) => HTMLElement;
   lands: string;
 }
 
@@ -170,10 +171,11 @@ const CREATE: Exit = {
   go: async () => {
     await userEvent.click(switcher());
     await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
-    await userEvent.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'New');
-    await userEvent.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+    await userEvent.click(await screen.findByRole('button', {name: newProject.records}));
+    await userEvent.type(screen.getByRole('textbox', {name: newProject.nameLabel}), 'New');
+    await userEvent.click(screen.getByRole('button', {name: newProject.create}));
   },
-  asker: null, // the form that asked is gone: the project exists
+  asker: switcher, // the form that asked is gone: the project exists
   lands: '/projects/new-1',
 };
 
@@ -238,8 +240,7 @@ describe('leave guard: exits by what would be lost', () => {
 
       await answer(layout.leaveStay);
       await waitFor(() => expect(questions()).toHaveLength(0));
-      const {asker} = exit;
-      if (asker) await waitFor(() => expect(asker(place)).toHaveFocus());
+      await waitFor(() => expect(exit.asker(place)).toHaveFocus());
       expect([url(), auth.signOuts]).toEqual([start, 0]);
 
       await exit.go(place);
@@ -389,6 +390,68 @@ describe('leave guard: while the question is open', () => {
     await answer(layout.leaveStay);
     await waitFor(() => expect(questions()).toHaveLength(0));
     expect(await ask(move, place)).toHaveTextContent(WORDING.edits);
+  });
+});
+
+describe('leave guard: a new project from the sidebar', () => {
+  const IDEA = 'Does exercise help back pain?';
+  const newFromSidebar = async () => {
+    await userEvent.click(switcher());
+    await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    await userEvent.type(await screen.findByRole('textbox', {name: protocolStart.label}), IDEA);
+  };
+  const draftWithEdits = async () => {
+    await mount('protocol', 'edits');
+    await newFromSidebar();
+    await userEvent.click(screen.getByRole('button', {name: protocolStart.draft}));
+  };
+
+  it('a draft asked for from a page with edits: Keep editing leaves the text in the new project and starts nothing', async () => {
+    await draftWithEdits();
+
+    await answer(layout.leaveStay);
+
+    await waitFor(() => expect(switcher()).toHaveFocus());
+    expect(url()).toBe(PLACES.protocol.path);
+    expect(startTextOf('new-1')).toBe(IDEA);
+    expect(takeArrival('new-1', 'draft')).toBe(false);
+  });
+
+  it('…and Leave opens the new protocol to draft', async () => {
+    await draftWithEdits();
+
+    await answer(layout.leaveConfirm);
+
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=protocol'));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(takeArrival('new-1', 'draft')).toBe(true);
+    expect(switcher()).not.toHaveFocus();
+  });
+
+  it('with records from the sidebar: Articles opens and the switcher has the focus', async () => {
+    await mount('overview', 'nothing');
+
+    await CREATE.go('overview');
+
+    await waitFor(() => expect(url()).toBe('/projects/new-1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(switcher()).toHaveFocus());
+  });
+
+  it('text left in the closed dialog is asked about when signing out, not when moving', async () => {
+    const [signOut] = SIGN_OUTS; // from the user menu: the page it started on is left
+    await mount('overview', 'nothing');
+    await newFromSidebar();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    expect(questions()).toHaveLength(0);
+    expect(closingAsks()).toBe(true);
+
+    await signOut.go('overview');
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(WORDING.text);
   });
 });
 

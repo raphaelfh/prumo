@@ -2,7 +2,7 @@
  * Project switcher in the sidebar header.
  * Controlled `open` state allows external triggers (⌘K).
  */
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
 import {ROW_BASE} from './sidebarRow';
 import {cn} from '@/lib/utils';
@@ -32,13 +32,15 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useGuardedNavigate();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const {create: handleCreateProject, isCreating} = useCreateProject(() => setShowAddDialog(false));
+  const switcher = useRef<HTMLButtonElement>(null);
+  const {create, isCreating} = useCreateProject(() => setShowAddDialog(false));
 
   return (
     <div className="h-12 flex items-center px-3 border-b border-border/40">
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
           <button
+            ref={switcher}
             type="button"
             aria-keyshortcuts="G S"
             className={cn(ROW_BASE, 'h-8 w-full justify-start gap-2 px-2 transition-colors group')}
@@ -137,8 +139,9 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
       <AddProjectDialog
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
-        onProjectCreate={({name}) => handleCreateProject({how: 'records', name}).then((creation) => creation !== 'failed')}
+        onCreate={create}
         isCreating={isCreating}
+        opener={switcher}
       />
     </div>
   );

@@ -34,7 +34,7 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
 }));
 
 import {SidebarHeader} from '@/components/layout/SidebarHeader';
-import {project as projectCopy} from '@/lib/copy/project';
+import {protocolStart} from '@/lib/copy/protocolStart';
 import {createProject} from '@/services/projectsService';
 
 const ALPHA = {id: 'p1', name: 'Alpha'};
@@ -110,8 +110,8 @@ describe('SidebarHeader create project', () => {
     const visits: string[] = [];
     function Where() {
       const location = useLocation();
-      visits.push(location.pathname);
-      return <div data-testid="where">{location.pathname}</div>;
+      visits.push(`${location.pathname}${location.search}`);
+      return <div data-testid="where">{`${location.pathname}${location.search}`}</div>;
     }
     listState = {projects: [], loading: false, isError: false};
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -128,11 +128,11 @@ describe('SidebarHeader create project', () => {
     );
 
     await user.click(screen.getByRole('menuitem', {name: 'Create new project'}));
-    await user.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'Fresh review');
-    await user.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+    await user.type(await screen.findByRole('textbox', {name: protocolStart.label}), 'Fresh review');
+    await user.click(screen.getByRole('button', {name: protocolStart.draft}));
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1?tab=protocol'));
     expect(createProject).toHaveBeenCalledTimes(1);
-    expect(visits.filter((p) => p === '/projects/new-1')).toHaveLength(1);
+    expect(visits.filter((p) => p === '/projects/new-1?tab=protocol')).toHaveLength(1);
   });
 });

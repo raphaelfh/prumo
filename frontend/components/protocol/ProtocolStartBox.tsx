@@ -5,10 +5,10 @@ import {useEffect, useRef} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {Link, useSearchParams} from 'react-router';
 import {toast} from 'sonner';
-import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
+import {overLimit, startQuestionSchema, type StartQuestion} from '@/components/protocol/startQuestion';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -39,18 +39,6 @@ import {
   useStartText,
   useUnsettled,
 } from '@/stores/protocolStartText';
-
-const overLimit = (key: 'limit' | 'draftLimit', n: number): string =>
-  fillCopy(t('protocolStart', key), {n: n.toLocaleString('en-US')});
-
-const schema = z.object({
-  question: z
-    .string()
-    .trim()
-    .min(1, {error: () => t('protocolStart', 'draftEmptyText')})
-    .max(DRAFT_LIMIT, {error: (issue) => overLimit('draftLimit', String(issue.input).length)}),
-});
-type StartForm = z.infer<typeof schema>;
 
 const EXAMPLES = [
   {kind: 'kindIntervention', text: 'exampleBackPain'},
@@ -153,8 +141,8 @@ interface FormProps {
 function StartForm({doc, draft, start}: FormProps) {
   const {projectId} = doc;
   const keep = (text: string) => keepStartText(projectId, text);
-  const form = useForm<StartForm>({
-    resolver: zodResolver(schema),
+  const form = useForm<StartQuestion>({
+    resolver: zodResolver(startQuestionSchema),
     defaultValues: {question: startTextOf(projectId)},
   });
   const question = useWatch({control: form.control, name: 'question'});
