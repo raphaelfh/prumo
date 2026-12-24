@@ -306,9 +306,10 @@ owner's role included, all ended at "after".
     **Possible:** same DOI with another title; same title with another DOI; title similarity of
     at least 0.85 with the same first author and years within one, or at least 0.95 alone.
     **Never paired:** a correction, erratum or retraction with its article. A preprint or a
-    conference abstract is its own record **[call]**. Title similarity is `pg_trgm`
-    `similarity` on the normalised title. Candidates come only from shared PMID, shared DOI, equal
-    normalised title, or the trigram index within the project, never from comparing all pairs. The
+    conference abstract is its own record **[call]**. Title similarity is the share
+    of common three-letter pieces, as `pg_trgm` defines it, computed in the app. Candidates come
+    only from shared PMID, shared DOI, equal normalised title, or a join on the rarest pieces,
+    never from comparing all pairs (0.4 s for 2,000 records, 21 s for 20,000). The
     numbers are starting values, held by a golden set of pairs in the tests.
 12. **A rule never** touches a pair a person ruled on, a copy with an answer or extraction
     work, or a conference-like record. In a group every removed copy must match the kept one
@@ -326,7 +327,7 @@ Each module owns its tables; others call its functions only.
 
 | Module | Interface | Owns |
 |---|---|---|
-| Duplicates | `check(project, article_ids)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones), new `article_duplicate_checks` (per project: running, done or failed, rule version, when) |
+| Duplicates | `request(project)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones), new `article_duplicate_checks` (per project: running, done or failed, rule version, when) |
 | Who decides | `current`, `preview(change)`, `set(change, expected_policy_id)` | new `screening_policies` (append-only: project, phase, decides, ai_match, match_shows, line (empty: suggested), set_by, created_at) |
 | Decisions | `decide`, `undo`, `resolve`, `articles_with_activity`; `assignment_states` stays the only derivation | `screening_assignments`, `screening_decisions` (+ `withdrawn`, reason id, protocol version), `screening_arbitrations` |
 | Order | `order_for(project, person)` | new `screening_orders` (one row per person) |
@@ -335,9 +336,8 @@ Each module owns its tables; others call its functions only.
 | Key terms | `terms(project)`, `add`, `suggest`, `use`, `dismiss` | new `screening_terms` (person or AI terms and dismissals; protocol terms are read, not stored) |
 | Scope (consumers) | `resolve_scope`, same signature | nothing |
 
-- **How `check` runs.** `check(db, project_id, article_ids)` records the request; a Celery task does the
-  work after commit. An article typed by hand in the browser is checked at the next import or
-  opening of Screening.
+- **How the check runs.** An importer calls `request(project_id)`, commits, then kicks a Celery task,
+  which checks the whole project. An article typed by hand is covered by the next check.
 - **The seen mark** is derived from `screening_ai_views`. The check that ties
   `ai_visible_at_decision` to `ai_suggestion_id` goes; both columns stay as history. An import after
   consent queues a new run under it; reading stops if that person leaves or the limit is reached.
@@ -352,8 +352,8 @@ Each module owns its tables; others call its functions only.
   protocol version (nullable, read under the project lock), and counts group by the text. The slice
   that moves the AI reads to the facts deletes their two lines in `check_protocol_boundary.baseline`. Search: every received record becomes an article unless it is the same
   source id from the same source; they record it on the import run (`article_sync_runs` and
-  `article_sync_events`, linked to their `search_runs`) and call `check`. They switch only
-  after `check` is on `dev`; until then a file import still skips known PMIDs and DOIs, as today.
+  `article_sync_events`, linked to their `search_runs`) and request a check. They switch only
+  after the check is on `dev`; until then a file import still skips known PMIDs and DOIs, as today.
 - **No criteria yet.** One line above the button, "No criteria yet. Add them to underline words
   and get an AI match", opens the include/exclude box, for who can manage, only while there are
   none. When the protocol has none the server accepts seven usual full-text reasons: wrong
@@ -416,10 +416,10 @@ wave. The rest run one after the other: they share the screening page, the Metho
 
 | Slice | Delivers | Accepted when |
 |---|---|---|
-| dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win; a correction, erratum or retraction is never paired; only the copy that would be kept is queued |
+| dedup_engine | Rules, the check, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win; a correction, erratum or retraction is never paired |
 | shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
 | policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions (one include, one exclude, one reviewer) read the same (fixture); the hold ends after another answer or five minutes; two undos in a row work; Calibration reads the policy until `ai_match` removes it |
-| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E); Same on copies answered differently goes to Second look |
+| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E); Same on copies answered differently goes to Second look; only the copy that would be kept is queued |
 | entry | Trigger, backfill, automatic full text, the seven usual reasons on the server, the Overview's actions and counts; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first; a browser insert and a project move each leave exactly one assignment; turning full text off is refused after an answer |
 | title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; until `ai_match`, Calibration stays a manager view, where the AI run starts and stops, and the new screens keep showing today's suggestion under today's rules and sending its id; `G E`, `G R` on an open record store nothing; a viewer sees Setup read-only; single keys can be turned off |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
