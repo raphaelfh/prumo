@@ -63,7 +63,7 @@ describe('protocol fields', () => {
     expect(open({review_keywords: ['one', 'two', 'three']})).not.toContain('review_keywords');
     expect(open({})).not.toContain('review_title');
     expect(open({review_title: '   '})).toContain('review_title');
-    expect(openNeeds({}, read)).toHaveLength(20);
+    expect(openNeeds({}, read)).toHaveLength(22);
   });
 
   it('compares by content: blank and padded list items and the stage key order are ignored', () => {

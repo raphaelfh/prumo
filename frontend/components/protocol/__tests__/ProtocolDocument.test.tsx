@@ -100,6 +100,7 @@ const TYPE_LINES: Record<ReviewType, string> = {
   diagnostic: 'How well a test finds a condition that is there now.',
   prognostic: 'Which factors go together with how people with a condition do later.',
   qualitative: 'What people say about their experiences, views and reasons.',
+  scoping: 'A map of what has been studied, before a narrower question.',
   other: 'None of these, or not decided yet.',
 };
 
@@ -403,6 +404,7 @@ describe('ProtocolDocument', () => {
       condition_studied: 'C',
       review_rationale: 'R',
       review_keywords: ['a', 'b', 'c'],
+      review_type: 'diagnostic',
     });
     const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('Done');

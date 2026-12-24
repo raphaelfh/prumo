@@ -1,0 +1,19 @@
+/** What the protocol page offers only when the read announces it (see the plan's table of announcements). */
+import type {ProtocolRead} from '@/lib/protocol/fields';
+
+/** The previous API sends neither key, although the generated type says it does. */
+type Announced = Partial<Pick<ProtocolRead, 'review_type_chosen'>>;
+
+export function announcesFrames(read: ProtocolRead): boolean {
+  return (read as Announced).review_type_chosen !== undefined;
+}
+
+/** "Scoping review" is offered only to an API that knows it. */
+export function offersType(read: ProtocolRead, type: string): boolean {
+  return type !== 'scoping' || announcesFrames(read);
+}
+
+/** A type is stored and nobody chose it. */
+export function isUnconfirmed(read: ProtocolRead): boolean {
+  return (read as Announced).review_type_chosen === false && Boolean(read.document.review_type);
+}
