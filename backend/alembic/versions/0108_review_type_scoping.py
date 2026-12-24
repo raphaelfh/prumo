@@ -11,15 +11,15 @@ does not know the value and must not be relied on to load that project.
 
 The privilege manifest is unchanged: no object, signature or grant changes.
 
-Revision ID: 0107_review_type_scoping
-Revises: 0106_protocol_drafts
+Revision ID: 0108_review_type_scoping
+Revises: 0107_duplicate_rules
 Create Date: 2026-12-24
 """
 
 from alembic import op
 
-revision = "0107_review_type_scoping"
-down_revision = "0106_protocol_drafts"
+revision = "0108_review_type_scoping"
+down_revision = "0107_duplicate_rules"
 branch_labels = None
 depends_on = None
 

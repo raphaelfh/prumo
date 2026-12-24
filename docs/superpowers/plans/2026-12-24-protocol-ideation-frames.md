@@ -103,7 +103,7 @@ Not gated, because they need nothing new: "to register" in outline and sidebar, 
 
 | File | Responsibility |
 |---|---|
-| `backend/alembic/versions/0107_review_type_scoping.py` | the enum value |
+| `backend/alembic/versions/0108_review_type_scoping.py` | the enum value |
 | `backend/app/services/project_ai_context.py` | labels of a scoping review |
 | `backend/app/llm/prompts/protocol_draft.py` | what a draft is told about scoping |
 | `backend/app/services/protocol_needs.py` | what is needed, by type; which slots wait |
@@ -121,7 +121,7 @@ Not gated, because they need nothing new: "to register" in outline and sidebar, 
 ### Task 1: Scoping review exists in the database, the labels and the draft's prompt
 
 **Files:**
-- Create: `backend/alembic/versions/0107_review_type_scoping.py`
+- Create: `backend/alembic/versions/0108_review_type_scoping.py`
 - Modify: `backend/app/models/base.py:29`, `backend/app/models/project.py:35-47`, `backend/app/schemas/project_details.py:20`, `backend/app/services/project_ai_context.py:66-98`, `backend/app/llm/prompts/protocol_draft.py`, `frontend/types/api/*` (generated)
 - Test: `backend/tests/integration/test_migration_roundtrip.py`, `backend/tests/unit/test_project_ai_context.py`, `backend/tests/unit/test_project_details_schema.py`, `backend/tests/unit/llm/test_protocol_draft_prompt.py`
 
@@ -131,7 +131,7 @@ Not gated, because they need nothing new: "to register" in outline and sidebar, 
 - Produces: `ReviewTypeValue` with `"scoping"`; `labels_for("scoping")` with `index_models: "Concept"`, `setting_and_intended_use: "Context"`, the other four as for `other`.
 
 **Rules:**
-- Migration: `revision = "0107_review_type_scoping"` (24 characters), `down_revision` = the head of `origin/dev` that day (now `0106_protocol_drafts`): look before creating it and again before merging; if another landed, renumber file, id and tests. One statement: `ALTER TYPE public.review_type ADD VALUE IF NOT EXISTS 'scoping'`. `downgrade()` runs nothing.
+- Migration: `revision = "0108_review_type_scoping"` (24 characters), `down_revision` = the head of `origin/dev` that day (now `0107_duplicate_rules`): look before creating it and again before merging; if another landed, renumber file, id and tests. One statement: `ALTER TYPE public.review_type ADD VALUE IF NOT EXISTS 'scoping'`. `downgrade()` runs nothing.
 - Its docstring says: a value cannot be taken back; the downgrade leaves it, and rows that use it stay as they are; a later migration in the same upgrade run must not use the value (Postgres refuses it before the commit); after a project uses it, go forward instead of back to the previous API.
 - The privilege manifest is **not** regenerated: no object, signature or grant changes.
 - Prompt, exact changes in `protocol_draft.py`; the rest of the file stays:
@@ -152,8 +152,8 @@ def test_a_scoping_review_still_sends_an_outcome_that_was_written():
     # + outcomes: "- Outcome(s): O" stands between Concept and Context
 def test_scoping_is_an_accepted_review_type()          # ProjectDetails and ProtocolFieldsWrite; "mapping" is still refused
 def test_the_draft_is_told_about_scoping()             # the five sentences above; "scoping" is in the enum of output_model("idea", ...)
-async def test_0107_review_type_scoping_roundtrip():
-    # enum_range at head ends with scoping; a project row set to it; downgrade to 0106: value and row still there;
+async def test_0108_review_type_scoping_roundtrip():
+    # enum_range at head ends with scoping; a project row set to it; downgrade to 0107_duplicate_rules: value and row still there;
     # upgrade head: no error, the value is there once
 ```
 
@@ -612,7 +612,7 @@ git fetch origin dev && git ls-tree --name-only origin/dev backend/alembic/versi
 git diff --stat origin/dev...HEAD -- docs/ROADMAP.md frontend/components/layout/sidebarConfig.ts frontend/components/articles/ImportMenu.tsx
 ```
 
-  Expected: green; no baseline grew; 0107 still follows the head of `dev`; the last command prints nothing. Markdownlint and cspell run only if `npx --no-install` finds them; CI runs both.
+  Expected: green; no baseline grew; 0108 still follows the head of `dev`; the last command prints nothing. Markdownlint and cspell run only if `npx --no-install` finds them; CI runs both.
 - [ ] **Step 8: Commit** `test(protocol): frames in the browser; docs follow the review type`
 
 ---
@@ -636,6 +636,6 @@ git diff --stat origin/dev...HEAD -- docs/ROADMAP.md frontend/components/layout/
 | The check line claims nothing | Task 7 `existingReviews.test.ts` |
 | Nothing moves from under the cursor when the type changes | Task 6 `ProtocolDocument`, `ProtocolBoard` focus cases |
 | No terms yet; copy failed | Task 7 `ExistingReviews` |
-| Enum value stays after a downgrade | Task 1 `test_0107_review_type_scoping_roundtrip` |
+| Enum value stays after a downgrade | Task 1 `test_0108_review_type_scoping_roundtrip` |
 | Previous API: nothing new, drafting and saving work | Tasks 4 to 7 with `previousRead()`; Task 7 e2e 4 |
 | 360 px, 44 px, keyboard alone, dark, axe | Task 7 e2e 1, 5 and 6 |
