@@ -35,60 +35,76 @@ first decision in one click from the Screening page; a team of two finishes a
 review without a third person; every number in PRISMA and every sentence in Methods
 comes from stored rows; the two existing decisions read the same before and after.
 
-**Non-goals (this theme).** Early stopping and any "safe to stop" claim; AI at full
-text; linking several reports of one study (exists in Studies); finding PDFs;
+**Non-goals (this theme).** Early stopping and any "safe to stop" claim; linking several reports of one study (exists in Studies); finding PDFs;
 three or more votes per record; asking a second person about records already decided;
-user-set matching thresholds; merging fields
-between copies; import dialogs and search (the search session); editing criteria
+user-set thresholds for duplicates; merging fields between copies; import dialogs and search (the search session); editing criteria
 outside the protocol (the protocol session).
 
-**Anti-goals.** An AI answer that looks like a person's; an AI answer shown before
-a person's vote; a removal, mode change or AI decision that cannot be undone or
+**Anti-goals.** An AI result that looks like a person's answer; an AI result shown before
+a person's answer without the team having chosen it and the answer being marked; a number
+about the AI that claims more than was measured; a control on the reading screen that this
+record does not need; a removal, mode change or AI decision that cannot be undone or
 traced; a setting that must be filled in before work can begin.
 
 ## 2. Approaches
 
 | | What | Trade-off |
 |---|---|---|
-| A. Repair | Keep the five tabs, fix the dead ends, add modes to Settings | Cheapest, but keeps the shape people do not use |
+| A. Repair | Keep the five views, fix the dead ends, add modes to Settings | Cheapest, but keeps the shape people do not use |
 | **B. New flow on the same ledger (recommended)** | New screens, team policy, dedup and AI role; keep the append-only decision tables and the one function that derives outcomes; delete the old screens and settings | Extraction, quality, export and PRISMA keep reading the same seam; no decision is converted |
 | C. From zero | New tables and services for everything | Clean names, but every consumer moves and data is migrated for no visible gain |
 
 ## 3. What the person sees
 
-Five ideas to learn: **Include / Maybe / Exclude**, **Duplicates**, **To resolve**,
-**Who decides**, **AI check**. Everything else is behaviour without a name.
+Chosen by comparing three clickable versions with six test agents (simulated users, not
+people), then merging them into the recommended one: the calm reading and home page of A, the
+criteria rail of B, the list cut by the line of C.
 
-### 3.1 Home of Screening
+### 3.1 Header, home and Setup
 
-Pill tabs, each number is work left: **Title & abstract** `1,124 left` · **Full text**
-`58 left` · **Duplicates** `12` · **Who decides**. Under them one sentence: "One person
-decides. You see every record, likely relevant ones first. *Change*". Then the one filled
-button, **Start screening** or **Continue screening**, and the list with the filters To
-screen, To resolve, Included, Excluded, All. No set-up step stands before the button.
-Who cannot manage sees the sentence without *Change*.
+The views stay in the **app header**, where screening has them today: **Title & abstract**,
+**Full text**, **Second look** (only when it holds records), **Duplicates**, each with the
+number of records left. There is no second row of tabs. On the right: **Setup** and `?`.
 
-### 3.2 Decision screen
+The home of each phase says how many are left, has one filled button, and then quiet rows
+written as sentences that open in place: who decides, when the AI match shows, the line, key
+terms, all records, text for the Methods section. No set-up step stands before the button.
+**Setup** opens the first four of these from any screen. Who cannot manage reads them without
+the controls.
 
-One record at a time, opened by the button or a row, left with Esc or Back to the same
-place in the list. Title, authors, journal, year, source; abstract at reading size;
-criteria beside it. Words from the protocol's criteria and keywords are underlined in the
-abstract (solid for include, dotted for exclude; `H` hides them), never words taken from an
-AI answer.
+### 3.2 Reading screen, the same in both phases
 
-- **Title & abstract:** `I` Include, `M` Maybe, `E` Exclude, one key each, then the next
-  record. A digit excludes with that reason; the reason is optional.
-- **Full text:** the PDF beside criteria and reasons. `I` Include; `E`, then a digit for the
-  one main reason (required); or **Not retrieved**. No Maybe. `J` skips. Records with a PDF
-  come first; "Add PDFs (38 missing)" opens the existing batch dialog.
-- `U` takes back the newest answer and returns to it. "541 of 1,664".
-- No decision button is filled, so none is suggested. An answer that did not save stays on
+The text in one column on the left; on the right one rail, always in the same order: the
+criteria, the result of the last record, the answers. An answer loads the next record at once.
+
+- **Title & abstract:** `I` Include, `M` Maybe, `E` Exclude.
+- **Full text:** the PDF. `I` Include; `E` lists the reasons and a digit picks the one main
+  reason (required); a bare digit never excludes. Without a PDF: **Add PDF** or **Not
+  retrieved** (`N`), nothing else. One line repeats the answer of the first phase.
+- **Last record**, a reserved place in the rail: "You: Exclude. AI match 71" and, when the AI
+  sees it differently, the criterion that explains it, with **Look again** (`B`).
+- **Look again**, also any answered record: the same screen with the AI open (3.5).
+- **Second look** is the one place for everything that needs another reading, and says why:
+  "You and Ana differ", "The AI sees it differently", "Your maybe".
+- **All records:** search, one row per record with the answer and, once answered, the match.
+- **Keys** are printed only on the answers and on Enter; the rest is under `?`: `U` undo,
+  `J`/`K` move, `1`-`5` find a criterion in the text, `H` marks, `W` key terms, `L` line, Esc
+  back. `?` can turn single keys off (WCAG 2.1.4). A held key does nothing, an answer key is
+  ignored for 350 ms after a new record appears, and no answer key works while a panel, menu
+  or slider is open: in the prototypes a double press answered a record nobody had read.
+- No answer button is filled, so none is suggested. An answer that did not save stays on
   screen as "Not saved. Retry", and the queue does not run ahead of it.
-- Phone: three buttons at thumb reach (default size, 44 px target), Undo on top, criteria folded.
+- Phone: text first, answers at thumb reach, 44 px targets, criteria one tap away.
 
-**To resolve** is the one place for everything that needs another look, and each record says
-why: "You disagree", "AI would keep it", "Your maybe". It is offered when the queue ends and
-is always a filter.
+### 3.2.1 Key terms
+
+Words worth seeing, underlined in the text and grouped under their criterion, so colour is
+never the only sign. Three sources: **from the protocol** (keywords, PICO, criteria; read
+live, never copied), **yours** (select words in the text, pick the criterion), **suggested by
+AI** (on request; each with its reason and number of records, *Use* or *Dismiss*). A
+suggestion does nothing until a person uses it, and never shows on a record that is not
+answered. Terms belong to the project; showing them is personal. They change no order and no
+match, and the app claims no speed or accuracy for them.
 
 ### 3.3 Duplicates
 
@@ -108,7 +124,7 @@ One list per phase and one tick. Guidance shows only under the chosen line.
 | **One person** decides | Title/abstract: accepted by Cochrane, but finds fewer studies than two people. Full text: Cochrane asks for two people. |
 | **Two people** decide, without seeing each other's answers | What Cochrane asks for at full text. Settle differences together. |
 | **AI only** **[ask]** (title/abstract, under "More") | Not accepted for a review presented as systematic. |
-| Tick: **AI also reads every record and flags exclusions it would keep** (title/abstract) | You still read every record. The AI does not replace a second person. Say in your report that you used it. |
+| Tick: **AI also reads every record** and shows its match and the quotes (either phase) | You still read every record. The AI does not replace a second person. Say in your report that you used it. |
 
 Full text has one more line, **No full-text step**. **Default [call]:** one person in both
 phases, no AI. When two or more members can screen, the full-text line suggests "Two people"
@@ -119,8 +135,11 @@ flips it.
 stays decided. Before saving, one sentence says what moves: "312 decided records stay. 45 with
 one answer become final." No answer is ever deleted.
 
-**Two people differ.** Both see the record under To resolve with both answers. Either of them,
+**Two people differ.** Both see the record under Second look with both answers. Either of them,
 or a manager or consensus member, records what they agreed, stored with that name.
+
+**When the AI match shows [ask]:** after I answer (default) or before I answer. With two
+people it shows only after both have answered.
 
 ### 3.5 AI
 
@@ -128,14 +147,33 @@ or a manager or consensus member, records what they agreed, stored with that nam
   prumo, no key and no cost, learns from the person's own answers after 5 kept and 5
   excluded and reorders the rest every 25 answers. The open record never moves. With two
   people, each order comes from that person's answers only. Methods says the list was sorted.
-- **AI check** (the tick). Turning it on shows the number of records, the model and whose
-  key pays, and asks once; later imports are read under the same consent, up to the shown
-  limit. Nobody waits for it and nobody sees an AI answer before answering. An exclusion the
-  AI would keep goes to To resolve with the criteria and the quotes from the abstract; the
-  person's next answer is final. It also reads what was excluded before it was turned on.
-  Changed criteria, model or prompt mark its answers outdated and offer a new reading, but a
-  record already under To resolve stays there until a person answers. Records it could not
-  read are counted. At the end one line says "The AI would have missed 2 of 21 included".
+- **AI match** (the tick, one per phase). The AI reads the text against the written criteria
+  and returns, for each criterion, Met, Not met or Unclear with a literal quote, and then one
+  rating from 0 to 100 of how well the text fits. It never says include or exclude. Shown as
+  `72`, with "How well the text fits your criteria, 0 to 100. Not a probability" and its place
+  in this review, "Higher than 88% of records". Never a percentage, confidence or accuracy.
+- **Reasons.** Quotes first; a click lights the passage (page number at full text). The AI's
+  own sentence is folded, because written explanations raise agreement even when wrong. A quote
+  that is not literally in the text is dropped and the criterion becomes Unclear.
+- **Not scored** (no abstract, no PDF, unreadable, failed) is its own group, never a low match.
+- **The line** (title/abstract only). No fixed cut-off carries over between reviews, so it
+  starts as "Not known yet". A **random check**, 150 records picked at random with the AI
+  hidden until the last one, suggests the lowest match among the records the person kept: "Set
+  from the 11 records you kept among 150 picked at random. With 95% confidence, at least 76%
+  of the records you would keep are above it, so up to 24% may be below." Under 10 kept, 50
+  more are offered, and without them there is no line. A person may move it. It labels and
+  sorts; it never hides or excludes. New criteria, model or prompt reset it. At full text one
+  sentence says there is none because a person reads every paper.
+- **Seen or not seen.** Every time the server sends a match it stores who got it and when. An
+  answer given after that is marked for good, also after Undo, and the first answer is kept
+  beside a changed one. Methods counts answers before the AI, after it, and changed after it.
+- **Consent.** Turning it on shows the number of records, the model and whose key pays, and
+  asks once per phase; later imports are read under the same consent, up to the shown limit.
+  Nobody waits for it. It also reads what was answered before it was turned on.
+- **Second look.** At title/abstract it holds an exclusion when no criterion speaks against the
+  record; at full text also an inclusion when one does. The person's next answer is final.
+  Changed criteria, model or prompt mark the results outdated and offer a new reading, but a
+  record already under Second look stays there until a person answers.
 
 ### 3.6 States
 
@@ -166,7 +204,7 @@ or a manager or consensus member, records what they agreed, stored with that nam
    count and offers to mark those articles as already selected, so none leaves the scope.
 4. **Outcome of a completed set of answers.** Exclude from everybody: excluded. Include or
    Maybe from everybody: kept (with a full-text step), else included if nobody said Maybe,
-   else To resolve. Exclude against Include or Maybe: To resolve. A final answer wins.
+   else Second look. Exclude against Include or Maybe: Second look. A final answer wins.
 5. **Decided stays decided.** A record is decided when its answers satisfy any choice in force
    since its newest answer. Nothing is stamped or stored, and switching one, two, one and back
    changes no decided record.
@@ -179,11 +217,11 @@ or a manager or consensus member, records what they agreed, stored with that nam
 8. **Undo** appends `withdrawn` for the person's newest answer in that phase; the derivation
    then ignores that person for the record. With two people, the colleague's answer and the
    outcome stay hidden from the person until they answer another record or five minutes pass;
-   from then on a change goes through To resolve. A person working alone can also open any
+   from then on a change goes through Second look. A person working alone can also open any
    record and change it, until a full-text answer exists.
-9. **AI check.** To resolve holds a record when the outcome is excluded, nobody who excluded it
-   had seen the AI, and an AI answer says include or maybe. It never takes a record out of the
-   included set.
+9. **AI match.** Second look holds a record when the outcome is excluded, nobody who excluded
+   it had seen the match, and the findings hold no Not met inclusion and no Met exclusion. At
+   full text the reverse holds too. The AI never changes an outcome.
 10. **Leaving or entering the included set** by any bulk action (choice, full-text step,
     duplicate) lists the articles with extraction or quality data and asks to confirm. Data stays.
 11. **Certain duplicates** (rule set v1): same PMID; or same DOI, title similarity of at least
@@ -197,7 +235,7 @@ or a manager or consensus member, records what they agreed, stored with that nam
 12. **A rule never** touches a pair a person ruled on, a copy with an answer or extraction
     work, or a conference-like record. In a group every removed copy must match the kept one
     directly. Restore writes "different". When a person says Same and both copies were
-    answered differently, the kept copy goes to To resolve.
+    answered differently, the kept copy goes to Second look.
 13. **PRISMA and Methods** come from the rows, and every slice carries its own part: removals by
     rule and by person count as "duplicate records removed"; "excluded by automation tools"
     counts only records an AI excluded with no person's answer; Methods names records decided
@@ -211,15 +249,17 @@ Each module owns its tables; others call its functions only.
 | Module | Interface | Owns |
 |---|---|---|
 | Duplicates | `check(project, article_ids)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones) |
-| Who decides | `current`, `preview(change)`, `set(change, expected_policy_id)` | new `screening_policies` (append-only: project, phase, decides, ai_check, set_by, created_at) |
+| Who decides | `current`, `preview(change)`, `set(change, expected_policy_id)` | new `screening_policies` (append-only: project, phase, decides, ai_match, match_shows, set_by, created_at) |
 | Decisions | `decide`, `undo`, `resolve`, `articles_with_activity`; `assignment_states` stays the only derivation | `screening_assignments`, `screening_decisions` (+ `withdrawn`, reason id, protocol version), `screening_arbitrations` |
 | Order | `order_for(project, person)` | new `screening_orders` (one row per person) |
-| Screening AI | `start(consent)`, `current_answers`, `agreement` | `screening_ai_runs`, `screening_ai_suggestions` |
+| Screening AI | `start(phase, consent)`, `result_for(person, record)` (the only reader; stores the view), `differences`, `methods_counts` | `screening_ai_runs`, `screening_ai_suggestions` (+ `phase`, `match`, findings per criterion id, `input_hash` of exactly what was sent), new `screening_ai_views` |
+| Line | `start_check`, `check_state`, `suggest`, `set` | new `screening_random_checks`, `screening_lines` (append-only; tied to criteria, model and prompt version) |
+| Key terms | `terms(project)`, `add`, `suggest`, `use`, `dismiss` | new `screening_terms` (person or AI terms and dismissals; protocol terms are read, not stored) |
 | Scope (consumers) | `resolve_scope`, same signature | nothing |
 
 - **Existing settings.** The two count keys in `projects.settings.screening` become policy rows
   (1 to one person; 2 or 3 to two people; no full-text count to no full-text step) and go; the
-  AI-visibility keys go with the `ai_check` slice. Projects that never used screening get no row.
+  AI-visibility keys go with the `ai_match` slice. Projects that never used screening get no row.
 - **Contracts (agreed with the sessions, provisional).** Protocol: `protocol_facts` for criteria
   and `set_criteria`; a decision stores the reason's id, text and protocol version, and counts
   group by the text. Search: every received record becomes an article unless it is the same
@@ -227,9 +267,10 @@ Each module owns its tables; others call its functions only.
   `article_sync_events`, linked to their `search_runs`) and call `check`. They switch only
   after `check` is on `dev`; until then a file import still skips known PMIDs and DOIs, as today.
 - **No criteria yet.** One line above the button, "No criteria yet. Add them to underline words
-  and use the AI check", opens the include/exclude box (or the protocol page until
+  and get an AI match", opens the include/exclude box (or the protocol page until
   `set_criteria` exists). The server accepts seven usual full-text reasons when the protocol
-  has none. The AI check needs at least one criterion.
+  has none. The AI match needs at least one criterion. The stored `confidence` of an old AI
+  answer is not a match and is never shown as one.
 - **Security.** New tables deny all through RLS, reached only by the API. Every id is bound to
   its project in the WHERE clause. Preview counts, order, filters and AI answers obey blinding.
   Abstracts are untrusted: one record per AI call, no tools, closed output, rendered as text.
@@ -242,9 +283,8 @@ Each module owns its tables; others call its functions only.
 ## 6. AI only [ask]
 
 If the owner wants it, it is the last slice: title/abstract only, only with a full-text step
-(where people read), only with written criteria. It starts with a **check on this review**:
-records drawn at random and unsorted, answered by a person who does not see the AI, 100 and
-then 50 at a time until at least 10 are kept. Then: "You kept 11. The AI would have dropped 1.
+(where people read), only with written criteria. It uses the same
+**random check** as the line (3.5) and then says: "You kept 11. The AI would have dropped 1.
 The true miss rate could be as high as 41%." Under 10 kept it stays off. The AI may exclude only
 on an unmet criterion with a quote found in the abstract; unsure, failed or without abstract
 goes to a person. Its decisions are rows of their own, shown as "AI"; a person's answer always
@@ -253,9 +293,9 @@ wins; new criteria, model or prompt need a new check. Methods reports all of it.
 ## 7. Principle and record
 
 Constitution section IX gains a clause (2.5.0): an AI may take part in a screening
-outcome only in a role the team chose and stored; its answer is never shown as a
-person's, never before a person's vote where a person votes, is always reversible,
-and is counted apart in every report. A new ADR (next free number at merge) records
+outcome only in a role the team chose and stored; its result is never shown as a
+person's answer; it is hidden until the person answers unless the team chose otherwise, and
+then every such answer is marked; it is always reversible and counted apart in every report. A new ADR (next free number at merge) records
 the reasons and sources, and replaces the two anti-goals of the older specs. Also
 updated: `docs/ROADMAP.md`, `docs/reference/puraite-benchmark.md`, `README.md`,
 `backend/AGENTS.md` guards, and a new `docs/reference/screening-architecture.md`.
@@ -264,18 +304,21 @@ updated: `docs/ROADMAP.md`, `docs/reference/puraite-benchmark.md`, `README.md`,
 
 Each is one PR, safe in production alone, with its own PRISMA and Methods part. `|` is a wave.
 
-`dedup_engine | policy, dedup_screen | entry | title_screen | fulltext_screen, sorting | ai_check | ai_only (if approved)`
+`dedup_engine | policy, dedup_screen | entry | title_screen | key_terms, sorting | fulltext_screen | ai_match | line, ai_fulltext | ai_only (if approved)`
 
 | Slice | Delivers | Accepted when |
 |---|---|---|
 | dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win |
-| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides view | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
+| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
 | dedup_screen | Groups, Removed, Restore | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
 | entry | Trigger, backfill, automatic full text; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first |
-| title_screen | Home, decision screen, To resolve, criteria line, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue |
+| title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record |
+| key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required; seven usual reasons work without a protocol |
 | sorting | Classifier and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
-| ai_check | The tick, consent, To resolve reason, agreement line; calibration deleted; ADR, constitution, docs | No response holds an AI answer before the person's; an open record survives a criteria change (stubs only) |
+| ai_match | Match, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo keeps the mark (stubs only) |
+| line | Random check, line, list cut by it | No match, suggestion or result is served during the check; under 10 kept there is no line; a new model or criterion resets it |
+| ai_fulltext | Match and findings with pages at full text | A quote opens its passage; no PDF means not scored |
 | ai_only | Section 6 | Without a passed check nothing is decided; PRISMA splits person and automation |
 
 ## 9. Risks
@@ -284,7 +327,12 @@ Each is one PR, safe in production alone, with its own PRISMA and Methods part. 
   Restore, counts by rule. Published tools all remove some (Bateup 2026).
 - **Automatic entry changing extraction for projects that do not screen.** Rule 2, and
   a test on each consumer.
-- **Reading cost of the AI check.** Consent with the count; cancel; today's per-call limits.
+- **Reading cost of the AI.** Consent per phase with the count; cancel; today's per-call limits.
+- **The match steers later answers**, even when shown only after each one. The mark, the counts
+  in Methods and the random check with the AI hidden make it visible; they do not remove it.
+- **The rating itself is not validated on prumo's users.** One overall rating against the mean
+  of the criteria is compared on fixtures and public labelled sets before `ai_match` ships; the
+  screen claims nothing beyond this review's own random check.
 - **AI only is misread as safe.** Section 6, the label, and the Methods text.
 
 ## 10. Sources
