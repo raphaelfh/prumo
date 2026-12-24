@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.security import is_project_member
+from app.api.deps.security import is_project_member, is_project_reviewer
 from app.core.deps import CurrentUser, DbSession, SupabaseClient
 from app.core.error_handler import AppError, AuthorizationError, NotFoundError
 from app.core.factories import create_storage_adapter
@@ -85,6 +85,17 @@ async def _assert_project_member(db: AsyncSession, project_id: UUID, user_sub: s
     """
     if not await is_project_member(db, project_id, user_sub):
         raise AuthorizationError("User is not authorized for this project")
+
+
+async def _assert_project_reviewer(db: AsyncSession, project_id: UUID, user_sub: str) -> None:
+    """Authorize an action that starts an import: a member who is not a viewer.
+
+    Raises:
+        AuthorizationError: if the user is not a member, or cannot review.
+    """
+    await _assert_project_member(db, project_id, user_sub)
+    if not await is_project_reviewer(db, project_id, user_sub):
+        raise AuthorizationError("Reviewer role required")
 
 
 def _invalid_fields(error: ValidationError) -> str:
@@ -174,7 +185,7 @@ async def zotero_action(
             case ZoteroAction.SYNC_COLLECTION:
                 sync_req = SyncCollectionRequest(**body)
                 project_id = UUID(sync_req.project_id)
-                await _assert_project_member(db, project_id, user.sub)
+                await _assert_project_reviewer(db, project_id, user.sub)
                 import_service = ZoteroImportService(
                     db=db,
                     user_id=user.sub,
@@ -248,7 +259,7 @@ async def zotero_action(
                 run = await import_service.get_sync_status(UUID(retry_req.sync_run_id))
                 if not run:
                     raise NotFoundError(resource="sync_run", resource_id=retry_req.sync_run_id)
-                await _assert_project_member(db, run.project_id, user.sub)
+                await _assert_project_reviewer(db, run.project_id, user.sub)
                 retry_run = await import_service.create_sync_run(
                     project_id=run.project_id,
                     collection_key=run.source_collection_key,
