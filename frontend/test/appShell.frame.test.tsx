@@ -185,6 +185,12 @@ describe('AppShell frame', () => {
         expect(sidebarToggle()).toHaveFocus();
     });
 
+    it('leaves room for the toggle in the sidebar\'s first row', async () => {
+        const shell = await renderProjectPage();
+        const row = shell.querySelector('#sidebar .h-12');
+        expect(row).toHaveClass(...PIN_ROOM.sidebarRow.split(' '));
+    });
+
     it('leaves room for the toggle in the header only while the sidebar is collapsed', async () => {
         const user = userEvent.setup();
         await renderProjectPage();
