@@ -11,6 +11,9 @@ const LETTER: Record<SlotKey, string> = {
   setting_and_intended_use: 'S',
 };
 
+/** PCC's two names share a letter; the colour stays the slot's. */
+const PCC = new Set(['Concept', 'Context']);
+
 /** Whole class names, so Tailwind sees them. Timing and setting are not PICO: they stay grey. */
 const CHIP: Record<SlotKey, string> = {
   population: 'bg-pico-population/10 text-pico-population',
@@ -35,7 +38,7 @@ export function ElementLabel({slot, label, htmlFor}: {slot?: SlotKey; label: str
           aria-hidden="true"
           className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold', CHIP[slot])}
         >
-          {LETTER[slot]}
+          {PCC.has(label) ? 'C' : LETTER[slot]}
         </span>
       ) : (
         <span aria-hidden="true" className="size-5 shrink-0" />

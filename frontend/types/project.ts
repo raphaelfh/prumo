@@ -23,6 +23,7 @@ export const REVIEW_TYPES: Record<ReviewType, {label: string; line: keyof typeof
     diagnostic: {label: 'Diagnostic Tests', line: 'lineDiagnostic'},
     prognostic: {label: 'Prognostic Factors', line: 'linePrognostic'},
     qualitative: {label: 'Qualitative Studies', line: 'lineQualitative'},
+    scoping: {label: 'Scoping review', line: 'lineScoping'},
     other: {label: 'Other', line: 'lineOther'},
 };
 

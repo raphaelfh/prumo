@@ -2392,6 +2392,7 @@ export type Database = {
         | "prognostic"
         | "qualitative"
         | "other"
+        | "scoping"
       template_kind: "extraction" | "quality_assessment"
     }
     CompositeTypes: {
@@ -2563,6 +2564,7 @@ export const Constants = {
         "prognostic",
         "qualitative",
         "other",
+        "scoping",
       ],
       template_kind: ["extraction", "quality_assessment"],
     },

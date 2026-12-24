@@ -38,8 +38,9 @@ Eligibility criteria:
 _TASKS: dict[_Source, str] = {
     "idea": """The text is a question or an idea. Propose:
 - a review question in one sentence that names the population, what is evaluated, the comparison when there is one, and the outcome when there is one;
-- a title that says what is evaluated, in whom and, when there is one, for which outcome, and ends by naming the design ("a systematic review");
+- a title that says what is evaluated, in whom and, when there is one, for which outcome, and ends by naming the design ("a systematic review" or "a scoping review");
 - the review type, the condition, and three to eight keywords, with synonyms used in bibliographic databases;
+- for a scoping review, only the population, the concept and the context: leave the comparison, the outcomes and the timing empty unless the text names them;
 - a description for each element the question supports, and criteria only where they help to decide: at most four inclusion and four exclusion per element, often none. Leave the other lists empty;
 - when the question has outcomes, those that matter to patients or decision makers, the most important first, with how or when they are measured only when that is usual;
 - the study designs that can answer the question.
@@ -106,6 +107,7 @@ FIELD_HINTS: dict[str, str] = {
         "(models that estimate a person's risk of a present or future condition, and their "
         "performance); diagnostic (accuracy of a test); prognostic (factors linked to the "
         "course of people who already have a condition); qualitative (experiences and views); "
+        "scoping (maps what has been studied on a topic, usually before a narrower question); "
         "other (none of these, such as causes of disease or prevalence)."
     ),
     "condition_studied": "The disease, condition or problem the review is about.",
@@ -124,7 +126,8 @@ FIELD_HINTS: dict[str, str] = {
     **_element(
         "index_models",
         "what is evaluated",
-        "What is evaluated: the intervention, exposure, test, model or phenomenon",
+        "What is evaluated: the intervention, exposure, test, model or phenomenon; in a scoping "
+        "review, the concept",
     ),
     **_element(
         "comparator_models",
@@ -148,7 +151,8 @@ FIELD_HINTS: dict[str, str] = {
     **_element(
         "setting_and_intended_use",
         "the setting or intended use",
-        "Where the studies take place and, for a test or model, how it is meant to be used",
+        "Where the studies take place and, for a test or model, how it is meant to be used; in a "
+        "scoping review, the context",
     ),
     "eligibility_criteria.inclusion": _list(
         "Inclusion criteria that belong to no single element", 50, 500

@@ -106,7 +106,7 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   condition_studied: field('question', 'line', 'conditionStudiedLabel', 'conditionStudiedAsk'),
   review_rationale: field('question', 'prose', 'reviewRationaleLabel', 'reviewRationaleAsk'),
   review_keywords: field('question', 'tags', 'reviewKeywordsLabel', 'reviewKeywordsAsk'),
-  'protocol_metadata.check_similar': field('question', 'prose', 'checkSimilarLabel', 'checkSimilarAsk', rare),
+  'protocol_metadata.check_similar': field('question', 'prose', 'checkSimilarLabel', 'checkSimilarAsk'),
   'protocol_metadata.original_language_title': field(
     'question',
     'title',
@@ -310,6 +310,8 @@ export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>
   const spec = PROTOCOL_FIELDS[key];
   const own = t('protocolFields', spec.label);
   if (spec.control === 'criteria') return [ownerLabel(key, labels), own].filter(Boolean).join(': ');
+  // The one field that is no element and still takes the read's name ("Target condition").
+  if (key === 'condition_studied') return labels.condition_studied ?? own;
   return (spec.slot && labels[spec.slot]) || own;
 }
 
@@ -319,11 +321,16 @@ export const sideOf = (key: ProtocolFieldKey): 'include' | 'exclude' =>
 
 export const fieldId = (key: ProtocolFieldKey): string => `protocol-${key.replaceAll('.', '-')}`;
 
-/** The needs still open, counting what is typed and not yet saved. */
+/**
+ * The needs still open. An edited field is counted from what is typed and not yet saved; for any
+ * other the server's word stands, which content cannot tell (an unconfirmed review type).
+ */
 export function openNeeds(edits: Edits, read: ProtocolRead): ProtocolNeed[] {
   return read.needs.filter((need) => {
-    if (!isFieldKey(need.key)) return need.missing;
-    const value = need.key in edits ? (edits[need.key] as FieldValue) : readValue(read.document, need.key);
-    return contentCount(value) < need.minimum;
+    const key = need.key as ProtocolFieldKey;
+    return key in edits ? contentCount(edits[key] as FieldValue) < need.minimum : need.missing;
   });
 }
+
+/** A need of the registration, which is counted apart from what is left of the protocol. */
+export const isToRegister = (need: ProtocolNeed): boolean => need.section === 'registration';

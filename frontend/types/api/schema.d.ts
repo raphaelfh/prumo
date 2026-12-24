@@ -1471,6 +1471,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/review-type/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Protocol Review Type
+         * @description Record a review type nobody chose as chosen; nothing when it changed or was chosen.
+         */
+        post: operations["confirm_protocol_review_type_api_v1_projects__project_id__protocol_review_type_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/versions": {
         parameters: {
             query?: never;
@@ -7815,14 +7835,19 @@ export interface components {
             inclusion_criteria: number;
             /**
              * Needed Missing
-             * @description Needed protocol fields still short.
+             * @description Needed protocol fields still short, registration left out.
              */
             needed_missing: number;
             /**
              * Needed Total
-             * @description Protocol fields the project needs.
+             * @description Protocol fields the project needs, registration left out.
              */
             needed_total: number;
+            /**
+             * To Register
+             * @description Fields needed only to register the review and still short.
+             */
+            to_register: number;
         };
         /** OverviewReferences */
         OverviewReferences: {
@@ -8455,7 +8480,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             /** Study Design */
@@ -8485,7 +8510,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             study_design?: components["schemas"]["StudyDesign"] | null;
@@ -8518,7 +8543,7 @@ export interface components {
             /** Review Title */
             review_title: string | null;
             /** Review Type */
-            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy: string | null;
             /** Study Design */
@@ -9069,7 +9094,7 @@ export interface components {
              */
             review_title: string;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /**
              * Search Strategy
              * @default
@@ -9510,6 +9535,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * More Slots
+             * @description Slots that wait behind More details for this review type.
+             */
+            more_slots: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use")[];
+            /**
              * Needs
              * @description Every needed field, in document order, with whether it still falls short.
              */
@@ -9519,6 +9549,11 @@ export interface components {
              * @description The review question the AI is given, or null.
              */
             preview: string | null;
+            /**
+             * Review Type Chosen
+             * @description Somebody chose the stored review type; false also when there is none.
+             */
+            review_type_chosen: boolean;
             /**
              * Revision
              * @description The counter the AI context is checked against.
@@ -9623,6 +9658,17 @@ export interface components {
              * @description From ``protocol_metadata.search_date_from``.
              */
             start: string | null;
+        };
+        /**
+         * ProtocolTypeConfirm
+         * @description The review type the caller saw, to be recorded as chosen.
+         */
+        ProtocolTypeConfirm: {
+            /**
+             * Review Type
+             * @enum {string}
+             */
+            review_type: "interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping";
         };
         /**
          * ProtocolVersionDetail
@@ -15795,6 +15841,46 @@ export interface operations {
                 content?: never;
             };
             /** @description version out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_protocol_review_type_api_v1_projects__project_id__protocol_review_type_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolTypeConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown review type */
             422: {
                 headers: {
                     [name: string]: unknown;

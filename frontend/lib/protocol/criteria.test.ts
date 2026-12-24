@@ -2,12 +2,12 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 
-import {columnOf, CRITERIA_COLUMNS, moveCriterion, placeBack, type ColumnId, type CriterionMove} from './criteria';
+import {columnOf, CRITERIA_COLUMNS, emptyColumns, moveCriterion, placeBack, type ColumnId, type CriterionMove} from './criteria';
 import {PROTOCOL_FIELDS, PROTOCOL_KEYS, type ProtocolFieldKey} from './fields';
 
 const POP: ProtocolFieldKey = 'picots.population.inclusion';
 const OUT: ProtocolFieldKey = 'picots.outcomes.inclusion';
-const doc = (values: Record<string, string[]>) => protocolReadWith(values).document;
+const doc = (values: Record<string, string | string[]>) => protocolReadWith(values).document;
 const moved = (result: ReturnType<typeof moveCriterion>) => result as CriterionMove;
 
 describe('criteria columns', () => {
@@ -104,5 +104,21 @@ describe('columnOf', () => {
   // The general criteria have no description: an absent key must not be taken for it.
   it('never matches no key', () => {
     expect(columnOf(undefined as never)).toBeUndefined();
+  });
+});
+
+describe('emptyColumns', () => {
+  const WAITING = ['comparator_models', 'outcomes', 'timing'] as const;
+
+  it('names the slots that hold no description, include or exclude', () => {
+    expect(emptyColumns(doc({'picots.outcomes.exclusion': ['Cost']}), WAITING)).toEqual(['comparator_models', 'timing']);
+    expect(emptyColumns(doc({'picots.timing.description': 'At one year'}), WAITING)).toEqual(['comparator_models', 'outcomes']);
+    expect(emptyColumns(doc({'picots.comparator_models.inclusion': ['Placebo']}), WAITING)).toEqual(['outcomes', 'timing']);
+  });
+
+  it('counts blank text and blank rows as nothing, and asks only of the slots given', () => {
+    const values = doc({'picots.outcomes.description': '  ', 'picots.outcomes.inclusion': [' ']});
+    expect(emptyColumns(values, ['outcomes'])).toEqual(['outcomes']);
+    expect(emptyColumns(values, [])).toEqual([]);
   });
 });
