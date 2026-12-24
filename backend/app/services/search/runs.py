@@ -27,6 +27,11 @@ from app.services.search.record_ids import renamed_ids
 _REGISTERS = ("ictrp", "clinicaltrials")
 
 
+def kind_of(source: str | None) -> str:
+    """The kind of a known source."""
+    return "register" if source in _REGISTERS else "database"
+
+
 async def owned_search_run(
     db: AsyncSession, project_id: UUID, search_run_id: UUID, *, for_update: bool = False
 ) -> SearchRun:
@@ -70,13 +75,12 @@ async def search_for_import(
         return None
     if requested.id is not None:
         return await _joined(db, project_id, requested.id, requested.source)
-    register = requested.source in _REGISTERS
     search = SearchRun(
         project_id=project_id,
         created_by=user_id,
         source=requested.source,
         source_label=requested.source_label,
-        kind=requested.kind or ("register" if register else "database"),
+        kind=requested.kind or kind_of(requested.source),
         searched_on=requested.searched_on,
         query_text=requested.query_text,
         query_origin="not_recorded" if requested.query_text is None else "pasted",

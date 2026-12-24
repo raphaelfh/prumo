@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.article_import import RisImportRequest
-from app.schemas.search_run import ImportSearch
+from app.schemas.search_run import ImportSearch, SearchCorrection
 
 NEW: dict[str, Any] = {"source": "embase", "searched_on": "2026-03-01"}
 OTHER: dict[str, Any] = {**NEW, "source": "other", "source_label": "CINAHL", "kind": "database"}
@@ -109,3 +109,51 @@ def test_a_search_comes_only_with_the_file() -> None:
     assert RisImportRequest.model_validate(first).search is None
     with pytest.raises(ValidationError, match="search"):
         RisImportRequest.model_validate({**later, "search": NEW})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"source": "scopus"},
+        {"searched_on": _today_plus(1)},
+        {"query_text": "x" * 50_000},
+        {"query_text": None},
+        {"platform": "x" * 200},
+        {"limits_note": "x" * 2_000},
+        {"reported_count": 0},
+        {"reported_count": 2_147_483_647},
+        {"source_label": None, "kind": None, "platform": None, "limits_note": None},
+    ],
+)
+def test_a_correction_is_accepted(body: dict[str, Any]) -> None:
+    assert SearchCorrection.model_validate(body).model_fields_set == set(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"source": None},
+        {"source": "google"},
+        {"searched_on": None},
+        {"searched_on": _today_plus(2)},
+        {"query_text": " \n "},
+        {"query_text": "x" * 50_001},
+        {"query_text": "a\x00b"},
+        {"source_label": "  "},
+        {"source_label": "x" * 201},
+        {"source_label": "a\x00b"},
+        {"kind": "website"},
+        {"platform": " "},
+        {"platform": "x" * 201},
+        {"platform": "a\x00b"},
+        {"limits_note": ""},
+        {"limits_note": "x" * 2_001},
+        {"limits_note": "a\x00b"},
+        {"reported_count": -1},
+        {"reported_count": 2_147_483_648},
+    ],
+)
+def test_a_correction_is_refused(body: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SearchCorrection.model_validate(body)
