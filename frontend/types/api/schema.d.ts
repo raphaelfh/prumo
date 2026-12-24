@@ -805,6 +805,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/import/ris/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ris File Seen
+         * @description When the project last imported this file to the end, and the search it would join.
+         */
+        get: operations["ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/articles/match-files": {
         parameters: {
             query?: never;
@@ -4244,6 +4264,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[RisFileSeen] */
+        ApiResponse_RisFileSeen_: {
+            /** @description Response data */
+            data?: components["schemas"]["RisFileSeen"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[RisImportResult] */
         ApiResponse_RisImportResult_: {
             /** @description Response data */
@@ -6983,6 +7020,39 @@ export interface components {
             unchanged: number;
             /** Updated */
             updated: number;
+        };
+        /**
+         * ImportSearch
+         * @description The search whose records are imported: a new one, or by ``id`` one the project has.
+         */
+        ImportSearch: {
+            /**
+             * Id
+             * @description Join this search. Only ``source`` may come with it, to check that it is the one meant.
+             */
+            id?: string | null;
+            /**
+             * Kind
+             * @description Only and always with ``other``.
+             */
+            kind?: ("database" | "register") | null;
+            /** Query Text */
+            query_text?: string | null;
+            /**
+             * Searched On
+             * @description Required without ``id``; at most tomorrow in UTC.
+             */
+            searched_on?: string | null;
+            /**
+             * Source
+             * @description Required without ``id``.
+             */
+            source?: ("pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other") | null;
+            /**
+             * Source Label
+             * @description The source's name; only and always with ``other``.
+             */
+            source_label?: string | null;
         };
         /**
          * InstanceIdentityUpdateRequest
@@ -10035,6 +10105,18 @@ export interface components {
             volume?: string | null;
         };
         /**
+         * RisFileSeen
+         * @description The last finished import of a file in the project; all null when there is none.
+         */
+        RisFileSeen: {
+            /** File Name */
+            file_name: string | null;
+            /** Imported At */
+            imported_at: string | null;
+            /** @description The search a new import of the file would join; null when it would join none. */
+            search: components["schemas"]["SearchRunRef"] | null;
+        };
+        /**
          * RisImportFailure
          * @description A record that was not imported.
          */
@@ -10097,6 +10179,8 @@ export interface components {
             first_index: number;
             /** Records */
             records: components["schemas"]["RisArticleRecord"][];
+            /** @description The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one. */
+            search?: components["schemas"]["ImportSearch"] | null;
             /** Sync Run Id */
             sync_run_id?: string | null;
         };
@@ -10109,6 +10193,8 @@ export interface components {
             created: number;
             /** Failed */
             failed: components["schemas"]["RisImportFailure"][];
+            /** @description The search the import belongs to; not always the one it named. */
+            search?: components["schemas"]["SearchRunRef"] | null;
             /** Skipped */
             skipped: number;
             /**
@@ -11030,6 +11116,29 @@ export interface components {
             reviewer_count: number;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
+        };
+        /**
+         * SearchRunRef
+         * @description The search an import belongs to.
+         */
+        SearchRunRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
         };
         /**
          * SectionCreateRequest
@@ -14026,7 +14135,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a member of the project, or no such project, or no such RIS run of the caller in it */
+            /** @description Not a member of the project, or no such project, or no such RIS run of the caller or search in it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14040,7 +14149,53 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field */
+            /** @description Empty batch, more than 500 records, a batch past the end of the file, an unknown or invalid field, or a search that is withdrawn, was run in prumo or is of another source */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get: {
+        parameters: {
+            query: {
+                /** @description Hash of the file's bytes. */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RisFileSeen_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hash is not 64 lower-case hexadecimal digits */
             422: {
                 headers: {
                     [name: string]: unknown;

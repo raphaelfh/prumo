@@ -19,20 +19,26 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from hashlib import sha256
 from itertools import chain, count
 from urllib.parse import unquote
 from uuid import UUID
 
 from app.repositories.article_repository import StoredArticle
-from app.repositories.record_id_repository import FINGERPRINT, MAX_HOLDERS, HeldId, nth_id
+from app.repositories.record_id_repository import (
+    FINGERPRINT,
+    MAX_HOLDERS,
+    WEAK,
+    HeldId,
+    StrongId,
+    nth_id,
+)
 from app.schemas.article_import import RisArticleRecord
 from app.services.article_source_normalization import normalize_doi, normalize_url
 from app.services.duplicate_candidates import normalize_title
 
 _MAX_LENGTH = 200
-_WEAK = (FINGERPRINT, "zotero:")
 _HOST = re.compile(r"^(?:https?://)?(?:[^/?#@]*@)?([^/?#:]+)", re.IGNORECASE)
 
 InRun = tuple[str, UUID | None, int]  # an id of the run, its article, its position in the file
@@ -125,7 +131,7 @@ def record_id(record: RisArticleRecord, source: str) -> str:
         if (
             0 < len(escaped) <= _MAX_LENGTH
             and "\x00" not in escaped
-            and not escaped.startswith(_WEAK)
+            and not escaped.startswith(WEAK)
         ):
             return escaped
     return _fingerprint(record)
@@ -160,6 +166,40 @@ def _fingerprints(in_run: Iterable[InRun]) -> defaultdict[str, dict[int, str]]:
         if held_id.startswith(FINGERPRINT):
             found[_family(held_id)][position] = held_id
     return found
+
+
+def _own_or_free(
+    holders: Collection[tuple[str, UUID]], article_id: UUID, ids: Iterable[str]
+) -> str:
+    """The id the article has already, else the first of ``ids`` that nobody holds."""
+    own = next((held_id for held_id, holder in holders if holder == article_id), None)
+    if own is not None:
+        return own
+    taken = {held_id for held_id, _ in holders}
+    return next(one for one in ids if one not in taken)
+
+
+def renamed_ids(held: Sequence[StrongId]) -> dict[UUID, str]:
+    """The new id of each event that changes when its run gets another source.
+
+    ``held`` is oldest first. There is no row here to make the fingerprint of a tenth
+    holder from, so its suffixes go on past ``MAX_HOLDERS``.
+    """
+    holders: defaultdict[str, list[tuple[str, UUID]]] = defaultdict(list)
+    for one in held:
+        if not one.to_rename:
+            holders[_family(one.record_id)].append((one.record_id, one.article_id))
+    changed: dict[UUID, str] = {}
+    for one in held:
+        if not one.to_rename:
+            continue
+        family = _family(one.record_id)
+        free = (nth_id(family, n) for n in count(1))
+        new_id = _own_or_free(holders[family], one.article_id, free)
+        holders[family].append((new_id, one.article_id))
+        if new_id != one.record_id:
+            changed[one.event_id] = new_id
+    return changed
 
 
 def ids_to_look_up(
@@ -284,13 +324,11 @@ class SeenRecords:
     def _strong_id(self, record: RisArticleRecord, base: str, article_id: UUID) -> str:
         """The id the article has already, else the first free one."""
         holders = self._holders(record, base)
-        for held in holders:
-            if held.article_id == article_id:
-                return held.record_id
-        taken = {held.record_id for held in holders}
         strong, overflow = id_bases(record, base)
         free = chain(
             (nth_id(strong, n) for n in range(1, MAX_HOLDERS + 1)),
             (nth_id(overflow, n) for n in count(1)),
         )
-        return next(one for one in free if one not in taken)
+        return _own_or_free(
+            [(held.record_id, held.article_id) for held in holders], article_id, free
+        )

@@ -8,9 +8,15 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.repositories.article_repository import StoredArticle
-from app.repositories.record_id_repository import HeldId
+from app.repositories.record_id_repository import HeldId, StrongId
 from app.schemas.article_import import RisArticleRecord
-from app.services.search.record_ids import SeenRecords, ids_to_look_up, record_id, title_key
+from app.services.search.record_ids import (
+    SeenRecords,
+    ids_to_look_up,
+    record_id,
+    renamed_ids,
+    title_key,
+)
 
 Tags = dict[str, list[str]]
 
@@ -289,3 +295,36 @@ def test_a_new_article_is_held_with_the_rows_identity() -> None:
 
     assert seen.find(1, _record("A study", pmid="6"), "L1") is None
     assert seen.find(1, _record("Other", pmid="5"), "L1") == ARTICLE
+
+
+def _strong(record_id: str, article_id: UUID, *, to_rename: bool = True) -> StrongId:
+    return StrongId(uuid4(), record_id, article_id, to_rename)
+
+
+def test_renamed_ids() -> None:
+    here, other, third = uuid4(), uuid4(), uuid4()
+    taken = _strong("L1", other, to_rename=False)
+    own = _strong("L2#3", here, to_rename=False)
+    first, repeat = _strong("L1", here), _strong("L1", here)
+    known = _strong("L2", here)
+    freed, kept = _strong("L3#2", here), _strong("L4", third)
+
+    changed = renamed_ids([first, repeat, known, freed, kept, taken, own])
+
+    # A later holder counts too, and an id of the target source is never the one to change.
+    assert changed == {
+        first.event_id: "L1#2",
+        repeat.event_id: "L1#2",
+        known.event_id: "L2#3",
+        freed.event_id: "L3",
+    }
+
+
+def test_renaming_goes_on_after_the_ninth_holder() -> None:
+    held = [_strong(one.record_id, one.article_id, to_rename=False) for one in _nine_holders()]
+    tenth, eleventh = _strong("L1", uuid4()), _strong("L1#2", uuid4())
+
+    assert renamed_ids([*held, tenth, eleventh]) == {
+        tenth.event_id: "L1#10",
+        eleventh.event_id: "L1#11",
+    }

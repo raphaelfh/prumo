@@ -59,9 +59,10 @@ def _body(*records: dict[str, object], **extra: object) -> dict[str, object]:
 
 
 def _result(response: Response) -> dict[str, object]:
-    """The answer without the run id, which is new on every import."""
+    """The answer without the run id, which is new on every import; no body here names a search."""
     data = response.json()["data"]
-    return {key: value for key, value in data.items() if key != "sync_run_id"}
+    assert data["search"] is None
+    return {key: value for key, value in data.items() if key not in ("sync_run_id", "search")}
 
 
 async def _ris_count(db: AsyncSession, project_id: UUID = SEED.primary_project) -> int:
@@ -277,7 +278,7 @@ async def test_the_first_batch_answers_its_run(client_as_manager: AsyncClient) -
     )
 
     data = response.json()["data"]
-    assert set(data) == {"sync_run_id", "created", "skipped", "failed"}
+    assert set(data) == {"sync_run_id", "created", "skipped", "failed", "search"}
     assert UUID(data["sync_run_id"])
 
 

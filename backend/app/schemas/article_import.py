@@ -6,7 +6,6 @@ from uuid import UUID
 from pydantic import (
     BaseModel,
     BeforeValidator,
-    ConfigDict,
     Field,
     PrivateAttr,
     StringConstraints,
@@ -15,6 +14,9 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticKnownError
+
+from app.schemas.common import KnownKeysOnly
+from app.schemas.search_run import ImportSearch, SearchRunRef
 
 MAX_RIS_RECORDS = 500  # per request
 MAX_RIS_FILE_RECORDS = 25_000
@@ -50,18 +52,7 @@ def _at_most_max_tags(value: Any) -> Any:
     return value
 
 
-class _KnownKeysOnly(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_more_keys_than_fields(cls, data: Any) -> Any:
-        if isinstance(data, dict) and len(data) > len(cls.model_fields):
-            raise ValueError("More fields than this object has")
-        return data
-
-
-class RisArticleRecord(_KnownKeysOnly):
+class RisArticleRecord(KnownKeysOnly):
     """One parsed RIS reference. The server adds the project, the provenance and the identity key."""
 
     title: str = Field(max_length=5_000)
@@ -120,7 +111,7 @@ class RisArticleRecord(_KnownKeysOnly):
         return self._over_cap
 
 
-class RisImportFile(_KnownKeysOnly):
+class RisImportFile(KnownKeysOnly):
     """The file a run imports, sent with its first batch."""
 
     name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")
@@ -133,7 +124,7 @@ class RisImportFile(_KnownKeysOnly):
     )
 
 
-class RisImportRequest(_KnownKeysOnly):
+class RisImportRequest(KnownKeysOnly):
     """One batch of a file: the first one names the ``file``, the others the ``sync_run_id``."""
 
     records: list[RisArticleRecord] = Field(
@@ -144,11 +135,17 @@ class RisImportRequest(_KnownKeysOnly):
     )
     sync_run_id: UUID | None = None
     file: RisImportFile | None = None
+    search: ImportSearch | None = Field(
+        default=None,
+        description="The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one.",
+    )
 
     @model_validator(mode="after")
     def _first_batch_or_later_one(self) -> Self:
         if (self.sync_run_id is None) == (self.file is None):
             raise ValueError("Send exactly one of sync_run_id and file")
+        if self.search is not None and self.file is None:
+            raise ValueError("The search is sent with the file")
         if self.file is not None:
             if self.first_index != 0:
                 raise ValueError("The batch that names the file starts at first_index 0")
@@ -177,3 +174,6 @@ class RisImportResult(BaseModel):
     created: int
     skipped: int
     failed: list[RisImportFailure]
+    search: SearchRunRef | None = Field(
+        default=None, description="The search the import belongs to; not always the one it named."
+    )

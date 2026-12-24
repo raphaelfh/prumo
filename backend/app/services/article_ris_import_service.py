@@ -18,7 +18,7 @@ reported per row.
 
 A record the project already has is skipped and the stored row is left as it is.
 The first of these that answers decides: its position in an earlier import of the
-same file, its record id (``SeenRecords``), then PMID, DOI or landing URL
+same file, its record id in the search's source (``SeenRecords``), then PMID, DOI or landing URL
 (``IdentityIndex``, the order of the PubMed lookup). Each event keeps the record's
 id; one the run already has for that article is ``duplicate_in_request``.
 """
@@ -38,6 +38,7 @@ from app.core.error_handler import NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
+from app.models.search_run import SearchRun
 from app.repositories.article_repository import (
     ArticleRepository,
     ArticleSyncEventRepository,
@@ -54,6 +55,7 @@ from app.schemas.article_import import (
     RisImportRequest,
     RisImportResult,
 )
+from app.schemas.search_run import SearchRunRef
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import http_url
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
@@ -65,6 +67,7 @@ from app.services.search.record_ids import (
     record_id,
     title_key,
 )
+from app.services.search.runs import owned_search_run, search_for_file
 
 logger = get_logger(__name__)
 
@@ -175,7 +178,9 @@ def _fill_file_columns(run: ArticleSyncRun) -> None:
         run.file_name, run.file_sha256 = file.get("name"), file["sha256"]
 
 
-def _result(sync_run_id: UUID, events: dict[int, ArticleSyncEvent]) -> RisImportResult:
+def _result(
+    sync_run_id: UUID, events: dict[int, ArticleSyncEvent], search: SearchRun | None
+) -> RisImportResult:
     statuses = [event.status for event in events.values()]
     return RisImportResult(
         sync_run_id=sync_run_id,
@@ -193,6 +198,9 @@ def _result(sync_run_id: UUID, events: dict[int, ArticleSyncEvent]) -> RisImport
             for position, event in sorted(events.items())
             if event.status == "failed"
         ],
+        search=None
+        if search is None
+        else SearchRunRef.model_validate(search, from_attributes=True),
     )
 
 
@@ -214,13 +222,18 @@ class ArticleRisImportService:
         if last >= run.total_received:
             raise ValidationError("The batch goes past the end of the file", field="first_index")
 
+        search = await self._search_of(run, requester_id, body)
+        source, label = _SOURCE, ""
+        if search is not None:
+            source, label = search.source, search.source_label or ""
+
         events = await self._events.events_by_position(run.id, first=first, last=last)
         pending = [
-            _Row(position, record, record_id(record, _SOURCE))
+            _Row(position, record, record_id(record, source))
             for position, record in enumerate(body.records, start=first)
             if not _is_written(events.get(position))
         ]
-        outcomes = await self._write(run, pending)
+        outcomes = await self._write(run, pending, source, label)
         new: list[ArticleSyncEvent] = []
         for row, outcome in zip(pending, outcomes, strict=True):
             event = events.get(row.position)
@@ -242,7 +255,7 @@ class ArticleRisImportService:
             },
             "completed" if sum(counts.values()) >= run.total_received else "running",
         )
-        result = _result(run.id, events)
+        result = _result(run.id, events, search)
         await self.db.commit()
         return result
 
@@ -289,11 +302,29 @@ class ArticleRisImportService:
             failure_summary={"file": file.model_dump(mode="json", include={"import_id"})},
         )
 
-    async def _write(self, run: ArticleSyncRun, rows: Sequence[_Row]) -> list[RowOutcome]:
+    async def _search_of(
+        self, run: ArticleSyncRun, requester_id: UUID, body: RisImportRequest
+    ) -> SearchRun | None:
+        """The run's search. Only the batch that names the file can give it one."""
+        if body.file is not None:
+            return await search_for_file(
+                self.db,
+                project_id=run.project_id,
+                user_id=requester_id,
+                run=run,
+                requested=body.search,
+            )
+        if run.search_run_id is None:
+            return None
+        return await owned_search_run(self.db, run.project_id, run.search_run_id)
+
+    async def _write(
+        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
+    ) -> list[RowOutcome]:
         """One outcome per row; the new articles are flushed, not committed."""
         if not rows:
             return []
-        known = await self._known(run, rows)
+        known = await self._known(run, rows, source, label)
         outcomes: list[RowOutcome] = []
         new: list[Article] = []
         for row in rows:
@@ -310,15 +341,15 @@ class ArticleRisImportService:
             logger.warning(
                 "ris_import_batch_retried", project_id=str(run.project_id), exc_info=True
             )
-            return await self._write_row_by_row(run, rows)
+            return await self._write_row_by_row(run, rows, source, label)
         return outcomes
 
     async def _write_row_by_row(
-        self, run: ArticleSyncRun, rows: Sequence[_Row]
+        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
     ) -> list[RowOutcome]:
         """A row is recorded only once its article is stored, so a repeat of a refused
         row is not matched to an article that does not exist, nor kept from its id."""
-        known = await self._known(run, rows)
+        known = await self._known(run, rows, source, label)
         outcomes: list[RowOutcome] = []
         for row in rows:
             outcome, article = _decide(run.project_id, row, known)
@@ -335,7 +366,9 @@ class ArticleRisImportService:
             outcomes.append(outcome)
         return outcomes
 
-    async def _known(self, run: ArticleSyncRun, rows: Sequence[_Row]) -> _Known:
+    async def _known(
+        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
+    ) -> _Known:
         """Four reads, whatever the size of the batch."""
         by_position: dict[int, StoredArticle] = {}
         if run.file_sha256 is not None:
@@ -352,8 +385,8 @@ class ArticleRisImportService:
         )
         held = await self._record_ids.held(
             project_id=run.project_id,
-            source=_SOURCE,
-            label="",
+            source=source,
+            label=label,
             bases=ids_to_look_up([(row.position, row.record, row.base) for row in rows], in_run),
         )
         keys = [identity(row.record) for row in rows if not _has_nul(row.record)]

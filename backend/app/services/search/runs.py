@@ -1,0 +1,213 @@
+"""The search an import belongs to: named by the user, or the one its file already has.
+
+One file has one source. An import of a file that the project already has under a live
+search joins that search, whatever source it names; one that names the first search of a
+file gives it to the file's earlier runs too. A withdrawn search is never joined.
+
+Callers hold the project's import lock (``PUBMED_IMPORT_LOCK``) and their run's row lock;
+the search row is locked last. Nothing here commits.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.error_handler import NotFoundError, ValidationError
+from app.models.article_author import ArticleSyncRun
+from app.models.search_run import SearchRun
+from app.repositories.article_repository import RUN_FILE_NAME, RUN_FILE_SHA256
+from app.repositories.record_id_repository import RecordIdRepository
+from app.schemas.search_run import ImportSearch, RisFileSeen, SearchRunRef
+from app.services.search.record_ids import renamed_ids
+
+_REGISTERS = ("ictrp", "clinicaltrials")
+
+
+async def owned_search_run(
+    db: AsyncSession, project_id: UUID, search_run_id: UUID, *, for_update: bool = False
+) -> SearchRun:
+    """The search run, only when it belongs to ``project_id``; the one guard of that pair.
+
+    Missing and foreign ones raise the same ``NotFoundError``. ``for_update`` locks the row
+    and refreshes any stale copy.
+    """
+    query = select(SearchRun).where(
+        SearchRun.id == search_run_id, SearchRun.project_id == project_id
+    )
+    if for_update:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    search = (await db.execute(query)).scalar_one_or_none()
+    if search is None:
+        raise NotFoundError(resource="search_run")
+    return search
+
+
+async def _joined(
+    db: AsyncSession, project_id: UUID, search_id: UUID, source: str | None
+) -> SearchRun:
+    """The search an import asks to join, locked; refused when it cannot take records."""
+    search = await owned_search_run(db, project_id, search_id, for_update=True)
+    if search.withdrawn_at is not None:
+        raise ValidationError("This search was withdrawn", field="search.id")
+    if search.query_origin == "run_here":
+        raise ValidationError(
+            "This search was run in prumo and takes no other records", field="search.id"
+        )
+    if source is not None and source != search.source:
+        raise ValidationError("This search is of another source", field="search.source")
+    return search
+
+
+async def search_for_import(
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, requested: ImportSearch | None
+) -> SearchRun | None:
+    """The search the import names: the one it joins, a new row, or none."""
+    if requested is None:
+        return None
+    if requested.id is not None:
+        return await _joined(db, project_id, requested.id, requested.source)
+    register = requested.source in _REGISTERS
+    search = SearchRun(
+        project_id=project_id,
+        created_by=user_id,
+        source=requested.source,
+        source_label=requested.source_label,
+        kind=requested.kind or ("register" if register else "database"),
+        searched_on=requested.searched_on,
+        query_text=requested.query_text,
+        query_origin="not_recorded" if requested.query_text is None else "pasted",
+    )
+    db.add(search)
+    await db.flush()
+    return search
+
+
+async def _search_of_file(
+    db: AsyncSession, project_id: UUID, sha256: str, *, for_update: bool = False
+) -> SearchRun | None:
+    """The live search a run of this file has, the oldest run's first."""
+    query = (
+        select(SearchRun)
+        .join(ArticleSyncRun, ArticleSyncRun.search_run_id == SearchRun.id)
+        .where(
+            ArticleSyncRun.project_id == project_id,
+            RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+            SearchRun.withdrawn_at.is_(None),
+        )
+        .order_by(ArticleSyncRun.created_at, ArticleSyncRun.id)
+        .limit(1)
+    )
+    if for_update:
+        query = query.with_for_update(of=SearchRun).execution_options(populate_existing=True)
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def search_for_file(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    user_id: UUID,
+    run: ArticleSyncRun,
+    requested: ImportSearch | None,
+) -> SearchRun | None:
+    """The search of the file ``run`` imports, given to every run of the file without one.
+
+    The run's own; else the live one of an earlier run of the file, whatever ``requested``
+    names; else the requested one. An ``id`` is checked even when it is not used, except the
+    run's own: the first batch sent again must be answered after a withdrawal too.
+    """
+    asked = None
+    if requested is not None and requested.id not in (None, run.search_run_id):
+        asked = await search_for_import(
+            db, project_id=project_id, user_id=user_id, requested=requested
+        )
+    if run.search_run_id is not None:
+        return await owned_search_run(db, project_id, run.search_run_id)
+    sha256 = run.file_sha256
+    if sha256 is None:
+        raise ValueError("The run of a file has its hash")
+    search = await _search_of_file(db, project_id, sha256, for_update=True) or asked
+    if search is None:
+        search = await search_for_import(
+            db, project_id=project_id, user_id=user_id, requested=requested
+        )
+    if search is None:
+        return None
+
+    earlier = await db.scalars(
+        update(ArticleSyncRun)
+        .where(
+            ArticleSyncRun.project_id == project_id,
+            ArticleSyncRun.id != run.id,
+            RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+            ArticleSyncRun.search_run_id.is_(None),
+        )
+        .values(search_run_id=search.id, file_name=RUN_FILE_NAME, file_sha256=RUN_FILE_SHA256)
+        .returning(ArticleSyncRun.id)
+        .execution_options(synchronize_session=False)
+    )
+    run_ids = list(earlier)
+    if run.persisted + run.skipped + run.failed:
+        run_ids.append(run.id)
+    run.search_run_id = search.id
+    # The batch's reads must see it: the app's sessions do not autoflush.
+    await db.flush()
+    await relabel_runs(
+        db,
+        project_id=project_id,
+        run_ids=run_ids,
+        source=search.source,
+        label=search.source_label,
+    )
+    return search
+
+
+async def relabel_runs(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    run_ids: Sequence[UUID],
+    source: str,
+    label: str | None,
+) -> None:
+    """Give the runs' strong ids the suffixes they need in the source the runs now have.
+
+    An event without an id stays without one: the file's new run carries it.
+    """
+    if not run_ids:
+        return
+    record_ids = RecordIdRepository(db)
+    held = await record_ids.strong_ids(
+        project_id=project_id, run_ids=run_ids, source=source, label=label or ""
+    )
+    await record_ids.rename(renamed_ids(held))
+
+
+async def seen_file(db: AsyncSession, *, project_id: UUID, sha256: str) -> RisFileSeen:
+    """When this file was last imported to the end, and the search importing it again joins."""
+    row = (
+        await db.execute(
+            select(ArticleSyncRun.completed_at, RUN_FILE_NAME)
+            .where(
+                ArticleSyncRun.project_id == project_id,
+                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+                ArticleSyncRun.status == "completed",
+            )
+            .order_by(ArticleSyncRun.completed_at.desc(), ArticleSyncRun.id)
+            .limit(1)
+        )
+    ).one_or_none()
+    if row is None:
+        return RisFileSeen(imported_at=None, file_name=None, search=None)
+    search = await _search_of_file(db, project_id, sha256)
+    return RisFileSeen(
+        imported_at=row[0],
+        file_name=row[1],
+        search=None
+        if search is None
+        else SearchRunRef.model_validate(search, from_attributes=True),
+    )

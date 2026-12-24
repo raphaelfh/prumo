@@ -10,18 +10,23 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
 from app.models.article import Article, ArticleFile
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
+from app.models.search_run import SearchRun
 from app.repositories.base import BaseRepository
 
 # The ONE expression for a run's file hash: a run the old code opened has it only in the
 # JSON. Nothing compares ``file_sha256`` alone.
 RUN_FILE_SHA256 = func.coalesce(
     ArticleSyncRun.file_sha256, ArticleSyncRun.failure_summary["file"]["sha256"].astext
+)
+#: The same for the file's name.
+RUN_FILE_NAME = func.coalesce(
+    ArticleSyncRun.file_name, ArticleSyncRun.failure_summary["file"]["name"].astext
 )
 
 
@@ -428,21 +433,24 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         """The id of the requester's run a file's first batch goes on in, if any.
 
         Always one of the same bytes and size: the run of this ``import_id``
-        whatever its status, else the newest unfinished one. A candidate only: the caller
-        joins it through ``run_in_project``.
+        whatever its status and also when its search was withdrawn, else the newest unfinished
+        one with no search or a live one: a new import never goes on in a run of a withdrawn
+        search. Later batches name their run and do not pass here. A candidate only: the
+        caller joins it through ``run_in_project``.
         """
         file = ArticleSyncRun.failure_summary["file"]
         same_import = file["import_id"].astext == str(import_id)
         unfinished = ArticleSyncRun.status.in_(("pending", "running"))
         result = await self.db.execute(
             select(ArticleSyncRun.id)
+            .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
             .where(
                 ArticleSyncRun.project_id == project_id,
                 ArticleSyncRun.requested_by_user_id == requested_by,
                 ArticleSyncRun.source == source,
                 RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
                 ArticleSyncRun.total_received == total,
-                or_(same_import, unfinished),
+                or_(same_import, and_(unfinished, SearchRun.withdrawn_at.is_(None))),
             )
             .order_by(case((same_import, 0), else_=1), ArticleSyncRun.created_at.desc())
             .limit(1)

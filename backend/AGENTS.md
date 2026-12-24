@@ -135,7 +135,9 @@ guard that drifted or was never made.
   `protocol_version_service.owned_protocol_version` (a protocol version, by
   number, in its project; missing or foreign raise `NotFoundError`, answered 404),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
-  owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
+  owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
+  writers; missing or foreign raise `NotFoundError`, answered 404)
+  and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a

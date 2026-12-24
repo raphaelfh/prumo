@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article_author import ArticleSyncEvent
@@ -15,10 +15,12 @@ from app.schemas.article_import import (
     RisImportRequest,
     RisImportResult,
 )
+from app.schemas.search_run import ImportSearch
 from app.services.article_ris_import_service import ArticleRisImportService
 from tests.integration.conftest import SEED
 
 SHA = "a" * 64
+OTHER_SHA = "b" * 64
 
 Factory = async_sessionmaker[AsyncSession]
 
@@ -38,6 +40,7 @@ def ris_batch(
     total: int | None = None,
     import_id: UUID | None = None,
     sha: str = SHA,
+    search: ImportSearch | None = None,
 ) -> RisImportRequest:
     """The first batch of a file, or with ``run_id`` a later one."""
     file = None
@@ -48,7 +51,9 @@ def ris_batch(
             total_records=total or len(records),
             import_id=import_id or uuid4(),
         )
-    return RisImportRequest(records=records, first_index=first, sync_run_id=run_id, file=file)
+    return RisImportRequest(
+        records=records, first_index=first, sync_run_id=run_id, file=file, search=search
+    )
 
 
 async def send_batch(
@@ -73,3 +78,66 @@ async def ris_events(factory: Factory, project_id: UUID) -> list[ArticleSyncEven
     async with factory() as session:
         query = select(ArticleSyncEvent).where(ArticleSyncEvent.project_id == project_id)
         return list((await session.execute(query)).scalars())
+
+
+def embase_record(number: str, title: str = "An Embase study", **fields: Any) -> RisArticleRecord:
+    tags = {"UR": ["https://www.embase.com/record"], "U2": [number]}
+    return ris_record(title, tags=tags, **fields)
+
+
+def lilacs_record(number: str, title: str) -> RisArticleRecord:
+    return ris_record(title, tags={"DP": ["http://bvsalud.org"], "ID": [number]})
+
+
+async def import_file(
+    factory: Factory,
+    project_id: UUID,
+    records: list[RisArticleRecord],
+    *,
+    sha: str = SHA,
+    total: int | None = None,
+    size: int = 500,
+    import_id: UUID | None = None,
+    search: ImportSearch | None = None,
+) -> list[RisImportResult]:
+    """A whole file, under a new import unless named, in batches of ``size``: one answer per batch."""
+    body = ris_batch(
+        records[:size],
+        total=total or len(records),
+        sha=sha,
+        import_id=import_id,
+        search=search,
+    )
+    answers = [await send_batch(factory, project_id, body)]
+    for first in range(size, len(records), size):
+        later = ris_batch(records[first : first + size], first=first, run_id=answers[0].sync_run_id)
+        answers.append(await send_batch(factory, project_id, later))
+    return answers
+
+
+async def record_ids_of(factory: Factory, project_id: UUID, run_id: UUID) -> list[str | None]:
+    """The run's record ids in the order of the file."""
+    events = [e for e in await ris_events(factory, project_id) if e.sync_run_id == run_id]
+    return [
+        e.source_record_id
+        for e in sorted(events, key=lambda e: (e.event_payload or {})["position"])
+    ]
+
+
+async def run_sql(factory: Factory, *statements: Any) -> None:
+    async with factory() as session:
+        for statement in statements:
+            await session.execute(statement)
+        await session.commit()
+
+
+def forget_ids(project_id: UUID) -> Any:
+    """The events as slice `ris` wrote them: no record id, no title key."""
+    return (
+        update(ArticleSyncEvent)
+        .where(ArticleSyncEvent.project_id == project_id)
+        .values(
+            source_record_id=None,
+            event_payload=ArticleSyncEvent.event_payload.op("-")("title_key"),
+        )
+    )

@@ -7,11 +7,24 @@ withdrawn search are read like any other: its records are still in the project.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import ARRAY, Text, any_, func, literal, select
+from sqlalchemy import (
+    ARRAY,
+    ColumnElement,
+    Text,
+    any_,
+    column,
+    func,
+    literal,
+    not_,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import CollectionAggregate
 
@@ -22,10 +35,13 @@ from app.repositories.article_repository import RUN_FILE_SHA256, StoredArticle, 
 
 #: Starts an id made here from the row's own text, where the source gave none.
 FINGERPRINT = "fp:"
+#: How a weak id starts; every other one is strong, the source's own.
+WEAK = (FINGERPRINT, "zotero:")
 #: One id of a source names at most this many articles of a project: ``id``, ``id#2`` ...
 MAX_HOLDERS = 9
 
 _POSITION = ArticleSyncEvent.event_payload["position"].as_integer()
+_FAMILY = func.split_part(ArticleSyncEvent.source_record_id, "#", 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +56,16 @@ class HeldId:
     doi: str | None  # as ``doi_match_key`` gives it
 
 
+@dataclass(frozen=True, slots=True)
+class StrongId:
+    """A strong id an event gives to an article of the project."""
+
+    event_id: UUID
+    record_id: str
+    article_id: UUID
+    to_rename: bool  # it is in one of the runs that change source
+
+
 def nth_id(base: str, n: int) -> str:
     """The id of the ``n``-th holder of ``base``."""
     return base if n == 1 else f"{base}#{n}"
@@ -52,6 +78,13 @@ def _any_of(values: Collection[str]) -> CollectionAggregate[bool]:
     and scans the events instead of using their index.
     """
     return any_(select(func.unnest(literal(list(values), ARRAY(Text)))).scalar_subquery())
+
+
+def _of_source(source: str, label: str) -> ColumnElement[bool]:
+    """Runs of the source: their search's, or the import channel of one without a search."""
+    return (func.coalesce(SearchRun.source, ArticleSyncRun.source) == source) & (
+        func.coalesce(func.lower(SearchRun.source_label), "") == func.lower(label)
+    )
 
 
 class RecordIdRepository:
@@ -97,7 +130,7 @@ class RecordIdRepository:
     ) -> list[HeldId]:
         """Who holds each of ``bases``, or one of its suffixes, in the source; oldest first.
 
-        ``source`` is a search's, with its lower-cased ``label`` ('' without one), or the
+        ``source`` is a search's, with its ``label`` ('' without one) in any case, or the
         import channel of runs that have no search. A fingerprint is read as it is given.
         """
         ids = [
@@ -149,8 +182,7 @@ class RecordIdRepository:
             .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
             .where(
                 holders.c.project_id == project_id,
-                func.coalesce(SearchRun.source, ArticleSyncRun.source) == source,
-                func.coalesce(func.lower(SearchRun.source_label), "") == label,
+                _of_source(source, label),
             )
             .order_by(holders.c.processed_at, holders.c.id)
         )
@@ -160,10 +192,9 @@ class RecordIdRepository:
         self, sync_run_id: UUID, bases: Collection[str]
     ) -> list[tuple[str, UUID | None, int]]:
         """The run's ids of these ``bases``, suffixed or not: id, article, position in the file."""
-        family = func.split_part(ArticleSyncEvent.source_record_id, "#", 1)
         rows = await self.db.execute(
             select(ArticleSyncEvent.source_record_id, ArticleSyncEvent.article_id, _POSITION).where(
-                ArticleSyncEvent.sync_run_id == sync_run_id, family == _any_of(bases)
+                ArticleSyncEvent.sync_run_id == sync_run_id, _any_of(bases) == _FAMILY
             )
         )
         return [
@@ -171,3 +202,71 @@ class RecordIdRepository:
             for record_id, article_id, position in rows.tuples()
             if record_id is not None
         ]
+
+    async def strong_ids(
+        self, *, project_id: UUID, run_ids: Sequence[UUID], source: str, label: str
+    ) -> list[StrongId]:
+        """The strong ids of these runs, and who else holds one of their families in the source.
+
+        Oldest first, and only of articles that are in the project now.
+        """
+        in_runs = ArticleSyncEvent.sync_run_id.in_(run_ids)
+        # A window, not a join of the events with themselves; the articles are then read by
+        # their primary key (see ``held``).
+        events = (
+            select(
+                ArticleSyncEvent.id,
+                ArticleSyncEvent.source_record_id,
+                ArticleSyncEvent.article_id,
+                ArticleSyncEvent.processed_at,
+                in_runs.label("to_rename"),
+                func.bool_or(in_runs).over(partition_by=_FAMILY).label("wanted"),
+            )
+            .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
+            .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
+            .where(
+                ArticleSyncEvent.project_id == project_id,
+                ArticleSyncEvent.source_record_id.is_not(None),
+                *(not_(ArticleSyncEvent.source_record_id.startswith(weak)) for weak in WEAK),
+                ArticleSyncEvent.article_id.is_not(None),
+                or_(in_runs, _of_source(source, label)),
+            )
+            .subquery()
+        )
+        found = select(events).where(events.c.wanted).cte("found").prefix_with("MATERIALIZED")
+        holders = (
+            select(found, Article.project_id)
+            .join(Article, Article.id == found.c.article_id)
+            .cte("holders")
+            .prefix_with("MATERIALIZED")
+        )
+        rows = await self.db.execute(
+            select(
+                holders.c.id,
+                holders.c.source_record_id,
+                holders.c.article_id,
+                holders.c.to_rename,
+            )
+            .where(holders.c.project_id == project_id)
+            .order_by(holders.c.processed_at, holders.c.id)
+        )
+        return [StrongId(*row) for row in rows.tuples()]
+
+    async def rename(self, record_ids: Mapping[UUID, str]) -> None:
+        """Write the new record id of each of these events, in one statement."""
+        if not record_ids:
+            return
+        new = (
+            func.unnest(
+                literal(list(record_ids), ARRAY(PG_UUID(as_uuid=True))),
+                literal(list(record_ids.values()), ARRAY(Text)),
+            )
+            .table_valued(column("event_id", PG_UUID(as_uuid=True)), column("record_id", Text))
+            .render_derived()
+        )
+        await self.db.execute(
+            update(ArticleSyncEvent)
+            .where(ArticleSyncEvent.id == new.c.event_id)
+            .values(source_record_id=new.c.record_id)
+            .execution_options(synchronize_session=False)
+        )

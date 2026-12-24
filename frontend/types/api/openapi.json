@@ -4064,6 +4064,54 @@
         "title": "ApiResponse[ReviewerDecisionResponse]",
         "type": "object"
       },
+      "ApiResponse_RisFileSeen_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RisFileSeen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RisFileSeen]",
+        "type": "object"
+      },
       "ApiResponse_RisImportResult_": {
         "properties": {
           "data": {
@@ -10503,6 +10551,108 @@
           "completed_at"
         ],
         "title": "ImportRunRead",
+        "type": "object"
+      },
+      "ImportSearch": {
+        "additionalProperties": false,
+        "description": "The search whose records are imported: a new one, or by ``id`` one the project has.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Join this search. Only ``source`` may come with it, to check that it is the one meant.",
+            "title": "Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only and always with ``other``.",
+            "title": "Kind"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required without ``id``; at most tomorrow in UTC.",
+            "title": "Searched On"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pubmed",
+                  "embase",
+                  "central",
+                  "scopus",
+                  "wos",
+                  "lilacs",
+                  "ictrp",
+                  "clinicaltrials",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required without ``id``.",
+            "title": "Source"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name; only and always with ``other``.",
+            "title": "Source Label"
+          }
+        },
+        "title": "ImportSearch",
         "type": "object"
       },
       "InstanceIdentityUpdateRequest": {
@@ -17142,6 +17292,52 @@
         "title": "RisArticleRecord",
         "type": "object"
       },
+      "RisFileSeen": {
+        "description": "The last finished import of a file in the project; all null when there is none.",
+        "properties": {
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchRunRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search a new import of the file would join; null when it would join none."
+          }
+        },
+        "required": [
+          "imported_at",
+          "file_name",
+          "search"
+        ],
+        "title": "RisFileSeen",
+        "type": "object"
+      },
       "RisImportFailure": {
         "description": "A record that was not imported.",
         "properties": {
@@ -17253,6 +17449,17 @@
             "title": "Records",
             "type": "array"
           },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportSearch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one."
+          },
           "sync_run_id": {
             "anyOf": [
               {
@@ -17286,6 +17493,17 @@
             },
             "title": "Failed",
             "type": "array"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchRunRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search the import belongs to; not always the one it named."
           },
           "skipped": {
             "title": "Skipped",
@@ -19551,6 +19769,55 @@
           "rows"
         ],
         "title": "ScreeningRecordsRead",
+        "type": "object"
+      },
+      "SearchRunRef": {
+        "description": "The search an import belongs to.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "searched_on"
+        ],
+        "title": "SearchRunRef",
         "type": "object"
       },
       "SectionCreateRequest": {
@@ -25018,13 +25285,13 @@
             "description": "A member without a reviewer-capable role (a viewer)"
           },
           "404": {
-            "description": "Not a member of the project, or no such project, or no such RIS run of the caller in it"
+            "description": "Not a member of the project, or no such project, or no such RIS run of the caller or search in it"
           },
           "413": {
             "description": "A request body over 16,000,000 bytes"
           },
           "422": {
-            "description": "Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field"
+            "description": "Empty batch, more than 500 records, a batch past the end of the file, an unknown or invalid field, or a search that is withdrawn, was run in prumo or is of another source"
           }
         },
         "security": [
@@ -25033,6 +25300,66 @@
           }
         ],
         "summary": "Import Ris Articles",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/articles/import/ris/seen": {
+      "get": {
+        "description": "When the project last imported this file to the end, and the search it would join.",
+        "operationId": "ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hash of the file's bytes.",
+            "in": "query",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "description": "Hash of the file's bytes.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RisFileSeen_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "The hash is not 64 lower-case hexadecimal digits"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Ris File Seen",
         "tags": [
           "articles"
         ]
