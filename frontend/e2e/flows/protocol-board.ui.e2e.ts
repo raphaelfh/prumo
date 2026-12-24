@@ -483,7 +483,7 @@ test.describe("Criteria board", () => {
     const handle = page.getByRole("separator").first();
     const controlled = await handle.getAttribute("aria-controls");
     await expect(page.locator(`[id="${controlled}"]`)).toHaveCount(1);
-    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: /^Registration\s*, \d+ left$/ })).toBeVisible();
+    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: /^Registration\s*, \d+ to register$/ })).toBeVisible();
     await scanBoth(page, "sidebar", [`[id="${controlled}"]`], ["color-contrast"]);
 
     await page.setViewportSize({ width: 360, height: 740 });
