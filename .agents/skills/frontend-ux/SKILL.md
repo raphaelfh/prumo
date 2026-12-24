@@ -296,7 +296,9 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 - Footer: Cancel (`outline`, `sm`) immediately left of the primary
   (`default` or `destructive`, `sm`), right-aligned; a tertiary action sits
   far left (`sm:justify-between`). A destructive `AlertDialogAction` takes
-  `variant="destructive"`; Radix focuses Cancel, so Enter never destroys.
+  `variant="destructive"`; Radix focuses Cancel, so Enter never destroys. Exception, also
+  to the footer line in § 3: a dialog whose actions are different ways on (New project) has no Cancel;
+  X, Escape and a click outside close it.
 - Motion is 150/100 ms (sheets 200/150), fade plus a 2% scale, off under
   `prefers-reduced-motion`. Below `sm` every dialog is a bottom sheet.
 - Surface: hairline `border-border/40`; light mode a soft two-layer shadow

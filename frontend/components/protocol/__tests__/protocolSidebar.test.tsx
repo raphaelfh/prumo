@@ -16,6 +16,8 @@ import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import {useProtocolOutline} from '@/stores/protocolOutline';
+import {clearAllStartText, keepStartText, setArrival} from '@/stores/protocolStartText';
+import {serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -89,6 +91,31 @@ describe('the protocol page beside the sidebar', () => {
   it('the research question asked for on the start box stays there', async () => {
     mount({read: empty(), entry: click('overview')});
     expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a short text', 'Do statins help?'],
+    ['a text over 4,000 characters', 'x'.repeat(4001)],
+  ])('%s, "Fill it in myself" pressed while the first read is pending: the start is off for good', async (_name, text) => {
+    clearAllStartText();
+    keepStartText('p1', text);
+    setArrival('p1', 'draft');
+    const go = mount({read: empty()});
+    // After the mount: the page's fixtures answer the draft read too, and the last one registered wins.
+    const drafts = serveDraft();
+    let release = () => {};
+    drafts.hold = new Promise<void>((resolve) => (release = resolve));
+    await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
+    await title();
+    fireEvent.change(screen.getByLabelText('Review question'), {target: {value: ''}});
+    act(() => go()(click('overview')));
+    const box = await screen.findByLabelText('Your question or idea');
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Draft my protocol'})).toBeEnabled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(drafts.posts).toHaveLength(0);
+    expect(box).toHaveValue(text.length > 4000 ? text : '');
+    clearAllStartText();
   });
 
   it('an empty protocol: Research question shows the start box, whatever was open before', async () => {

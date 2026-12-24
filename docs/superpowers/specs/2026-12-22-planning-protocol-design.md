@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
@@ -138,7 +138,9 @@ Fill it in myself                            [Draft my protocol]
 ```
 
 Two example questions sit under it. **Fill it in myself** opens the document
-with whatever was typed as the review question. Today's
+with whatever was typed as the review question. A text over 4,000 characters
+stays beside the empty document, with Copy. The New project dialog leads to the
+same two ways. Today's
 links to the protocol (Overview next action, "Plan eligibility first") open this
 tab, so they reach the box while the protocol is empty; when they appear does not
 change.

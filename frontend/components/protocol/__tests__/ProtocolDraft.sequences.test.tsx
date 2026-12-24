@@ -441,7 +441,15 @@ describe('storage that refuses to write', () => {
     full();
     await typeIn('x '.repeat(2001));
     expect(await screen.findByText('The review question holds 4,000 characters. You have 4,002.')).toBeInTheDocument();
-    expect(fillButton()).toBeDisabled();
+    await userEvent.click(fillButton());
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(startTextOf('p1')).toHaveLength(4002);
+  });
+
+  it('Fill it in myself still moves a short text into the review question', async () => {
+    mountDraft();
+    await box();
+    full();
     await typeIn(TEXT);
     await userEvent.click(fillButton());
     expect(await screen.findByLabelText('Review question')).toHaveValue(TEXT);

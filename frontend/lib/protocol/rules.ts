@@ -25,6 +25,9 @@ export const NOTE_LIMIT = 500;
 /** What reaches the AI of the review question: where the backend's renderer cuts it (`MAX_REVIEW_CONTEXT_CHARS`). */
 export const AI_CONTEXT_LIMIT = 4000;
 
+/** The review question's own limit. */
+export const QUESTION_LIMIT = 4000;
+
 interface ListBound {
   /** Most items; none when the API declares none. */
   items?: number;
@@ -42,7 +45,7 @@ const TEXT: Partial<Record<ProtocolFieldKey, number>> = {
   'eligibility_criteria.notes': 2000,
   'study_design.notes': 2000,
   'protocol_metadata.original_language_title': 1000,
-  'protocol_metadata.review_question': 4000,
+  'protocol_metadata.review_question': QUESTION_LIMIT,
   'protocol_metadata.check_similar': 4000,
   'protocol_metadata.additional_outcomes': 4000,
   'protocol_metadata.study_date_restrictions': 1000,

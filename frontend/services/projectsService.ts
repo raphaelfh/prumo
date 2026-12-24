@@ -30,15 +30,9 @@ export interface CreateProjectResult {
  *
  * NOTE: toast messages are handled by the caller.
  */
-export function createProject(
-  name: string,
-  description?: string,
-): Promise<ErrorResult<CreateProjectResult>> {
+export function createProject(name: string): Promise<ErrorResult<CreateProjectResult>> {
   return toResult(async () => {
-    const {data: projectId, error} = await supabase.rpc(
-      'create_project_with_member' as never,
-      {p_name: name, p_description: description ?? undefined, p_review_title: undefined} as never,
-    );
+    const {data: projectId, error} = await supabase.rpc('create_project_with_member', {p_name: name});
     if (error) throw error;
     if (!projectId || typeof projectId !== 'string') {
       throw new Error('Project id not returned by server');

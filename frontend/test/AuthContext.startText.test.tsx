@@ -20,9 +20,29 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {AuthProvider} from '@/contexts/AuthContext';
-import {keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {keepStartText, NEW_PROJECT, setArrival, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
 describe('the start-box text store and the account', () => {
+  it('another account finds neither the text of a new project nor its arrival', async () => {
+    await act(async () => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <AuthProvider>{null}</AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u1'}}));
+    keepStartText(NEW_PROJECT, 'My next idea');
+    keepStartText('p1', 'My idea');
+    setArrival('p1', 'draft');
+    await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u2'}}));
+    expect(startTextOf(NEW_PROJECT)).toBe('');
+    expect(startTextOf('p1')).toBe('');
+    expect(takeArrival('p1', 'draft')).toBe(false);
+  });
+
   it('is empty after sign-out', async () => {
     await act(async () => {
       render(

@@ -16,7 +16,8 @@ import { expect, test, type APIRequestContext, type BrowserContext, type Locator
 import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
-import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { adminInsert } from "../_fixtures/supabase-admin";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const CONNECTIONS = "**/api/v1/me/oauth-connections";
@@ -26,33 +27,12 @@ const CONNECT = "Connect AI agent";
 
 test.describe.configure({ mode: "serial" });
 
-/** What this test made, removed after it whatever way it ended. */
-const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
-
-test.afterEach(async () => {
-  for (const context of made.windows) await context.close().catch(() => undefined);
-  for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
-  for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
-  made.windows.clear();
-  made.ids.clear();
-  made.names.clear();
-});
+test.afterEach(removeMade);
 
 /** The dialog's connection line; a copy button has a status of its own, for screen readers. */
 const connectionLine = (dialog: Locator) => dialog.locator('p[role="status"]');
 
 const suffix = () => `${Date.now()}-${randomBytes(3).toString("hex")}`;
-
-async function createProject(page: Page, name: string): Promise<string> {
-  made.names.add(name);
-  await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(name);
-  await page.getByRole("button", { name: "Create Project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1];
-  made.ids.add(projectId);
-  return projectId;
-}
 
 const protocolUrl = (projectId: string) => `/projects/${projectId}?tab=protocol`;
 
@@ -215,7 +195,7 @@ async function onlyLocal(context: BrowserContext): Promise<void> {
 
 /** Text of a 62-character project name. */
 function longName(): string {
-  return `E2E connect ${suffix()} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
+  return `${uniqueName("connect")} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
 }
 
 /** The window set so that the top bar is `target` px wide. */
@@ -321,7 +301,7 @@ test.describe("Connect AI agent", () => {
     const token = await loginViaUi(page);
     const headers = { Authorization: `Bearer ${token}` };
     try {
-      const projectId = await createProject(page, `E2E connect allow ${suffix()}`);
+      const projectId = await createProject(page, uniqueName("connect allow"));
       await openProtocol(page, projectId);
       await page.locator("#protocol-connect-button").click();
       const dialog = page.getByRole("dialog", { name: CONNECT });
@@ -356,7 +336,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    await openProtocol(page, await createProject(page, `E2E connect keys ${suffix()}`));
+    await openProtocol(page, await createProject(page, uniqueName("connect keys")));
     const button = page.locator("#protocol-connect-button");
     const dialog = page.getByRole("dialog", { name: CONNECT });
     const control = (role: "button" | "link", name: string) => dialog.getByRole(role, { name, exact: true });
@@ -475,7 +455,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect phone ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect phone"));
     await openProtocol(page, projectId);
     await startDocument(page);
     const more = page.getByRole("button", { name: "More actions" });
@@ -506,7 +486,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect axe ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect axe"));
     const dialog = page.getByRole("dialog", { name: CONNECT });
     for (const [rows, status] of [
       [[], "None yet."],
@@ -538,7 +518,7 @@ test.describe("Connect AI agent", () => {
 
   test("Methods shows the sentence", async ({ page }) => {
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect methods ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect methods"));
     await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/(protocol|reporting\/methods)$/, async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as { data: Record<string, unknown> };

@@ -20,6 +20,7 @@ import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConf
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
+import {projectInitial} from '@/lib/projectName';
 
 interface MobileSidebarProps {
   open: boolean;
@@ -49,7 +50,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
               {projectId !== null ? (
                 <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
                   <span className="text-[10px] font-semibold text-primary leading-none">
-                    {(projectName || 'P')[0].toUpperCase()}
+                    {projectInitial(projectName)}
                   </span>
                 </div>
               ) : (
