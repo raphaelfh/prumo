@@ -1,0 +1,176 @@
+"""Records identified, by the search that found them.
+
+The one implementation of the counting rule: the PRISMA diagram, the Methods
+paragraph and screening read it, and nothing derives these figures again. It
+is one statement, never a query per article, and stores nothing.
+
+Every project article counts once, under its *origin* source. A source adds one
+record more for each further record its live searches found: an article another
+source also holds is a duplicate PRISMA must show. So the total is never below
+the number of project articles.
+
+A search's record id is *strong* when the source gave it, and *weak* when it is
+missing or made here (``fp:`` a fingerprint of the row, ``zotero:`` an item key):
+a strong id names one record of its source, while a weak one only tells apart
+the rows of one import. A run without a search counts only on the PubMed
+channel, as it did before searches were logged.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.prisma import PrismaSourceCount
+
+# ``src`` and ``lbl`` name a group together: ``lbl`` is the lower-cased label of
+# an ``other`` search and '' for everything else. ``n`` is the order of events.
+#
+# No two sets of the project's size are joined: articles and events are stacked
+# and read by window per article. Just after a large import the planner still
+# expects a handful of rows, and a join between such sets becomes a nested loop
+# that does not finish.
+_IDENTIFIED = text("""
+WITH searches AS (
+    SELECT id, source AS src, CASE WHEN source = 'other' THEN lower(source_label) ELSE '' END AS lbl,
+           source_label, kind, searched_on, created_at, withdrawn_at IS NULL AS live
+    FROM public.search_runs
+    WHERE project_id = :project_id
+),
+runs AS (
+    SELECT r.id, r.source AS chan, s.id IS NOT NULL AS logged, coalesce(s.live, true) AS live,
+           coalesce(s.src, r.source) AS src, coalesce(s.lbl, '') AS lbl
+    FROM public.article_sync_runs r
+    LEFT JOIN searches s ON s.id = r.search_run_id
+    WHERE r.project_id = :project_id AND (r.source = 'pubmed' OR s.id IS NOT NULL)
+),
+-- One row per project article (``chan`` set) and one per event that found a record.
+stacked AS (
+    SELECT id AS article_id, lower(coalesce(ingestion_source, 'manual')) AS chan, created_at,
+           NULL AS run_id, NULL AS run_chan, NULL AS logged, NULL AS live, NULL AS src,
+           NULL AS lbl, NULL AS status, NULL AS processed_at, NULL AS rid, NULL AS n
+    FROM public.articles
+    WHERE project_id = :project_id
+    UNION ALL
+    SELECT e.article_id, NULL, NULL, r.id, r.chan, r.logged, r.live, r.src, r.lbl, e.status,
+           e.processed_at, coalesce(e.source_record_id, e.event_payload ->> 'pmid'),
+           row_number() OVER (ORDER BY e.processed_at, e.id)
+    FROM runs r
+    JOIN public.article_sync_events e ON e.sync_run_id = r.id
+    WHERE e.article_id IS NOT NULL
+      AND e.status IN ('inserted', 'updated', 'unchanged', 'duplicate_in_request',
+                       'success', 'reactivated', 'skipped')
+),
+-- ``art_chan`` stays null for an article that is not in the project now.
+found AS (
+    SELECT *, max(chan) OVER (PARTITION BY article_id) AS art_chan FROM stacked
+),
+-- ``own_n`` is the event that names the origin: the article's own channel first; failing that,
+-- and only when a withdrawn search created the article, the first import that still holds it.
+owned AS (
+    SELECT *, coalesce(
+        min(n) FILTER (WHERE live AND art_chan IN ('pubmed', 'zotero') AND run_chan = art_chan)
+            OVER article,
+        min(n) FILTER (WHERE live AND logged AND art_chan = 'ris' AND run_chan = 'ris'
+                             AND status = 'inserted') OVER article,
+        CASE WHEN bool_or(NOT live AND status IN ('inserted', 'success')) OVER article
+             THEN min(n) FILTER (WHERE live) OVER article END
+    ) AS own_n
+    FROM found
+    WHERE art_chan IS NOT NULL
+    WINDOW article AS (PARTITION BY article_id)
+),
+origin AS (
+    SELECT coalesce(max(src) FILTER (WHERE n = own_n), max(art_chan)) AS src,
+           coalesce(max(lbl) FILTER (WHERE n = own_n), '') AS lbl, max(created_at) AS created_at
+    FROM owned
+    GROUP BY article_id
+),
+-- The distinct ids each live run holds for an article; ``rid`` null when it gave none.
+held AS (
+    SELECT article_id, art_chan, own_n, src, lbl, run_id, rid, min(n) AS n,
+           bool_or(n = own_n) AS owns, rid LIKE 'fp:%' OR rid LIKE 'zotero:%' AS weak
+    FROM owned
+    WHERE live
+    GROUP BY article_id, art_chan, own_n, src, lbl, run_id, rid
+),
+placed AS (
+    SELECT *,
+           CASE WHEN own_n IS NULL THEN src = art_chan AND lbl = ''
+                ELSE bool_or(owns) OVER in_source END AS is_origin,
+           min(n) FILTER (WHERE NOT weak) OVER in_source AS first_strong,
+           count(rid) OVER in_run AS run_ids,
+           min(n) FILTER (WHERE rid IS NOT NULL) OVER in_run AS run_first
+    FROM held
+    WINDOW in_source AS (PARTITION BY article_id, src, lbl),
+           in_run AS (PARTITION BY article_id, src, lbl, run_id)
+),
+ranked AS (
+    SELECT *, first_value(run_id) OVER (
+        PARTITION BY article_id, src, lbl ORDER BY run_ids DESC, run_first
+    ) AS fullest_run
+    FROM placed
+),
+parts AS (
+    SELECT src, lbl, count(*) AS records, min(created_at) AS first_at, max(created_at) AS last_at
+    FROM origin
+    GROUP BY src, lbl
+    UNION ALL
+    -- Distinct ids no article has for its origin: the strong ones, and the fullest run's
+    -- where a source holds the article by weak ids only.
+    SELECT src, lbl, count(*), NULL, NULL
+    FROM (
+        SELECT src, lbl
+        FROM ranked
+        WHERE NOT weak OR (weak AND first_strong IS NULL AND run_id = fullest_run)
+        GROUP BY src, lbl, rid
+        HAVING NOT bool_or(is_origin AND CASE WHEN weak THEN n = run_first
+                                              ELSE own_n IS NOT NULL AND n = first_strong END)
+    ) further
+    GROUP BY src, lbl
+    UNION ALL
+    -- Rows of one run that shared an article, beyond the strong ids already counted.
+    SELECT src, lbl, sum(more), NULL, NULL
+    FROM (
+        SELECT src, lbl,
+               greatest(0, max(run_ids) - count(DISTINCT rid) FILTER (WHERE NOT weak)) AS more
+        FROM ranked
+        WHERE first_strong IS NOT NULL
+        GROUP BY article_id, src, lbl
+    ) mixed
+    GROUP BY src, lbl
+    UNION ALL
+    -- Dates only: a run without a search never lends its own.
+    SELECT src, lbl, 0, min(processed_at), max(processed_at)
+    FROM owned
+    WHERE live AND logged
+    GROUP BY src, lbl
+),
+searched AS (
+    SELECT src, lbl, min(searched_on) AS first_on, max(searched_on) AS last_on,
+           (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label,
+           (array_agg(kind ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS kind
+    FROM searches
+    WHERE live
+    GROUP BY src, lbl
+)
+SELECT p.src AS source, p.count, s.label, s.kind, s.first_on AS first_searched_on,
+       s.last_on AS last_searched_on, p.first_imported, p.last_imported
+FROM (
+    SELECT src, lbl, CAST(sum(records) AS bigint) AS count, min(first_at) AS first_imported,
+           max(last_at) AS last_imported
+    FROM parts
+    GROUP BY src, lbl
+    HAVING sum(records) > 0
+) p
+LEFT JOIN searched s ON s.src = p.src AND s.lbl = p.lbl
+ORDER BY p.src <> 'pubmed', p.src, p.lbl
+""")
+
+
+async def identified_by_source(db: AsyncSession, project_id: UUID) -> list[PrismaSourceCount]:
+    """Records identified per source, PubMed first; the counts sum to ``identified_total``."""
+    rows = (await db.execute(_IDENTIFIED, {"project_id": project_id})).mappings()
+    return [PrismaSourceCount.model_validate(dict(row)) for row in rows]

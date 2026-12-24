@@ -36,6 +36,12 @@ from tests.integration.helpers.screening_fixtures import (
     move_article,
     set_reviewer_count,
 )
+from tests.integration.helpers.search_events import (
+    add_event,
+    add_run,
+    add_search,
+    withdraw_search,
+)
 from tests.integration.helpers.shared_fixtures import (
     fixture_client,
     make_project,
@@ -63,7 +69,7 @@ async def _enroll_all(db: AsyncSession, project_id: UUID) -> None:
 
 
 def _identified(counts: PrismaCountsRead) -> list[dict[str, Any]]:
-    return [item.model_dump() for item in counts.identified]
+    return [item.model_dump(include={"source", "count"}) for item in counts.identified]
 
 
 async def _get_prisma(db: AsyncSession, user: UUID, project_id: UUID) -> Response:
@@ -167,6 +173,23 @@ async def test_not_found_pmids_are_not_duplicates(db_session: AsyncSession) -> N
     assert counts.records_not_found == 1
     assert counts.duplicates_removed == 0
     assert counts.identified_total == 1
+
+
+async def test_a_withdrawn_search_takes_its_not_found_records_with_it(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    search = await add_search(db_session, project_id, "pubmed")
+    logged = await add_run(db_session, project_id, "pubmed", search=search)
+    await add_event(db_session, logged, None, "not_found", "9", "9")
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1
+
+    await withdraw_search(db_session, search)
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 0
+
+    unlogged = await add_run(db_session, project_id, "pubmed")
+    await add_event(db_session, unlogged, None, "not_found", pmid="9")
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1
 
 
 async def test_imported_but_not_enrolled_is_identified_and_removed_for_other_reasons(

@@ -7348,33 +7348,16 @@ export interface components {
             full_text_reviewers: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Sources */
-            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Sources
+             * @description The same rows as `counts.identified`.
+             */
+            sources: components["schemas"]["PrismaSourceCount"][];
             /**
              * Title Abstract Reviewers
              * @description Reviewers per record at title/abstract; null when not configured.
              */
             title_abstract_reviewers: number | null;
-        };
-        /** MethodsSource */
-        MethodsSource: {
-            /**
-             * Count
-             * @description Records identified from this source (`counts.identified`).
-             */
-            count: number;
-            /**
-             * First Imported
-             * @description Earliest created_at of the project's articles from this source; null if none.
-             */
-            first_imported: string | null;
-            /**
-             * Last Imported
-             * @description Latest created_at of the project's articles from this source; null if none.
-             */
-            last_imported: string | null;
-            /** Source */
-            source: string;
         };
         /**
          * OAuthConnectionRead
@@ -8284,10 +8267,37 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** PrismaSourceCount */
+        /**
+         * PrismaSourceCount
+         * @description Records identified from one source, with when it was searched and imported.
+         */
         PrismaSourceCount: {
             /** Count */
             count: number;
+            /**
+             * First Imported
+             * @description Earliest import of a record of this source; null when only an import without a logged search matched it.
+             */
+            first_imported?: string | null;
+            /** First Searched On */
+            first_searched_on?: string | null;
+            /**
+             * Kind
+             * @description Null when no logged search names this source.
+             */
+            kind?: ("database" | "register") | null;
+            /**
+             * Label
+             * @description The name the source was given; only with source `other`.
+             */
+            label?: string | null;
+            /**
+             * Last Imported
+             * @description Latest import of a record of this source; null as above.
+             */
+            last_imported?: string | null;
+            /** Last Searched On */
+            last_searched_on?: string | null;
             /** Source */
             source: string;
         };

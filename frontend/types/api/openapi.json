@@ -11346,8 +11346,9 @@
             "title": "Reports Not Retrieved"
           },
           "sources": {
+            "description": "The same rows as `counts.identified`.",
             "items": {
-              "$ref": "#/components/schemas/MethodsSource"
+              "$ref": "#/components/schemas/PrismaSourceCount"
             },
             "title": "Sources",
             "type": "array"
@@ -11378,53 +11379,6 @@
           "counts"
         ],
         "title": "MethodsFactsRead",
-        "type": "object"
-      },
-      "MethodsSource": {
-        "properties": {
-          "count": {
-            "description": "Records identified from this source (`counts.identified`).",
-            "title": "Count",
-            "type": "integer"
-          },
-          "first_imported": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Earliest created_at of the project's articles from this source; null if none.",
-            "title": "First Imported"
-          },
-          "last_imported": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Latest created_at of the project's articles from this source; null if none.",
-            "title": "Last Imported"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "count",
-          "first_imported",
-          "last_imported"
-        ],
-        "title": "MethodsSource",
         "type": "object"
       },
       "OAuthConnectionRead": {
@@ -13330,10 +13284,89 @@
         "type": "object"
       },
       "PrismaSourceCount": {
+        "description": "Records identified from one source, with when it was searched and imported.",
         "properties": {
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "first_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest import of a record of this source; null when only an import without a logged search matched it.",
+            "title": "First Imported"
+          },
+          "first_searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Searched On"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no logged search names this source.",
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the source was given; only with source `other`.",
+            "title": "Label"
+          },
+          "last_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest import of a record of this source; null as above.",
+            "title": "Last Imported"
+          },
+          "last_searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Searched On"
           },
           "source": {
             "title": "Source",

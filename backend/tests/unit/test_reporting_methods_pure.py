@@ -1,18 +1,8 @@
-"""The pure parts of the Methods facts: dedup remainder and source date join."""
+"""The pure part of the Methods facts: the dedup remainder."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
-from app.schemas.prisma import PrismaSourceCount
-from app.services.reporting_methods_service import (
-    MATCHED_AT_IMPORT,
-    dedup_bases,
-    sources_with_dates,
-)
-
-FIRST = datetime(2026, 1, 1, tzinfo=UTC)
-LAST = datetime(2026, 2, 1, tzinfo=UTC)
+from app.services.reporting_methods_service import MATCHED_AT_IMPORT, dedup_bases
 
 
 def test_dedup_remainder_is_matched_at_import() -> None:
@@ -27,14 +17,3 @@ def test_dedup_without_remainder_adds_nothing() -> None:
 
 def test_negative_remainder_is_never_invented() -> None:
     assert [(b.basis, b.count) for b in dedup_bases({"doi": 3}, 2)] == [("doi", 3)]
-
-
-def test_source_counts_are_the_identified_counts_and_missing_dates_are_none() -> None:
-    out = sources_with_dates(
-        [PrismaSourceCount(source="pubmed", count=5), PrismaSourceCount(source="ris", count=2)],
-        {"pubmed": (FIRST, LAST)},
-    )
-    assert [(s.source, s.count, s.first_imported, s.last_imported) for s in out] == [
-        ("pubmed", 5, FIRST, LAST),
-        ("ris", 2, None, None),
-    ]

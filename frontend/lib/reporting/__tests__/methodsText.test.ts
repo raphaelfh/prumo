@@ -41,6 +41,11 @@ describe('buildMethodsText', () => {
     expect(text).toContain(`AI use: ${NO_AI}`);
   });
 
+  it.each([[{first_imported: null, last_imported: null}], [{}]])('names a source without import dates %o', (dates) => {
+    const undated = {...FACTS, sources: [{source: 'pubmed', count: 1, ...dates}]} as unknown as MethodsFacts;
+    expect(buildMethodsText(undated, NO_AI, null)).toMatch(/PubMed \(n = 1\)/);
+  });
+
   it('uses the singular forms', () => {
     const one = {
       ...FACTS,

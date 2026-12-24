@@ -30,7 +30,7 @@ function basisLabel(basis: string): string {
 
 function sourceItem(s: MethodsFacts['sources'][number]): string {
   const source = prismaSourceLabel(s.source);
-  if (s.first_imported === null || s.last_imported === null) {
+  if (!s.first_imported || !s.last_imported) {
     return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count});
   }
   const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);

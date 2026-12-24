@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -22,6 +22,7 @@ from tests.integration.helpers.screening_fixtures import (
     make_screening_article,
     set_reviewer_count,
 )
+from tests.integration.helpers.search_events import add_event, add_run, add_search
 from tests.integration.helpers.shared_fixtures import make_project
 
 pytestmark = pytest.mark.asyncio
@@ -52,6 +53,38 @@ async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
     async with client_as(str(MANAGER), db_session) as client:
         prisma = (await client.get(f"/api/v1/projects/{scope.project_id}/prisma")).json()["data"]
     assert facts["counts"] == prisma
+
+
+async def _pubmed_source_of_a_matched_ris_article(db: AsyncSession, *, logged: bool) -> dict:
+    """Two RIS articles, one of them matched by a PubMed run: the Methods ``pubmed`` source."""
+    project_id = await make_project(db)
+    matched, _ = [
+        await make_screening_article(db, project_id, ingestion_source="RIS") for _ in range(2)
+    ]
+    search = await add_search(db, project_id, "pubmed") if logged else None
+    run = await add_run(db, project_id, "pubmed", search=search)
+    await add_event(db, run, matched, "updated", "11" if logged else None, "11")
+    _, body = await _facts(db, project_id)
+    [pubmed, ris] = body["data"]["sources"]
+    assert (pubmed["source"], pubmed["count"], ris["source"], ris["count"]) == (
+        "pubmed", 1, "ris", 2,
+    )  # fmt: skip
+    return pubmed
+
+
+async def test_a_match_in_an_old_project_has_no_import_date(db_session: AsyncSession) -> None:
+    pubmed = await _pubmed_source_of_a_matched_ris_article(db_session, logged=False)
+    assert (pubmed["first_imported"], pubmed["last_imported"]) == (None, None)
+
+
+async def test_a_match_of_a_logged_run_has_its_dates(db_session: AsyncSession) -> None:
+    before = await _clock(db_session)
+    pubmed = await _pubmed_source_of_a_matched_ris_article(db_session, logged=True)
+    after = await _clock(db_session)
+    first, last = (datetime.fromisoformat(pubmed[k]) for k in ("first_imported", "last_imported"))
+    # One event, stamped by this process; the articles carry the transaction's start.
+    assert first == last
+    assert before - timedelta(seconds=5) < first < after + timedelta(seconds=5)
 
 
 async def test_dedup_bases_explain_the_removed_duplicates(db_session: AsyncSession) -> None:
