@@ -70,10 +70,10 @@ function focusSidebarControl() {
 }
 
 /**
- * One crumb. A cut crumb is a Tab stop, and `TruncatedText` replaces its node
- * when it stops being cut or folds, which would drop focus to the body. So the
- * crumb hands focus over first: `TruncatedText` only sets state when it hears
- * of the new size, and this observer hears of it before React renders.
+ * One crumb. A cut crumb is a Tab stop; one that fits or has folded is not, and
+ * the browser drops focus to the body when the element that holds it stops being
+ * one. So the crumb hands focus over first: `TruncatedText` only sets state when
+ * it hears of the new size, and this observer hears of it before React renders.
  */
 function Crumb({text, className, textClassName}: {text: string; className: string; textClassName: string}) {
   const ref = useRef<HTMLSpanElement>(null);
