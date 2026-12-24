@@ -89,8 +89,10 @@ async def _live_review_articles(
 
     A removed duplicate is not part of the live review (Ruling 2); linking or flagging one
     would meet a hidden row as an untraceable 409, so it answers the same 404 as a missing
-    article.
+    article. The project row is held ``FOR SHARE`` from here to the commit, so none of
+    them is removed meanwhile; a caller takes no other row lock before.
     """
+    await ProjectRepository(db).settings_for_share(project_id)
     article_ids = await owned_articles(db, project_id=project_id, article_ids=list(requested))
     hidden = (
         await db.execute(

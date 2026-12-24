@@ -23,6 +23,7 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository, live_assignments
 from app.schemas.external_selection import (
     ExternalPreviewItem,
@@ -170,7 +171,10 @@ async def select_articles(
     One ``INSERT ... ON CONFLICT DO UPDATE ... WHERE removed_at IS NOT NULL``: the
     returned ids are exactly the rows written. A foreign or unknown id raises
     ``ArticleNotFoundError`` for the whole request before anything is written.
+    The project row is held ``FOR SHARE`` from before the duplicates are read, so no
+    record is removed between that read and the commit.
     """
+    await ProjectRepository(db).settings_for_share(project_id)
     ids = await owned_articles(db, project_id=project_id, article_ids=body.article_ids)
     removed = await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=ids)
     enterable = [article_id for article_id in ids if article_id not in removed]

@@ -31,6 +31,7 @@ BASIS: dict[MatchLabel, DuplicateBasis] = {
     "title": "title",
     "similar_title": "title",
 }
+_LABEL_RANK = {label: rank for rank, label in enumerate(BASIS)}
 
 _MIN_TITLE_LENGTH = 20
 _DOI_TITLE_SIMILARITY = 0.90
@@ -51,9 +52,10 @@ _NOTICE_TYPES = frozenset(
         "expression of concern",
     }
 )
+# Punctuation at either end is passed over: "Erratum.", "[Erratum to: ...]".
 _NOTICE_TITLE = re.compile(
-    r"(erratum|corrigendum|((author|publisher) )?correction|retraction( note| notice)?"
-    r"|expression of concern)(:| to\b| for\b|$)"
+    r"[\W_]*(erratum|corrigendum|((author|publisher) )?correction|retraction( note| notice)?"
+    r"|expression of concern)(:| to\b| for\b|[\W_]*$)"
 )
 _PREPRINT_DOI_PREFIXES = frozenset(
     {
@@ -125,7 +127,7 @@ def _is_notice(source: CandidateSource) -> bool:
     """A correction or retraction notice; ``Retracted: ...`` is the article itself."""
     if (source.article_type or "").strip().casefold() in _NOTICE_TYPES:
         return True
-    return _NOTICE_TITLE.match(source.title.strip().casefold()) is not None
+    return _NOTICE_TITLE.match(source.title.casefold()) is not None
 
 
 def _without_marks(text: str) -> str:
@@ -143,13 +145,9 @@ def _trigrams(text: str) -> frozenset[str]:
 
 
 def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
+    """The share of common trigrams, 0 to 1. Empty against anything is 0."""
     shared = len(a & b)
     return shared / (len(a) + len(b) - shared) if shared else 0.0
-
-
-def similarity(a: str, b: str) -> float:
-    """The share of common trigrams, 0 to 1. Empty against anything is 0."""
-    return _jaccard(_trigrams(a), _trigrams(b))
 
 
 def _first_author(authors: Sequence[str]) -> frozenset[str]:
@@ -300,10 +298,16 @@ def _found(a: CandidateSource, b: CandidateSource, finding: Finding) -> FoundPai
     return FoundPair(copy, kept, finding)
 
 
-def _order(pair: FoundPair) -> tuple[bool, float, UUID, UUID]:
-    """Certain first, then the most similar, then ids."""
+def _order(pair: FoundPair) -> tuple[bool, float, UUID, UUID, int]:
+    """Certain first, then the most similar, then ids; the label settles two findings that tie."""
     finding = pair.finding
-    return (not finding.certain, -finding.score, pair.article_id, pair.kept_article_id)
+    return (
+        not finding.certain,
+        -finding.score,
+        pair.article_id,
+        pair.kept_article_id,
+        _LABEL_RANK[finding.label],
+    )
 
 
 def _grouped(
@@ -410,6 +414,32 @@ def _certain_groups(pairs: Iterable[FoundPair]) -> list[set[UUID]]:
     return list({id(group): group for group in group_of.values()}.values())
 
 
+def _next_removals(
+    by_id: dict[UUID, CandidateSource],
+    certain: Iterable[FoundPair],
+    into: dict[UUID, UUID],
+    apart: set[frozenset[UUID]],
+) -> list[FoundPair]:
+    """The copies that go into the best record of their group, as the project stands in ``into``."""
+    # A ruling on a copy that is already removed speaks for the record it was removed into.
+    kept_apart = [
+        ends
+        for ends in (frozenset(_live(end, into) for end in ruled) for ruled in apart)
+        if len(ends) == 2
+    ]
+    live = {_ends(pair): pair for pair in certain if not any(e in into for e in _ends(pair))}
+    removals: list[FoundPair] = []
+    for group in _certain_groups(live.values()):
+        if any(ends <= group for ends in kept_apart):
+            continue
+        kept = min((by_id[member] for member in group), key=_keep_rank).article_id
+        for member in group - {kept}:
+            pair = live.get(frozenset({member, kept}))
+            if pair is not None and not by_id[member].protected:
+                removals.append(_found(by_id[member], by_id[kept], pair.finding))
+    return removals
+
+
 def plan(
     sources: Sequence[CandidateSource],
     pairs: Sequence[FoundPair],
@@ -423,33 +453,19 @@ def plan(
     ``sources`` are all the project's records, removed ones included; ``removed_into`` maps
     each removed record to its keeper; ``closed`` are the pairs whose latest verdict is
     duplicate or distinct; ``apart`` those on which a person ever wrote distinct or cleared.
+
+    Taking the copies out of a group can leave a smaller certain group behind, so this goes on
+    until nothing more may go: the next check of the same records then removes nothing.
     """
     by_id = {source.article_id: source for source in sources}
     into = dict(removed_into)
     still_open = [pair for pair in pairs if _ends(pair) not in closed]
 
-    # A ruling on a copy that is already removed speaks for the record it was removed into.
-    kept_apart = [
-        ends
-        for ends in (frozenset(_live(end, into) for end in ruled) for ruled in apart)
-        if len(ends) == 2
-    ]
-    certain = [
-        pair
-        for pair in still_open
-        if pair.finding.certain and not any(e in into for e in _ends(pair))
-    ]
-    certain_by_ends = {_ends(pair): pair for pair in certain}
+    certain = [pair for pair in still_open if pair.finding.certain]
     removals: list[FoundPair] = []
-    for group in _certain_groups(certain):
-        if any(ends <= group for ends in kept_apart):
-            continue
-        kept = min((by_id[member] for member in group), key=_keep_rank).article_id
-        for member in group - {kept}:
-            pair = certain_by_ends.get(frozenset({member, kept}))
-            if pair is not None and not by_id[member].protected:
-                removals.append(_found(by_id[member], by_id[kept], pair.finding))
-    into.update((pair.article_id, pair.kept_article_id) for pair in removals)
+    while step := _next_removals(by_id, certain, into, apart):
+        removals.extend(step)
+        into.update((pair.article_id, pair.kept_article_id) for pair in step)
 
     waiting: dict[frozenset[UUID], FoundPair] = {}
     for pair in still_open:

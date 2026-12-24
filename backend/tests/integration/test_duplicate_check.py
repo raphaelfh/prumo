@@ -542,20 +542,34 @@ async def test_a_lost_pending_check_is_not_kept_alive_by_new_requests(
     assert (await _row(db, project_id)).requested_at == since
 
 
-async def test_an_abandoned_run_does_not_close_the_one_that_replaced_it(
+async def test_a_run_that_was_replaced_writes_nothing_and_leaves_the_check_open(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db = db_session
     project_id = await make_project(db)
+    kept, copy = await _twins(db, project_id)
     later = datetime.now(UTC) + timedelta(seconds=5)
 
     async def replaced() -> None:
         await _set_row(db, project_id, requested_at=later, started_at=later)
+        db.add(
+            ArticleDuplicatePair(
+                project_id=project_id,
+                article_id=copy,
+                kept_article_id=kept,
+                certain=False,
+                label="similar_title",
+                score=0.96,
+            )
+        )
+        await db.flush()
 
     _between_the_reads(monkeypatch, replaced)
 
     assert await _check(db, project_id) is False
     assert (await _row(db, project_id)).status == "running"
+    assert await _verdicts(db, project_id) == []
+    assert await _waiting(db, project_id) == [(copy, kept, False, "similar_title")]
 
 
 # --- the endpoint -----------------------------------------------------------------

@@ -6,7 +6,7 @@ import random
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
-from itertools import combinations
+from itertools import combinations, permutations
 from typing import Any
 from uuid import UUID
 
@@ -23,7 +23,6 @@ from app.services.duplicate_rules import (
     is_conference_like,
     normalize_title,
     plan,
-    similarity,
     suggest_kept,
 )
 
@@ -116,9 +115,13 @@ def test_normalize_title() -> None:
         (*UNDER_85, 28 / 33),
     ],
 )
-def test_similarity(a: str, b: str, expected: float) -> None:
-    assert similarity(a, b) == expected
-    assert similarity(b, a) == expected
+def test_score_is_the_share_of_common_trigrams(a: str, b: str, expected: float) -> None:
+    # One PMID, so that the pair is judged whatever its titles are.
+    left, right = _source(1, title=a, pmid="1"), _source(2, title=b, pmid="1")
+
+    for x, y in ((left, right), (right, left)):
+        assert classify(x, y) == Finding(True, "pmid", expected)
+        assert [p.finding for p in find_pairs([x, y])] == [Finding(True, "pmid", expected)]
 
 
 Side = dict[str, Any]
@@ -278,6 +281,14 @@ _GOLDEN: list[tuple[str, Side, Side, Expected]] = [
     ("retraction_note", {**_DOI, "title": f"Retraction Note: {TITLE}"}, _DOI, None),
     ("author_correction", {**_DOI, "title": f"Author Correction: {TITLE}"}, _DOI, None),
     ("title_is_only_a_notice", {**_DOI, "title": "Expression of concern"}, _DOI, None),
+    ("notice_and_a_full_stop", {**_DOI, "title": "Erratum."}, _DOI, None),
+    ("notice_in_brackets", {**_DOI, "title": f"[Erratum to: {TITLE}]"}, _DOI, None),
+    (
+        "retracted_in_brackets_is_the_article",
+        {"pmid": "1", "title": f"[Retracted: {TITLE}.]"},
+        {"pmid": "1"},
+        (C, "pmid"),
+    ),
     (
         "retracted_is_the_article",
         {"pmid": "1", "title": f"Retracted: {TITLE}"},
@@ -335,14 +346,13 @@ _GOLDEN: list[tuple[str, Side, Side, Expected]] = [
 def test_golden_set(left: Side, right: Side, expected: Expected) -> None:
     a, b = _source(1, **left), _source(2, **right)
 
-    for found in (classify(a, b), classify(b, a)):
-        got = None if found is None else (C if found.certain else P, found.label)
-        assert got == expected
-        if found is not None:
-            assert found.score == similarity(a.title, b.title)
+    found = classify(a, b)
+    assert classify(b, a) == found
+    got = None if found is None else (C if found.certain else P, found.label)
+    assert got == expected
 
     # Whatever classifies, the search for pairs finds: no rule is out of its reach.
-    assert len(find_pairs([a, b])) == (expected is not None)
+    assert [p.finding for p in find_pairs([a, b])] == ([] if found is None else [found])
 
 
 @pytest.mark.parametrize(
@@ -680,3 +690,69 @@ def test_plan_orders_certain_first_then_score_then_ids() -> None:
     )
 
     assert _ends(got.waiting) == [(6, 5), (4, 3), (8, 7), (2, 1)]
+
+
+def test_plan_does_not_depend_on_the_order_of_findings_that_tie() -> None:
+    # 2 and 3 went into 1 and 4, so three pairs of one score become the one pair 4 and 1.
+    sources = [_source(n) for n in (1, 2, 3, 4)]
+    by_n = dict(enumerate(sources, start=1))
+    tied = [
+        _pair(by_n[1], by_n[4], Finding(False, "similar_title", 0.96)),
+        _pair(by_n[2], by_n[4], Finding(False, "title", 0.96)),
+        _pair(by_n[1], by_n[3], Finding(False, "doi_only", 0.96)),
+    ]
+
+    plans = [
+        _plan(sources, order, removed_into={2: 1, 3: 4}, closed=_pairs((1, 2), (3, 4)))
+        for order in permutations(tied)
+    ]
+
+    assert _ends(plans[0].waiting) == [(4, 1)]
+    assert plans[0].waiting[0].finding.label == "doi_only"
+    assert all(got == plans[0] for got in plans)
+
+
+def test_plan_reaches_the_final_state_at_once() -> None:
+    # 2 goes into 1; what is left of the group, 3 and 4, is a certain pair of its own.
+    a, b, c, d = (_source(n) for n in (1, 2, 3, 4))
+
+    got = _plan([a, b, c, d], [_pair(a, b), _pair(b, c), _pair(c, d)])
+
+    assert _ends(got.removals) == [(2, 1), (4, 3)]
+    assert _ends(got.waiting) == [(3, 1)]
+
+
+@pytest.mark.parametrize("seed", range(200))
+def test_plan_a_second_check_changes_nothing(seed: int) -> None:
+    rng = random.Random(seed)
+    sources = [
+        _source(n, protected=rng.random() < 0.15, has_pdf=rng.random() < 0.3) for n in range(1, 21)
+    ]
+    labels: list[Finding] = [CERTAIN, CERTAIN, CERTAIN, POSSIBLE]
+    drawn = rng.sample(list(combinations(sources, 2)), 25)
+    pairs = [_pair(a, b, rng.choice(labels)) for a, b in drawn]
+    ruled = [frozenset({a.article_id, b.article_id}) for a, b in rng.sample(drawn, 3)]
+    apart, closed = set(ruled), set(ruled[:1])  # one distinct, two cleared
+
+    first = plan(sources, pairs, removed_into={}, closed=closed, apart=apart)
+    rng.shuffle(pairs)
+    gone = {p.article_id: p.kept_article_id for p in first.removals}
+    second = plan(
+        sources[::-1],
+        pairs,
+        removed_into=gone,
+        closed=closed | {frozenset({p.article_id, p.kept_article_id}) for p in first.removals},
+        apart=apart,
+    )
+
+    assert second == Plan([], first.waiting)
+    assert len(gone) == len(first.removals)
+    assert not any(s.protected for s in sources if s.article_id in gone)
+    # Whoever a person kept apart did not end up in one record.
+    for ends in apart:
+        stands_for = set()
+        for end in ends:
+            while end in gone:
+                end = gone[end]
+            stands_for.add(end)
+        assert len(stands_for) == 2

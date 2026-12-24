@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
@@ -23,7 +23,11 @@ from app.repositories.duplicate_predicates import removed_duplicate
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateVerdictCreate
+from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
 from app.schemas.screening import ScreeningConfigUpdate, ScreeningDecisionCreate
+from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
+from app.services import external_selection_service, study_service
+from app.services.article_read_service import ArticleNotFoundError
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import FoundPair
 from app.services.duplicate_service import DuplicateService
@@ -599,22 +603,31 @@ async def test_an_answer_that_beats_the_check_to_the_lock_keeps_its_record(
         assert await _decision_rows(session_factory, assignment) == 1
 
 
+def _hold_the_check(
+    monkeypatch: pytest.MonkeyPatch, factory: Factory
+) -> tuple[asyncio.Event, list[bool]]:
+    """Once its removals are written the check sets the event and, still holding the project
+    lock, waits until someone is parked on a lock; the list says whether anyone was."""
+    applied = asyncio.Event()
+    saw_waiter: list[bool] = []
+    finish = DuplicateCheckService._finish
+
+    async def finish_late(self: DuplicateCheckService, *args: Any) -> bool:
+        applied.set()
+        saw_waiter.append(await _wait_for_a_lock_waiter(factory))
+        return await finish(self, *args)
+
+    monkeypatch.setattr(DuplicateCheckService, "_finish", finish_late)
+    return applied, saw_waiter
+
+
 async def test_an_answer_that_waits_for_the_check_is_refused_on_a_removed_copy(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The check has written its removals and still holds the lock: the parked answer then
     finds the copy gone, so no answer lands on a record nobody will see."""
     async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
-        applied = asyncio.Event()
-        saw_waiter: list[bool] = []
-        finish = DuplicateCheckService._finish
-
-        async def finish_late(self: DuplicateCheckService, *args: Any) -> bool:
-            applied.set()
-            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-            return await finish(self, *args)
-
-        monkeypatch.setattr(DuplicateCheckService, "_finish", finish_late)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
 
         async def decide() -> None:
             await applied.wait()
@@ -649,3 +662,179 @@ async def test_the_comparison_holds_no_lock(
 
         removed = await _removed_ids(session_factory, project_id)
         assert len(removed) == 1 and copy not in removed
+
+
+# --- a selection or a study link racing the check ----------------------------------
+
+Write = Callable[[AsyncSession], Awaitable[object]]
+
+
+async def _select(db: AsyncSession, project_id: UUID, copy: UUID) -> object:
+    body = ExternalSelectionWrite(article_ids=[copy], source="Rayyan")
+    return await external_selection_service.select_articles(db, project_id, MANAGER, body)
+
+
+async def _writer(factory: Factory, name: str, project_id: UUID, copy: UUID) -> Write:
+    """The named writer on the copy, with what it needs already committed."""
+    link = StudyReportWrite(article_id=copy, justification="Same registry number")
+    if name == "create_study":
+        body = StudyCreate(label="Trial", reports=[link])
+        return lambda db: study_service.create_study(db, project_id, MANAGER, body)
+    async with factory() as s:
+        if name == "link_report":
+            other = await make_screening_article(s, project_id, title="Another report")
+            first = StudyReportWrite(article_id=other, justification="The trial")
+            study = await study_service.create_study(
+                s, project_id, MANAGER, StudyCreate(label="Trial", reports=[first])
+            )
+            await s.commit()
+            return lambda db: study_service.link_report(db, project_id, study.id, MANAGER, link)
+        if name == "select_again":
+            await _select(s, project_id, copy)
+            await external_selection_service.remove(s, project_id, [copy], MANAGER)
+            await s.commit()
+    return lambda db: _select(db, project_id, copy)
+
+
+WRITERS = ["select", "select_again", "create_study", "link_report"]
+
+
+@pytest.mark.parametrize("name", WRITERS)
+async def test_a_record_selected_or_linked_before_the_check_has_the_lock_is_kept(
+    session_factory: Factory, name: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        write = await _writer(session_factory, name, project_id, copy)
+        written = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def person() -> None:
+            async with session_factory() as s1:
+                await write(s1)
+                written.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await written.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+@pytest.mark.parametrize("name", WRITERS)
+async def test_a_record_the_check_just_removed_is_refused(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        write = await _writer(session_factory, name, project_id, copy)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def person() -> object:
+            await applied.wait()
+            async with session_factory() as s:
+                result = await write(s)
+                await s.commit()
+                return result
+
+        async with asyncio.timeout(20):
+            checked, answer = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), person(), return_exceptions=True
+            )
+
+        assert saw_waiter == [True]
+        assert checked is None
+        assert await _removed_ids(session_factory, project_id) == [copy]
+        if name.startswith("select"):
+            assert isinstance(answer, ExternalSelectionResult)
+            assert answer.selected == 0
+            assert [(s.article_id, s.reason) for s in answer.skipped] == [
+                (copy, "removed_duplicate")
+            ]
+        else:
+            assert isinstance(answer, ArticleNotFoundError)
+
+
+async def test_an_overlap_flag_on_a_record_the_check_just_removed_is_refused(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        async with session_factory() as s:
+            other = await make_screening_article(s, project_id, title="Another report")
+            await s.commit()
+        body = OverlapFlagCreate(article_a=copy, article_b=other, reason="Same cohort")
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def person() -> None:
+            await applied.wait()
+            async with session_factory() as s:
+                await study_service.create_flag(s, project_id, MANAGER, body)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            checked, answer = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), person(), return_exceptions=True
+            )
+
+        assert saw_waiter == [True]
+        assert checked is None
+        assert isinstance(answer, ArticleNotFoundError)
+
+
+async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Factory) -> None:
+    """The check, a person's ruling, an answer, a selection, a study link and an import's
+    request, together and several times over: each one takes the project row first."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        async with session_factory() as s:
+            kept = (
+                await s.execute(
+                    select(Article.id).where(Article.project_id == project_id, Article.id != copy)
+                )
+            ).scalar_one()
+            await s.commit()
+        link = await _writer(session_factory, "create_study", project_id, copy)
+        merge = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict="duplicate")
+        undo = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict="cleared")
+
+        async def committed(write: Write) -> None:
+            async with session_factory() as s:
+                await write(s)
+                await s.commit()
+
+        async def import_batch(db: AsyncSession) -> None:
+            await make_screening_article(db, project_id, title="Imported", pmid="77")
+            await db.commit()
+            await DuplicateCheckService(db).request(project_id)
+
+        for _ in range(5):
+            async with asyncio.timeout(30):
+                results = await asyncio.gather(
+                    _check_duplicates(session_factory, project_id),
+                    committed(import_batch),
+                    committed(lambda db: _select(db, project_id, copy)),
+                    committed(link),
+                    committed(
+                        lambda db: DuplicateService(db).write_verdicts(project_id, MANAGER, [merge])
+                    ),
+                    committed(
+                        lambda db: DuplicateService(db).write_verdicts(project_id, MANAGER, [undo])
+                    ),
+                    _decide(session_factory, assignment, reviewer),
+                    return_exceptions=True,
+                )
+            # A refusal is an answer; a deadlock or any other database error is not.
+            refusals = (
+                ScreeningStateError,
+                AssignmentNotFoundError,
+                ArticleNotFoundError,
+                study_service.StudyConflictError,
+            )
+            unexpected = [
+                r for r in results if isinstance(r, BaseException) and not isinstance(r, refusals)
+            ]
+            assert unexpected == []

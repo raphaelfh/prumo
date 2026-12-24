@@ -3,8 +3,9 @@ rule's removals.
 
 To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it answered True.
 ``run`` compares every record with no lock held, then applies under the project row lock: every
-writer of a verdict takes that row for update, and an answer takes it for share, so what is
-read again there is what stands when the removals commit.
+writer of a verdict takes that row for update, and an answer, an external selection and a study
+link take it for share, so what is read again there is what stands when the removals commit.
+Each of them takes the project row before any other row lock.
 """
 
 from __future__ import annotations
@@ -85,6 +86,11 @@ def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:
     return since is not None and now - since < _LOST_AFTER
 
 
+def _is_run(check: ArticleDuplicateCheck | None, started_at: datetime) -> bool:
+    """The check still belongs to the run that started then: no later one replaced it."""
+    return check is not None and check.started_at == started_at
+
+
 class DuplicateCheckService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -122,6 +128,10 @@ class DuplicateCheckService:
             return False
         pairs = await self._find(project_id)
         if await ProjectRepository(self.db).lock_for_update(project_id) is None:
+            return False
+        # The newer run applies under this same lock, so what it wrote is never overwritten.
+        if not _is_run(await self.repo.check(project_id=project_id), started_at):
+            await self.db.commit()  # lets the project go
             return False
         await self._apply(project_id, pairs)
         again = await self._finish(project_id, started_at)
@@ -234,7 +244,7 @@ class DuplicateCheckService:
         run. A run that replaced this one (it was taken for lost) keeps the row.
         """
         check = await self.repo.check(project_id=project_id, for_update=True)
-        if check is None or check.started_at != started_at:
+        if check is None or not _is_run(check, started_at):
             return False
         again = check.requested_at > started_at
         check.status = "pending" if again else "done"

@@ -107,8 +107,12 @@ def import_zotero_collection_task(
                     ],
                 }
                 return result_payload
+            except SoftTimeLimitExceeded:
+                raise  # one handler, on the sync side
             except Exception:
                 await session.rollback()
+                # The items before the failure are already committed.
+                await request_check_after_import(session, UUID(project_id))
                 raise
 
     async def fail_at_time_limit() -> dict[str, Any]:
@@ -124,6 +128,7 @@ def import_zotero_collection_task(
                     error_code="IMPORT_TIME_LIMIT",
                 )
                 await session.commit()
+            await request_check_after_import(session, UUID(project_id))
         return {"sync_run_id": sync_run_id, "status": "failed"}
 
     try:
@@ -185,6 +190,8 @@ def retry_failed_zotero_sync_task(
                 }
             except Exception:
                 await session.rollback()
+                # The items before the failure are already committed.
+                await request_check_after_import(session, UUID(project_id))
                 raise
 
     try:
