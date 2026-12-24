@@ -13741,7 +13741,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed` */
+            /** @description Empty batch, more than 5000 records, or an unknown or invalid field */
             422: {
                 headers: {
                     [name: string]: unknown;

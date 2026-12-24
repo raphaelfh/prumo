@@ -1,20 +1,22 @@
-"""RIS import service on real Postgres: dedupe, per-row failure isolation, chunked commits."""
+"""RIS import service on real Postgres: dedupe, per-row failure isolation, one read per batch."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import event, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article import Article
+from app.repositories.article_repository import ArticleRepository
 from app.schemas.article_import import RisArticleRecord
-from app.services import article_ris_import_service as service_module
 from app.services.article_ris_import_service import ArticleRisImportService
 from tests.integration.conftest import SEED
+from tests.integration.helpers.shared_fixtures import throwaway_project
 
 P = SEED.primary_project
 
@@ -124,37 +126,85 @@ async def test_a_database_error_on_one_row_is_isolated(db_session: AsyncSession)
     assert await _ris_count(db_session) == 2
 
 
-async def test_chunks_commit_independently(
-    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(service_module, "CHUNK_SIZE", 2)
-    commits: list[int] = []
-
-    async def spy() -> None:
-        # The SAVEPOINT-isolated session cannot open a row savepoint after a real
-        # commit, so the spy counts the commit and flushes instead.
-        commits.append(1)
-        await db_session.flush()
-
-    monkeypatch.setattr(db_session, "commit", spy)
-
+async def test_a_repeat_of_a_refused_row_is_not_already_there(db_session: AsyncSession) -> None:
     result = await ArticleRisImportService(db_session).import_records(
-        P, [_record(f"chunked {n}") for n in range(5)]
+        P,
+        [
+            _record("refused", doi="10.1/again", publication_year=2**40),
+            _record("accepted", doi="10.1/again"),
+        ],
     )
 
-    assert result.created == 5
-    assert len(commits) == 3  # 2 + 2 + 1
+    assert (result.created, result.skipped) == (1, 0)
+    assert [(f.index, f.reason) for f in result.failed] == [(0, "INSERT_FAILED")]
+    assert await _ris_count(db_session) == 1
+
+
+async def test_the_batch_match_agrees_with_the_canonical_lookup(db_session: AsyncSession) -> None:
+    older, newer = datetime(2020, 1, 1, tzinfo=UTC), datetime(2021, 1, 1, tzinfo=UTC)
+    await _existing(db_session, pmid="700", created_at=newer)
+    await _existing(db_session, pmid="700", created_at=older)
+    await _existing(db_session, doi="HTTPS://doi.org/10.1/X")
+    await _existing(db_session, url_landing="https://example.org/u")
+    await _existing(db_session, pmid="800", created_at=newer)
+    await _existing(db_session, doi="10.1/split", created_at=older)
+    keys: list[dict[str, str | None]] = [
+        {"pmid": "700", "doi": None, "url_landing": None},
+        {"pmid": None, "doi": "10.1/x", "url_landing": None},
+        {"pmid": None, "doi": None, "url_landing": "https://example.org/u"},
+        {"pmid": "800", "doi": "10.1/split", "url_landing": None},
+        {"pmid": "999", "doi": "10.1/split", "url_landing": None},
+    ]
+    repo = ArticleRepository(db_session)
+
+    index = await repo.identity_index(
+        P,
+        pmids=[k["pmid"] for k in keys if k["pmid"]],
+        dois=[k["doi"] for k in keys if k["doi"]],
+        urls=[k["url_landing"] for k in keys if k["url_landing"]],
+    )
+
+    for key in keys:
+        canonical = await repo.get_by_canonical_identity(P, **key)
+        assert canonical is not None, key
+        assert index.find(**key) == canonical.id, key
+
+
+async def test_statement_count_does_not_grow_with_the_batch(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def statements(size: int) -> int:
+        seen: list[str] = []
+
+        def record(*args: Any) -> None:
+            seen.append(args[2])
+
+        records = [
+            _record(f"r{n}", pmid=str(n), doi=f"10.1/{n}", url_landing=f"https://example.org/{n}")
+            for n in range(size)
+        ]
+        async with throwaway_project(session_factory) as project_id, session_factory() as session:
+            engine = session.get_bind()
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                result = await ArticleRisImportService(session).import_records(project_id, records)
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+        assert result.created == size
+        return len(seen)
+
+    assert await statements(10) == await statements(500)
 
 
 @pytest.mark.parametrize(
     "field",
     [
-        {"authors": ["a"] * 201},
+        {"authors": ["a"] * 5_001},
         {"authors": ["x" * 501]},
-        {"keywords": ["k"] * 201},
+        {"keywords": ["k"] * 5_001},
         {"keywords": ["x" * 501]},
-        {"ris_fields": {f"T{n}": ["v"] for n in range(101)}},
-        {"ris_fields": {"TI": ["x" * 5001]}},
+        {"ris_fields": {f"T{n}": ["v"] for n in range(201)}},
+        {"ris_fields": {"TI": ["x" * 100_001]}},
     ],
 )
 def test_free_field_caps_are_enforced(field: dict[str, Any]) -> None:

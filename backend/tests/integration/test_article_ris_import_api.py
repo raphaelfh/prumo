@@ -153,7 +153,7 @@ async def test_a_field_over_its_cap_skips_that_row_only(
     assert sorted(stored) == ["fine one", "fine two"]
 
 
-async def test_a_file_with_no_importable_row_is_an_error_naming_the_rows(
+async def test_a_batch_with_every_record_refused_is_a_result(
     db_session: AsyncSession, client_as_manager: AsyncClient
 ) -> None:
     response = await client_as_manager.post(
@@ -161,14 +161,72 @@ async def test_a_file_with_no_importable_row_is_an_error_naming_the_rows(
         json=_body(_record("a", abstract="x" * 100_001), _record("  ")),
     )
 
-    assert response.status_code == 422, response.text
-    error = response.json()["error"]
-    assert error["code"] == "VALIDATION_ERROR"
-    assert error["details"]["failed"] == [
-        {"index": 0, "title": "a", "reason": "FIELD_TOO_LONG", "fields": ["abstract"]},
-        {"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []},
-    ]
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "created": 0,
+        "skipped": 0,
+        "failed": [
+            {"index": 0, "title": "a", "reason": "FIELD_TOO_LONG", "fields": ["abstract"]},
+            {"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []},
+        ],
+    }
     assert await _ris_count(db_session) == 0
+
+
+async def test_a_large_record_is_stored_whole(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    abstract = "a" * 5_200
+    authors = [f"Author, {n}" for n in range(3_000)]
+    keywords = [f"keyword {n}" for n in range(1_000)]
+    ris_fields = {"TI": ["large"], "AB": [abstract]}
+
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project),
+        json=_body(
+            {
+                "title": "large",
+                "abstract": abstract,
+                "authors": authors,
+                "keywords": keywords,
+                "ris_fields": ris_fields,
+            }
+        ),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {"created": 1, "skipped": 0, "failed": []}
+    row = (
+        await db_session.execute(select(Article).where(Article.ingestion_source == "RIS"))
+    ).scalar_one()
+    assert (row.abstract, row.authors, row.keywords) == (abstract, authors, keywords)
+    assert row.source_payload == {"ris_fields": ris_fields}
+
+
+async def test_a_link_that_is_not_http_is_not_stored(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    link = "javascript:alert(1)"
+
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project),
+        json=_body(
+            {
+                "title": "linked",
+                "url_landing": link,
+                "url_pdf": "ftp://x.org/a.pdf",
+                "ris_fields": {"UR": [link]},
+            }
+        ),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["created"] == 1
+    row = (
+        await db_session.execute(select(Article).where(Article.ingestion_source == "RIS"))
+    ).scalar_one()
+    assert (row.url_landing, row.url_pdf) == (None, None)
+    assert row.source_payload["ris_fields"]["UR"] == [link]
 
 
 async def test_the_body_cannot_name_another_project(

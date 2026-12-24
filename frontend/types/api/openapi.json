@@ -16460,7 +16460,7 @@
                   "maxLength": 500,
                   "type": "string"
                 },
-                "maxItems": 200,
+                "maxItems": 5000,
                 "type": "array"
               },
               {
@@ -16536,7 +16536,7 @@
                   "maxLength": 500,
                   "type": "string"
                 },
-                "maxItems": 200,
+                "maxItems": 5000,
                 "type": "array"
               },
               {
@@ -16617,13 +16617,13 @@
           "ris_fields": {
             "additionalProperties": {
               "items": {
-                "maxLength": 5000,
+                "maxLength": 100000,
                 "type": "string"
               },
               "type": "array"
             },
             "description": "The record's RIS tags as parsed, kept as the article's source payload.",
-            "maxProperties": 100,
+            "maxProperties": 200,
             "title": "Ris Fields",
             "type": "object"
           },
@@ -24479,7 +24479,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "422": {
-            "description": "Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed`"
+            "description": "Empty batch, more than 5000 records, or an unknown or invalid field"
           }
         },
         "security": [
