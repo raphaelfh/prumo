@@ -41,11 +41,11 @@ export function useTuckedColumns(
   };
   // Adjusted while rendering: no frame may draw the focused element anywhere else.
   if (placed.waiting !== waiting) decide(held);
-  // The hold that decision relied on may be old: then it is decided again, before the paint.
+  // The hold that decision relied on may be old: then it is decided again, in a second render right after.
   useLayoutEffect(() => {
     const hold = placed.reliedOn;
     if (!hold || hold.block.contains(document.activeElement)) return;
-    // A microtask, still before the paint: no state is set synchronously in an effect.
+    // A microtask, so that no state is set synchronously in an effect.
     let current = true;
     queueMicrotask(() => {
       if (!current) return;

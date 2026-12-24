@@ -156,7 +156,8 @@ describe('ProtocolDocument: the elements follow the review type', () => {
     await userEvent.click(description('outcomes'));
     await userEvent.click(byId('review_title'));
     await otherSaves(context, SCOPING, 'scoping');
-    expect(description('outcomes')).toBeNull();
+    // The stale hold is corrected in a second render.
+    await waitFor(() => expect(description('outcomes')).toBeNull());
   });
 
   it('the way back: an element open behind More details keeps the focus when the type stops being scoping', async () => {

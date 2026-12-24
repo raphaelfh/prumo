@@ -18,6 +18,7 @@ import {fieldId, type ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {type ReviewType} from '@/types/project';
 
 const SENTENCE = 'Nobody has confirmed this yet';
 const LATER = 'The elements and what is left follow the new type once you save.';
@@ -114,6 +115,14 @@ describe('ReviewTypeField', () => {
     expect(title()).toHaveValue('Typed meanwhile');
   });
 
+  it('a title focused while the confirm runs keeps the focus', async () => {
+    const {fake} = mount({type: 'interventional', chosen: false});
+    fake.duringSave(() => act(() => title().focus()));
+    await userEvent.click(confirmButton() as HTMLElement);
+    await waitFor(() => expect(confirmButton()).toBeNull());
+    expect(title()).toHaveFocus();
+  });
+
   it('somebody chose another type meanwhile: their type is shown and said', async () => {
     const {fake} = mount({type: 'interventional', chosen: false});
     fake.externalWrite({review_type: 'diagnostic'});
@@ -179,6 +188,17 @@ describe('ReviewTypeField', () => {
 
   it('the previous API: six options, no sentence, no Confirm; a save works', async () => {
     const {fake, probe} = mount({type: 'interventional', chosen: false, previous: true});
+    // The previous API's answer to the save: its own read, with what was sent stored.
+    const stored = fake.read().document;
+    const saved: unknown[] = [];
+    server.use(
+      http.patch('*/api/v1/projects/p1/protocol', async ({request}) => {
+        const {fields} = (await request.json()) as {fields: {review_type: string}};
+        saved.push(fields);
+        const document = {...stored, review_type: fields.review_type as ReviewType};
+        return HttpResponse.json({ok: true, data: previousRead({document, version: 4, base_version: 4})});
+      }),
+    );
     expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
     await userEvent.click(trigger());
@@ -187,7 +207,15 @@ describe('ReviewTypeField', () => {
     await userEvent.click(screen.getByRole('option', {name: /^Diagnostic Tests/}));
     expect(screen.queryByText(LATER)).toBeNull();
     await act(async () => void (await (probe.doc as ProtocolDocumentApi).save('')));
-    expect(fake.stored('review_type')).toBe('diagnostic');
+    expect(saved).toEqual([{review_type: 'diagnostic'}]);
+    // The page stays as with the previous API.
+    expect((probe.doc as ProtocolDocumentApi).ledger.read.base_version).toBe(4);
+    expect(trigger()).toHaveTextContent('Diagnostic Tests');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
+    await userEvent.click(trigger());
+    expect(await screen.findAllByRole('option')).toHaveLength(6);
+    expect(screen.queryByRole('option', {name: /Scoping/})).toBeNull();
   });
 
   it('a stored scoping keeps its name against the previous API', () => {
