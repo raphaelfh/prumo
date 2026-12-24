@@ -1,0 +1,111 @@
+"""The protocol as facts: what the rest of prumo reads instead of the stored columns."""
+
+from __future__ import annotations
+
+import unicodedata
+from collections.abc import Collection, Mapping, Sequence
+from hashlib import sha256
+from typing import Any, Literal, get_args
+
+from app.repositories.protocol_version_repository import VersionFacts
+from app.schemas.project_protocol import PicotsSlotKey
+from app.schemas.protocol_facts import (
+    ProtocolCriterion,
+    ProtocolElement,
+    ProtocolFacts,
+    ProtocolGeneralCriteria,
+    ProtocolSearchDates,
+)
+from app.services.project_ai_context import labels_for
+from app.services.protocol_fields import document_of
+from app.services.protocol_history import was_chosen
+
+#: Other modules store criterion ids: any change to the normalisation or to the
+#: hash of an id or of ``criteria_hash`` needs a new number here.
+CRITERION_RULE = 1
+
+Side = Literal["include", "exclude"]
+
+
+def _ruled_hash(text: str) -> str:
+    return f"{CRITERION_RULE}-{sha256(text.encode('utf-8')).hexdigest()[:16]}"
+
+
+def criterion_id(side: Side, text: str) -> str:
+    """The id of a criterion: the same across elements, case, spacing and accent forms."""
+    collapsed = " ".join(unicodedata.normalize("NFC", text).split())
+    normalised = unicodedata.normalize("NFC", collapsed.casefold())
+    return _ruled_hash(f"{side}\n{normalised}")
+
+
+def _criteria(side: Side, texts: Sequence[str]) -> tuple[ProtocolCriterion, ...]:
+    return tuple(ProtocolCriterion(id=criterion_id(side, text), text=text) for text in texts)
+
+
+def _written(text: str) -> str | None:
+    return text if text.strip() else None
+
+
+def facts_of(
+    snapshot: Mapping[str, Any],
+    *,
+    version: int | None,
+    revision: int,
+    history: Sequence[VersionFacts],
+    stale: Collection[str] = (),
+) -> ProtocolFacts:
+    """The facts of ``snapshot``. ``history`` and ``stale`` say what somebody chose."""
+    document = document_of(snapshot)
+    metadata = document.protocol_metadata
+    chosen = was_chosen("review_type", document.review_type, history=history, stale=stale)
+    review_type = document.review_type if chosen else None
+    labels = labels_for(review_type)
+
+    elements: list[ProtocolElement] = []
+    for key in get_args(PicotsSlotKey):
+        slot = getattr(document.picots, key)
+        description = _written(slot.description)
+        if description is None and not slot.inclusion and not slot.exclusion:
+            continue
+        elements.append(
+            ProtocolElement(
+                key=key,
+                label=labels[key],
+                description=description,
+                include=_criteria("include", slot.inclusion),
+                exclude=_criteria("exclude", slot.exclusion),
+            )
+        )
+    general = ProtocolGeneralCriteria(
+        include=_criteria("include", document.eligibility_criteria.inclusion),
+        exclude=_criteria("exclude", document.eligibility_criteria.exclusion),
+        notes=_written(document.eligibility_criteria.notes),
+    )
+    ids = {
+        criterion.id
+        for group in (*elements, general)
+        for criterion in (*group.include, *group.exclude)
+    }
+
+    return ProtocolFacts(
+        version=version,
+        revision=revision,
+        review_type=review_type,
+        title=_written(document.review_title),
+        question=_written(metadata.review_question),
+        condition=_written(document.condition_studied),
+        keywords=tuple(document.review_keywords),
+        elements=tuple(elements),
+        general=general,
+        study_designs=tuple(document.study_design.types),
+        date_restrictions=_written(metadata.study_date_restrictions),
+        search_dates=ProtocolSearchDates(
+            start=_written(metadata.search_date_from), end=_written(metadata.search_date_to)
+        ),
+        languages=_written(metadata.language_restrictions),
+        databases=tuple(metadata.databases),
+        strategy=_written(document.search_strategy),
+        other_sources=_written(metadata.other_id_methods),
+        criteria_hash=_ruled_hash("\n".join(sorted(ids))) if ids else None,
+        has_criteria=bool(ids),
+    )
