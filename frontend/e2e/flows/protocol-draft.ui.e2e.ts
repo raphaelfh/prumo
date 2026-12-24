@@ -316,12 +316,57 @@ test.describe("Protocol draft", () => {
     const idea = `${ideaName("draft refused")}\n${QUESTION}`;
     await openNewProject(page);
     await box(page).fill(idea);
+    // The reason and the text are on screen before the start is answered: wait for the refusal, and
+    // for the state the page reads after it.
+    const refused = page.waitForResponse((response) => response.url().endsWith("/protocol/draft") && response.request().method() === "POST");
+    const reread = page.waitForResponse(
+      (response) => response.url().endsWith("/protocol/draft") && response.request().method() === "GET" && server.posts.length > 0,
+    );
     await draftButton(page).click();
+    expect((await refused).status()).toBe(429);
+    await reread;
 
     await landedOnProtocol(page);
-    await expect(page.getByText(LIMIT)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: LIMIT })).toBeFocused();
     await expect(box(page)).toHaveValue(idea);
-    await expect.poll(() => server.posts.length).toBe(1);
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("going elsewhere while the project is being created starts nothing", async ({ page }) => {
+    const server = await draftRoute(page);
+    await loginViaUi(page);
+    await createProject(page, uniqueName("draft stay"));
+    const name = ideaName("draft left");
+    const idea = `${name}\n${QUESTION}`;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/rest/v1/rpc/create_project_with_member", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const shell = page.getByTestId("app-shell");
+    await shell.locator('[aria-keyshortcuts="G S"]').click();
+    await page.getByRole("menuitem", { name: "Create new project" }).click();
+    await box(page).fill(idea);
+    await draftButton(page).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await shell.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(page).toHaveURL(/tab=overview/);
+    const chosen = page.url();
+
+    release();
+    await expect(page.getByText("Project created successfully!")).toBeVisible();
+    // The reloaded list names the project: by then the answer has landed, and nothing moved.
+    await shell.locator('[aria-keyshortcuts="G S"]').click();
+    await expect(page.getByRole("menuitem", { name })).toBeVisible();
+    expect(page.url()).toBe(chosen);
+
+    // The text waits in the new project.
+    await page.getByRole("menuitem", { name }).click();
+    await openProtocol(page);
+    await expect(box(page)).toHaveValue(idea);
+    expect(server.posts).toHaveLength(0);
   });
 
   test("a long pasted text without an engine loses nothing", async ({ page }) => {

@@ -139,7 +139,11 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
       // Only a review type has a line under its name; a status says enough by itself.
       const options: (readonly [string, string, string?])[] =
         spec.control === 'reviewType'
-          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [type, REVIEW_TYPES[type].label, t('reviewTypes', REVIEW_TYPES[type].line)])
+          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [
+              type,
+              REVIEW_TYPES[type].label,
+              t('reviewTypes', REVIEW_TYPES[type].line),
+            ])
           : REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
       const current = typeof value === 'string' ? value : '';
       const line = options.find(([option]) => option === current)?.[2];

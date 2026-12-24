@@ -191,6 +191,12 @@ describe('ProtocolDocument', () => {
     expect(within(option).getByText(TYPE_LINES[type])).toBeInTheDocument();
   });
 
+  it('a type drafted by the AI is described by the mark and by its line', () => {
+    mount({review_type: 'diagnostic'}, {ai_fields: ['review_type']});
+    const field = byId('review_type');
+    expect(field).toHaveAccessibleDescription(`AI draft ${TYPE_LINES.diagnostic}`);
+  });
+
   it('choosing another type changes the line at once', async () => {
     mount({review_type: 'diagnostic'});
     await userEvent.click(byId('review_type'));
