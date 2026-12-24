@@ -12,6 +12,7 @@ from app.repositories.record_id_repository import HeldId, StrongId
 from app.schemas.article_import import RisArticleRecord
 from app.services.search.record_ids import (
     SeenRecords,
+    has_another_number,
     ids_to_look_up,
     record_id,
     renamed_ids,
@@ -328,3 +329,29 @@ def test_renaming_goes_on_after_the_ninth_holder() -> None:
         tenth.event_id: "L1#10",
         eleventh.event_id: "L1#11",
     }
+
+
+@pytest.mark.parametrize(
+    ("held_id", "base", "expected"),
+    [
+        ("mdl-100", "100", True),
+        ("mdl-100#2", "100", True),
+        ("100", "100", False),
+        ("100#2", "100", False),
+        (None, "100", False),
+        ("fp:aa", "100", False),
+        ("mdl-100", "fp:aa", False),
+    ],
+)
+def test_has_another_number(held_id: str | None, base: str, expected: bool) -> None:
+    assert has_another_number(held_id, base) is expected
+
+
+def test_renumber_keeps_one_id_per_article() -> None:
+    own, taken_from = uuid4(), uuid4()
+    seen = _seen(_held(taken_from, "100", article_title="Other"))
+    record = _record("A study", pmid="100")
+
+    assert [seen.renumber(record, "100", own) for _ in range(2)] == ["100#2", "100#2"]
+    # It is another run's event: the row of this one is not a repeat.
+    assert seen.store(0, record, "100", own) == ("100#2", False)

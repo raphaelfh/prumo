@@ -20,12 +20,12 @@ A record the project already has is skipped and the stored row is left as it is.
 The first of these that answers decides: its position in an earlier import of the
 same file, its record id in the search's source (``SeenRecords``), then PMID, DOI or landing URL
 (``IdentityIndex``, the order of the PubMed lookup). Each event keeps the record's
-id; one the run already has for that article is ``duplicate_in_request``.
+id; one the run already has for that article is ``duplicate_in_request``. When the source
+numbers its records otherwise than the file's earlier events do, those get the new ids too.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -46,7 +46,7 @@ from app.repositories.article_repository import (
     IdentityIndex,
     StoredArticle,
 )
-from app.repositories.record_id_repository import RecordIdRepository
+from app.repositories.record_id_repository import FileEvent, RecordIdRepository
 from app.schemas.article_import import (
     FAILURE_TITLE_LENGTH,
     RisArticleRecord,
@@ -61,6 +61,7 @@ from app.services.article_source_normalization import http_url
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
 from app.services.search.record_ids import (
     SeenRecords,
+    has_another_number,
     id_bases,
     identity,
     ids_to_look_up,
@@ -85,6 +86,16 @@ class _Row:
     position: int  # in the file
     record: RisArticleRecord
     base: str  # its record id, before any suffix
+
+
+@dataclass(frozen=True, slots=True)
+class _Batch:
+    run: ArticleSyncRun
+    source: str
+    label: str
+    rows: list[_Row]  # those to write
+    file_events: list[FileEvent]  # what the imports of the file have at the batch's positions
+    renumbered: list[tuple[_Row, FileEvent]]  # those whose id is not the source's
 
 
 @dataclass(slots=True)
@@ -228,12 +239,27 @@ class ArticleRisImportService:
             source, label = search.source, search.source_label or ""
 
         events = await self._events.events_by_position(run.id, first=first, last=last)
-        pending = [
-            _Row(position, record, record_id(record, source))
+        rows = {
+            position: _Row(position, record, record_id(record, source))
             for position, record in enumerate(body.records, start=first)
-            if not _is_written(events.get(position))
+        }
+        pending = [row for row in rows.values() if not _is_written(events.get(row.position))]
+        file_events: list[FileEvent] = []
+        if run.file_sha256 is not None:
+            file_events = await self._record_ids.file_events(
+                project_id=project_id,
+                sha256=run.file_sha256,
+                total=run.total_received,
+                first=first,
+                last=last,
+            )
+        renumbered = [
+            (rows[one.position], one)
+            for one in file_events
+            if one.search_run_id == run.search_run_id
+            and has_another_number(one.record_id, rows[one.position].base)
         ]
-        outcomes = await self._write(run, pending, source, label)
+        outcomes = await self._write(_Batch(run, source, label, pending, file_events, renumbered))
         new: list[ArticleSyncEvent] = []
         for row, outcome in zip(pending, outcomes, strict=True):
             event = events.get(row.position)
@@ -318,17 +344,22 @@ class ArticleRisImportService:
             return None
         return await owned_search_run(self.db, run.project_id, run.search_run_id)
 
-    async def _write(
-        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
-    ) -> list[RowOutcome]:
-        """One outcome per row; the new articles are flushed, not committed."""
-        if not rows:
+    async def _write(self, batch: _Batch) -> list[RowOutcome]:
+        """One outcome per row to write; the new articles are flushed, not committed."""
+        if not batch.rows and not batch.renumbered:
             return []
-        known = await self._known(run, rows, source, label)
+        project_id = batch.run.project_id
+        known = await self._known(batch)
+        await self._record_ids.rename(
+            {
+                one.event_id: known.seen.renumber(row.record, row.base, one.article.id)
+                for row, one in batch.renumbered
+            }
+        )
         outcomes: list[RowOutcome] = []
         new: list[Article] = []
-        for row in rows:
-            outcome, article = _decide(run.project_id, row, known)
+        for row in batch.rows:
+            outcome, article = _decide(project_id, row, known)
             known.record(row, outcome)
             outcomes.append(outcome)
             if article is not None:
@@ -338,58 +369,48 @@ class ArticleRisImportService:
                 self.db.add_all(new)
                 await self.db.flush()
         except SQLAlchemyError:
-            logger.warning(
-                "ris_import_batch_retried", project_id=str(run.project_id), exc_info=True
-            )
-            return await self._write_row_by_row(run, rows, source, label)
+            logger.warning("ris_import_batch_retried", project_id=str(project_id), exc_info=True)
+            return await self._write_row_by_row(batch)
         return outcomes
 
-    async def _write_row_by_row(
-        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
-    ) -> list[RowOutcome]:
+    async def _write_row_by_row(self, batch: _Batch) -> list[RowOutcome]:
         """A row is recorded only once its article is stored, so a repeat of a refused
         row is not matched to an article that does not exist, nor kept from its id."""
-        known = await self._known(run, rows, source, label)
+        project_id = batch.run.project_id
+        known = await self._known(batch)
         outcomes: list[RowOutcome] = []
-        for row in rows:
-            outcome, article = _decide(run.project_id, row, known)
+        for row in batch.rows:
+            outcome, article = _decide(project_id, row, known)
             if article is not None:
                 try:
                     async with self.db.begin_nested():
                         await self._articles.create(article)
                 except SQLAlchemyError:
                     logger.warning(
-                        "ris_import_row_failed", project_id=str(run.project_id), exc_info=True
+                        "ris_import_row_failed", project_id=str(project_id), exc_info=True
                     )
                     outcome = RowOutcome("failed", None, "INSERT_FAILED")
             known.record(row, outcome)
             outcomes.append(outcome)
         return outcomes
 
-    async def _known(
-        self, run: ArticleSyncRun, rows: Sequence[_Row], source: str, label: str
-    ) -> _Known:
-        """Four reads, whatever the size of the batch."""
+    async def _known(self, batch: _Batch) -> _Known:
+        """Three reads, whatever the size of the batch."""
+        run = batch.run
         by_position: dict[int, StoredArticle] = {}
-        if run.file_sha256 is not None:
-            by_position = await self._record_ids.articles_by_position(
-                project_id=run.project_id,
-                sha256=run.file_sha256,
-                total=run.total_received,
-                except_run=run.id,
-                first=rows[0].position,
-                last=rows[-1].position,
-            )
+        for one in batch.file_events:
+            by_position.setdefault(one.position, one.article)  # the first import wins
+        rows = [*batch.rows, *(row for row, _ in batch.renumbered)]
         in_run = await self._record_ids.in_run(
             run.id, {base for row in rows for base in id_bases(row.record, row.base)}
         )
         held = await self._record_ids.held(
             project_id=run.project_id,
-            source=source,
-            label=label,
+            source=batch.source,
+            label=batch.label,
             bases=ids_to_look_up([(row.position, row.record, row.base) for row in rows], in_run),
         )
-        keys = [identity(row.record) for row in rows if not _has_nul(row.record)]
+        keys = [identity(row.record) for row in batch.rows if not _has_nul(row.record)]
         index = await self._articles.identity_index(
             run.project_id,
             pmids={pmid for pmid, _, _ in keys if pmid},

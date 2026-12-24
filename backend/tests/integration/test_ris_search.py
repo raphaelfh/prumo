@@ -6,6 +6,7 @@ the one counting rule, ``identified_by_source``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -31,7 +32,9 @@ from tests.integration.helpers.ris_import import (
     OTHER_SHA,
     SHA,
     Factory,
+    bvs_medline_record,
     count_rows,
+    ebsco_medline_record,
     embase_record,
     forget_ids,
     import_file,
@@ -214,6 +217,86 @@ async def test_an_unfinished_file_is_logged_as_it_goes_on(session_factory: Facto
         ids = await record_ids_of(session_factory, pid, first.sync_run_id)
         assert ids == ["L0", "L1#2", "L2", "L3"]
         assert await _counts(session_factory, pid) == {"embase": 5}
+
+
+@pytest.mark.parametrize("record", [bvs_medline_record, ebsco_medline_record])
+@pytest.mark.parametrize("size", [2, 500])
+async def test_a_file_with_site_numbers_logged_as_pubmed(
+    session_factory: Factory, record: Callable[[str, str], RisArticleRecord], size: int
+) -> None:
+    """Only PubMed puts the PMID before the site's number: the old run gets the PMIDs too."""
+    records = [record(f"10{n}", f"Study {n}") for n in range(3)]
+    async with throwaway_project(session_factory) as pid:
+        [old] = await import_file(session_factory, pid, records)
+        assert await _counts(session_factory, pid) == {"ris": 3}
+
+        answers = await import_file(
+            session_factory, pid, records, size=size, search=_search("pubmed")
+        )
+
+        assert sum(answer.created for answer in answers) == 0
+        for run_id in (old.sync_run_id, answers[0].sync_run_id):
+            assert await record_ids_of(session_factory, pid, run_id) == ["100", "101", "102"]
+        assert await _counts(session_factory, pid) == {"pubmed": 3}
+
+
+async def test_an_unfinished_file_with_site_numbers_goes_on_as_pubmed(
+    session_factory: Factory,
+) -> None:
+    records = [bvs_medline_record(f"10{n}", f"Study {n}") for n in range(4)]
+    # Its last row is the article of the first under another number of the site.
+    records.append(ebsco_medline_record("100", "Study 0"))
+    async with throwaway_project(session_factory) as pid:
+        # 101 is another record of PubMed here, so the run's second row needs a suffix.
+        other = ris_record("Other", tags={"DP": ["EBSCOhost"], "DB": ["x"], "AN": ["1"]}, pmid="7")
+        await import_file(session_factory, pid, [other], sha=OTHER_SHA, search=_search("pubmed"))
+        await run_sql(
+            session_factory,
+            update(ArticleSyncEvent)
+            .where(ArticleSyncEvent.project_id == pid)
+            .values(source_record_id="101"),
+        )
+        [first] = await import_file(session_factory, pid, records[:3], total=5)
+
+        answers = await import_file(session_factory, pid, records, size=2, search=_search("pubmed"))
+
+        assert {a.sync_run_id for a in answers} == {first.sync_run_id}
+        assert await record_ids_of(session_factory, pid, first.sync_run_id) == [
+            "100",
+            "101#2",
+            "102",
+            "103",
+            "100",
+        ]
+        assert await count_rows(session_factory, Article, pid) == 5
+        assert await _counts(session_factory, pid) == {"pubmed": 5}
+
+
+async def test_the_row_names_the_pmid_an_article_lacks(session_factory: Factory) -> None:
+    """A record matched by its DOI: the article never had the PMID of the row."""
+    record = bvs_medline_record("100", "Study").model_copy(update={"doi": "10.1/x"})
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, [ris_record("Study", doi="10.1/x")], sha=OTHER_SHA)
+        [old] = await import_file(session_factory, pid, [record])
+
+        await import_file(session_factory, pid, [record], search=_search("pubmed"))
+
+        assert await record_ids_of(session_factory, pid, old.sync_run_id) == ["100"]
+        assert sum((await _counts(session_factory, pid)).values()) == 2
+
+
+async def test_a_withdrawn_pubmed_search_keeps_its_ids(session_factory: Factory) -> None:
+    records = [bvs_medline_record("100", "Study")]
+    async with throwaway_project(session_factory) as pid:
+        [old] = await import_file(session_factory, pid, records, search=_search("pubmed"))
+        assert old.search is not None
+        await _withdraw(session_factory, old.search.id)
+
+        [new] = await import_file(session_factory, pid, records, search=_search("lilacs"))
+
+        assert await record_ids_of(session_factory, pid, old.sync_run_id) == ["100"]
+        assert await record_ids_of(session_factory, pid, new.sync_run_id) == ["mdl-100"]
+        assert await _counts(session_factory, pid) == {"lilacs": 1}
 
 
 async def test_a_slice_ris_run_is_logged_after(session_factory: Factory) -> None:
@@ -649,6 +732,17 @@ async def test_a_batch_adds_at_most_six_statements(session_factory: Factory, by_
     assert few == many
     assert few[0] <= FIRST_BATCH + 6
     assert few[1] <= LATER_BATCH + 6
+
+
+async def test_new_numbers_cost_the_same_for_any_size(session_factory: Factory) -> None:
+    async def of(size: int) -> int:
+        records = [bvs_medline_record(str(1000 + n), f"r{n}") for n in range(size)]
+        async with throwaway_project(session_factory) as pid:
+            await import_file(session_factory, pid, records)
+            body = ris_batch(records, search=_search("pubmed"))
+            return await _statements(session_factory, pid, body)
+
+    assert await of(10) == await of(500) <= FIRST_BATCH + 6
 
 
 async def test_seen_reads_the_newest_finished_import(session_factory: Factory) -> None:

@@ -159,6 +159,20 @@ def _family(held_id: str) -> str:
     return held_id.split("#", 1)[0]
 
 
+def has_another_number(held_id: str | None, base: str) -> bool:
+    """Whether a strong id is not of ``base``, the strong id its record has in the source now.
+
+    PubMed's is the PMID, every other source's the site's number, so a file that gets its
+    search after an import can need it. A record without a strong id keeps what it has.
+    """
+    return (
+        held_id is not None
+        and not held_id.startswith(WEAK)
+        and not base.startswith(FINGERPRINT)
+        and _family(held_id) != base
+    )
+
+
 def _fingerprints(in_run: Iterable[InRun]) -> defaultdict[str, dict[int, str]]:
     """The numbered ids the run has of each fingerprint, by position in the file."""
     found: defaultdict[str, dict[int, str]] = defaultdict(dict)
@@ -300,6 +314,10 @@ class SeenRecords:
             new_id = self._strong_id(record, base, article_id)
         repeated = (new_id, article_id) in self._in_run
         self._in_run.add((new_id, article_id))
+        self._hold(new_id, record, article_id)
+        return new_id, repeated
+
+    def _hold(self, new_id: str, record: RisArticleRecord, article_id: UUID) -> None:
         pmid, doi, _ = identity(record)
         # An article that no read brought is the one just made from this row.
         article = self._articles.get(article_id, StoredArticle(article_id, record.title, pmid, doi))
@@ -313,7 +331,12 @@ class SeenRecords:
                 doi=article.doi,
             )
         )
-        return new_id, repeated
+
+    def renumber(self, record: RisArticleRecord, base: str, article_id: UUID) -> str:
+        """The id for an event the project already has for this record, for ``base``."""
+        new_id = self._strong_id(record, base, article_id)
+        self._hold(new_id, record, article_id)
+        return new_id
 
     def _holders(self, record: RisArticleRecord, base: str) -> list[HeldId]:
         """Who holds the site's number, or the fingerprint that replaces it when it is full."""

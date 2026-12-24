@@ -57,6 +57,17 @@ class HeldId:
 
 
 @dataclass(frozen=True, slots=True)
+class FileEvent:
+    """What an import of a file has at a position: its id, and an article of the project."""
+
+    event_id: UUID
+    position: int
+    record_id: str | None
+    search_run_id: UUID | None
+    article: StoredArticle
+
+
+@dataclass(frozen=True, slots=True)
 class StrongId:
     """A strong id an event gives to an article of the project."""
 
@@ -91,28 +102,29 @@ class RecordIdRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def articles_by_position(
-        self,
-        *,
-        project_id: UUID,
-        sha256: str,
-        total: int,
-        except_run: UUID,
-        first: int,
-        last: int,
-    ) -> dict[int, StoredArticle]:
-        """What the project's other imports of this very file have at ``first`` to ``last``.
+    async def file_events(
+        self, *, project_id: UUID, sha256: str, total: int, first: int, last: int
+    ) -> list[FileEvent]:
+        """What the project's imports of this very file have at ``first`` to ``last``.
 
-        The same file is the same bytes and the same number of records; the first import wins.
+        The same file is the same bytes and the same number of records. Oldest first.
         """
         rows = await self.db.execute(
-            select(_POSITION, Article.id, Article.title, Article.pmid, doi_match_key(Article.doi))
+            select(
+                ArticleSyncEvent.id,
+                _POSITION,
+                ArticleSyncEvent.source_record_id,
+                ArticleSyncRun.search_run_id,
+                Article.id,
+                Article.title,
+                Article.pmid,
+                doi_match_key(Article.doi),
+            )
             .select_from(ArticleSyncRun)
             .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
             .join(Article, Article.id == ArticleSyncEvent.article_id)
             .where(
                 ArticleSyncRun.project_id == project_id,
-                ArticleSyncRun.id != except_run,
                 RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
                 ArticleSyncRun.total_received == total,
                 Article.project_id == project_id,
@@ -120,10 +132,10 @@ class RecordIdRepository:
             )
             .order_by(ArticleSyncEvent.processed_at, ArticleSyncEvent.id)
         )
-        found: dict[int, StoredArticle] = {}
-        for position, *article in rows.tuples():
-            found.setdefault(position, StoredArticle(*article))
-        return found
+        return [
+            FileEvent(event_id, position, record_id, search_run_id, StoredArticle(*article))
+            for event_id, position, record_id, search_run_id, *article in rows.tuples()
+        ]
 
     async def held(
         self, *, project_id: UUID, source: str, label: str, bases: Collection[str]

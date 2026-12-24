@@ -89,6 +89,17 @@ def lilacs_record(number: str, title: str) -> RisArticleRecord:
     return ris_record(title, tags={"DP": ["http://bvsalud.org"], "ID": [number]})
 
 
+def bvs_medline_record(pmid: str, title: str) -> RisArticleRecord:
+    """As the parser sends it: the site's number is ``mdl-`` and the PMID."""
+    tags = {"DP": ["http://bvsalud.org"], "DB": ["MEDLINE"], "ID": [f"mdl-{pmid}"]}
+    return ris_record(title, tags=tags, pmid=pmid)
+
+
+def ebsco_medline_record(pmid: str, title: str) -> RisArticleRecord:
+    tags = {"DP": ["EBSCOhost"], "DB": ["mdc"], "AN": [f"9{pmid}"]}
+    return ris_record(title, tags=tags, pmid=pmid)
+
+
 async def import_file(
     factory: Factory,
     project_id: UUID,
