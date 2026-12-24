@@ -26,6 +26,7 @@ from app.schemas.protocol import (
     ProtocolVersionPage,
     ProtocolVersionRead,
 )
+from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
 
 #: The handlers without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
@@ -34,6 +35,9 @@ _save_handler = pp.save_project_protocol.__wrapped__
 _list_handler = pp.list_protocol_versions.__wrapped__
 _detail_handler = pp.read_protocol_version.__wrapped__
 _restore_handler = pp.restore_protocol_version.__wrapped__
+_facts_handler = pp.read_protocol_facts.__wrapped__
+
+_FACTS = facts_of({}, version=None, revision=1, history=[])
 
 
 def _page(can_edit: bool) -> ProtocolRead:
@@ -83,6 +87,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         ),
         detail=AsyncMock(return_value=_DETAIL),
         restore=AsyncMock(return_value=_page(True)),
+        facts=AsyncMock(return_value=_FACTS),
         db=SimpleNamespace(commit=AsyncMock()),
     )
     monkeypatch.setattr(pp, "list_versions", ns.versions)
@@ -91,6 +96,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "is_project_manager", ns.manager)
     monkeypatch.setattr(pp, "read_protocol", ns.read)
     monkeypatch.setattr(pp, "save_protocol", ns.save)
+    monkeypatch.setattr(pp, "protocol_facts", ns.facts)
     return ns
 
 
@@ -226,4 +232,20 @@ async def test_a_refused_restore_is_not_committed(collaborators: SimpleNamespace
             uuid4(), request, ProtocolRestore(base_version=4), collaborators.db, 1, uuid4()
         )
 
+    collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", [None, 3])
+async def test_the_facts_pass_the_version_and_do_not_commit(
+    collaborators: SimpleNamespace, version: int | None
+) -> None:
+    project_id = uuid4()
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t8"))
+
+    response = await _facts_handler(project_id, request, collaborators.db, version)
+
+    collaborators.facts.assert_awaited_once_with(collaborators.db, project_id, at=version)
+    assert response.data == _FACTS
+    assert response.trace_id == "t8"
     collaborators.db.commit.assert_not_awaited()

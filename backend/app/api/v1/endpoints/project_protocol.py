@@ -1,4 +1,4 @@
-"""The protocol page, read and saved: auth and envelope only; both live in ``protocol_page_service``.
+"""The protocol page, read and saved, and its facts: auth and envelope only, the rest in services.
 
 Members of any role read it; a manager saves it. Both guards answer 403 for an
 outsider AND for a project that does not exist, so the routes are no existence oracle.
@@ -25,6 +25,8 @@ from app.schemas.protocol import (
     ProtocolVersionDetail,
     ProtocolVersionPage,
 )
+from app.schemas.protocol_facts import ProtocolFacts
+from app.services.protocol_facts_service import protocol_facts
 from app.services.protocol_page_service import read_protocol, restore_version, save_protocol
 from app.services.protocol_version_service import list_versions, version_detail
 from app.utils.rate_limiter import limiter
@@ -92,6 +94,35 @@ async def save_project_protocol(
     )
     await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.get(
+    "/{project_id}/protocol/facts",
+    dependencies=[Depends(require_project_scope)],
+    response_model=ApiResponse[ProtocolFacts],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "No such version in this project"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "version out of range"},
+    },
+)
+@limiter.limit("60/minute")
+async def read_protocol_facts(
+    project_id: UUID,
+    request: Request,
+    db: DbSession,
+    version: int | None = Query(
+        default=None,
+        ge=1,
+        le=_INT4_MAX,
+        description="A saved version; the live text when left out.",
+    ),
+) -> ApiResponse[ProtocolFacts]:
+    """What the protocol says, live or at one saved version."""
+    facts = await protocol_facts(db, project_id, at=version)
+    return ApiResponse.success(facts, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.get(

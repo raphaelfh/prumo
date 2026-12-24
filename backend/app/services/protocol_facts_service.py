@@ -6,8 +6,11 @@ import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from hashlib import sha256
 from typing import Any, Literal, get_args
+from uuid import UUID
 
-from app.repositories.protocol_version_repository import VersionFacts
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol_facts import (
     ProtocolCriterion,
@@ -19,6 +22,8 @@ from app.schemas.protocol_facts import (
 from app.services.project_ai_context import labels_for
 from app.services.protocol_fields import document_of
 from app.services.protocol_history import was_chosen
+from app.services.protocol_page_service import live_state
+from app.services.protocol_version_service import owned_protocol_version
 
 #: Other modules store criterion ids: any change to the normalisation or to the
 #: hash of an id or of ``criteria_hash`` needs a new number here.
@@ -108,4 +113,43 @@ def facts_of(
         other_sources=_written(metadata.other_id_methods),
         criteria_hash=_ruled_hash("\n".join(sorted(ids))) if ids else None,
         has_criteria=bool(ids),
+    )
+
+
+async def protocol_facts(
+    db: AsyncSession, project_id: UUID, at: int | None = None
+) -> ProtocolFacts:
+    """The facts of the live text, or of the saved version ``at``. Never writes.
+
+    No membership is checked here: the caller has already passed the project's gate
+    (the facts route, or a service's own endpoint).
+
+    The live text can be newer than ``version``: a save that lands during the read, or a
+    change made outside the versions, gives a later text with the earlier number. The read
+    takes no lock. A caller that stores the number does one of two things:
+
+    - It takes the project lock first, in the same transaction
+      (``ProjectRepository(db).lock_for_update(project_id)``), then reads. Every save takes
+      that lock, so none can land in between; a change made outside the versions still can.
+    - It reads again at the number, ``protocol_facts(db, project_id, at=facts.version)``,
+      and works from that text. A saved version never changes, so this pair is always
+      exact. Over HTTP (``?version=<n>``) it is the only way.
+    """
+    if at is None:
+        state = await live_state(db, project_id)
+        return facts_of(
+            state.snapshot,
+            version=state.latest.number if state.latest else None,
+            revision=state.project.protocol_revision,
+            history=state.history,
+            stale=state.stale,
+        )
+    saved = await owned_protocol_version(db, project_id=project_id, number=at)
+    history = await ProtocolVersionRepository(db).facts(project_id)
+    return facts_of(
+        saved.snapshot,
+        version=at,
+        revision=saved.protocol_revision,
+        # What was chosen later was not chosen then.
+        history=[version for version in history if version.number <= at],
     )
