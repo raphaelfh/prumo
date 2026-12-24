@@ -460,3 +460,36 @@ risTooLarge: 'This file is larger than 150 MB. Split the export and import the p
 
 - [ ] **Step 4: Run green, frontend gates, then the slice once:** `cd "$WT" && npx vitest run frontend/lib/risParser.test.ts frontend/lib/risBatches.test.ts frontend/test/services frontend/test/components` and `cd "$WT/backend" && uv run pytest tests/integration/test_article_ris_import.py tests/integration/test_article_ris_import_api.py tests/integration/test_import_role_gates.py tests/integration/test_prisma_counts.py -q` → all pass. `npm run generate:api-types` leaves no diff.
 - [ ] **Step 5: Commit** `feat(ris): show progress, refusals and unread lines`.
+
+---
+
+*Tasks 9 and 10 were added after the check in a real browser (2026-12-24): R6 raises a file from 5,000 to 25,000 records, and the Articles list could not open such a project.*
+
+### Task 9: The Articles list opens with 25,000 articles (frontend)
+
+**Files:**
+- Modify: `frontend/services/articlesService.ts` (`fetchArticleIdsWithMainFile`), `frontend/components/articles/ArticlesList.tsx` (it is at its size ceiling: move the table rows and the card list to `frontend/components/articles/ArticlesTableRow.tsx` and `ArticlesCardList.tsx`, and tighten the baseline with `--update-baseline`)
+- Reuse: `frontend/hooks/screening/useRecordWindow.ts`. When it moves, move it to `frontend/hooks/` and update its importers; never copy it. Its cursor options become optional if the Articles list has no cursor
+- Test: `frontend/test/services/articlesService.test.ts` (or the file that covers it today), the ArticlesList tests
+
+**Interfaces:**
+- Produces: `fetchArticleIdsWithMainFile(projectId: string): Promise<ErrorResult<string[]>>`: reads `article_files` by `project_id` and `file_role = 'MAIN'`, in pages of 1,000 ordered by a unique key, until a short page. No list of ids goes in a URL.
+
+- [ ] **Step 1: Write the failing tests.** Service: 2,300 files give three requests, none with an `in.(` filter, and all ids. List: with 5,000 articles fewer than 200 rows are in the DOM, in the table and in the cards; scrolling mounts later rows; "select all" selects all 5,000 and the bulk delete gets them; search and sort act on all articles; with 50 articles every row mounts, as today; a failed PDF read shows "PDF status could not be loaded" and the has-PDF filter is disabled, in place of a wrong answer.
+- [ ] **Step 2: Run red. Step 3: Implement.** Row heights may vary: use `measureElement`. The sticky header, column widths, column visibility, row menu, keyboard focus and the selection stay as they are. Typing in the search stays responsive: derive the lower-case search text of an article once per list, not once per key press.
+- [ ] **Step 4: Run green, frontend gates. Commit** `perf(articles): mount only the visible rows and read PDF status by project`.
+
+### Task 10: What the browser check found in the dialogs (frontend, one backend text)
+
+**Files:** `frontend/components/articles/RISImportDialog.tsx`, `frontend/components/articles/ZoteroImportDialog.tsx`, `frontend/lib/copy/articles.ts`, `frontend/lib/copy/extraction.ts`, and their tests. Screenshots: `/private/tmp/claude-502/s/569501343239/scratchpad/ris-visual/shots/`, report `report.md` beside it.
+
+- [ ] **Step 1: Failing tests, then fixes, one by one:**
+  - A refusal names the field for a person: a copy map from the server's field names (`abstract` → "abstract", `ris_fields` → "raw RIS fields", `url_landing` → "link", ... every bounded field of `RisArticleRecord`), each once; `ris_fields` is left out when another field of the same record is named.
+  - The Zotero failure text shows once, in the alert, not also in the progress line. The dialog's subtitle no longer says "Importing articles…" after the end.
+  - A long unread line without spaces wraps (`break-words` with `min-w-0`).
+  - The two lists show that they scroll: a taller cap (`max-h-60`) and the count in the heading, "5 could not be imported".
+  - The whole dialog takes a dropped file, and the zone is highlighted while a file is over it. A file dropped beside the zone never makes the browser leave the page.
+  - After a failed batch whose answer is unknown the text is "{{n}} confirmed so far. The last batch may be in too; Continue checks it." in place of "At least N are in".
+  - "Go to Screening" uses the outline button style.
+  - The reason a viewer sees on the disabled import entry has the contrast of normal secondary text.
+- [ ] **Step 2: Green, frontend gates. Commit** `fix(imports): clearer refusals and states in the import dialogs`.
