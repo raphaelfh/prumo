@@ -1,6 +1,7 @@
 """RIS import: the parsed records the browser sends and what became of them. snake_case on the wire."""
 
 from typing import Annotated, Any, Literal, Self
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -13,7 +14,9 @@ from pydantic import (
     model_validator,
 )
 
-MAX_RIS_RECORDS = 5_000
+MAX_RIS_RECORDS = 500  # per request
+MAX_RIS_FILE_RECORDS = 25_000
+MAX_RIS_BODY_BYTES = 16_000_000  # checked before the body is parsed
 
 MAX_LIST_ITEMS = 5_000
 MAX_ITEM_LENGTH = 500
@@ -22,7 +25,7 @@ MAX_RIS_VALUE_LENGTH = 100_000
 
 RisImportFailureReason = Literal["MISSING_TITLE", "FIELD_TOO_LONG", "INSERT_FAILED"]
 
-_FAILURE_TITLE_LENGTH = 200
+FAILURE_TITLE_LENGTH = 200
 _CAP_ERRORS = frozenset({"string_too_long", "too_long"})
 
 _ListItem = Annotated[str, StringConstraints(max_length=MAX_ITEM_LENGTH)]
@@ -77,7 +80,7 @@ class RisArticleRecord(BaseModel):
                 raise
             title = data.get("title")
             flagged = cls.model_construct(
-                title=title[:_FAILURE_TITLE_LENGTH] if isinstance(title, str) else "",
+                title=title[:FAILURE_TITLE_LENGTH] if isinstance(title, str) else "",
                 ris_fields={},
             )
             flagged._over_cap = sorted({str(e["loc"][0]) for e in errors})
@@ -90,18 +93,49 @@ class RisArticleRecord(BaseModel):
         return self._over_cap
 
 
+class RisImportFile(BaseModel):
+    """The file a run imports, sent with its first batch."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the file's bytes.")
+    total_records: int = Field(
+        ge=1, le=MAX_RIS_FILE_RECORDS, description="The records the client will send."
+    )
+    import_id: UUID = Field(
+        description="Made by the browser at each press of Import; Continue sends the same one."
+    )
+
+
 class RisImportRequest(BaseModel):
-    """The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request."""
+    """One batch of a file: the first one names the ``file``, the others the ``sync_run_id``."""
 
     model_config = ConfigDict(extra="forbid")
 
     records: list[RisArticleRecord] = Field(min_length=1, max_length=MAX_RIS_RECORDS)
+    first_index: int = Field(
+        ge=0, lt=MAX_RIS_FILE_RECORDS, description="Position in the file of records[0]."
+    )
+    sync_run_id: UUID | None = None
+    file: RisImportFile | None = None
+
+    @model_validator(mode="after")
+    def _first_batch_or_later_one(self) -> Self:
+        if (self.sync_run_id is None) == (self.file is None):
+            raise ValueError("Send exactly one of sync_run_id and file")
+        if self.file is not None:
+            if self.first_index != 0:
+                raise ValueError("The batch that names the file starts at first_index 0")
+            if len(self.records) > self.file.total_records:
+                raise ValueError("More records than the file's total_records")
+        return self
 
 
 class RisImportFailure(BaseModel):
     """A record that was not imported."""
 
-    index: int = Field(ge=0, description="Zero-based position of the record in the request.")
+    index: int = Field(ge=0, description="Zero-based position of the record in the file.")
     title: str = Field(
         description="The record's title, cut to 200 characters; empty when it has none."
     )
@@ -112,8 +146,9 @@ class RisImportFailure(BaseModel):
 
 
 class RisImportResult(BaseModel):
-    """What an RIS import did: ``skipped`` records already match an article of the project."""
+    """What became of the records of this request: ``skipped`` ones match an article of the project."""
 
+    sync_run_id: UUID
     created: int
     skipped: int
     failed: list[RisImportFailure]

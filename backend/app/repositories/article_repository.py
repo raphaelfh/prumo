@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
@@ -372,12 +372,13 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         *,
         project_id: UUID,
         requested_by: UUID | None = None,
+        source: str | None = None,
         for_update: bool = False,
     ) -> ArticleSyncRun | None:
         """The run, only when it belongs to ``project_id``; the one run-in-project guard.
 
         Missing and foreign runs both answer ``None``. ``requested_by``
-        narrows it to the requester's own runs; ``for_update`` row-locks it
+        narrows it to the requester's own runs, ``source`` to one importer's; ``for_update`` row-locks it
         and refreshes any stale identity-map copy.
         """
         query = select(ArticleSyncRun).where(
@@ -385,9 +386,47 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         )
         if requested_by is not None:
             query = query.where(ArticleSyncRun.requested_by_user_id == requested_by)
+        if source is not None:
+            query = query.where(ArticleSyncRun.source == source)
         if for_update:
             query = query.with_for_update().execution_options(populate_existing=True)
         return (await self.db.execute(query)).scalar_one_or_none()
+
+    async def resumable_file_run(
+        self,
+        *,
+        project_id: UUID,
+        requested_by: UUID,
+        source: str,
+        import_id: UUID,
+        sha256: str,
+        total: int,
+    ) -> UUID | None:
+        """The id of the requester's run a file's first batch goes on in, if any.
+
+        The run of this ``import_id`` whatever its status; else the newest
+        unfinished run of the same bytes and size. A candidate only: the caller
+        joins it through ``run_in_project``.
+        """
+        file = ArticleSyncRun.failure_summary["file"]
+        same_import = file["import_id"].astext == str(import_id)
+        unfinished = and_(
+            ArticleSyncRun.status.in_(("pending", "running")),
+            file["sha256"].astext == sha256,
+            ArticleSyncRun.total_received == total,
+        )
+        result = await self.db.execute(
+            select(ArticleSyncRun.id)
+            .where(
+                ArticleSyncRun.project_id == project_id,
+                ArticleSyncRun.requested_by_user_id == requested_by,
+                ArticleSyncRun.source == source,
+                or_(same_import, unfinished),
+            )
+            .order_by(case((same_import, 0), else_=1), ArticleSyncRun.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def update_counts(
         self,
@@ -457,6 +496,27 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
             .distinct()
         )
         return set(result.scalars().all())
+
+    async def events_by_position(
+        self, sync_run_id: UUID, *, first: int, last: int
+    ) -> dict[int, ArticleSyncEvent]:
+        """The run's events for file positions ``first`` to ``last``, both included."""
+        position = ArticleSyncEvent.event_payload["position"].as_integer()
+        result = await self.db.execute(
+            select(ArticleSyncEvent)
+            .where(ArticleSyncEvent.sync_run_id == sync_run_id)
+            .where(position.between(first, last))
+        )
+        return {
+            event.event_payload["position"]: event
+            for event in result.scalars()
+            if event.event_payload is not None
+        }
+
+    async def add_events(self, events: Sequence[ArticleSyncEvent]) -> None:
+        """Add the events and flush once, with whatever else the session holds."""
+        self.db.add_all(events)
+        await self.db.flush()
 
     async def status_counts(self, sync_run_id: UUID) -> dict[str, int]:
         """Event count per status in the run."""

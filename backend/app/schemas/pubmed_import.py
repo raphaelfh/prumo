@@ -56,7 +56,7 @@ class ImportRunRead(BaseModel):
     """
 
     sync_run_id: UUID
-    source: Literal["pubmed", "zotero"]
+    source: Literal["pubmed", "zotero", "ris"]
     status: ImportRunStatus
     total_received: int
     persisted: int

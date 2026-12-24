@@ -11,7 +11,7 @@ from collections.abc import AsyncGenerator
 from uuid import UUID, uuid4
 
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,8 +42,21 @@ def _record(title: str, **fields: object) -> dict[str, object]:
     return {"title": title, "ris_fields": {"TI": [title]}, **fields}
 
 
-def _body(*records: dict[str, object]) -> dict[str, object]:
-    return {"records": list(records)}
+def _body(*records: dict[str, object], **extra: object) -> dict[str, object]:
+    """The first batch of a file."""
+    file = {
+        "name": "search.ris",
+        "sha256": "a" * 64,
+        "total_records": max(len(records), 1),
+        "import_id": str(uuid4()),
+    }
+    return {"records": list(records), "first_index": 0, "file": file, **extra}
+
+
+def _result(response: Response) -> dict[str, object]:
+    """The answer without the run id, which is new on every import."""
+    data = response.json()["data"]
+    return {key: value for key, value in data.items() if key != "sync_run_id"}
 
 
 async def _ris_count(db: AsyncSession, project_id: UUID = SEED.primary_project) -> int:
@@ -84,7 +97,7 @@ async def _assert_imports(client: AsyncClient, db_session: AsyncSession) -> None
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["ok"] is True
-    assert body["data"] == {"created": 2, "skipped": 0, "failed": []}
+    assert _result(response) == {"created": 2, "skipped": 0, "failed": []}
     assert await _ris_count(db_session) == 2
 
 
@@ -113,7 +126,7 @@ async def test_duplicates_and_partial_failure_are_reported(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == {
+    assert _result(response) == {
         "created": 1,
         "skipped": 2,
         "failed": [{"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []}],
@@ -134,7 +147,7 @@ async def test_a_field_over_its_cap_skips_that_row_only(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == {
+    assert _result(response) == {
         "created": 2,
         "skipped": 0,
         "failed": [
@@ -162,7 +175,7 @@ async def test_a_batch_with_every_record_refused_is_a_result(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == {
+    assert _result(response) == {
         "created": 0,
         "skipped": 0,
         "failed": [
@@ -195,7 +208,7 @@ async def test_a_large_record_is_stored_whole(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == {"created": 1, "skipped": 0, "failed": []}
+    assert _result(response) == {"created": 1, "skipped": 0, "failed": []}
     row = (
         await db_session.execute(select(Article).where(Article.ingestion_source == "RIS"))
     ).scalar_one()
@@ -221,7 +234,7 @@ async def test_a_link_that_is_not_http_is_not_stored(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"]["created"] == 1
+    assert _result(response)["created"] == 1
     row = (
         await db_session.execute(select(Article).where(Article.ingestion_source == "RIS"))
     ).scalar_one()
@@ -253,13 +266,71 @@ async def test_every_row_lands_in_the_path_project(
     assert await _ris_count(db_session, SEED.primary_project) == 0
 
 
-async def test_shape_errors_are_422(client_as_manager: AsyncClient) -> None:
-    url = _URL.format(pid=SEED.primary_project)
-
-    empty = await client_as_manager.post(url, json={"records": []})
-    too_many = await client_as_manager.post(
-        url, json=_body(*[_record(f"r{n}") for n in range(5_001)])
+async def test_the_first_batch_answers_its_run(client_as_manager: AsyncClient) -> None:
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(_record("x"))
     )
 
-    assert empty.status_code == 422
-    assert too_many.status_code == 422
+    data = response.json()["data"]
+    assert set(data) == {"sync_run_id", "created", "skipped", "failed"}
+    assert UUID(data["sync_run_id"])
+
+
+async def test_shape_errors_are_422(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    url = _URL.format(pid=SEED.primary_project)
+    one = _record("x")
+    file = _body(one)["file"]
+    assert isinstance(file, dict)
+    bodies = [
+        _body(),
+        _body(*[_record(f"r{n}") for n in range(501)]),
+        {"records": [one], "first_index": 0},
+        _body(one, sync_run_id=str(uuid4())),
+        _body(one, first_index=1),
+        _body(one, extra="no"),
+        _body(one, file={**file, "sha256": "A" * 64}),
+        _body(one, file={**file, "name": "a\x00.ris"}),
+        _body(one, file={**file, "total_records": 25_001}),
+        {"records": [one], "file": file},
+    ]
+
+    for body in bodies:
+        response = await client_as_manager.post(url, json=body)
+        assert response.status_code == 422, (response.text, str(body)[:200])
+    assert await _ris_count(db_session) == 0
+
+
+async def test_sixty_calls_a_minute(client_as_outsider: AsyncClient) -> None:
+    url = _URL.format(pid=SEED.primary_project)
+    body = _body(_record("x"))
+
+    answers = [(await client_as_outsider.post(url, json=body)).status_code for _ in range(61)]
+
+    assert answers == [404] * 60 + [429]
+
+
+async def test_a_body_over_the_cap_is_413(client_as_manager: AsyncClient) -> None:
+    response = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project),
+        content=b" " * 16_000_001,
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 413, response.text
+    assert response.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
+
+
+async def test_the_poll_route_reads_a_ris_run(client_as_manager: AsyncClient) -> None:
+    imported = await client_as_manager.post(
+        _URL.format(pid=SEED.primary_project), json=_body(_record("x"))
+    )
+    run_id = imported.json()["data"]["sync_run_id"]
+
+    response = await client_as_manager.get(
+        f"/api/v1/projects/{SEED.primary_project}/imports/{run_id}"
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["source"] == "ris"
