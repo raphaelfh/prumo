@@ -6,6 +6,7 @@ endpoint coroutine is called here with the service patched.
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -154,7 +155,13 @@ async def test_check_handler_commits_then_kicks_only_a_new_check(
         request=AsyncMock(return_value=must_kick), read=AsyncMock(return_value=read)
     )
     monkeypatch.setattr(endpoint, "DuplicateCheckService", MagicMock(return_value=service))
-    monkeypatch.setattr(endpoint, "kick_duplicate_check", lambda _: order.append("kick"))
+    kicked_on: list[int] = []
+
+    def kick(_project_id: object) -> None:
+        order.append("kick")
+        kicked_on.append(threading.get_ident())
+
+    monkeypatch.setattr(endpoint, "kick_duplicate_check", kick)
     db = MagicMock(commit=AsyncMock(side_effect=lambda: order.append("commit")))
     request = SimpleNamespace(state=SimpleNamespace(trace_id="trace-3"))
 
@@ -164,6 +171,7 @@ async def test_check_handler_commits_then_kicks_only_a_new_check(
     assert response.trace_id == "trace-3"
     assert order == (["commit", "kick"] if must_kick else ["commit"])
     service.request.assert_awaited_once_with(PROJECT)
+    assert threading.get_ident() not in kicked_on  # a slow broker must not hold the event loop
 
 
 def test_error_codes_exist() -> None:

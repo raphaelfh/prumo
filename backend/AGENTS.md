@@ -207,7 +207,8 @@ guard that drifted or was never made.
 - Endpoints may not reach a repository, so an api-layer guard calls the
   service wrapper (`assert_instance_in_coordinate`), not the repo.
 - **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
-  `kick_duplicate_check` when it answered True (an import: `request_check_after_import`).
+  `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
+  (an import: `request_check_after_import`).
   A rule's removal is written only by `DuplicateCheckService.run`; a new writer that
   protects a record from it takes the project row for share first (ADR 0029).
 
