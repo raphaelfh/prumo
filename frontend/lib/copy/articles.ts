@@ -29,7 +29,7 @@ export const articles = {
     risReading: 'Reading the file…',
     risDropHere: 'Drop a .ris file here, or select one',
     risProgress: '{{done}} of {{total}} records',
-    risStopped: 'Stopped at batch {{batch}} of {{batches}}: {{message}} At least {{n}} are in.',
+    risStopped: 'Stopped at batch {{batch}} of {{batches}}. At least {{n}} are in. {{message}}',
     risContinue: 'Continue',
     risUnreadLines: '{{n}} line(s) could not be read',
     risUnreadLine: 'Line {{line}}: {{text}}',

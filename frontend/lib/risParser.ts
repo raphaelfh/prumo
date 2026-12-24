@@ -44,7 +44,8 @@ const LIST_TAGS = new Set(['KW', 'AU', 'A1', 'UR']);
 
 /** `s`: a value may hold U+2028 or U+2029, which `.` alone does not match. */
 const TAG_LINE = /^([A-Z][A-Z0-9])( +)-(?: (.*))?$/s;
-const MALFORMED_TAG_LINE = /^([A-Z][A-Z0-9]) *[-–—] /;
+/** No space after the dash counts only behind the two spaces of a tag line: "C3-mediated" is text. */
+const MALFORMED_TAG_LINE = /^([A-Z][A-Z0-9])(?: *[-–—] | {2}-\S)/;
 const MAX_UNREAD_TEXT = 200;
 
 /** Any tag takes two spaces before the dash; one space is read only for a tag of the standard. */
@@ -83,6 +84,12 @@ export function parseRisFile(text: string): ParsedRisFile {
     let record: ParsedRisRecord | null = null;
     // The tag an untagged line continues; null after a line that could not be read.
     let currentTag: string | null = null;
+    // The lines of the last value read: joined once, when it ends, so a long one takes linear time.
+    let open: {values: string[]; parts: string[]} | null = null;
+    const closeValue = () => {
+        if (open) open.values[open.values.length - 1] = open.parts.filter(Boolean).join(' ');
+        open = null;
+    };
 
     const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
     lines.forEach((line, index) => {
@@ -91,6 +98,7 @@ export function parseRisFile(text: string): ParsedRisFile {
         const tagLine = readTagLine(line);
 
         if (tagLine) {
+            closeValue();
             const {tag, value} = tagLine;
             if (tag === 'TY') {
                 record = {line: lineNumber, fields: {}};
@@ -101,7 +109,9 @@ export function parseRisFile(text: string): ParsedRisFile {
             } else if (tag === 'ER') {
                 record = null;
             } else {
-                (record.fields[tag] ??= []).push(value);
+                const values = (record.fields[tag] ??= []);
+                values.push(value);
+                if (!LIST_TAGS.has(tag)) open = {values, parts: [value]};
                 currentTag = tag;
             }
             return;
@@ -112,13 +122,14 @@ export function parseRisFile(text: string): ParsedRisFile {
         const malformed = RIS_TAGS.has(MALFORMED_TAG_LINE.exec(line)?.[1] ?? '');
         if (malformed || currentTag === null || currentTag === 'TY') {
             unread();
+            closeValue();
             currentTag = null;
             return;
         }
-        const values = record.fields[currentTag];
-        if (LIST_TAGS.has(currentTag)) values.push(rest);
-        else values[values.length - 1] = `${values[values.length - 1]} ${rest}`.trim();
+        if (open) open.parts.push(rest);
+        else record.fields[currentTag].push(rest);
     });
+    closeValue();
 
     return {records, unreadLines};
 }

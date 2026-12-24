@@ -164,6 +164,29 @@ describe('parseRisFile', () => {
     ]);
   });
 
+  it('lists a tag line with no space after its dash, and keeps wrapped text that has one inside', () => {
+    const file = parseRisFile(text('TY  - JOUR', 'TI  - A', 'PY  -2020', 'DO  -10.1/x', 'AB  - Lysis is', 'C3-mediated', 'ER  - '));
+    expect(file.records[0].fields).toEqual({TY: ['JOUR'], TI: ['A'], AB: ['Lysis is C3-mediated']});
+    expect(file.unreadLines).toEqual([{line: 3, text: 'PY  -2020'}, {line: 4, text: 'DO  -10.1/x'}]);
+  });
+
+  it('joins a wrapped value that starts on the next line, and each of two in one tag', () => {
+    expect(parsed('AB  - ', 'one', 'two', 'AB  - three', 'four').fields.AB).toEqual(['one two', 'three four']);
+  });
+
+  it('keeps a wrapped value open at the end of the file, at a TY and at an unread line', () => {
+    const file = parseRisFile(text('TY  - JOUR', 'TI  - a', 'b', 'TY  - JOUR', 'TI  - c', 'd', 'TI- x', 'TY  - JOUR', 'TI  - e', 'f'));
+    expect(file.records.map((r) => r.fields.TI)).toEqual([['a b'], ['c d'], ['e f']]);
+  });
+
+  it('reads one very long wrapped value in linear time', () => {
+    const lines = Array.from({length: 90_000}, () => 'x'.repeat(22));
+    const start = performance.now();
+    const [record] = parseRisFile(text('TY  - JOUR', 'AB  - x', ...lines)).records;
+    expect(record.fields.AB[0]).toHaveLength(1 + 90_000 * 23);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it('gives each record the file line of its TY', () => {
     const lines = ['TY  - JOUR', 'TI  - One', 'ER  - ', '', 'TY  - JOUR', 'ER  - '];
     for (const end of ['\n', '\r\n']) {

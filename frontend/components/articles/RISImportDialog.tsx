@@ -97,9 +97,8 @@ export function RISImportDialog({
         if (importFile.data && !importFile.data.error) importFile.reset();
     };
 
-    const loadFile = async (file: File | undefined) => {
+    const loadFile = async (file: File) => {
         reset();
-        if (!file) return;
         const token = readToken.current;
         setFileName(file.name);
         setReading(true);
@@ -108,22 +107,23 @@ export function RISImportDialog({
         setReading(false);
         if (!read.ok) {
             setError(read.error.message);
-        } else if (read.data.records.length === 0) {
-            setError(t('articles', 'risNoRecords'));
         } else {
+            // A file with no record is kept too: it shows the lines that could not be read.
             setRisFile(read.data);
+            if (read.data.records.length === 0) setError(t('articles', 'risNoRecords'));
         }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        void loadFile(file);
+        if (file) void loadFile(file);
     };
 
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
-        if (!importing) void loadFile(e.dataTransfer.files[0]);
+        const file = e.dataTransfer.files[0];
+        if (file && !importing) void loadFile(file);
     };
 
     const runImport = (from: RisImportProgress | null) => {
@@ -137,7 +137,8 @@ export function RISImportDialog({
 
     const handleOpenChange = (next: boolean) => {
         if (!next && importing) return;
-        if (!next && records.length > 0 && !finished) {
+        // Nothing is lost by closing a stopped import: its progress is kept.
+        if (!next && records.length > 0 && !finished && !stopped) {
             if (window.confirm(t('articles', 'risCloseConfirm'))) {
                 reset();
                 onOpenChange(false);
@@ -148,7 +149,8 @@ export function RISImportDialog({
         onOpenChange(next);
     };
 
-    const summary = outcome?.progress;
+    const running = importing && progress?.sha256 === risFile?.sha256 ? progress : null;
+    const summary = outcome?.progress ?? running;
     const refused = summary?.refused ?? [];
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
@@ -270,7 +272,7 @@ export function RISImportDialog({
                                     <CappedList rows={failedRows}/>
                                 </>
                             )}
-                            {summary.created > 0 && (
+                            {outcome && summary.created > 0 && (
                                 <Link
                                     to={{search: '?tab=screening'}}
                                     onClick={() => handleOpenChange(false)}
