@@ -16480,6 +16480,17 @@
             "minItems": 1,
             "title": "Pmids",
             "type": "array"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportSearch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search these PMIDs come from; a dry run writes nothing of it."
           }
         },
         "required": [
@@ -26945,6 +26956,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such search in this project"
           },
           "422": {
             "content": {

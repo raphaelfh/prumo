@@ -372,6 +372,7 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         source_collection_key: str | None,
         file_name: str | None = None,
         file_sha256: str | None = None,
+        search_run_id: UUID | None = None,
     ) -> ArticleSyncRun:
         run = ArticleSyncRun(
             project_id=project_id,
@@ -382,6 +383,7 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
             source_collection_key=source_collection_key,
             file_name=file_name,
             file_sha256=file_sha256,
+            search_run_id=search_run_id,
         )
         return await self.create(run)
 
@@ -500,6 +502,7 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
         error_code: str | None = None,
         error_message: str | None = None,
         event_payload: dict[str, Any] | None = None,
+        source_record_id: str | None = None,
     ) -> ArticleSyncEvent:
         event = ArticleSyncEvent(
             project_id=project_id,
@@ -511,6 +514,7 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
             error_code=error_code,
             error_message=error_message,
             event_payload=event_payload,
+            source_record_id=source_record_id,
             processed_at=datetime.now(UTC),
         )
         return await self.create(event)

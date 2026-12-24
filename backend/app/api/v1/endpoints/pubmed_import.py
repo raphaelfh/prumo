@@ -35,6 +35,7 @@ router = APIRouter()
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         200: {"description": "Dry run: counts only, nothing written"},
+        404: {"description": "No such search in this project"},
         503: {"description": "Task queue unavailable or NCBI_EMAIL unset"},
     },
 )
@@ -55,7 +56,7 @@ async def import_pubmed(
         counts = await service.dry_run(project_id, body.pmids)
         return ApiResponse.success(counts, trace_id=trace_id)
 
-    run_id = await service.start(project_id, user_sub)
+    run_id = await service.start(project_id, user_sub, body.search)
     await db.commit()
     try:
         import_pubmed_task.delay(

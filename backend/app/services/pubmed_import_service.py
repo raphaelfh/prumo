@@ -40,12 +40,14 @@ from app.repositories.article_repository import (
 )
 from app.schemas.common import ApiErrorCode
 from app.schemas.pubmed_import import ImportRunErrorCode, ImportRunRead, PubmedDryRunRead
+from app.schemas.search_run import ImportSearch
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import (
     PUBMED_FILL_FIELDS,
     normalize_pubmed_record,
 )
 from app.services.pubmed_client import EFETCH_BATCH_SIZE, PubMedClient, PubMedFetchError
+from app.services.search.runs import search_for_import
 from app.worker import queue_health
 
 logger = get_logger(__name__)
@@ -125,17 +127,26 @@ class PubmedImportService:
             new=len(distinct) - already,
         )
 
-    async def start(self, project_id: UUID, requester_id: UUID) -> UUID:
-        """Write the ``pending`` run the worker will fill; flush only."""
+    async def start(
+        self, project_id: UUID, requester_id: UUID, search: ImportSearch | None = None
+    ) -> UUID:
+        """Write the ``pending`` run the worker will fill, and its search; flush only."""
         if not (settings.NCBI_EMAIL or "").strip():
             raise NcbiEmailMissingError()
         if not queue_health.is_queue_available():
             raise ImportQueueUnavailableError()
+        searched = None
+        if search is not None:
+            await take_advisory_xact_lock(self.db, project_id, PUBMED_IMPORT_LOCK)
+            searched = await search_for_import(
+                self.db, project_id=project_id, user_id=requester_id, requested=search
+            )
         run = await self._runs.create_run(
             project_id=project_id,
             requested_by_user_id=requester_id,
             source=_SOURCE,
             source_collection_key=None,
+            search_run_id=searched.id if searched else None,
         )
         return run.id
 
@@ -347,6 +358,7 @@ class PubmedImportService:
                 article_id=article_id,
                 error_code=error_code if index == 0 else None,
                 event_payload={"pmid": pmid},
+                source_record_id=pmid,
             )
 
     async def _save_counts(self, run: ArticleSyncRun, *, total_received: int, status: str) -> None:

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.search_run import ImportSearch
+
 MAX_PMIDS = 10_000
 
 ImportRunStatus = Literal["pending", "running", "completed", "failed"]
@@ -23,6 +25,10 @@ class PubmedImportRequest(BaseModel):
         min_length=1, max_length=MAX_PMIDS
     )
     dry_run: bool = False
+    search: ImportSearch | None = Field(
+        default=None,
+        description="The search these PMIDs come from; a dry run writes nothing of it.",
+    )
 
 
 class PubmedDryRunRead(BaseModel):

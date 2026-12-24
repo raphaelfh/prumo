@@ -25,9 +25,13 @@ from app.repositories.article_repository import (
     ArticleSyncEventRepository,
     ArticleSyncRunRepository,
 )
+from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
+from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_source_normalization import normalize_zotero_item
+from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.search.runs import search_for_import
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
 
 # Below the task's soft time limit, which a blocking call or a broad ``except``
@@ -72,6 +76,11 @@ class ZoteroImportResult:
     sync_run_id: str | None = None
 
 
+def _record_id(zotero_key: str | None) -> str | None:
+    """The item's id among the records of a search; weak: it names no record of a database."""
+    return f"zotero:{zotero_key}" if zotero_key else None
+
+
 class ZoteroImportService(LoggerMixin):
     """
     Service for importing Zotero items.
@@ -107,12 +116,26 @@ class ZoteroImportService(LoggerMixin):
         *,
         project_id: UUID,
         collection_key: str | None,
+        search: ImportSearch | None = None,
+        search_run_id: UUID | None = None,
     ) -> ArticleSyncRun:
+        """A ``pending`` run; flush only.
+
+        ``search`` is what the user names, checked here; ``search_run_id`` is the search a
+        retry takes from its source run, kept even when it was withdrawn since.
+        """
+        if search is not None:
+            await take_advisory_xact_lock(self.db, project_id, PUBMED_IMPORT_LOCK)
+            searched = await search_for_import(
+                self.db, project_id=project_id, user_id=self._user_uuid(), requested=search
+            )
+            search_run_id = searched.id if searched else None
         return await self._sync_runs.create_run(
             project_id=project_id,
             requested_by_user_id=self._user_uuid(),
             source="zotero",
             source_collection_key=collection_key,
+            search_run_id=search_run_id,
         )
 
     async def get_owned_sync_run(self, sync_run_id: UUID) -> ArticleSyncRun | None:
@@ -242,6 +265,7 @@ class ZoteroImportService(LoggerMixin):
                     error_code="UNEXPECTED_ERROR",
                     error_message=str(exc),
                     event_payload={"item": item},
+                    source_record_id=_record_id(item.get("key")),
                 )
             running_counts = {
                 "total_received": len(items),
@@ -385,6 +409,7 @@ class ZoteroImportService(LoggerMixin):
             retry_run = await self.create_sync_run(
                 project_id=project_id,
                 collection_key=source_run.source_collection_key,
+                search_run_id=source_run.search_run_id,
             )
         predefined_items = [
             (event.event_payload or {}).get("item")
@@ -432,6 +457,7 @@ class ZoteroImportService(LoggerMixin):
                 status="skipped",
                 authority_rule_applied="source_parity_wins",
                 event_payload={"item": item},
+                source_record_id=_record_id(zotero_key),
             )
             return ZoteroImportItemResult(
                 zotero_key=zotero_key,
@@ -472,6 +498,7 @@ class ZoteroImportService(LoggerMixin):
             status=status,
             authority_rule_applied="source_parity_wins+local_enrichment_wins",
             event_payload={"item": item},
+            source_record_id=_record_id(zotero_key),
         )
 
         return ZoteroImportItemResult(

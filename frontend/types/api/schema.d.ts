@@ -9795,6 +9795,8 @@ export interface components {
             dry_run: boolean;
             /** Pmids */
             pmids: string[];
+            /** @description The search these PMIDs come from; a dry run writes nothing of it. */
+            search?: components["schemas"]["ImportSearch"] | null;
         };
         /**
          * PubmedImportStarted
@@ -15237,6 +15239,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_Annotated_Union_PubmedDryRunRead__PubmedImportStarted___FieldInfo_annotation_NoneType__required_True__discriminator__kind____"];
                 };
+            };
+            /** @description No such search in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

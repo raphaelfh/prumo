@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.search_run import ImportSearch
+
 # Why a sync run stopped short of the whole collection.
 ZoteroSyncErrorCode = Literal["ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT"]
 
@@ -68,6 +70,7 @@ class SyncCollectionRequest(BaseModel):
     max_items: int = Field(default=1000, alias="maxItems", ge=1, le=10000)
     include_attachments: bool = Field(default=True, alias="includeAttachments")
     update_existing: bool = Field(default=True, alias="updateExisting")
+    search: ImportSearch | None = None
 
     model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
