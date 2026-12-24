@@ -16860,7 +16860,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No field, an unknown or invalid field, a source without what it needs, or a search that is withdrawn or was run in prumo */
+            /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo */
             422: {
                 headers: {
                     [name: string]: unknown;

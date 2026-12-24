@@ -240,8 +240,9 @@ async def test_a_file_with_site_numbers_logged_as_pubmed(
         assert await _counts(session_factory, pid) == {"pubmed": 3}
 
 
+@pytest.mark.parametrize("size", [2, 500])
 async def test_an_unfinished_file_with_site_numbers_goes_on_as_pubmed(
-    session_factory: Factory,
+    session_factory: Factory, size: int
 ) -> None:
     records = [bvs_medline_record(f"10{n}", f"Study {n}") for n in range(4)]
     # Its last row is the article of the first under another number of the site.
@@ -258,7 +259,9 @@ async def test_an_unfinished_file_with_site_numbers_goes_on_as_pubmed(
         )
         [first] = await import_file(session_factory, pid, records[:3], total=5)
 
-        answers = await import_file(session_factory, pid, records, size=2, search=_search("pubmed"))
+        answers = await import_file(
+            session_factory, pid, records, size=size, search=_search("pubmed")
+        )
 
         assert {a.sync_run_id for a in answers} == {first.sync_run_id}
         assert await record_ids_of(session_factory, pid, first.sync_run_id) == [
@@ -268,6 +271,9 @@ async def test_an_unfinished_file_with_site_numbers_goes_on_as_pubmed(
             "103",
             "100",
         ]
+        events = await _rows(session_factory, ArticleSyncEvent, pid)
+        [last] = [e for e in events if e.event_payload["position"] == 4]
+        assert last.status == "duplicate_in_request"
         assert await count_rows(session_factory, Article, pid) == 5
         assert await _counts(session_factory, pid) == {"pubmed": 5}
 
@@ -587,23 +593,27 @@ async def test_pmids_imported_before_the_log_are_not_created_again(
 
         assert (answer.created, answer.skipped) == (0, 2)
         assert await count_rows(session_factory, Article, pid) == 2
+        assert await _counts(session_factory, pid) == {"pubmed": 2}
 
 
 @pytest.mark.parametrize("known_file", [False, True])
 async def test_join_refusals(session_factory: Factory, known_file: bool) -> None:
     """Also for a file that has a search already: a bad id is never passed over."""
 
-    async def refusal(pid: UUID, search: ImportSearch) -> AppError:
+    async def refusal(pid: UUID, search: ImportSearch, import_id: UUID | None = None) -> AppError:
         with pytest.raises(AppError) as exc:
-            await import_file(session_factory, pid, _plain(1), search=search)
+            await import_file(session_factory, pid, _plain(1), import_id=import_id, search=search)
         return exc.value
 
     async with (
         throwaway_project(session_factory) as pid,
         throwaway_project(session_factory) as elsewhere,
     ):
+        import_id = uuid4()
         if known_file:
-            await import_file(session_factory, pid, _plain(1), search=_search())
+            [known] = await import_file(
+                session_factory, pid, _plain(1), import_id=import_id, search=_search()
+            )
         async with session_factory() as session:
             withdrawn = await add_search(session, pid, "embase", withdrawn=True)
             run_here = await add_search(session, pid, "pubmed")
@@ -624,6 +634,11 @@ async def test_join_refusals(session_factory: Factory, known_file: bool) -> None
             ImportSearch(id=scopus, source="embase"),
         ):
             assert (await refusal(pid, search)).status_code == 422
+        if known_file:
+            assert known.search is not None
+            # The first batch sent again: the run's own search, but not the source it names.
+            own = ImportSearch(id=known.search.id, source="scopus")
+            assert (await refusal(pid, own, import_id)).status_code == 422
         absent = [await refusal(pid, ImportSearch(id=one)) for one in (foreign, uuid4())]
 
         assert [error.status_code for error in absent] == [404, 404]
@@ -699,7 +714,11 @@ async def _statements(factory: Factory, project_id: UUID, body: RisImportRequest
 
 
 @pytest.mark.parametrize("by_id", [False, True])
-async def test_a_batch_adds_at_most_six_statements(session_factory: Factory, by_id: bool) -> None:
+async def test_a_batch_adds_a_fixed_number_of_statements(
+    session_factory: Factory, by_id: bool
+) -> None:
+    """Six, and in a batch that renames ids one more: the lock of the articles."""
+
     async def of(size: int) -> tuple[int, int]:
         records = [embase_record(f"L{n}", f"r{n}") for n in range(size)]
         async with throwaway_project(session_factory) as pid:
@@ -730,7 +749,7 @@ async def test_a_batch_adds_at_most_six_statements(session_factory: Factory, by_
     few, many = await of(10), await of(500)
 
     assert few == many
-    assert few[0] <= FIRST_BATCH + 6
+    assert few[0] <= FIRST_BATCH + 7
     assert few[1] <= LATER_BATCH + 6
 
 
@@ -742,7 +761,7 @@ async def test_new_numbers_cost_the_same_for_any_size(session_factory: Factory) 
             body = ris_batch(records, search=_search("pubmed"))
             return await _statements(session_factory, pid, body)
 
-    assert await of(10) == await of(500) <= FIRST_BATCH + 6
+    assert await of(10) == await of(500) <= FIRST_BATCH + 7
 
 
 async def test_seen_reads_the_newest_finished_import(session_factory: Factory) -> None:

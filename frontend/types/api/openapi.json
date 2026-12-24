@@ -29420,7 +29420,7 @@
             "description": "Not a member of the project, or no such project or search in it"
           },
           "422": {
-            "description": "No field, an unknown or invalid field, a source without what it needs, or a search that is withdrawn or was run in prumo"
+            "description": "No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo"
           }
         },
         "security": [

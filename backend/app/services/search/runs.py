@@ -4,8 +4,11 @@ One file has one source. An import of a file that the project already has under 
 search joins that search, whatever source it names; one that names the first search of a
 file gives it to the file's earlier runs too. A withdrawn search is never joined.
 
-Callers hold the project's import lock (``PUBMED_IMPORT_LOCK``) and their run's row lock;
-the search row is locked last. Nothing here commits.
+Lock order: the project's import lock (``PUBMED_IMPORT_LOCK``), the import's own run, the
+search row, the file's other runs, the articles' keys, their events. The callers take the
+first two (a correction imports nothing and has no run). Every writer of a search row, of a file's runs or of a strong record id holds the
+import lock, so past it they never meet; a deletion of articles does not take it, and locks
+the articles before their events too. Nothing here commits.
 """
 
 from __future__ import annotations
@@ -52,11 +55,19 @@ async def owned_search_run(
 
 
 async def _joined(
-    db: AsyncSession, project_id: UUID, search_id: UUID, source: str | None
+    db: AsyncSession,
+    project_id: UUID,
+    search_id: UUID,
+    source: str | None,
+    *,
+    is_own: bool = False,
 ) -> SearchRun:
-    """The search an import asks to join, locked; refused when it cannot take records."""
+    """The search an import asks to join, locked; refused when it cannot take records.
+
+    ``is_own``: the import has it already, so a withdrawal since does not refuse it.
+    """
     search = await owned_search_run(db, project_id, search_id, for_update=True)
-    if search.withdrawn_at is not None:
+    if search.withdrawn_at is not None and not is_own:
         raise ValidationError("This search was withdrawn", field="search.id")
     if search.query_origin == "run_here":
         raise ValidationError(
@@ -68,11 +79,9 @@ async def _joined(
 
 
 async def search_for_import(
-    db: AsyncSession, *, project_id: UUID, user_id: UUID, requested: ImportSearch | None
-) -> SearchRun | None:
-    """The search the import names: the one it joins, a new row, or none."""
-    if requested is None:
-        return None
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, requested: ImportSearch
+) -> SearchRun:
+    """The search the import names: the one it joins, or a new row."""
     if requested.id is not None:
         return await _joined(db, project_id, requested.id, requested.source)
     search = SearchRun(
@@ -121,13 +130,17 @@ async def search_for_file(
     """The search of the file ``run`` imports, given to every run of the file without one.
 
     The run's own; else the live one of an earlier run of the file, whatever ``requested``
-    names; else the requested one. An ``id`` is checked even when it is not used, except the
-    run's own: the first batch sent again must be answered after a withdrawal too.
+    names; else the requested one. An ``id`` is checked even when it is not used. The run's own
+    may be withdrawn: the first batch sent again must be answered then too.
     """
     asked = None
-    if requested is not None and requested.id not in (None, run.search_run_id):
-        asked = await search_for_import(
-            db, project_id=project_id, user_id=user_id, requested=requested
+    if requested is not None and requested.id is not None:
+        asked = await _joined(
+            db,
+            project_id,
+            requested.id,
+            requested.source,
+            is_own=requested.id == run.search_run_id,
         )
     if run.search_run_id is not None:
         return await owned_search_run(db, project_id, run.search_run_id)
@@ -136,11 +149,11 @@ async def search_for_file(
         raise ValueError("The run of a file has its hash")
     search = await _search_of_file(db, project_id, sha256, for_update=True) or asked
     if search is None:
+        if requested is None:
+            return None
         search = await search_for_import(
             db, project_id=project_id, user_id=user_id, requested=requested
         )
-    if search is None:
-        return None
 
     earlier = await db.scalars(
         update(ArticleSyncRun)
@@ -188,7 +201,7 @@ async def relabel_runs(
     held = await record_ids.strong_ids(
         project_id=project_id, run_ids=run_ids, source=source, label=label or ""
     )
-    await record_ids.rename(renamed_ids(held))
+    await record_ids.rename(project_id, renamed_ids(held))
 
 
 async def seen_file(db: AsyncSession, *, project_id: UUID, sha256: str) -> RisFileSeen:

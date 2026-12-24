@@ -332,9 +332,13 @@ class SeenRecords:
             )
         )
 
-    def renumber(self, record: RisArticleRecord, base: str, article_id: UUID) -> str:
+    def renumber(
+        self, record: RisArticleRecord, base: str, article_id: UUID, *, in_this_run: bool
+    ) -> str:
         """The id for an event the project already has for this record, for ``base``."""
         new_id = self._strong_id(record, base, article_id)
+        if in_this_run:
+            self._in_run.add((new_id, article_id))
         self._hold(new_id, record, article_id)
         return new_id
 

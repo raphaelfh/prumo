@@ -45,7 +45,7 @@ async def _ensure_reviewer(db: DbSession, project_id: UUID, user_sub: UUID) -> N
             "description": "Not a member of the project, or no such project or search in it"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "No field, an unknown or invalid field, a source without what it needs, or a search that is withdrawn or was run in prumo"
+            "description": "No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo"
         },
     },
 )

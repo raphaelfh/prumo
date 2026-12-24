@@ -3579,6 +3579,12 @@ _R108_RUN = text(
     "VALUES (gen_random_uuid(), :pid, :uid, now(), :status, :source, :total, "
     "0, 0, 0, 0, 0, 0, CAST(:summary AS jsonb)) RETURNING id"
 )
+_R108_LINK = text(
+    "WITH search AS (INSERT INTO public.search_runs "
+    "(project_id, created_by, source, kind, searched_on, query_origin) "
+    "VALUES (:p, :u, 'embase', 'database', '2026-01-02', 'not_recorded') RETURNING id) "
+    "UPDATE public.article_sync_runs r SET search_run_id = search.id FROM search WHERE r.id = :i"
+)
 _R108_EVENTS = text(
     "INSERT INTO public.article_sync_events "
     "(id, project_id, sync_run_id, status, processed_at, event_payload) "
@@ -3672,6 +3678,8 @@ async def test_0108_search_runs_roundtrip(
             ),
             {"s": _R108_SHA, "i": ids["new"]},
         )
+        # The downgrade loses the search, not the run that belongs to it.
+        await session.execute(_R108_LINK, {"p": _R108_PROJECT, "u": _R108_PROFILE, "i": ids["new"]})
         await session.commit()
 
         _run_alembic("downgrade", "0107_duplicate_rules", database_url=migration_db_url)

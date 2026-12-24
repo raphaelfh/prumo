@@ -27,11 +27,9 @@ from app.repositories.article_repository import (
 )
 from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
-from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_source_normalization import normalize_zotero_item
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
-from app.services.search.runs import search_for_import
+from app.services.pubmed_import_service import logged_search_id
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
 
 # Below the task's soft time limit, which a blocking call or a broad ``except``
@@ -125,11 +123,9 @@ class ZoteroImportService(LoggerMixin):
         retry takes from its source run, kept even when it was withdrawn since.
         """
         if search is not None:
-            await take_advisory_xact_lock(self.db, project_id, PUBMED_IMPORT_LOCK)
-            searched = await search_for_import(
+            search_run_id = await logged_search_id(
                 self.db, project_id=project_id, user_id=self._user_uuid(), requested=search
             )
-            search_run_id = searched.id if searched else None
         return await self._sync_runs.create_run(
             project_id=project_id,
             requested_by_user_id=self._user_uuid(),

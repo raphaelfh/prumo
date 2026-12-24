@@ -351,10 +351,16 @@ class ArticleRisImportService:
         project_id = batch.run.project_id
         known = await self._known(batch)
         await self._record_ids.rename(
+            project_id,
             {
-                one.event_id: known.seen.renumber(row.record, row.base, one.article.id)
+                one.event_id: known.seen.renumber(
+                    row.record,
+                    row.base,
+                    one.article.id,
+                    in_this_run=one.sync_run_id == batch.run.id,
+                )
                 for row, one in batch.renumbered
-            }
+            },
         )
         outcomes: list[RowOutcome] = []
         new: list[Article] = []

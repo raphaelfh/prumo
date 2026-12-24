@@ -11,8 +11,11 @@ The file name and hash of the RIS runs are COPIED into the columns. The JSON key
 because the old container still reads them until the new one is healthy; a later migration
 removes them (spec 8.4).
 
-The sync tables are closed to writes while the indexes build. The migration is one
-transaction: a lock it cannot get in 10 seconds fails the upgrade and leaves 0107 as it was.
+The migration is one transaction and holds its locks to the commit, so the indexes and the
+copy run under them: until then every read and write of ``article_sync_runs`` and
+``article_sync_events`` waits (import polling, PRISMA and Methods included), and so does every
+write to ``projects`` and ``profiles``. ``lock_timeout`` bounds only its own wait: a lock it
+cannot get in 10 seconds fails the upgrade and leaves 0107 as it was.
 
 The downgrade loses the searches and the record ids. It first writes the file name and hash
 of the runs the new code wrote back into the JSON, where the old code looks for them.

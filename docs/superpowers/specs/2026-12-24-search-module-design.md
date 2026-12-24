@@ -111,8 +111,9 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
 
   The first two read the events of withdrawn searches too. A record whose article was deleted is imported again.
 - **One file has one source.** An import of a file that the project already has under a live search joins that search, also
-  when another source is named; the answer and the dialog say so. To change the source, correct the search. A withdrawn
-  search is never joined: an unfinished import whose search was withdrawn goes on only with its own batches, and the same
+  when another source is named; the answer and the dialog say so. To change the source, correct the search. From or to
+  `pubmed` that is refused (422) once the search holds records, because the two number a record differently: withdraw it
+  and import the file again. A withdrawn search is never joined: an unfinished import whose search was withdrawn goes on only with its own batches, and the same
   file picked again starts a new import.
 
 **Counting rule for "identified".** Every article has exactly one origin; any other distinct record is a match at import.
@@ -130,7 +131,9 @@ own(a)    = channel pubmed or zotero: the first live ev of a on that channel
             channel ris: the live event that created a (`inserted`), when its run is linked to a search
             none of these, and a run whose search is withdrawn CREATED a (`inserted`, `success`): the first live ev of
             a on any channel
-origin(a) = (chan(a), none) when own(a) is empty, else (src(own), first live strong rid of a in src(own), or none)
+s(a)      = chan(a) when own(a) is empty, else src(own)
+origin(a) = (s(a), first live strong rid of a in s(a), or none). With own(a) empty only `pubmed` can have one: an article
+            from before the log, or moved here, that a file logged as PubMed matches
 
 identified(s) = articles whose origin source is s
               + distinct live strong (s, rid) that are no article's origin
@@ -230,7 +233,7 @@ PRISMA does not read the new `ris` events in this slice: figures stay as they ar
 `search_runs`: `id`, `project_id`, `created_by`, `source`, `source_label`, `kind`, `platform`, `searched_on`,
 `query_text`, `query_origin` (`run_here`, `as_copied`, `changed`, `pasted`, `not_recorded`), `limits_note`,
 `reported_count`, `source_detail` (jsonb: PubMed's reading and warnings, the register's data date), `strategy_snapshot`
-(jsonb), `not_imported_reason`, `corrections` (jsonb, append-only: when, who, field, old value), `withdrawn_at`,
+(jsonb), `not_imported_reason`, `corrections` (jsonb, append-only: when, who, field, old value; at most 200 entries), `withdrawn_at`,
 `withdrawn_by`, timestamps. Unique (`project_id`, `id`). CHECKs: source, kind, origin; a label only and always with
 `other`; text present for `changed`, `pasted` and `run_here`; the two withdrawn columns together.
 `search_runs` also keeps `found_ids` (jsonb, the ids a search run in prumo returned), so a retry or a resumed import uses the
@@ -250,7 +253,7 @@ joining a run that has only the JSON keys fills its columns. Nothing else is bac
 | U4 | Before the import the browser sends the file's hash: a file already in the project is announced with its date. Importing it again under the same terms changes no article and no PRISMA figure; naming its source for the first time moves the figures as §5 says. "Seen" names its search only when that search is live | integration tests with records that have no PMID, DOI or URL: import twice without a search and twice with one, `prisma` equal; the three directions of U4 below; and an unfinished file whose search was withdrawn, picked again under a new search |
 | U5 | Identified follows the rule of §5 | all existing PRISMA fixtures equal, per source; one new case each: only a PubMed event on a RIS article; two articles with one record id; a Zotero re-sync under a database; one record by Zotero and then by RIS; an article moved to another project; a withdrawn search whose record another source holds; a deleted article; a RIS article with no search, then matched by a logged RIS file (2 identified, 1 duplicate); two rows of one CENTRAL file with one DOI (2 identified, 1 duplicate). Then one case for each state D1 to D8 below. In every case `identified_total` is at least the number of articles |
 | U6 | A record whose article was deleted comes back with *Run again* and is counted once. Regression, already true: PMIDs imported before the log create no second article | integration tests |
-| U7 | `identified_by_source(db, project_id)` returns source, label, kind, count, first and last search date, first and last import date. Import dates are the creation dates of the group's articles, with the dates of its live events only when their run has a search; a group with neither has none, so an old project keeps its Methods sentence. PRISMA and Methods read it; the UI has a name for every source and shows the label of `other` | contract test; `prismaSource` test over the whole list; API types regenerated |
+| U7 | `identified_by_source(db, project_id)` returns source, label, kind, count, first and last search date, first and last import date. A search whose import wrote no event lends no date, label or kind. Import dates are the creation dates of the group's articles, with the dates of its live events only when their run has a search; a group with neither has none, so an old project keeps its Methods sentence. PRISMA and Methods read it; the UI has a name for every source and shows the label of `other` | contract test; `prismaSource` test over the whole list; API types regenerated |
 | U8 | Tables and guard as in §7 | RLS test: a viewer reads, a non-member reads nothing, no role writes even if INSERT is granted again; 404 for a foreign search; forged fields refused |
 | U9 | Correct and withdraw lock the row first; answers in the order of §7 | two writers at once keep both history entries; one case per role |
 

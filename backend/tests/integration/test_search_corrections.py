@@ -14,20 +14,23 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, Response
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import ValidationError
 from app.main import app
 from app.models.article import Article
+from app.models.article_author import ArticleSyncEvent
 from app.models.search_run import SearchRun
 from app.schemas.search_run import ImportSearch, SearchCorrection, SearchRunRead
-from app.services.search.corrections import correct_search, withdraw_search
+from app.services.article_delete_service import delete_project_articles
+from app.services.search.corrections import MAX_CORRECTIONS, correct_search, withdraw_search
 from app.services.search.identified import identified_by_source
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
 from tests.integration.helpers.ris_import import (
     OTHER_SHA,
+    SHA,
     Factory,
     count_rows,
     embase_record,
@@ -41,8 +44,6 @@ from tests.integration.helpers.search_events import add_search
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 client_as_manager = engine_setup.client_as_manager
-client_as_reviewer = engine_setup.client_as_reviewer
-client_as_outsider = engine_setup.client_as_outsider
 
 _URL = "/api/v1/projects/{pid}/searches/{sid}"
 _ROUTES = ("correct", "withdraw")
@@ -272,6 +273,141 @@ async def test_a_corrected_source_moves_the_group(session_factory: Factory) -> N
         assert _old(read) == {"source": "embase"}
         assert await record_ids_of(session_factory, pid, first.sync_run_id) == ["L0", "L1#2", "L2"]
         assert await _counts(session_factory, pid) == {"scopus": 4}
+
+
+async def test_a_renamed_label_moves_the_group(session_factory: Factory) -> None:
+    """Both files number their own records from 1."""
+    async with throwaway_project(session_factory) as pid:
+        runs = []
+        for sha, label in ((SHA, "CINAHL"), (OTHER_SHA, "OpenGrey")):
+            search = ImportSearch(
+                source="other", source_label=label, kind="database", searched_on=date(2026, 3, 1)
+            )
+            runs += await import_file(
+                session_factory, pid, [embase_record("L1", label)], sha=sha, search=search
+            )
+        assert runs[0].search is not None
+
+        read = await _correct(session_factory, pid, runs[0].search.id, source_label="OpenGrey")
+
+        assert _old(read) == {"source_label": "CINAHL"}
+        ids = [await record_ids_of(session_factory, pid, run.sync_run_id) for run in runs]
+        assert ids == [["L1#2"], ["L1"]]
+        assert await _counts(session_factory, pid) == {"OpenGrey": 2}
+
+
+@pytest.mark.parametrize(("source", "to"), [("pubmed", "embase"), ("embase", "pubmed")])
+async def test_pubmed_is_not_corrected_once_there_are_records(
+    session_factory: Factory, source: Any, to: str
+) -> None:
+    """PubMed numbers a record by its PMID, every other source by its own number."""
+    async with throwaway_project(session_factory) as pid:
+        empty = await _new_search(session_factory, pid, source=source)
+        assert (await _correct(session_factory, pid, empty, source=to)).source == to
+
+        [answer] = await import_file(
+            session_factory,
+            pid,
+            [embase_record("L1", pmid="11")],
+            search=ImportSearch(source=source, searched_on=date(2026, 3, 1)),
+        )
+        assert answer.search is not None
+
+        with pytest.raises(ValidationError) as refused:
+            await _correct(session_factory, pid, answer.search.id, source=to, platform="Ovid")
+
+        assert refused.value.status_code == 422
+        assert refused.value.message == (
+            "Withdraw this search and import the file again under the right source"
+        )
+        row = await _row(session_factory, answer.search.id)
+        assert (row.source, row.platform, row.corrections) == (source, None, [])
+        assert await _counts(session_factory, pid) == {source: 1}
+        # Any other field is still corrected.
+        await _correct(session_factory, pid, answer.search.id, source=source, platform="Ovid")
+
+
+async def test_the_history_is_bounded(session_factory: Factory) -> None:
+    entry = {
+        "at": "2026-03-01T00:00:00+00:00",
+        "by": str(SEED.primary_profile),
+        "field": "platform",
+        "old": None,
+    }
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(session_factory, pid, corrections=[entry] * (MAX_CORRECTIONS - 1))
+
+        with pytest.raises(ValidationError):
+            await _correct(session_factory, pid, sid, platform="Ovid", limits_note="2020 on")
+        await _correct(session_factory, pid, sid, platform="Ovid")
+        with pytest.raises(ValidationError):
+            await _correct(session_factory, pid, sid, platform="Embase.com")
+
+        row = await _row(session_factory, sid)
+        assert (row.platform, len(row.corrections)) == ("Ovid", MAX_CORRECTIONS)
+        assert (await _withdraw(session_factory, pid, sid)).withdrawn_at is not None
+
+
+async def _waits_for(factory: Factory, holder: int, task: asyncio.Task[Any]) -> bool:
+    """Whether the task comes to wait for a lock of the backend ``holder``, or ends first."""
+    async with factory() as session:
+        while not task.done():
+            waiting = await session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND :pid = ANY(pg_blocking_pids(pid))"
+                ),
+                {"pid": holder},
+            )
+            await session.rollback()
+            if waiting:
+                return True
+            await asyncio.sleep(0.02)
+    return False
+
+
+@pytest.mark.parametrize("writer", ["correction", "file"])
+async def test_renamed_ids_and_a_deletion_do_not_deadlock(
+    session_factory: Factory, writer: str
+) -> None:
+    """Who renames ids takes the articles first, as the deletion does, and only then events."""
+    records = [embase_record(f"L{n}", f"Study {n}") for n in range(3)]
+    taken = [embase_record(f"L{n}", f"Other {n}") for n in range(3)]
+    scopus = ImportSearch(source="scopus", searched_on=date(2026, 3, 1))
+    embase = ImportSearch(source="embase", searched_on=date(2026, 3, 1))
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, taken, sha=OTHER_SHA, search=scopus)
+        first = embase if writer == "correction" else None
+        [old] = await import_file(session_factory, pid, records, search=first)
+        async with session_factory() as deletion:
+            holder = await deletion.scalar(text("SELECT pg_backend_pid()"))
+            assert holder is not None
+            ids = list(
+                await deletion.scalars(
+                    select(Article.id)
+                    .join(ArticleSyncEvent, ArticleSyncEvent.article_id == Article.id)
+                    .where(ArticleSyncEvent.sync_run_id == old.sync_run_id)
+                    .order_by(Article.id)
+                    .with_for_update(of=Article)
+                )
+            )
+            assert len(ids) == 3
+            work: Any
+            if writer == "correction":
+                assert old.search is not None
+                work = _correct(session_factory, pid, old.search.id, source="scopus")
+            else:
+                work = import_file(session_factory, pid, records, search=scopus)
+            task = asyncio.create_task(work)
+            waited = await _waits_for(session_factory, holder, task)
+            await delete_project_articles(deletion, project_id=pid, article_ids=ids)
+            await deletion.commit()
+        await task
+
+        assert waited
+        left = 3 if writer == "correction" else 6
+        assert await count_rows(session_factory, Article, pid) == left
+        assert await _counts(session_factory, pid) == {"scopus": left}
 
 
 async def test_the_kind_follows_the_source(session_factory: Factory) -> None:

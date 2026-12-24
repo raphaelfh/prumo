@@ -299,8 +299,7 @@ async def test_a_retry_keeps_the_search(
     runs = await _all(db_session, ArticleSyncRun, pid)
     assert [run.search_run_id for run in runs] == [search.id, search.id]
     assert len(await _all(db_session, SearchRun, pid)) == 1
-    if not withdrawn:
-        assert await _counts(db_session, pid) == {"embase": 2}
+    assert await _counts(db_session, pid) == {"zotero" if withdrawn else "embase": 2}
 
 
 async def test_zotero_does_not_match_by_doi(
@@ -337,6 +336,25 @@ async def test_a_refused_search_starts_nothing(
     response = await _post(db_session, pid, channel, search={"id": str(foreign)})
 
     assert response.status_code == 404
+    await _assert_nothing_started(db_session, pid, tasks)
+
+
+@pytest.mark.parametrize("missing", ["email", "queue"])
+async def test_a_pubmed_start_that_cannot_run_writes_no_search(
+    db_session: AsyncSession,
+    pid: UUID,
+    tasks: dict[str, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+    missing: str,
+) -> None:
+    if missing == "email":
+        monkeypatch.setattr(settings, "NCBI_EMAIL", None)
+    else:
+        monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+
+    response = await _post(db_session, pid, "pubmed", search=_search("pubmed"))
+
+    assert response.status_code == 503
     await _assert_nothing_started(db_session, pid, tasks)
 
 

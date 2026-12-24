@@ -352,6 +352,13 @@ def test_renumber_keeps_one_id_per_article() -> None:
     seen = _seen(_held(taken_from, "100", article_title="Other"))
     record = _record("A study", pmid="100")
 
-    assert [seen.renumber(record, "100", own) for _ in range(2)] == ["100#2", "100#2"]
+    def renumber(article_id: UUID, *, in_this_run: bool) -> str:
+        return seen.renumber(record, "100", article_id, in_this_run=in_this_run)
+
+    assert [renumber(own, in_this_run=False) for _ in range(2)] == ["100#2", "100#2"]
     # It is another run's event: the row of this one is not a repeat.
     assert seen.store(0, record, "100", own) == ("100#2", False)
+    # Of this run, it is one.
+    another = uuid4()
+    assert renumber(another, in_this_run=True) == "100#3"
+    assert seen.store(1, record, "100", another) == ("100#3", True)

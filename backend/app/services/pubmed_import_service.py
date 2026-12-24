@@ -107,6 +107,19 @@ def run_counts(status_counts: Mapping[str, int], *, total_received: int) -> dict
     }
 
 
+async def logged_search_id(
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, requested: ImportSearch | None
+) -> UUID | None:
+    """The id of the search a new run belongs to, under the import lock; none when none is named."""
+    if requested is None:
+        return None
+    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    search = await search_for_import(
+        db, project_id=project_id, user_id=user_id, requested=requested
+    )
+    return search.id
+
+
 class PubmedImportService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -135,18 +148,14 @@ class PubmedImportService:
             raise NcbiEmailMissingError()
         if not queue_health.is_queue_available():
             raise ImportQueueUnavailableError()
-        searched = None
-        if search is not None:
-            await take_advisory_xact_lock(self.db, project_id, PUBMED_IMPORT_LOCK)
-            searched = await search_for_import(
-                self.db, project_id=project_id, user_id=requester_id, requested=search
-            )
         run = await self._runs.create_run(
             project_id=project_id,
             requested_by_user_id=requester_id,
             source=_SOURCE,
             source_collection_key=None,
-            search_run_id=searched.id if searched else None,
+            search_run_id=await logged_search_id(
+                self.db, project_id=project_id, user_id=requester_id, requested=search
+            ),
         )
         return run.id
 

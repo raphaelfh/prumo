@@ -88,7 +88,8 @@ origin AS (
     FROM owned
     GROUP BY article_id
 ),
--- The distinct ids each live run holds for an article; ``rid`` null when it gave none.
+-- The distinct ids each live run holds for an article. ``rid`` is null when it gave none, and so
+-- is ``weak`` then: neither ``weak`` nor ``NOT weak`` holds, so a match without an id is no record.
 held AS (
     SELECT article_id, art_chan, own_n, src, lbl, run_id, rid, min(n) AS n,
            bool_or(n = own_n) AS owns, rid LIKE 'fp:%' OR rid LIKE 'zotero:%' AS weak
@@ -96,6 +97,8 @@ held AS (
     WHERE live
     GROUP BY article_id, art_chan, own_n, src, lbl, run_id, rid
 ),
+-- With no event that names the origin, the article's first strong id in its own channel is its
+-- origin's id: only ``pubmed`` is both a channel and a source.
 placed AS (
     SELECT *,
            CASE WHEN own_n IS NULL THEN src = art_chan AND lbl = ''
@@ -127,7 +130,7 @@ parts AS (
         WHERE NOT weak OR (weak AND first_strong IS NULL AND run_id = fullest_run)
         GROUP BY src, lbl, rid
         HAVING NOT bool_or(is_origin AND CASE WHEN weak THEN n = run_first
-                                              ELSE own_n IS NOT NULL AND n = first_strong END)
+                                              ELSE n = first_strong END)
     ) further
     GROUP BY src, lbl
     UNION ALL
@@ -148,12 +151,18 @@ parts AS (
     WHERE live AND logged
     GROUP BY src, lbl
 ),
+-- A search whose import never wrote an event (it was not queued) says nothing of the records.
 searched AS (
     SELECT src, lbl, min(searched_on) AS first_on, max(searched_on) AS last_on,
            (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label,
            (array_agg(kind ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS kind
     FROM searches
-    WHERE live
+    WHERE live AND EXISTS (
+        SELECT 1
+        FROM public.article_sync_runs r
+        JOIN public.article_sync_events e ON e.sync_run_id = r.id
+        WHERE r.project_id = :project_id AND r.search_run_id = searches.id
+    )
     GROUP BY src, lbl
 )
 SELECT p.src AS source, p.count, s.label, s.kind, s.first_on AS first_searched_on,

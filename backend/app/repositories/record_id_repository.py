@@ -32,12 +32,16 @@ from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.repositories.article_repository import RUN_FILE_SHA256, StoredArticle, doi_match_key
+from app.repositories.duplicate_repository import DuplicateRepository
 
 #: Starts an id made here from the row's own text, where the source gave none.
 FINGERPRINT = "fp:"
 #: How a weak id starts; every other one is strong, the source's own.
 WEAK = (FINGERPRINT, "zotero:")
 #: One id of a source names at most this many articles of a project: ``id``, ``id#2`` ...
+#: ``held`` looks for no suffix past it. A later holder gets a fingerprint and is found by that;
+#: the ``#10`` and above that ``renamed_ids`` can write are not found again by their id, only by
+#: position, PMID, DOI or URL.
 MAX_HOLDERS = 9
 
 _POSITION = ArticleSyncEvent.event_payload["position"].as_integer()
@@ -61,6 +65,7 @@ class FileEvent:
     """What an import of a file has at a position: its id, and an article of the project."""
 
     event_id: UUID
+    sync_run_id: UUID
     position: int
     record_id: str | None
     search_run_id: UUID | None
@@ -112,6 +117,7 @@ class RecordIdRepository:
         rows = await self.db.execute(
             select(
                 ArticleSyncEvent.id,
+                ArticleSyncEvent.sync_run_id,
                 _POSITION,
                 ArticleSyncEvent.source_record_id,
                 ArticleSyncRun.search_run_id,
@@ -133,8 +139,8 @@ class RecordIdRepository:
             .order_by(ArticleSyncEvent.processed_at, ArticleSyncEvent.id)
         )
         return [
-            FileEvent(event_id, position, record_id, search_run_id, StoredArticle(*article))
-            for event_id, position, record_id, search_run_id, *article in rows.tuples()
+            FileEvent(event_id, run_id, position, record_id, search_id, StoredArticle(*article))
+            for event_id, run_id, position, record_id, search_id, *article in rows.tuples()
         ]
 
     async def held(
@@ -264,10 +270,15 @@ class RecordIdRepository:
         )
         return [StrongId(*row) for row in rows.tuples()]
 
-    async def rename(self, record_ids: Mapping[UUID, str]) -> None:
-        """Write the new record id of each of these events, in one statement."""
+    async def rename(self, project_id: UUID, record_ids: Mapping[UUID, str]) -> None:
+        """Write the new record id of each of these events, in one statement.
+
+        It holds the articles before it reaches their events, as a deletion does. All of the
+        project's: an import still adds events for others of them in the same transaction.
+        """
         if not record_ids:
             return
+        await DuplicateRepository(self.db).lock_articles(project_id=project_id)
         new = (
             func.unnest(
                 literal(list(record_ids), ARRAY(PG_UUID(as_uuid=True))),

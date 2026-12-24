@@ -83,6 +83,34 @@ async def test_pubmed_event_only_on_a_ris_article(db_session: AsyncSession) -> N
     assert await _counts(db_session, pid, articles=2) == {"ris": 2, "pubmed": 1}
 
 
+async def test_pubmed_article_moved_in_then_a_file_logged_as_pubmed(
+    db_session: AsyncSession,
+) -> None:
+    """Its PubMed event stays with the other project; the file brings no second record."""
+    pid = await make_project(db_session)
+    other = await make_project(db_session)
+    article = await _pubmed(db_session, other)
+    _, pubmed = await _logged_run(db_session, other, "pubmed", "pubmed")
+    await add_event(db_session, pubmed, article, "inserted", "11", "11")
+    await move_article(db_session, article, to_project=pid)
+    _, file = await _logged_run(db_session, pid, "pubmed")
+    await add_event(db_session, file, article, "skipped", "11")
+    assert await _counts(db_session, pid, articles=1) == {"pubmed": 1}
+
+    # Another id of the source is another record.
+    await add_event(db_session, file, article, "skipped", "12")
+    assert await _counts(db_session, pid, articles=1) == {"pubmed": 2}
+
+
+async def test_a_match_without_any_id_adds_no_record(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    _, run = await _logged_run(db_session, pid, "embase")
+    await add_event(db_session, run, article, "skipped")
+
+    assert await _counts(db_session, pid, articles=1) == {"ris": 1}
+
+
 async def test_two_articles_with_one_record_id(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     _, first = await _logged_run(db_session, pid, "embase")
@@ -318,6 +346,30 @@ async def test_the_read_returns_every_field(db_session: AsyncSession) -> None:
     assert (manual.source, manual.count, manual.kind, manual.label) == ("manual", 1, None, None)
     assert (manual.first_searched_on, manual.last_searched_on) == (None, None)
     assert manual.first_imported is not None and manual.last_imported is not None
+
+
+async def test_a_search_that_brought_nothing_lends_no_dates_label_or_kind(
+    db_session: AsyncSession,
+) -> None:
+    """Its import was never queued: the run holds no event."""
+    pid = await make_project(db_session)
+    search = await add_search(
+        db_session, pid, "other", label="PsycINFO", searched_on=date(2026, 3, 1)
+    )
+    run = await add_run(db_session, pid, "ris", search=search)
+    await add_event(db_session, run, await _ris(db_session, pid), "inserted", "7")
+    empty = await add_search(
+        db_session, pid, "other", label="PSYCINFO", searched_on=date(2026, 6, 1)
+    )
+    await add_run(db_session, pid, "ris", search=empty)
+    await db_session.execute(
+        text("UPDATE public.search_runs SET kind = 'register' WHERE id = :s"), {"s": empty}
+    )
+
+    [row] = await _rows(db_session, pid, articles=1)
+
+    assert (row.label, row.kind) == ("PsycINFO", "database")
+    assert (row.first_searched_on, row.last_searched_on) == (date(2026, 3, 1),) * 2
 
 
 async def test_methods_sources_are_the_prisma_rows(db_session: AsyncSession) -> None:
