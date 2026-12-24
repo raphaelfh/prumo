@@ -162,6 +162,15 @@ export function ZoteroImportDialog({
       }
     );
 
+      // A failed run can still have changed articles: this is the only refresh
+      // of the article and screening lists.
+    if (result) {
+      const {imported, updated, reactivated = 0, removedAtSource = 0} = result.stats;
+      if (imported + updated + reactivated + removedAtSource > 0) {
+        onImportComplete?.();
+      }
+    }
+
       // Update job with final result
     if (result?.success) {
       updateJob(job.id, {
@@ -169,7 +178,6 @@ export function ZoteroImportDialog({
         completedAt: Date.now(),
         stats: result.stats,
       });
-      onImportComplete?.();
     } else {
       updateJob(job.id, {
         status: 'failed',
@@ -480,6 +488,15 @@ export function ZoteroImportDialog({
                   <XCircle className="h-4 w-4" />
                   <AlertDescription>
                     {progress.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {progress.truncatedAt !== undefined && (
+                <Alert>
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    {t('extraction', 'zoteroTruncated').replace('{{n}}', progress.truncatedAt.toLocaleString('en-US'))}
                   </AlertDescription>
                 </Alert>
               )}

@@ -9,6 +9,66 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import {ZoteroImportService} from '@/services/zoteroImportService';
+import {t} from '@/lib/copy';
+import type {ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
+
+async function runImport(end: Partial<ZoteroSyncStatus>) {
+    const service = new ZoteroImportService();
+    vi.spyOn(service as unknown as {
+        callZoteroApi: (action: string) => Promise<unknown>
+    }, 'callZoteroApi').mockImplementation(async (action) => {
+        if (action === 'sync-collection') return {syncRunId: 'run-1'};
+        if (action === 'sync-item-result') return {items: []};
+        return {
+            syncRunId: 'run-1',
+            counts: {
+                totalReceived: 100, persisted: 100, updated: 0, skipped: 0,
+                failed: 0, removedAtSource: 0, reactivated: 0,
+            },
+            ...end,
+        };
+    });
+    const progress: ImportProgress[] = [];
+    const result = await service.importFromCollection('project-1', 'collection-1', {
+        downloadPdfs: false,
+        onlyPdfs: false,
+        updateExisting: true,
+        importTags: true,
+        conflictResolution: 'update',
+    }, (p) => progress.push(p));
+    return {result, last: progress.at(-1)};
+}
+
+describe('ZoteroImportService importFromCollection', () => {
+    it('passes the cut on with the result', async () => {
+        const {result, last} = await runImport({status: 'completed', truncatedAt: 1000});
+
+        expect(last?.truncatedAt).toBe(1000);
+        expect(result.truncatedAt).toBe(1000);
+        expect(result.success).toBe(true);
+    });
+
+    it.each([
+        ['ZOTERO_PAGE_FAILED', 'zoteroPageFailed'],
+        ['IMPORT_TIME_LIMIT', 'zoteroTimeLimit'],
+    ] as const)('names why a run ended early: %s', async (errorCode, copyKey) => {
+        const {result, last} = await runImport({status: 'failed', errorCode});
+
+        expect(last?.phase).toBe('error');
+        expect(last?.message).toBe(t('extraction', copyKey));
+        expect(last?.message).not.toBe('');
+        expect(result.success).toBe(false);
+        expect(result.stats.imported).toBe(100);
+    });
+
+    it('keeps the cut of a run with failed items', async () => {
+        const {result, last} = await runImport({status: 'failed', truncatedAt: 1000});
+
+        expect(last?.message).toBe(t('extraction', 'zoteroProgressError'));
+        expect(last?.truncatedAt).toBe(1000);
+        expect(result.truncatedAt).toBe(1000);
+    });
+});
 
 describe('ZoteroImportService sync methods', () => {
     it('calls sync-collection through helper', async () => {

@@ -108,11 +108,17 @@ export function useZoteroImport() {
       const pdfMsg = importResult.stats.pdfsDownloaded
         ? t('extraction', 'zoteroImportPdfsDownloaded').replace('{{n}}', String(importResult.stats.pdfsDownloaded))
         : '';
-      toast.success(
-        t('extraction', 'zoteroImportCompleteSuccess')
-          .replace('{{imported}}', String(importResult.stats.imported))
-          .replace('{{updated}}', String(importResult.stats.updated)) + pdfMsg
-      );
+      if (importResult.truncatedAt !== undefined) {
+        toast.warning(
+          t('extraction', 'zoteroTruncated').replace('{{n}}', importResult.truncatedAt.toLocaleString('en-US')),
+        );
+      } else {
+        toast.success(
+          t('extraction', 'zoteroImportCompleteSuccess')
+            .replace('{{imported}}', String(importResult.stats.imported))
+            .replace('{{updated}}', String(importResult.stats.updated)) + pdfMsg
+        );
+      }
     } else {
       toast.error(t('extraction', 'zoteroImportCompletedWithErrors'));
     }
