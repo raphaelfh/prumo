@@ -99,7 +99,7 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
             ))}
           </div>
           {read.can_edit && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1 [@media(pointer:coarse)]:pt-3">
               <Button type="button" variant="outline" size="sm" aria-describedby={stillFull ? reasonId : undefined} onClick={addCheck}>
                 {t('protocolFrames', 'addCheck')}
               </Button>
