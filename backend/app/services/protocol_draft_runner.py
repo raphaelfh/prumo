@@ -59,7 +59,7 @@ from app.services.protocol_draft_fields import (
     output_model,
 )
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_columns
-from app.services.protocol_history import field_is_empty
+from app.services.protocol_history import field_is_empty, was_chosen
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.protocol_version_service import (
     VersionActor,
@@ -88,11 +88,6 @@ _ENGINE_PROBLEMS: tuple[DraftErrorCode, ...] = (
     "ENGINE_RETIRED",
     "LLM_ENDPOINT_UNAVAILABLE",
 )
-#: What a choice holds in a project where nobody made it, when that is not blank. For
-#: ``review_type``: the column's default and that of ``create_project_with_member``.
-_UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
-    "review_type": (None, "interventional", "other")
-}
 
 
 class _GivenUpError(Exception):
@@ -295,11 +290,9 @@ def _still_empty(
     A field changed after ``seen_version``, or outside the versions, is left as it is:
     somebody who emptied it meanwhile meant it to be empty.
 
-    A choice can hold a value nobody chose, so it is empty only while nothing says
-    somebody did: no version changed it, and a new project starts with that value.
+    A choice is empty only while nothing says somebody chose its value (``was_chosen``).
     """
     current = field_values(state.snapshot)
-    changed = {key for version in state.history for key in version.changed_fields}
     meanwhile = {
         key
         for version in state.history
@@ -311,8 +304,11 @@ def _still_empty(
         stored = current[field.key]
         if field.key not in values or field.key in meanwhile or values[field.key] == stored:
             continue
-        chosen = field.key in changed or stored not in _UNCHOSEN.get(field.key, ("",))
-        if field_is_empty(field, stored, was_set=chosen):
+        if field_is_empty(
+            field,
+            stored,
+            was_set=was_chosen(field.key, stored, history=state.history, stale=state.stale),
+        ):
             edits[field.key] = values[field.key]
     return edits
 

@@ -1384,6 +1384,26 @@ export interface paths {
         patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Protocol Criteria
+         * @description Write the first general criteria; refused once the protocol has any.
+         */
+        post: operations["set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/draft": {
         parameters: {
             query?: never;
@@ -1405,6 +1425,26 @@ export interface paths {
          *     one again while no worker has taken it.
          */
         post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Facts
+         * @description What the protocol says, live or at one saved version.
+         */
+        get: operations["read_protocol_facts_api_v1_projects__project_id__protocol_facts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4038,6 +4078,23 @@ export interface components {
         ApiResponse_ProtocolDraftState_: {
             /** @description Response data */
             data?: components["schemas"]["ProtocolDraftState"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolFacts] */
+        ApiResponse_ProtocolFacts_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolFacts"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8574,6 +8631,32 @@ export interface components {
             key: string;
         };
         /**
+         * ProtocolCriteriaWrite
+         * @description The first general criteria of a protocol, bounded as the protocol page bounds them.
+         */
+        ProtocolCriteriaWrite: {
+            /** Exclude */
+            exclude?: string[];
+            /** Include */
+            include?: string[];
+        };
+        /**
+         * ProtocolCriterion
+         * @description One criterion. The id survives a move, a change of case and a change of spacing.
+         */
+        ProtocolCriterion: {
+            /**
+             * Id
+             * @description ``<rule>-<hash>`` of include or exclude plus the text, without the element. The same text in two elements has one id; a rewording makes a new one.
+             */
+            id: string;
+            /**
+             * Text
+             * @description The criterion as stored, trimmed.
+             */
+            text: string;
+        };
+        /**
          * ProtocolDocument
          * @description Every protocol field, each in canonical form.
          */
@@ -8728,6 +8811,130 @@ export interface components {
              */
             limit_until: string | null;
         };
+        /**
+         * ProtocolElement
+         * @description One element of the question that says something; an empty one is left out.
+         */
+        ProtocolElement: {
+            /**
+             * Description
+             * @description From ``picots.<key>.description``.
+             */
+            description: string | null;
+            /**
+             * Exclude
+             * @description From ``picots.<key>.exclusion``.
+             */
+            exclude: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Include
+             * @description From ``picots.<key>.inclusion``.
+             */
+            include: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use";
+            /**
+             * Label
+             * @description The element's name for the review type.
+             */
+            label: string;
+        };
+        /**
+         * ProtocolFacts
+         * @description What the protocol says, live or at one saved version.
+         */
+        ProtocolFacts: {
+            /**
+             * Condition
+             * @description From ``condition_studied``.
+             */
+            condition: string | null;
+            /**
+             * Criteria Hash
+             * @description ``<rule>-<hash>`` of the sorted unique criterion ids; null without criteria. A move or a new description leaves it alone; ``revision`` covers those.
+             */
+            criteria_hash: string | null;
+            /**
+             * Databases
+             * @description From ``protocol_metadata.databases``.
+             */
+            databases: string[];
+            /**
+             * Date Restrictions
+             * @description From ``protocol_metadata.study_date_restrictions``.
+             */
+            date_restrictions: string | null;
+            /**
+             * Elements
+             * @description From ``picots``, in the order of the document.
+             */
+            elements: components["schemas"]["ProtocolElement"][];
+            /**
+             * Final
+             * @description Always null: a protocol cannot be marked as final yet.
+             */
+            final?: null;
+            general: components["schemas"]["ProtocolGeneralCriteria"];
+            /**
+             * Has Criteria
+             * @description Whether any element or the general criteria hold a criterion.
+             */
+            has_criteria: boolean;
+            /**
+             * Keywords
+             * @description From ``review_keywords``.
+             */
+            keywords: string[];
+            /**
+             * Languages
+             * @description From ``protocol_metadata.language_restrictions``: free text, as stored.
+             */
+            languages: string | null;
+            /**
+             * Other Sources
+             * @description From ``protocol_metadata.other_id_methods``.
+             */
+            other_sources: string | null;
+            /**
+             * Question
+             * @description From ``protocol_metadata.review_question``.
+             */
+            question: string | null;
+            /**
+             * Review Type
+             * @description From ``review_type``; null while nobody chose it, whatever is stored.
+             */
+            review_type: string | null;
+            /**
+             * Revision
+             * @description The counter that moves with the elements, the general criteria, the study designs, the review type and the switch that sends them to the AI.
+             */
+            revision: number;
+            search_dates: components["schemas"]["ProtocolSearchDates"];
+            /**
+             * Strategy
+             * @description From ``search_strategy``.
+             */
+            strategy: string | null;
+            /**
+             * Study Designs
+             * @description From ``study_design.types``.
+             */
+            study_designs: string[];
+            /**
+             * Title
+             * @description From ``review_title``.
+             */
+            title: string | null;
+            /**
+             * Version
+             * @description The version read. For the live text, the latest saved number, or null before the first change; the text is newer than that number when a save lands during the read or the project was changed outside the versions. Reading that number gives its own text.
+             */
+            version: number | null;
+        };
         /** ProtocolFieldChange */
         ProtocolFieldChange: {
             /** After */
@@ -8784,6 +8991,27 @@ export interface components {
              */
             search_strategy: string;
             study_design?: components["schemas"]["StudyDesign"];
+        };
+        /**
+         * ProtocolGeneralCriteria
+         * @description The criteria that belong to no element.
+         */
+        ProtocolGeneralCriteria: {
+            /**
+             * Exclude
+             * @description From ``eligibility_criteria.exclusion``.
+             */
+            exclude: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Include
+             * @description From ``eligibility_criteria.inclusion``.
+             */
+            include: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Notes
+             * @description From ``eligibility_criteria.notes``.
+             */
+            notes: string | null;
         };
         /**
          * ProtocolMetadata
@@ -9294,6 +9522,22 @@ export interface components {
              * @description Said in the history; blank is no note.
              */
             note?: string | null;
+        };
+        /**
+         * ProtocolSearchDates
+         * @description Free text, as stored: not necessarily a date.
+         */
+        ProtocolSearchDates: {
+            /**
+             * End
+             * @description From ``protocol_metadata.search_date_to``.
+             */
+            end: string | null;
+            /**
+             * Start
+             * @description From ``protocol_metadata.search_date_from``.
+             */
+            start: string | null;
         };
         /**
          * ProtocolVersionDetail
@@ -15244,6 +15488,53 @@ export interface operations {
             };
         };
     };
+    set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolCriteriaWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolFacts_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No criterion, too many or too long, an unknown key, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_protocol_draft_api_v1_projects__project_id__protocol_draft_get: {
         parameters: {
             query?: never;
@@ -15336,6 +15627,52 @@ export interface operations {
             };
             /** @description The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_facts_api_v1_projects__project_id__protocol_facts_get: {
+        parameters: {
+            query?: {
+                /** @description A saved version; the live text when left out. */
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolFacts_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version out of range */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

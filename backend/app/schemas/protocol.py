@@ -14,6 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import refuse_nul
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
@@ -22,7 +23,6 @@ from app.schemas.project_protocol import (
     ProtocolMetadata,
     StudyDesign,
 )
-from app.utils.nul import nul_path
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -187,11 +187,7 @@ class ProtocolSave(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _no_nul(cls, data: Any) -> Any:
-        found = nul_path(data)
-        if found is not None:
-            where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
-            raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
-        return data
+        return refuse_nul(data)
 
     @model_validator(mode="after")
     def _keep_once(self) -> ProtocolSave:
