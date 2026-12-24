@@ -79,10 +79,13 @@ describe('buildMethodsText', () => {
     );
   });
 
-  it('keeps the undated sentence for a source without import dates', () => {
+  it('keeps the search date of a source without import dates', () => {
     const source = {...EMBASE, first_imported: null, last_imported: null, first_searched_on: '2026-03-01',
       last_searched_on: '2026-03-01'};
-    expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812).');
+    expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812, searched Mar 1, 2026).');
+    expect(sourcesSentence({...source, last_searched_on: '2026-03-04'})).toBe(
+      'Sources and import dates: Embase (n = 812, searched Mar 1, 2026 to Mar 4, 2026).',
+    );
   });
 
   it('uses the singular forms', () => {

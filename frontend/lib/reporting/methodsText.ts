@@ -28,7 +28,7 @@ function basisLabel(basis: string): string {
   return basis in BASIS_KEY ? t('reporting', BASIS_KEY[basis as Basis]) : basis;
 }
 
-/** The days the source was searched, as a clause before the import days; empty when no search is logged. */
+/** The days the source was searched, as a clause after the count; empty when no search is logged. */
 function searchedClause({first_searched_on: first, last_searched_on: last}: MethodsFacts['sources'][number]): string {
   if (!first || !last) return '';
   const clause =
@@ -40,11 +40,11 @@ function searchedClause({first_searched_on: first, last_searched_on: last}: Meth
 
 function sourceItem(s: MethodsFacts['sources'][number]): string {
   const source = prismaSourceLabel(s.source, s.label);
+  const searched = searchedClause(s);
   if (!s.first_imported || !s.last_imported) {
-    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count});
+    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched});
   }
   const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);
-  const searched = searchedClause(s);
   return sameDay
     ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: formatCalendarDate(s.first_imported)})
     : fill(t('reporting', 'mSourceItem'), {

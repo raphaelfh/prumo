@@ -82,7 +82,7 @@ export const reporting = {
   mSourcesNone: 'Sources and import dates: not recorded.',
   mSourceItem: '{{source}} (n = {{n}}{{searched}}, imported {{from}} to {{to}})',
   mSourceItemDay: '{{source}} (n = {{n}}{{searched}}, imported {{date}})',
-  mSourceItemUndated: '{{source}} (n = {{n}})',
+  mSourceItemUndated: '{{source}} (n = {{n}}{{searched}})',
   mSearched: 'searched {{date}}',
   mSearchedRange: 'searched {{from}} to {{to}}',
   mDedup: 'Deduplication: {{n}} duplicates were removed ({{bases}}).',
