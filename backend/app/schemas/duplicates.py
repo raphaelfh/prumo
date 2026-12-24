@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DuplicateVerdictValue = Literal["duplicate", "distinct", "cleared"]
 DuplicateBasis = Literal["pmid", "doi", "title", "manual"]
-DuplicateTier = Literal["exact", "likely", "possible"]
+DuplicateTier = Literal["exact", "possible"]
 MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title"]
 DuplicateRule = Literal["pmid", "doi_title", "title"]
 DuplicateCheckStatus = Literal["pending", "running", "done", "failed"]
@@ -38,12 +38,12 @@ class DuplicateSide(BaseModel):
 
 
 class DuplicatePair(BaseModel):
-    """A candidate pair (open) or a ruled one (resolved).
+    """A pair that waits for a person (open) or a ruled one (resolved).
 
     ``kept_article_id`` is the keep order's suggestion for an open pair and the
-    recorded keeper for a resolved one. ``tier`` and ``match_label`` are
-    recomputed from today's metadata; a resolved pair that no longer matches
-    carries ``None``.
+    recorded keeper for a resolved one. ``tier`` and ``match_label`` are what the
+    last check found for an open pair, and what the rules say of today's metadata
+    for a resolved one; a resolved pair that no longer matches carries ``None``.
     """
 
     article_id: UUID
@@ -54,13 +54,30 @@ class DuplicatePair(BaseModel):
     removed: DuplicateSide
     kept: DuplicateSide
     verdict: Literal["duplicate", "distinct"] | None = None
+    rule: DuplicateRule | None = Field(
+        default=None,
+        description="The matching rule that removed the record; null when a person ruled.",
+    )
     decided_by_name: str | None = None
     created_at: datetime | None = None
 
 
-class DuplicatesRead(BaseModel):
-    """Open pairs (tier, then kept title) and resolved pairs (newest first)."""
+class DuplicateCheckRead(BaseModel):
+    """The state of the project's latest duplicate check."""
 
+    status: Literal["never"] | DuplicateCheckStatus = Field(
+        description="`failed` also when a check has been pending or running for over 30 minutes."
+    )
+    finished_at: datetime | None = Field(description="When a check last finished.")
+    records: int = Field(description="Records in the project, removed duplicates included.")
+    outdated: bool = Field(description="The last check used another version of the rules.")
+
+
+class DuplicatesRead(BaseModel):
+    """The latest check, open pairs (certain first, then most similar) and resolved pairs
+    (newest first)."""
+
+    check: DuplicateCheckRead
     open: list[DuplicatePair]
     resolved: list[DuplicatePair]
 
@@ -90,17 +107,6 @@ class DuplicateVerdictsCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[DuplicateVerdictCreate] = Field(min_length=1, max_length=500)
-
-
-class DuplicateCheckRead(BaseModel):
-    """The state of the project's latest duplicate check."""
-
-    status: Literal["never"] | DuplicateCheckStatus = Field(
-        description="`failed` also when a check has been pending or running for over 30 minutes."
-    )
-    finished_at: datetime | None = Field(description="When a check last finished.")
-    records: int = Field(description="Records in the project, removed duplicates included.")
-    outdated: bool = Field(description="The last check used another version of the rules.")
 
 
 class DuplicateVerdictsResult(BaseModel):

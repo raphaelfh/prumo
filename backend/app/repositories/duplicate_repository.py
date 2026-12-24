@@ -1,4 +1,4 @@
-"""Duplicate candidates' sources, the latest verdict per pair, and the compare fields.
+"""The records the rules compare, the verdicts, waiting pairs and checks, and the compare fields.
 
 Every read takes ``project_id`` and binds each article to it in the WHERE
 clause; a verdict is listed only while both of its articles are in the project.
@@ -29,7 +29,7 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import StudyReport
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import current_duplicate_verdict, removed_duplicate
+from app.repositories.duplicate_predicates import current_duplicate_verdict
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
@@ -126,6 +126,8 @@ class LatestVerdict:
     verdict: str
     basis: str
     decided_by: UUID | None  # None: a rule wrote it
+    rule: str | None
+    score: float | None
     created_at: datetime
 
 
@@ -176,6 +178,8 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
             verdict.verdict,
             verdict.basis,
             verdict.decided_by,
+            verdict.rule,
+            verdict.score,
             verdict.created_at,
         )
         .join(removed, removed.id == verdict.article_id)
@@ -193,11 +197,6 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
 class DuplicateRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-
-    async def candidate_sources(self, *, project_id: UUID) -> list[CandidateSource]:
-        """Every non-removed article of the project."""
-        stmt = _sources_stmt(project_id).where(~removed_duplicate(Article))
-        return [_source(row) for row in (await self.db.execute(stmt)).all()]
 
     async def article_sources(
         self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
@@ -296,6 +295,31 @@ class DuplicateRepository:
     async def add_rule_verdicts(self, verdicts: Sequence[ArticleDuplicateVerdict]) -> None:
         """Append the removals of one check, in bulk (the project row is locked meanwhile)."""
         self.db.add_all(verdicts)
+        await self.db.flush()
+
+    async def stored_pairs(self, *, project_id: UUID) -> list[ArticleDuplicatePair]:
+        """The pairs the last check left waiting, both articles in the project, in list order.
+
+        A ruling written since deletes none of them: the reader filters.
+        """
+        pair = ArticleDuplicatePair
+        copy, kept = aliased(Article), aliased(Article)
+        stmt = (
+            select(pair)
+            .join(copy, copy.id == pair.article_id)
+            .join(kept, kept.id == pair.kept_article_id)
+            .where(
+                pair.project_id == project_id,
+                copy.project_id == project_id,
+                kept.project_id == project_id,
+            )
+            .order_by(pair.certain.desc(), pair.score.desc(), pair.article_id, pair.kept_article_id)
+        )
+        return list((await self.db.execute(stmt)).scalars())
+
+    async def add_waiting(self, pair: ArticleDuplicatePair) -> None:
+        """Store one more waiting pair (the project row is locked meanwhile)."""
+        self.db.add(pair)
         await self.db.flush()
 
     async def replace_waiting(

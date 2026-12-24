@@ -434,7 +434,7 @@ function pairs(n: number) {
     kept_article_id: `k${i}`,
     match_label: 'title',
     removed: side(`r${i}`),
-    tier: 'likely',
+    tier: 'possible',
   }));
 }
 

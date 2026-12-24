@@ -18,6 +18,7 @@ export const duplicates = {
   matchDoiTitle: 'DOI + title',
   matchTitle: 'Same title',
   matchDoiOnly: 'Same DOI, different title',
+  matchSimilarTitle: 'Similar title',
   noOpenPairs: 'No open pairs',
   noResolvedPairs: 'No resolved pairs',
   merged: 'Merged',

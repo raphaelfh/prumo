@@ -3,27 +3,33 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.duplicate_repository import CandidateSource, DuplicateRepository
+from app.models.article_duplicate import ArticleDuplicatePair
+from app.repositories.duplicate_repository import DuplicateRepository, LatestVerdict
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
-    DuplicateBasis,
     DuplicatePair,
     DuplicatesRead,
+    DuplicateTier,
     DuplicateVerdictCreate,
     DuplicateVerdictsResult,
+    MatchLabel,
 )
 from app.services.article_read_service import owned_articles
-from app.services.duplicate_candidates import candidate_pairs, match
-from app.services.duplicate_check_service import CLOSING, enroll_kept
+from app.services.duplicate_check_service import CLOSING, DuplicateCheckService, enroll_kept
+from app.services.duplicate_rules import BASIS, Finding, classify, suggest_kept
 from app.services.profile_names import profile_names
 from app.services.screening_config_service import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
+
+# The least a recorded basis says of a pair.
+_LABEL_OF: dict[str, MatchLabel] = {"pmid": "pmid", "doi": "doi_only", "title": "similar_title"}
 
 
 class DuplicateService:
@@ -32,61 +38,65 @@ class DuplicateService:
         self.repo = DuplicateRepository(db)
 
     async def read(self, project_id: UUID) -> DuplicatesRead:
-        sources = await self.repo.candidate_sources(project_id=project_id)
+        # The check first: once it reads done, the pairs read after it are the ones it left.
+        check = await DuplicateCheckService(self.db).read(project_id)
+        stored = await self.repo.stored_pairs(project_id=project_id)
+        removed = await self.repo.removed_into(project_id=project_id)
         latest = await self.repo.latest_verdicts(project_id=project_id)
         resolved = sorted(
             (v for v in latest if v.verdict in CLOSING),
             key=lambda v: (v.created_at, str(v.article_id), str(v.kept_article_id)),
             reverse=True,
         )
-        open_pairs = candidate_pairs(
-            sources, closed={frozenset({v.article_id, v.kept_article_id}) for v in resolved}
-        )
-        resolved_ids = {i for v in resolved for i in (v.article_id, v.kept_article_id)}
-        ids = resolved_ids | {i for p in open_pairs for i in (p.article_id, p.kept_article_id)}
-        sides = await self.repo.compare_fields(project_id=project_id, article_ids=list(ids))
-        resolved_sources = {
+        closed = {_ends(v) for v in resolved}
+        waiting = [p for p in stored if _ends(p) not in closed and _ends(p).isdisjoint(removed)]
+        ids = list(frozenset().union(*closed, *(_ends(p) for p in waiting)))
+        sides = await self.repo.compare_fields(project_id=project_id, article_ids=ids)
+        sources = {
             s.article_id: s
-            for s in await self.repo.article_sources(
-                project_id=project_id, article_ids=list(resolved_ids)
-            )
+            for s in await self.repo.article_sources(project_id=project_id, article_ids=ids)
         }
         authors = {v.decided_by for v in resolved if v.decided_by}
         names = await profile_names(self.db, authors) if authors else {}
 
-        open_read = [
-            DuplicatePair(
-                article_id=p.article_id,
-                kept_article_id=p.kept_article_id,
-                tier=p.tier,
-                basis=p.basis,
-                match_label=p.match_label,
-                removed=sides[p.article_id],
-                kept=sides[p.kept_article_id],
+        open_read: list[DuplicatePair] = []
+        for p in waiting:
+            # Asked again: a record answered since the check is the one to keep.
+            kept_id = suggest_kept(sources[p.article_id], sources[p.kept_article_id])
+            (copy_id,) = _ends(p) - {kept_id}
+            finding = _stored_finding(p)
+            open_read.append(
+                DuplicatePair(
+                    article_id=copy_id,
+                    kept_article_id=kept_id,
+                    tier=_tier(finding),
+                    basis=BASIS[finding.label],
+                    match_label=finding.label,
+                    removed=sides[copy_id],
+                    kept=sides[kept_id],
+                )
             )
-            for p in open_pairs
-        ]
         resolved_read: list[DuplicatePair] = []
         for v in resolved:
-            found = match(resolved_sources[v.article_id], resolved_sources[v.kept_article_id])
-            tier, label = (found[0], found[1]) if found else (None, None)
+            found = classify(sources[v.article_id], sources[v.kept_article_id])
             resolved_read.append(
                 DuplicatePair.model_validate(
                     {
                         "article_id": v.article_id,
                         "kept_article_id": v.kept_article_id,
-                        "tier": tier,
+                        "tier": _tier(found) if found else None,
                         "basis": v.basis,
-                        "match_label": label,
+                        "match_label": found.label if found else None,
                         "removed": sides[v.article_id],
                         "kept": sides[v.kept_article_id],
                         "verdict": v.verdict,
+                        "rule": v.rule,
                         "decided_by_name": names.get(v.decided_by) if v.decided_by else None,
                         "created_at": v.created_at,
                     }
                 )
             )
-        return DuplicatesRead(open=open_read, resolved=resolved_read)
+        return DuplicatesRead(check=check, open=open_read, resolved=resolved_read)
 
     async def write_verdicts(
         self, project_id: UUID, user_id: UUID, items: Sequence[DuplicateVerdictCreate]
@@ -95,7 +105,9 @@ class DuplicateService:
 
         Each item reads the state this batch's earlier rows left (every insert
         is flushed). A ``duplicate`` whose removed side is already removed and a
-        ``cleared`` on a pair with no open ruling are skipped, not counted.
+        ``cleared`` on a pair with no open ruling are skipped, not counted. A ruling
+        deletes no waiting pair (the read filters); ``cleared`` stores the pair again when
+        no check left it waiting, as after a rule removed it.
         """
         if await ProjectRepository(self.db).lock_for_update(project_id) is None:
             raise ProjectNotFoundError
@@ -108,8 +120,15 @@ class DuplicateService:
             s.article_id: s
             for s in await self.repo.article_sources(project_id=project_id, article_ids=ids)
         }
+        found = {
+            _ends(p): _stored_finding(p)
+            for p in await self.repo.stored_pairs(project_id=project_id)
+        }
         written = enrolled_kept = 0
         for item in items:
+            copy, kept = sources[item.article_id], sources[item.kept_article_id]
+            # A pair may wait through a removed copy, its own records sharing nothing.
+            finding = classify(copy, kept) or found.get(_ends(item))
             if item.verdict == "cleared":
                 latest = await self.repo.latest_pair_verdict(
                     project_id=project_id,
@@ -119,8 +138,22 @@ class DuplicateService:
                 if latest is None or latest.verdict not in CLOSING:
                     continue
                 basis = latest.basis
+                finding = finding or _ruled_finding(latest)
+                if finding is not None and _ends(item) not in found:
+                    kept_id = suggest_kept(copy, kept)
+                    await self.repo.add_waiting(
+                        ArticleDuplicatePair(
+                            project_id=project_id,
+                            article_id=next(iter(_ends(item) - {kept_id})),
+                            kept_article_id=kept_id,
+                            certain=finding.certain,
+                            label=finding.label,
+                            score=finding.score,
+                        )
+                    )
+                    found[_ends(item)] = finding
             else:
-                basis = _basis(sources[item.article_id], sources[item.kept_article_id])
+                basis = "manual" if finding is None else BASIS[finding.label]
             if item.verdict == "duplicate":
                 if not await self._may_remove(project_id, item):
                     continue
@@ -161,7 +194,21 @@ class DuplicateService:
         return True
 
 
-def _basis(removed: CandidateSource, kept: CandidateSource) -> DuplicateBasis:
-    """The basis today's metadata supports, ``manual`` when the two no longer match."""
-    found = match(removed, kept)
-    return "manual" if found is None else found[2]
+def _ends(pair: LatestVerdict | ArticleDuplicatePair | DuplicateVerdictCreate) -> frozenset[UUID]:
+    return frozenset({pair.article_id, pair.kept_article_id})
+
+
+def _stored_finding(pair: ArticleDuplicatePair) -> Finding:
+    return Finding(pair.certain, cast(MatchLabel, pair.label), pair.score)
+
+
+def _tier(finding: Finding) -> DuplicateTier:
+    return "exact" if finding.certain else "possible"
+
+
+def _ruled_finding(verdict: LatestVerdict) -> Finding | None:
+    """Why a ruled pair was one, when its records alone no longer say; ``None`` for ``manual``."""
+    if verdict.rule is not None:
+        return Finding(True, cast(MatchLabel, verdict.rule), verdict.score or 0.0)
+    label = _LABEL_OF.get(verdict.basis)
+    return None if label is None else Finding(False, label, 0.0)

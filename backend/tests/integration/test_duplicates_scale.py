@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.main import app
 from app.models.article import Article
 from app.repositories.duplicate_repository import DuplicateRepository
+from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import find_pairs
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
@@ -55,7 +56,10 @@ async def test_duplicates_read_at_10k(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
     await db.execute(insert(Article), _rows(project_id))
-    await db.flush()
+    service = DuplicateCheckService(db)
+    await service.request(project_id)
+    await db.commit()
+    await service.run(project_id)
 
     try:
         async with client_as(str(SEED.primary_profile), db) as client:
@@ -68,8 +72,10 @@ async def test_duplicates_read_at_10k(db_session: AsyncSession) -> None:
     print(f"duplicates read 10k: {ms:.0f} ms")
     assert response.status_code == 200, response.text
     data = response.json()["data"]
-    assert len(data["open"]) == _PMID_PAIRS + _TITLE_PAIRS
-    assert [p["tier"] for p in data["open"]].count("exact") == _PMID_PAIRS
+    # Two shared titles whose numbers are near each other also wait, as similar.
+    assert [p["match_label"] for p in data["open"]].count("title") == _TITLE_PAIRS
+    assert {p["tier"] for p in data["open"]} == {"possible"}
+    assert [p["rule"] for p in data["resolved"]] == ["pmid"] * _PMID_PAIRS
     assert ms < 15_000
 
 

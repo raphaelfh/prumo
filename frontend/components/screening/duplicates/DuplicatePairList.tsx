@@ -36,6 +36,7 @@ const MATCH_LABEL: Record<NonNullable<DuplicatePair['match_label']>, CopyKey> = 
   doi_title: 'matchDoiTitle',
   title: 'matchTitle',
   doi_only: 'matchDoiOnly',
+  similar_title: 'matchSimilarTitle',
 };
 
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');

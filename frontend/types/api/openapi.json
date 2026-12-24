@@ -1718,6 +1718,54 @@
         "title": "ApiResponse[DiscardDraftResponse]",
         "type": "object"
       },
+      "ApiResponse_DuplicateCheckRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateCheckRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateCheckRead]",
+        "type": "object"
+      },
       "ApiResponse_DuplicateVerdictsResult_": {
         "properties": {
           "data": {
@@ -7809,8 +7857,63 @@
         "title": "DownloadAttachmentResponse",
         "type": "object"
       },
+      "DuplicateCheckRead": {
+        "description": "The state of the project's latest duplicate check.",
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a check last finished.",
+            "title": "Finished At"
+          },
+          "outdated": {
+            "description": "The last check used another version of the rules.",
+            "title": "Outdated",
+            "type": "boolean"
+          },
+          "records": {
+            "description": "Records in the project, removed duplicates included.",
+            "title": "Records",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "const": "never",
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "pending",
+                  "running",
+                  "done",
+                  "failed"
+                ],
+                "type": "string"
+              }
+            ],
+            "description": "`failed` also when a check has been pending or running for over 30 minutes.",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "status",
+          "finished_at",
+          "records",
+          "outdated"
+        ],
+        "title": "DuplicateCheckRead",
+        "type": "object"
+      },
       "DuplicatePair": {
-        "description": "A candidate pair (open) or a ruled one (resolved).\n\n``kept_article_id`` is the keep order's suggestion for an open pair and the\nrecorded keeper for a resolved one. ``tier`` and ``match_label`` are\nrecomputed from today's metadata; a resolved pair that no longer matches\ncarries ``None``.",
+        "description": "A pair that waits for a person (open) or a ruled one (resolved).\n\n``kept_article_id`` is the keep order's suggestion for an open pair and the\nrecorded keeper for a resolved one. ``tier`` and ``match_label`` are what the\nlast check found for an open pair, and what the rules say of today's metadata\nfor a resolved one; a resolved pair that no longer matches carries ``None``.",
         "properties": {
           "article_id": {
             "format": "uuid",
@@ -7865,7 +7968,8 @@
                   "pmid",
                   "doi_title",
                   "title",
-                  "doi_only"
+                  "doi_only",
+                  "similar_title"
                 ],
                 "type": "string"
               },
@@ -7878,12 +7982,28 @@
           "removed": {
             "$ref": "#/components/schemas/DuplicateSide"
           },
+          "rule": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pmid",
+                  "doi_title",
+                  "title"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The matching rule that removed the record; null when a person ruled.",
+            "title": "Rule"
+          },
           "tier": {
             "anyOf": [
               {
                 "enum": [
                   "exact",
-                  "likely",
                   "possible"
                 ],
                 "type": "string"
@@ -8108,8 +8228,11 @@
         "type": "object"
       },
       "DuplicatesRead": {
-        "description": "Open pairs (tier, then kept title) and resolved pairs (newest first).",
+        "description": "The latest check, open pairs (certain first, then most similar) and resolved pairs\n(newest first).",
         "properties": {
+          "check": {
+            "$ref": "#/components/schemas/DuplicateCheckRead"
+          },
           "open": {
             "items": {
               "$ref": "#/components/schemas/DuplicatePair"
@@ -8126,6 +8249,7 @@
           }
         },
         "required": [
+          "check",
           "open",
           "resolved"
         ],
@@ -11221,7 +11345,7 @@
       "MethodsDedupBasis": {
         "properties": {
           "basis": {
-            "description": "How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.",
+            "description": "How a duplicate was matched: a verdict's basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.",
             "title": "Basis",
             "type": "string"
           },
@@ -11292,6 +11416,28 @@
             },
             "title": "Dedup Bases",
             "type": "array"
+          },
+          "duplicate_rule_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest rule version among `duplicates_by_rule`; null when there is none.",
+            "title": "Duplicate Rule Version"
+          },
+          "duplicates_by_person": {
+            "description": "Removed duplicates whose current verdict a person wrote.",
+            "title": "Duplicates By Person",
+            "type": "integer"
+          },
+          "duplicates_by_rule": {
+            "description": "Removed duplicates whose current verdict a matching rule wrote.",
+            "title": "Duplicates By Rule",
+            "type": "integer"
           },
           "eligibility_changes_after_screening": {
             "anyOf": [
@@ -11368,6 +11514,9 @@
         "required": [
           "sources",
           "dedup_bases",
+          "duplicates_by_rule",
+          "duplicates_by_person",
+          "duplicate_rule_version",
           "title_abstract_reviewers",
           "full_text_reviewers",
           "arbitrators",
@@ -25660,6 +25809,58 @@
           }
         ],
         "summary": "Get Duplicates",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/check": {
+      "post": {
+        "description": "Ask for a duplicate check of the whole project; joins one that is already on its way.",
+        "operationId": "post_duplicate_check_api_v1_projects__project_id__duplicates_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers check for duplicates"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Duplicate Check",
         "tags": [
           "duplicates"
         ]

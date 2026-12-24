@@ -32,7 +32,7 @@ const side = (id: string, title: string): Side => ({
 const pair = (removed: Side, kept: Side): DuplicatePair => ({
   article_id: removed.article_id,
   kept_article_id: kept.article_id,
-  tier: 'likely',
+  tier: 'possible',
   basis: 'title',
   match_label: 'title',
   removed,
@@ -44,7 +44,7 @@ const PAIRS = [pair(side('r1', 'Aspirin copy'), side('k1', 'Aspirin')), pair(sid
 function renderList(cursorKey: string | null) {
   return render(
     <DuplicatePairList
-      counts={{open: 2, exact: 0, likely: 2, possible: 0, resolved: 0}}
+      counts={{open: 2, exact: 0, likely: 0, possible: 2, resolved: 0}}
       view="open"
       onViewChange={() => {}}
       pairs={PAIRS}

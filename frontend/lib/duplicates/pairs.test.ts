@@ -50,7 +50,11 @@ function pair(
   };
 }
 
-const read = (open: DuplicatePair[], resolved: DuplicatePair[] = []): DuplicatesRead => ({open, resolved});
+const read = (open: DuplicatePair[], resolved: DuplicatePair[] = []): DuplicatesRead => ({
+  check: {status: 'done', finished_at: null, records: 0, outdated: false},
+  open,
+  resolved,
+});
 
 describe('pairKey', () => {
   it('joins removed and kept ids', () => {
@@ -60,20 +64,19 @@ describe('pairKey', () => {
 
 describe('pairsInView and viewCounts', () => {
   const data = read(
-    [pair('a', 'b'), pair('c', 'd', {tier: 'likely'}), pair('e', 'f', {tier: 'possible'}), pair('g', 'h')],
+    [pair('a', 'b'), pair('c', 'd', {tier: 'possible'}), pair('e', 'f', {tier: 'possible'}), pair('g', 'h')],
     [pair('x', 'y', {verdict: 'distinct', tier: null})],
   );
 
   it('filters open pairs by tier and returns resolved separately', () => {
     expect(pairsInView(data, 'open')).toHaveLength(4);
     expect(pairsInView(data, 'exact').map(pairKey)).toEqual(['a~b', 'g~h']);
-    expect(pairsInView(data, 'likely').map(pairKey)).toEqual(['c~d']);
-    expect(pairsInView(data, 'possible').map(pairKey)).toEqual(['e~f']);
+    expect(pairsInView(data, 'possible').map(pairKey)).toEqual(['c~d', 'e~f']);
     expect(pairsInView(data, 'resolved').map(pairKey)).toEqual(['x~y']);
   });
 
   it('counts each view', () => {
-    expect(viewCounts(data)).toEqual({open: 4, exact: 2, likely: 1, possible: 1, resolved: 1});
+    expect(viewCounts(data)).toEqual({open: 4, exact: 2, likely: 0, possible: 2, resolved: 1});
   });
 });
 
@@ -125,7 +128,7 @@ describe('selectAcceptableExact', () => {
   });
 
   it('ignores non-exact pairs', () => {
-    expect(selectAcceptableExact([pair('b', 'a', {tier: 'likely'})])).toEqual([]);
+    expect(selectAcceptableExact([pair('b', 'a', {tier: 'possible'})])).toEqual([]);
   });
 
   it('caps at 500', () => {

@@ -52,7 +52,8 @@ def test_duplicate_side_has_the_compare_fields() -> None:
 
 
 async def test_duplicates_handler_returns_the_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    read = DuplicatesRead(open=[], resolved=[])
+    check = DuplicateCheckRead(status="never", finished_at=None, records=0, outdated=False)
+    read = DuplicatesRead(check=check, open=[], resolved=[])
     service = MagicMock()
     service.read = AsyncMock(return_value=read)
     monkeypatch.setattr(endpoint, "DuplicateService", MagicMock(return_value=service))

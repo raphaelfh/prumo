@@ -77,7 +77,7 @@ const EXACT = pair(
   'exact',
   'pmid',
 );
-const LIKELY = pair(side('r2', 'Statin cohort'), side('k2', 'Statin cohort study'), 'likely', 'title');
+const LIKELY = pair(side('r2', 'Statin cohort'), side('k2', 'Statin cohort study'), 'possible', 'title');
 const POSSIBLE = pair(side('r3', 'Insulin review'), side('k3', 'Insulin meta-analysis'), 'possible', 'doi_only');
 const RESOLVED = pair(side('r4', 'Metformin copy'), side('k4', 'Metformin trial'), null, null, {
   verdict: 'duplicate',
@@ -85,7 +85,8 @@ const RESOLVED = pair(side('r4', 'Metformin copy'), side('k4', 'Metformin trial'
   created_at: '2026-10-01T10:00:00Z',
 });
 
-const READ: DuplicatesRead = {open: [EXACT, LIKELY, POSSIBLE], resolved: [RESOLVED]};
+const CHECK: DuplicatesRead['check'] = {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 8, outdated: false};
+const READ: DuplicatesRead = {check: CHECK, open: [EXACT, LIKELY, POSSIBLE], resolved: [RESOLVED]};
 
 /** A mutable read: assign `current.read` before a refetch; `current.gets` counts the reads. */
 function serveDuplicates(initial: DuplicatesRead = READ) {
@@ -174,13 +175,13 @@ describe('DuplicatesWorkspace — list-level states', () => {
   });
 
   it.each(['open', 'exact', 'likely', 'possible'])('shows "No open pairs" (%s)', async (view) => {
-    serveDuplicates({open: [], resolved: [RESOLVED]});
+    serveDuplicates({check: CHECK, open: [], resolved: [RESOLVED]});
     renderWorkspace(`&status=${view}`);
     expect(await screen.findByText('No open pairs')).toBeInTheDocument();
   });
 
   it('shows "No resolved pairs"', async () => {
-    serveDuplicates({open: [EXACT], resolved: []});
+    serveDuplicates({check: CHECK, open: [EXACT], resolved: []});
     renderWorkspace('&status=resolved');
     expect(await screen.findByText('No resolved pairs')).toBeInTheDocument();
   });
@@ -201,8 +202,8 @@ describe('DuplicatesWorkspace — list', () => {
 
     expect(screen.getByRole('tab', {name: 'Open 3'})).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', {name: 'Exact 1'})).toBeInTheDocument();
-    expect(screen.getByRole('tab', {name: 'Likely 1'})).toBeInTheDocument();
-    expect(screen.getByRole('tab', {name: 'Possible 1'})).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Likely 0'})).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Possible 2'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Resolved 1'})).toBeInTheDocument();
     // The resolved pair is not in the Open view.
     expect(screen.queryByRole('button', {name: /^Metformin copy/})).toBeNull();
@@ -241,6 +242,7 @@ describe('DuplicatesWorkspace — URL selection', () => {
     const b = side('B', 'Alpha copy one');
     const c = side('C', 'Alpha copy two');
     serveDuplicates({
+      check: CHECK,
       open: [pair(b, a, 'exact', 'pmid'), pair(c, a, 'exact', 'pmid'), pair(c, b, 'exact', 'pmid')],
       resolved: [],
     });
@@ -290,6 +292,7 @@ describe('DuplicatesWorkspace — verdicts', () => {
     const d = side('D', 'Delta trial');
     const e = side('E', 'Delta trial copy');
     serveDuplicates({
+      check: CHECK,
       open: [pair(b, a, 'exact', 'pmid'), pair(c, b, 'exact', 'pmid'), pair(e, d, 'exact', 'pmid')],
       resolved: [],
     });
@@ -342,6 +345,7 @@ describe('DuplicatesWorkspace — verdicts', () => {
     const c = side('C', 'Alpha copy two');
     const worked = pair(side('W', 'Worked copy', {has_review_work: true}), side('V', 'Worked'), 'exact', 'pmid');
     serveDuplicates({
+      check: CHECK,
       open: [pair(b, a, 'exact', 'pmid'), pair(c, a, 'exact', 'pmid'), pair(c, b, 'exact', 'pmid'), worked],
       resolved: [],
     });
@@ -383,7 +387,7 @@ describe('DuplicatesWorkspace — verdicts', () => {
   });
 
   it('hides Accept exact when no exact pair is acceptable', async () => {
-    serveDuplicates({open: [LIKELY], resolved: []});
+    serveDuplicates({check: CHECK, open: [LIKELY], resolved: []});
     renderWorkspace();
     await pairRow(/^Statin cohort/);
     expect(screen.queryByRole('button', {name: /^Accept \d+ exact$/})).toBeNull();
@@ -429,7 +433,7 @@ describe('DuplicatesWorkspace — verdicts', () => {
   it('a refused Accept N exact batch toasts the mapped copy and refetches', async () => {
     const a = side('A', 'Alpha original');
     const b = side('B', 'Alpha copy one');
-    const current = serveDuplicates({open: [pair(b, a, 'exact', 'pmid')], resolved: []});
+    const current = serveDuplicates({check: CHECK, open: [pair(b, a, 'exact', 'pmid')], resolved: []});
     const bodies = captureVerdicts(() => fail(409, 'DUPLICATE_HAS_REVIEW_WORK'));
     const user = userEvent.setup();
     renderWorkspace();
