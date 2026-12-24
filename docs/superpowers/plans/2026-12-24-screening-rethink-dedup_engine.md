@@ -139,6 +139,17 @@ def kick_duplicate_check(project_id: UUID) -> None      # after the caller's com
 - [ ] `test_duplicates_scale.py` times `find_pairs` on 10,000 records (under 30 s) besides the read.
 - [ ] Implement; run the file, `tests/unit` for the worker registry, `scripts/fitness/check_scope_guards.py`, `check_layered_arch.py`, `check_api_response_envelope.py`; commit `feat(duplicates): check a project after every import`.
 
+## Task 3b: what the reviews of tasks 1 to 3 left open
+
+Rulings kept from the build: a request that joins a `pending` check does not move `requested_at` (a lost check would otherwise never read failed); a run asked again while running closes as `pending`; `protected` replaces `has_review_work` in `CandidateSource`.
+
+- `run`: under the project lock and before `_apply`, end without writing when `started_at` is no longer this run's, so that a replaced run never overwrites the newer waiting pairs.
+- `external_selection_service.select_articles` (first selection and a selection made again) and the writers of study links in `study_service` take the project row `FOR SHARE` before they check for removed duplicates, as an answer does. Two real sessions, both orders, for each writer: a record a person has just selected or linked is never removed, and one a rule has just removed is refused.
+- The Zotero import and its retry ask for a check also when they end in failure, since they commit item by item.
+- `_NOTICE_TITLE` also reads `Erratum.` and `[Erratum to: ...]`: strip punctuation at both ends first; golden rows for both.
+- `plan` keeps a stable order when two findings tie, and one check reaches the final state: a second check with unchanged records removes nothing (random projects in the test).
+- Delete `similarity` from `duplicate_rules.py` if no app code calls it, and test its behaviour through `classify` and `find_pairs`.
+
 ## Task 4: read, rule on and report
 
 **Files:** modify `backend/app/services/duplicate_service.py`, `backend/app/schemas/duplicates.py`, `backend/app/services/reporting_methods_service.py`, `backend/app/schemas/reporting_methods.py`, `backend/app/seed_screening.py` (seed the waiting pair it relies on), `backend/tests/integration/test_duplicates_read.py`, `test_duplicates_scale.py`, `test_duplicate_verdicts.py`; delete `duplicate_candidates.py` and its test. Frontend: `frontend/services/duplicatesService.ts`, `frontend/hooks/screening/useDuplicates.ts`, `frontend/components/screening/duplicates/*`, `frontend/lib/duplicates/pairs.ts`, `frontend/lib/copy/duplicates.ts`, `frontend/lib/reporting/methodsText.ts`, `frontend/lib/copy/reporting.ts`, `frontend/types/api/*` (generated), their tests, `frontend/e2e/flows/screening.ui.e2e.ts`.
