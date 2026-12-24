@@ -9,7 +9,7 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -130,8 +130,10 @@ function LocationProbe() {
 }
 const params = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
 
+let client: QueryClient;
+
 function renderTab(path = '/projects/p1?tab=screening') {
-  const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
@@ -384,6 +386,14 @@ describe('ScreeningTab', () => {
       );
       return {calls, state};
     }
+
+    // A read still on its way would be counted by the next test's handler.
+    afterEach(() =>
+      waitFor(() => {
+        expect(client.isMutating()).toBe(0);
+        expect(client.isFetching()).toBe(0);
+      }),
+    );
 
     it("a manager's opening asks for the first check once, whatever the sub-view, and the queue follows it", async () => {
       serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
