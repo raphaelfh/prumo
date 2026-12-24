@@ -13,6 +13,7 @@ import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
+import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
@@ -391,7 +392,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
     <div className="@container/start min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 @[40rem]/start:py-14">
         <div className="mx-auto max-w-xl space-y-1.5 text-center">
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">{t('protocolStart', 'title')}</h2>
+          <h2 id={START_HEADING_ID} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground outline-hidden">{t('protocolStart', 'title')}</h2>
           {/* The hint is about the box, which gives way while a draft runs. */}
           {!waiting && <p className="text-sm text-muted-foreground">{t('protocolStart', 'hint')}</p>}
         </div>

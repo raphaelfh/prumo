@@ -95,7 +95,8 @@ describe('the protocol page beside the sidebar', () => {
     const go = mount({read: empty(), entry: click('eligibility')});
     await waitFor(() => expect(screen.getByRole('region', {name: 'Eligibility'})).toHaveFocus());
     act(() => go()(click('overview')));
-    expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+    // The section that had the focus is gone: it goes to the box's heading, not to the body.
+    await waitFor(() => expect(screen.getByRole('heading', {name: 'What do you want to find out?'})).toHaveFocus());
     await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', 'null'));
     // Taken once: filling it in by hand is not sent back to the box.
     await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));

@@ -4,6 +4,7 @@ import {useLocation, useNavigate, useSearchParams} from 'react-router';
 import {ProtocolBoard} from '@/components/protocol/ProtocolBoard';
 import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
+import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -46,10 +47,16 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   // "Fill it in myself" opens the document: the review question is where the person goes next.
   const [wasShowingStart, setWasShowingStart] = useState(showStart);
   const [focusRequests, setFocusRequests] = useState(0);
+  const [startReturns, setStartReturns] = useState(0);
   if (showStart !== wasShowingStart) {
     setWasShowingStart(showStart);
     if (wasShowingStart && doc.ledger.started && !toSection) setFocusRequests(focusRequests + 1);
+    if (showStart) setStartReturns(startReturns + 1);
   }
+  // The box took the document's place: a focus that was in the document fell to the body.
+  useEffect(() => {
+    if (startReturns > 0 && document.activeElement === document.body) document.getElementById(START_HEADING_ID)?.focus();
+  }, [startReturns]);
   useEffect(() => {
     if (focusRequests > 0) goTo('protocol_metadata.review_question');
     // goTo is a new function every render; only a new request moves focus.

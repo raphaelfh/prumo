@@ -87,7 +87,9 @@ check-runs) proves reachability, not the build: push and
   `get_deployment` with `include_log_summary=true` for the in-flight
   build). The dashboard shows the same per application.
 - Worker: `/health.checks.worker_ready` is `true` while a worker consumes the
-  queue; `false` 3 minutes after the deploy means it is down. Celery logs `celery@<host> ready.` once per process, so after
+  queue; `false` 3 minutes after the deploy means it is down. Both
+  applications must run a version that knows the sign: rolling back only the
+  worker refuses every protocol draft. Celery logs `celery@<host> ready.` once per process, so after
   a Redis reconnect a healthy worker's tail stays silent. A log check
   cannot tell recovered from failing: ask the user to authorize a
   restart of `prumo-worker` (Coolify `control` action `restart`), then

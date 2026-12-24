@@ -177,7 +177,7 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                 >
                   <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <ShieldCheck className="mt-0.5 h-4 w-4 text-warning" />
+                    <ShieldCheck className="mt-0.5 h-4 w-4 text-muted-foreground" />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium">

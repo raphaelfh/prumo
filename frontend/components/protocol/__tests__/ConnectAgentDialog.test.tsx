@@ -530,6 +530,20 @@ describe('ConnectAgentDialog', () => {
     expect(requestButtons()).toHaveLength(2);
   });
 
+  it('a token agent gets both requests also beside a read-only sign-in, and after a check that failed', async () => {
+    connections([row({scope: 'read'})], 'fail');
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can only read.'));
+    expect(requestButtons()).toHaveLength(1);
+    await user.click(again());
+    await user.click(screen.getByRole('radio', {name: 'Codex'}));
+    expect(requestButtons()).toHaveLength(2);
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+    expect(requestButtons()).toHaveLength(2);
+  });
+
   it.each(STATES)('%s: every link opens a new tab', async (_name, rows, line) => {
     connections(rows);
     mount();

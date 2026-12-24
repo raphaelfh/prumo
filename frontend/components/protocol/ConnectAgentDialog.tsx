@@ -240,7 +240,8 @@ function ConnectAgentBody({project}: {project: Project}) {
   const checking = isFetching && (!data || isError);
   const checkedAgain = !isFetching && !isError && firstReadAt !== 0 && dataUpdatedAt !== firstReadAt;
   // prumo checks sign-ins only: while the steps shown are a token's, an empty check says nothing about it.
-  const byToken = showSteps && agent !== 'claude-ai';
+  const tokenAgent = agent !== 'claude-ai';
+  const byToken = showSteps && tokenAgent;
   const Icon = connected?.kind === 'edit' ? Check : connected ? Info : null;
 
   return (
@@ -279,7 +280,7 @@ function ConnectAgentBody({project}: {project: Project}) {
             </Button>
           </div>
         </section>}
-        {(connected || byToken) && <FirstRequests project={project} canEdit={byToken || connected?.kind === 'edit'} />}
+        {(connected || tokenAgent) && <FirstRequests project={project} canEdit={tokenAgent || connected?.kind === 'edit'} />}
         {/* Also after a later check failed: the connection may be what broke. */}
         {known && known.kind !== 'none' && <ConnectAgain agent={agent} onAgent={setAgent} />}
         <div className="space-y-2 text-muted-foreground">
