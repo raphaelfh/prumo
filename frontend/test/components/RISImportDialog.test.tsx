@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
@@ -26,23 +26,54 @@ const RIS = (n: number) =>
 function setup(onImportComplete = vi.fn()) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidate = vi.spyOn(client, 'invalidateQueries');
-  const view = render(
+  const dialog = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1']}>
-        <RISImportDialog open onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>
+        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return {invalidate, onImportComplete, view};
+  const view = render(dialog(true));
+  const setOpen = (open: boolean) => view.rerender(dialog(open));
+  return {invalidate, onImportComplete, setOpen};
+}
+
+const fileInput = () => document.getElementById('ris-file-input') as HTMLInputElement;
+const risFile = (text: BlobPart, name = 'refs.ris') => new File([text], name, {type: 'text/plain'});
+const upload = (file: File) => userEvent.upload(fileInput(), file);
+/** A file whose read ends only when the test says so. */
+function slowFile(text: string, name: string) {
+  const file = risFile(text, name);
+  let finish = () => {};
+  file.arrayBuffer = () =>
+    new Promise((resolve) => (finish = () => resolve(new TextEncoder().encode(text).buffer as ArrayBuffer)));
+  return {file, finish: () => finish()};
+}
+const importButton = (n: string) => screen.getByRole('button', {name: new RegExp(`^Import ${n}`)});
+const failure = () =>
+  HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'Server broke.'}}, {status: 500});
+/** Answers each batch as created in full, except the calls listed in `failAt` (from 1). */
+function serveBatches(...failAt: number[]) {
+  const bodies: Body[] = [];
+  server.use(
+    http.post(URL, async ({request}) => {
+      const body = (await request.json()) as Body;
+      bodies.push(body);
+      return failAt.includes(bodies.length) ? failure() : ok({created: body.records.length, skipped: 0, failed: []});
+    }),
+  );
+  return bodies;
 }
 
 async function pick(n: number) {
-  const input = document.getElementById('ris-file-input') as HTMLInputElement;
-  await userEvent.upload(input, new File([RIS(n)], 'refs.ris', {type: 'text/plain'}));
+  await upload(risFile(RIS(n)));
   await screen.findByText(/record\(s\) found/);
 }
 
 beforeEach(() => vi.clearAllMocks());
+
+/** Lets the digest of a finished read resolve. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 describe('RISImportDialog write path', () => {
   it('sends the parsed records, shows created/skipped, offers Go to Screening and invalidates', async () => {
@@ -155,7 +186,7 @@ describe('RISImportDialog write path', () => {
     await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
-    expect(screen.getByRole('button', {name: /^Import 2/})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled();
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
     expect(onImportComplete).not.toHaveBeenCalled();
@@ -181,7 +212,7 @@ describe('RISImportDialog write path', () => {
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
     expect(onImportComplete).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole('button', {name: /^Import 501/}));
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
     expect(await screen.findByText('501 imported')).toBeInTheDocument();
     expect(bodies[2]).toMatchObject({first_index: 500, sync_run_id: 'r1'});
@@ -206,5 +237,211 @@ describe('RISImportDialog write path', () => {
     }
     expect(bodies[1].first_index).toBe(0);
     expect(bodies[1].file!.import_id).not.toBe(bodies[0].file!.import_id);
+  });
+});
+
+describe('RISImportDialog telling what went in', () => {
+  it('shows the progress', async () => {
+    let calls = 0;
+    server.use(
+      http.post(URL, () => {
+        calls += 1;
+        return calls === 1 ? ok({created: 500, skipped: 0, failed: []}) : new Promise<never>(() => {});
+      }),
+    );
+    setup();
+    await pick(1200);
+
+    await userEvent.click(importButton('1,200'));
+
+    expect(await screen.findByText('500 of 1,200 records')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Select file'})).toBeDisabled();
+    fireEvent.drop(screen.getByText('refs.ris'), {dataTransfer: {files: [risFile(RIS(1), 'other.ris')]}});
+    expect(screen.queryByText('other.ris')).toBeNull();
+  });
+
+  it('a failed batch says which one and how many are in, and Continue goes on', async () => {
+    const bodies = serveBatches(2);
+    setup();
+    await pick(1200);
+
+    await userEvent.click(importButton('1,200'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Stopped at batch 2 of 3: Server broke. At least 500 are in.');
+    expect(screen.getByText('500 imported')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(await screen.findByText('1,200 imported')).toBeInTheDocument();
+    expect(bodies.map((b) => b.first_index)).toEqual([0, 500, 500, 1000]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Continue'})).toBeNull();
+  });
+
+  it('another file never continues the first one', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const bodies = serveBatches(2);
+    const {setOpen} = setup();
+    const expectFirstStopped = () => {
+      expect(screen.getByText('500 imported')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('Stopped at batch 2 of 2');
+    };
+    const expectNothingOfFirst = () => {
+      expect(screen.queryByText('500 imported')).toBeNull();
+      expect(screen.queryByRole('button', {name: 'Continue'})).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    };
+    await pick(501);
+    await userEvent.click(importButton('501'));
+    await screen.findByRole('alert');
+
+    await pick(2);
+    expectNothingOfFirst();
+    await pick(501);
+    expectFirstStopped();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    setOpen(false);
+    setOpen(true);
+    await pick(501);
+    expectFirstStopped();
+
+    await pick(2);
+    expectNothingOfFirst();
+    await userEvent.click(importButton('2'));
+    expect(await screen.findByText('2 imported')).toBeInTheDocument();
+    expect(bodies[2].first_index).toBe(0);
+    expect(bodies[2].sync_run_id).toBeUndefined();
+    expect(bodies[2].file!.import_id).not.toBe(bodies[0].file!.import_id);
+  });
+
+  it('takes a dropped file', async () => {
+    setup();
+    const area = screen.getByText('Drop a .ris file here, or select one');
+
+    expect(fireEvent.dragOver(area)).toBe(false);
+    fireEvent.drop(area, {dataTransfer: {files: [risFile(RIS(3))]}});
+
+    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(screen.getByText('refs.ris')).toBeInTheDocument();
+    expect(screen.queryByText('Drop a .ris file here, or select one')).toBeNull();
+  });
+
+  it('adds the results of all batches', async () => {
+    const refusals = Array.from({length: 10}, (_, index) => ({index, title: `Study ${index}`, reason: 'INSERT_FAILED', fields: []}));
+    let calls = 0;
+    server.use(
+      http.post(URL, () => {
+        calls += 1;
+        return calls === 1
+          ? ok({created: 400, skipped: 90, failed: refusals})
+          : ok({created: 300, skipped: 100, failed: []});
+      }),
+    );
+    setup();
+    await pick(900);
+
+    await userEvent.click(importButton('900'));
+
+    expect(await screen.findByText('700 imported')).toBeInTheDocument();
+    expect(screen.getByText('190 already in the project')).toBeInTheDocument();
+    expect(screen.getByText('10 could not be imported')).toBeInTheDocument();
+  });
+
+  it('lists a refused record with its file line and reason', async () => {
+    server.use(
+      http.post(URL, () =>
+        ok({
+          created: 1,
+          skipped: 0,
+          failed: [
+            {index: 1, title: 'Study 2', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
+            {index: 2, title: '', reason: 'MISSING_TITLE', fields: []},
+          ],
+        }),
+      ),
+    );
+    setup();
+    const text = [
+      'TY  - JOUR', 'TI  - Study 1', 'PY  - 2020', 'DO  - 10.1/1', 'ER  - ', '',
+      'TY  - JOUR', 'TI  - Study 2', 'DO  - 10.1/2', 'ER  - ', '',
+      'TY  - JOUR', 'DO  - 10.1/3', 'ER  - ',
+    ].join('\n');
+    await upload(risFile(text));
+    await screen.findByText(/record\(s\) found/);
+
+    await userEvent.click(importButton('3'));
+
+    expect(await screen.findByText('Line 7: Study 2 (too long, not imported: abstract)')).toBeInTheDocument();
+    expect(screen.getByText('Line 12: No title (no title)')).toBeInTheDocument();
+  });
+
+  it('lists the lines it could not read, before the import and after it', async () => {
+    server.use(http.post(URL, () => ok({created: 1, skipped: 0, failed: []})));
+    setup();
+    await upload(risFile('TY  - JOUR\nTI  - A\nTI- Broken\nER  - \n'));
+
+    expect(await screen.findByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
+
+    await userEvent.click(importButton('1'));
+
+    expect(await screen.findByText('1 imported')).toBeInTheDocument();
+    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
+  });
+
+  it('says when a file is not UTF-8', async () => {
+    setup();
+    await pick(1);
+    expect(screen.queryByText(/not UTF-8/)).toBeNull();
+
+    const bytes = new Uint8Array([...new TextEncoder().encode('TY  - JOUR\nTI  - Caf'), 0xe9, 0x0a]);
+    await upload(risFile(bytes));
+
+    expect(await screen.findByText(/^This file is not UTF-8\. It was read as windows-1252\./)).toBeInTheDocument();
+  });
+
+  it('a long list is cut', async () => {
+    setup();
+    await upload(risFile(['TY  - JOUR', ...Array.from({length: 300}, () => 'TI- bad'), 'ER  - '].join('\n')));
+
+    expect(await screen.findByText('300 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Line \d+: TI- bad$/)).toHaveLength(200);
+    expect(screen.getByText('and 100 more')).toBeInTheDocument();
+  });
+
+  it('ignores a read that ends after another file was picked', async () => {
+    setup();
+    const slow = slowFile(RIS(7), 'slow.ris');
+    await upload(slow.file);
+    expect(screen.getByText('Reading the file…')).toBeInTheDocument();
+    await pick(2);
+
+    await act(async () => slow.finish());
+    await settle();
+
+    expect(screen.getByText('2 record(s) found. Preview:')).toBeInTheDocument();
+    expect(screen.queryByText(/7 record/)).toBeNull();
+  });
+
+  it('ignores a read that ends after the dialog was closed', async () => {
+    const {setOpen} = setup();
+    const slow = slowFile(RIS(7), 'slow.ris');
+    await upload(slow.file);
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    setOpen(false);
+
+    await act(async () => slow.finish());
+    await settle();
+    setOpen(true);
+
+    expect(screen.queryByText(/record\(s\) found/)).toBeNull();
+    expect(screen.queryByText('Reading the file…')).toBeNull();
   });
 });

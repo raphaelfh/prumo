@@ -149,3 +149,41 @@ describe('readRisFile', () => {
     });
   });
 });
+
+describe('readRisFile limits', () => {
+  const sized = (size: number) => {
+    const file = new File(['TY  - JOUR\nER  - \n'], 'refs.ris');
+    Object.defineProperty(file, 'size', {value: size});
+    return file;
+  };
+  const counted = (n: number) => new File(['TY  - JOUR\nER  - \n'.repeat(n)], 'refs.ris');
+
+  it('refuses a file above 150 MB without reading it', async () => {
+    const file = sized(150_000_001);
+    const read = vi.spyOn(file, 'arrayBuffer');
+
+    const result = await readRisFile(file);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {message: 'This file is larger than 150 MB. Split the export and import the parts.'},
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect((await readRisFile(sized(150_000_000))).ok).toBe(true);
+  });
+
+  it('refuses more than 25,000 records', async () => {
+    expect(await readRisFile(counted(25_001))).toMatchObject({
+      ok: false,
+      error: {message: 'This file has 25,001 records and the limit is 25,000. Split the export and import the parts.'},
+    });
+    expect((await readRisFile(counted(25_000))).ok).toBe(true);
+  });
+
+  it('says that the file could not be read', async () => {
+    const file = new File([''], 'refs.ris');
+    vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('NotReadableError'));
+
+    expect(await readRisFile(file)).toMatchObject({ok: false, error: {message: 'Failed to read the file.'}});
+  });
+});

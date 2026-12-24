@@ -28,6 +28,8 @@ type RisImportRequest = components['schemas']['RisImportRequest'];
 const BATCH_TIMEOUT_MS = 120_000;
 const MAX_FILE_NAME_LENGTH = 255;
 const MAX_TITLE_LENGTH = 200;
+const MAX_RIS_FILE_BYTES = 150_000_000;
+const MAX_RIS_FILE_RECORDS = 25_000;
 
 export interface RisFile extends ParsedRisFile {
   name: string;
@@ -67,13 +69,22 @@ export interface RisImportOutcome {
 
 export function readRisFile(file: File): Promise<ErrorResult<RisFile>> {
   return toResult(async () => {
+    if (file.size > MAX_RIS_FILE_BYTES) throw new Error(t('articles', 'risTooLarge'));
     const bytes = await file.arrayBuffer().catch(() => {
       throw new Error(t('articles', 'risFileReadFailed'));
     });
     const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
     const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     const {text, encoding} = decodeRisFile(bytes);
-    return {name: file.name, sha256, encoding, ...parseRisFile(text)};
+    const parsed = parseRisFile(text);
+    if (parsed.records.length > MAX_RIS_FILE_RECORDS) {
+      throw new Error(
+        t('articles', 'risTooMany')
+          .replace('{{n}}', parsed.records.length.toLocaleString('en-US'))
+          .replace('{{max}}', MAX_RIS_FILE_RECORDS.toLocaleString('en-US')),
+      );
+    }
+    return {name: file.name, sha256, encoding, ...parsed};
   }, 'articleImportService.readRisFile');
 }
 

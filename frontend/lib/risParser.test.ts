@@ -188,3 +188,12 @@ describe('decodeRisFile', () => {
     expect(decodeRisFile(bytes(0x54, 0x00, 0x59, 0x00))).toEqual({text: 'TY', encoding: 'utf-8'});
   });
 });
+
+describe('parseRisFile separators', () => {
+  it('reads a tag line whose value holds U+2028 or U+2029', () => {
+    const file = parseRisFile(text('TY  - JOUR', 'AB  - one\u2028two\u2029three', 'ER  - '));
+
+    expect(file.records[0].fields.AB).toEqual(['one\u2028two\u2029three']);
+    expect(file.unreadLines).toEqual([]);
+  });
+});

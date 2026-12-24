@@ -42,7 +42,8 @@ const RIS_TAGS = new Set([
 /** Tags whose untagged following lines are further values, not the rest of a wrapped one. */
 const LIST_TAGS = new Set(['KW', 'AU', 'A1', 'UR']);
 
-const TAG_LINE = /^([A-Z][A-Z0-9])( +)-(?: (.*))?$/;
+/** `s`: a value may hold U+2028 or U+2029, which `.` alone does not match. */
+const TAG_LINE = /^([A-Z][A-Z0-9])( +)-(?: (.*))?$/s;
 const MALFORMED_TAG_LINE = /^([A-Z][A-Z0-9]) *[-–—] /;
 const MAX_UNREAD_TEXT = 200;
 
