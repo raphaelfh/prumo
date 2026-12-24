@@ -202,7 +202,9 @@ describe('ProtocolDocument', () => {
     mount({review_type: 'diagnostic'});
     await userEvent.click(byId('review_type'));
     await userEvent.click(await screen.findByRole('option', {name: 'Interventions'}));
-    expect(byId('review_type')).toHaveAccessibleDescription(TYPE_LINES.interventional);
+    expect(byId('review_type')).toHaveAccessibleDescription(
+      `${TYPE_LINES.interventional} The elements and what is left follow the new type once you save.`,
+    );
     expect(screen.queryByText(TYPE_LINES.diagnostic)).toBeNull();
   });
 

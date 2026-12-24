@@ -162,9 +162,11 @@ describe('ReviewTypeField', () => {
     expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
     expect(screen.getByText(LATER)).toBeInTheDocument();
+    expect(trigger()).toHaveAccessibleDescription(new RegExp(LATER));
     // back to the saved one: nothing changes on save, and it is still unconfirmed
     await choose(/^Interventions/);
     expect(screen.queryByText(LATER)).toBeNull();
+    expect(trigger()).not.toHaveAccessibleDescription(new RegExp(LATER));
     expect(confirmButton()).toBeInTheDocument();
   });
 
@@ -200,6 +202,6 @@ describe('ReviewTypeField', () => {
     expect(option).toHaveAccessibleDescription(SCOPING_LINE);
     expect(screen.getAllByRole('option')).toHaveLength(7);
     await userEvent.click(option);
-    expect(trigger()).toHaveAccessibleDescription(SCOPING_LINE);
+    expect(trigger()).toHaveAccessibleDescription(`${SCOPING_LINE} ${LATER}`);
   });
 });

@@ -31,6 +31,8 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
   const hintId = line ? `${id}-hint` : undefined;
   const unconfirmedId = unconfirmed ? `${id}-unconfirmed` : undefined;
 
+  const onSaveId = changed && announcesFrames(read) ? `${id}-on-save` : undefined;
+
   const trigger = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
@@ -60,7 +62,7 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
           size="sm"
           className={`relative ${COARSE_HIT}`}
           aria-invalid={error ? 'true' : undefined}
-          aria-describedby={[describedBy(id, aiDraft, error), hintId, unconfirmedId].filter(Boolean).join(' ') || undefined}
+          aria-describedby={[describedBy(id, aiDraft, error), hintId, unconfirmedId, onSaveId].filter(Boolean).join(' ') || undefined}
         >
           <SelectValue placeholder={canEdit ? t('protocolFields', 'reviewTypeAsk') : t('protocol', 'notSpecified')} />
         </SelectTrigger>
@@ -100,7 +102,11 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
           )}
         </div>
       )}
-      {changed && announcesFrames(read) && <p className="text-[13px] text-muted-foreground">{t('protocolFrames', 'typeOnSave')}</p>}
+      {onSaveId && (
+        <p id={onSaveId} className="text-[13px] text-muted-foreground">
+          {t('protocolFrames', 'typeOnSave')}
+        </p>
+      )}
       <FieldError id={id} message={error} />
     </div>
   );
