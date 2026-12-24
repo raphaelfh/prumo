@@ -7,16 +7,21 @@ The local timing is printed (run with ``-s``) and recorded in the PR body (spec 
 from __future__ import annotations
 
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import insert, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.main import app
 from app.models.article import Article
+from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
+from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_repository import ScreeningRepository
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import find_pairs
 from tests.integration.conftest import SEED
@@ -94,3 +99,101 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
     print(f"find_pairs 10k: {seconds:.1f} s, {len(pairs)} pairs")
     assert len([p for p in pairs if p.finding.label == "pmid"]) == _PMID_PAIRS
     assert seconds < 30
+
+
+_PAIRS = _ARTICLES // 2
+
+
+async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
+    async with engine.connect() as conn:
+        autocommit = await conn.execution_options(isolation_level="AUTOCOMMIT")
+        await autocommit.execute(text(f"VACUUM {options} public.articles"))
+
+
+@asynccontextmanager
+async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSession, UUID]]:
+    """A project of 10,000 articles that the statistics of ``articles`` know nothing of.
+
+    Another connection vacuums while they are uncommitted: it counts the rows it can see over
+    the pages that are there, so the planner expects one article. A vacuum is not undone by a
+    rollback, hence the second one, once the rows are gone. Nothing here is ever committed.
+    """
+    try:
+        async with engine.connect() as conn:
+            outer = await conn.begin()
+            async with AsyncSession(
+                conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+            ) as db:
+                project_id = await make_project(db)
+                articles = _rows(project_id)
+                await db.execute(insert(Article), articles)
+                ids = [row["id"] for row in articles]
+                sides = [
+                    {"project_id": project_id, "article_id": copy, "kept_article_id": kept}
+                    for copy, kept in zip(ids[::2], ids[1::2], strict=True)
+                ]
+                removal = {
+                    "verdict": "duplicate",
+                    "basis": "pmid",
+                    "rule": "pmid",
+                    "rule_version": 1,
+                    "score": 1.0,
+                }
+                await db.execute(
+                    insert(ArticleDuplicateVerdict),
+                    [{"id": uuid4(), **pair, **removal} for pair in sides],
+                )
+                waiting = {"certain": False, "label": "title", "score": 1.0}
+                await db.execute(
+                    insert(ArticleDuplicatePair),
+                    [{"id": uuid4(), **pair, **waiting} for pair in sides],
+                )
+                await db.execute(
+                    insert(ScreeningAssignment),
+                    [
+                        {
+                            "id": uuid4(),
+                            "project_id": project_id,
+                            "article_id": pair["kept_article_id"],
+                            "phase": TITLE_ABSTRACT,
+                        }
+                        for pair in sides
+                    ],
+                )
+                await _vacuum(engine)
+                yield db, project_id
+            await outer.rollback()
+    finally:
+        await _vacuum(engine, "(ANALYZE)")
+
+
+@pytest.mark.performance
+@pytest.mark.parametrize(
+    ("read", "expected"),
+    [
+        ("latest_verdicts", _PAIRS),
+        ("stored_pairs", _PAIRS),
+        ("removed_into", _PAIRS),
+        ("enrolled_among", _PAIRS),
+        ("live_article_ids", _ARTICLES - _PAIRS),
+    ],
+)
+async def test_a_read_does_not_depend_on_the_statistics(
+    _engine: AsyncEngine, read: str, expected: int
+) -> None:
+    """The check reads these under the project lock: a bad plan would block the project.
+
+    Each takes tens of milliseconds. Joined to the project's articles they take from seconds
+    to minutes here, and the timeout stops them.
+    """
+    async with _outdated_statistics(_engine) as (db, project_id):
+        args: dict[str, Any] = {"project_id": project_id}
+        if read == "enrolled_among":
+            ids = await db.execute(
+                text("SELECT id FROM public.articles WHERE project_id = :p"), {"p": project_id}
+            )
+            args["article_ids"] = list(ids.scalars())
+        repo = ScreeningRepository(db) if read == "live_article_ids" else DuplicateRepository(db)
+        await db.execute(text("SET LOCAL statement_timeout = '1s'"))
+        found = await getattr(repo, read)(**args)
+    assert len(found) == expected

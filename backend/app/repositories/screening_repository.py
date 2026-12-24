@@ -32,7 +32,7 @@ from app.models.screening import (
     ScreeningDecision,
 )
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import in_project, removed_duplicate
 from app.schemas.screening import ScreeningPhase
 
 # THE assignment-to-article join condition. Members can move an article to
@@ -49,12 +49,17 @@ ARTICLE_STILL_IN_PROJECT = and_(
 
 def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[ScreeningAssignment]]:
     """The project's ``phase`` assignments whose article is still in the project
-    and is not a removed duplicate."""
+    and is not a removed duplicate.
+
+    :data:`ARTICLE_STILL_IN_PROJECT` asked through ``in_project``, whose lookup keeps the read
+    off the project's whole article list for each assignment.
+    """
     return (
         select(ScreeningAssignment)
-        .join(Article, ARTICLE_STILL_IN_PROJECT)
+        .join(Article, Article.id == ScreeningAssignment.article_id)
         .where(
             ScreeningAssignment.project_id == project_id,
+            in_project(ScreeningAssignment.article_id, project_id),
             ScreeningAssignment.phase == phase,
             ~removed_duplicate(Article),
         )
