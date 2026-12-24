@@ -319,11 +319,16 @@ export const sideOf = (key: ProtocolFieldKey): 'include' | 'exclude' =>
 
 export const fieldId = (key: ProtocolFieldKey): string => `protocol-${key.replaceAll('.', '-')}`;
 
-/** The needs still open, counting what is typed and not yet saved. */
+/**
+ * The needs still open. An edited field is counted from what is typed and not yet saved; for any
+ * other the server's word stands, which content cannot tell (an unconfirmed review type).
+ */
 export function openNeeds(edits: Edits, read: ProtocolRead): ProtocolNeed[] {
   return read.needs.filter((need) => {
-    if (!isFieldKey(need.key)) return need.missing;
-    const value = need.key in edits ? (edits[need.key] as FieldValue) : readValue(read.document, need.key);
-    return contentCount(value) < need.minimum;
+    const key = need.key as ProtocolFieldKey;
+    return key in edits ? contentCount(edits[key] as FieldValue) < need.minimum : need.missing;
   });
 }
+
+/** A need of the registration, which is counted apart from what is left of the protocol. */
+export const isToRegister = (need: ProtocolNeed): boolean => need.section === 'registration';

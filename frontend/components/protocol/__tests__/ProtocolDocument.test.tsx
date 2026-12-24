@@ -417,6 +417,22 @@ describe('ProtocolDocument', () => {
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('1 left');
   });
 
+  it('the outline counts registration apart: to register, then Done', () => {
+    mount();
+    const registration = () =>
+      within(screen.getByRole('navigation', {name: 'Protocol outline'})).getByRole('button', {name: /^Registration/});
+    expect(registration().textContent).toBe('Registration, 7 to register');
+    fireEvent.change(screen.getByLabelText('Contact name'), {target: {value: 'Ana Souza'}});
+    expect(registration().textContent).toBe('Registration, 6 to register');
+  });
+
+  it('a registration with nothing open says Done', () => {
+    const keys = protocolReadWith({}).needs.filter((need) => need.section === 'registration').map((need) => need.key as ProtocolFieldKey);
+    mount(Object.fromEntries(keys.map((key) => [key, sampleValue(key)])));
+    const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
+    expect(within(rail).getByRole('button', {name: /^Registration/}).textContent).toBe('Registration, Done');
+  });
+
   it('an outline item scrolls to its heading and focuses it', async () => {
     mount();
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView');

@@ -13,6 +13,8 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 import {useSidebarNests} from '@/stores/sidebarNests';
 import {ProjectSidebar} from './ProjectSidebar';
+import {deriveSidebarNav, isNestEntry} from './sidebarConfig';
+import {isRegistrationEntry} from '@/components/protocol/outline';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 // The footer pulls in the authed user menu; not under test here.
@@ -131,6 +133,23 @@ describe('ProjectSidebar', () => {
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=protocol&section=methods');
     act(() => useProtocolOutline.setState({active: null, left: null}));
     expect(screen.getByRole('button', {name: 'sectionMethods'})).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('registration says what is left to register, in its own words', () => {
+    useProtocolOutline.setState({active: 'question', left: {question: 0, eligibility: 4, searches: 1, methods: 2, registration: 7}});
+    renderSidebar('p1', '/projects/p1?tab=protocol', 'protocol');
+    expect(screen.getByRole('button', {name: /^sectionRegistration,\s*toRegister/})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /^sectionMethods,\s*outlineLeft/})).toBeInTheDocument();
+    act(() => useProtocolOutline.setState({left: {question: 0, eligibility: 4, searches: 1, methods: 2, registration: 0}}));
+    expect(screen.getByRole('button', {name: 'sectionRegistration, outlineDone'})).toBeInTheDocument();
+    act(() => useProtocolOutline.setState({active: null, left: null}));
+  });
+
+  it('knows the registration entry by the id the sidebar gives it', () => {
+    const entries = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search: ''})
+      .flatMap((group) => group.items)
+      .flatMap((item) => (isNestEntry(item) ? item.children : [item]));
+    expect(entries.filter((entry) => isRegistrationEntry(entry.id))).toHaveLength(1);
   });
 
   it('navigates a workspace destination by writing the URL', async () => {

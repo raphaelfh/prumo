@@ -5,5 +5,6 @@ export const protocolFrames = {
     confirmed: 'Review type confirmed',
     typeChanged: 'Somebody changed the review type meanwhile. This is the one saved now.',
     typeOnSave: 'The elements and what is left follow the new type once you save.',
+    toRegister: '{{n}} to register',
     versionTypeConfirmed: 'The review type was confirmed: {{type}}. No text changed.',
 } as const;

@@ -36,6 +36,7 @@ export const overview = {
   noEligibility: 'No eligibility criteria yet',
   neededMissing: '{{missing}} of {{total}} needed fields missing',
   neededComplete: 'Nothing needed is missing',
+  toRegister: '{{n}} to register',
   referencesTotal: '{{n}} references',
   referencesTotalOne: '{{n}} reference',
   referencesRemoved: '{{n}} removed as duplicates',
