@@ -6,9 +6,9 @@ endpoint, which hands this service the engine. The text is private: it reaches t
 row and, on the state read, its author; never a log line or an error.
 
 A draft on the deployment's key takes one of its author's uses, in the start's own
-transaction. The locks are always the project row, then the person: nothing that holds the
-person's lock asks for a project row, so two starts never wait for each other. The person's
-old uses go last, so none is locked while the start still waits for something.
+transaction. The locks are always the project row, then the person (``protocol_draft_uses``),
+so two starts never wait for each other. The person's old uses go last, so none is locked
+while the start still waits for something.
 
 The state read has two sides. The author keeps their own draft that gave back nothing
 (failed, nothing, or past its deadline) for ``TEXT_KEPT_FOR``, whatever happened since,
@@ -24,7 +24,6 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.error_handler import AppError, NotFoundError
 from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
@@ -41,20 +40,18 @@ from app.schemas.protocol_draft import (
     ProtocolDraftRead,
     ProtocolDraftState,
 )
-from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
 from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
+from app.services.protocol_draft_uses import limit_of, locked_full_until
 from app.services.protocol_version_service import latest_version_number
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 
 #: How long a draft may wait for a worker before it counts as stopped.
 QUEUE_SECONDS = 300
-#: With a person's id, the key of the lock their counted starts take turns on.
-_USES_LOCK = UUID("7d3f0c52-6a0e-4d0b-9a55-0c1d6f2b8e41")
 
 logger = get_logger(__name__)
 
@@ -116,8 +113,7 @@ async def start_draft(
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
     if engine.deployment_key:
-        await take_advisory_xact_lock(db, _USES_LOCK, user_id)
-        until = await uses.full_until(user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT)
+        until = await locked_full_until(db, user_id, kind="draft")
         if until is not None:
             raise _limit_reached(until)
     source = source_of(text)
@@ -155,7 +151,7 @@ async def start_draft(
             status_code=500,
         ) from None
     if engine.deployment_key:
-        await uses.add(user_id, draft.id)
+        await uses.add(user_id, draft.id, kind="draft")
     return draft.id
 
 
@@ -175,11 +171,11 @@ async def _engine(
     entry = find_entry(engine.target.provider, engine.target.model)
     shown = ProtocolDraftEngine(
         model=entry.label if entry else engine.target.model,
-        daily_limit=settings.PROTOCOL_DRAFT_DAILY_LIMIT if engine.deployment_key else None,
+        daily_limit=limit_of("draft") if engine.deployment_key else None,
     )
     if engine.deployment_key:
         until = await ProtocolDraftUseRepository(db).full_until(
-            user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT
+            user_id, limit_of("draft"), kind="draft"
         )
         if until is not None:
             return shown, "PROTOCOL_DRAFT_LIMIT", until
@@ -277,4 +273,4 @@ async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> 
         unclaimed=True,
     )
     if closed:
-        await ProtocolDraftUseRepository(db).remove(draft_id)
+        await ProtocolDraftUseRepository(db).remove_draft_use(draft_id)

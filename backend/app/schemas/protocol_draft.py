@@ -20,7 +20,9 @@ DraftErrorCode = Literal[
     "ACCESS_LOST",
     "DRAFT_FAILED",
 ]
-DraftOutcome = Literal["done", "nothing", "failed"]
+DraftKind = Literal["ask", "draft", "suggest"]
+UseKind = Literal["draft", "question"]
+DraftOutcome = Literal["done", "nothing", "failed", "asked"]
 SkipReason = Literal["too_long", "invalid", "not_in_text"]
 EngineProblem = Literal[
     "MISSING_API_KEY",

@@ -1233,7 +1233,7 @@ async def uses(
         async with session_factory() as db:
             if draft_id not in taken:
                 taken.append(draft_id)
-                await ProtocolDraftUseRepository(db).add(_USER, draft_id)
+                await ProtocolDraftUseRepository(db).add(_USER, draft_id, kind="draft")
                 await db.commit()
             found = await db.scalar(
                 text("SELECT count(*) FROM public.protocol_draft_uses WHERE draft_id = :d"),

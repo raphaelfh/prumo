@@ -27,7 +27,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from sqlalchemy import TextClause, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -1386,7 +1386,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0108_review_type_scoping"
+    expected_head = "0109_protocol_draft_ask"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3598,3 +3598,117 @@ async def test_0107_duplicate_rules_roundtrip(
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await one(_R107_STATE) == head
     assert await one(_R107_COUNTS) == (1, 1, 1, 1)
+
+
+# --- protocol draft ask ---------------------------------------------------------
+_ASK_PARENT = "0108_review_type_scoping"
+_ASK_PROFILE = "0a5c0000-0000-4000-8000-000000000001"
+_ASK_PROJECT = "0a5c0000-0000-4000-8000-000000000002"
+_ASK_DONE = "0a5c0000-0000-4000-8000-0000000000d1"
+_ASK_ASKED = "0a5c0000-0000-4000-8000-0000000000a1"
+_ASK_DRAFT_COLUMNS = (
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, source, "
+    "input_text, engine, prompt, seen_version, created_at, deadline, finished_at, outcome, "
+)
+_ASK_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_ASK_PROFILE}', 'draft-ask@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_ASK_PROFILE}', 'draft-ask@integration-test.prumo.local', 'Draft Ask')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_ASK_PROJECT}', 'Draft Ask', '{_ASK_PROFILE}', true)",
+    _ASK_DRAFT_COLUMNS + "result, generation_snapshot, kind, choice) VALUES "
+    f"('{_ASK_DONE}', '{_ASK_PROJECT}', '{_ASK_PROFILE}', gen_random_uuid(), 'idea', "
+    "'a question', '{}', '{}', 0, now() - interval '30 days', now() - interval '30 days', "
+    "now() - interval '30 days', "
+    "'done', '{}', '{}', 'draft', '{}')",
+    _ASK_DRAFT_COLUMNS + "kind, question) VALUES "
+    f"('{_ASK_ASKED}', '{_ASK_PROJECT}', '{_ASK_PROFILE}', gen_random_uuid(), 'idea', "
+    "'a vague idea', '{}', '{}', 0, now() - interval '30 days', now() - interval '30 days', "
+    "now() - interval '30 days', 'asked', 'ask', '{}')",
+    "INSERT INTO public.protocol_draft_uses (draft_id, user_id, kind) VALUES "
+    f"('{_ASK_DONE}', '{_ASK_PROFILE}', 'draft'), "
+    f"('{_ASK_DONE}', '{_ASK_PROFILE}', 'question'), "
+    f"('{_ASK_ASKED}', '{_ASK_PROFILE}', 'question')",
+)
+_ASK_CLEANUP = (
+    f"DELETE FROM public.protocol_draft_uses WHERE user_id = '{_ASK_PROFILE}'",
+    f"DELETE FROM public.projects WHERE id = '{_ASK_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_ASK_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_ASK_PROFILE}'",
+)
+_ASK_SHAPE = text(
+    "SELECT (SELECT array_agg(table_name || '.' || column_name ORDER BY table_name, column_name) "
+    " FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name IN ('protocol_drafts', 'protocol_draft_uses') "
+    " AND column_name IN ('kind', 'may_replace', 'question', 'choice')), "
+    "(SELECT array_agg(conname || ' ' || pg_get_constraintdef(oid) ORDER BY conname) "
+    " FROM pg_constraint WHERE contype IN ('c', 'p') AND conrelid IN "
+    " ('public.protocol_drafts'::regclass, 'public.protocol_draft_uses'::regclass)), "
+    "(SELECT array_agg(indexdef ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = 'protocol_draft_uses')"
+)
+_ASK_DRAFTS = text(
+    "SELECT id::text, outcome, error_code, input_text, "
+    "deadline BETWEEN clock_timestamp() - interval '1 minute' AND clock_timestamp() "
+    f"FROM public.protocol_drafts WHERE project_id = '{_ASK_PROJECT}' ORDER BY id"
+)
+_ASK_USES = text(
+    "SELECT draft_id::text FROM public.protocol_draft_uses "
+    f"WHERE user_id = '{_ASK_PROFILE}' ORDER BY draft_id"
+)
+
+
+@pytest.mark.asyncio
+async def test_protocol_draft_ask_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade ends every ``asked`` draft as ``failed`` / ``STOPPED`` with its text and
+    a deadline of now, deletes the ``question`` uses, drops the new columns and restores the
+    key on ``draft_id``; the re-upgrade restores the head shape."""
+    session = migration_session
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    for statement in _ASK_SEED:
+        await session.execute(text(statement))
+    await session.commit()
+    try:
+        (head,) = await rows(_ASK_SHAPE)
+        assert head[0] == [
+            "protocol_draft_uses.kind",
+            "protocol_drafts.choice",
+            "protocol_drafts.kind",
+            "protocol_drafts.may_replace",
+            "protocol_drafts.question",
+        ]
+        assert "protocol_draft_uses_pkey PRIMARY KEY (draft_id, kind)" in head[1]
+        assert any("(user_id, kind, created_at)" in index for index in head[2])
+
+        try:
+            _run_alembic("downgrade", _ASK_PARENT, database_url=migration_db_url)
+            (down,) = await rows(_ASK_SHAPE)
+            assert down[0] is None
+            assert "protocol_draft_uses_pkey PRIMARY KEY (draft_id)" in down[1]
+            assert any("(user_id, created_at)" in index for index in down[2])
+            checks = " ".join(down[1])
+            assert "asked" not in checks and "question" not in checks
+            assert await rows(_ASK_DRAFTS) == [
+                (_ASK_ASKED, "failed", "STOPPED", "a vague idea", True),
+                (_ASK_DONE, "done", None, "a question", False),  # its deadline is as it was
+            ]
+            assert await rows(_ASK_USES) == [(_ASK_DONE,)]
+        finally:
+            await session.rollback()
+            _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_ASK_SHAPE) == [head]
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        for statement in _ASK_CLEANUP:
+            await session.execute(text(statement))
+        await session.commit()

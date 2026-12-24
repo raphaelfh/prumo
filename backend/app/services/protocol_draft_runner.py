@@ -185,7 +185,7 @@ async def run_protocol_draft(
     )
     if closed and trace.snapshot is None:
         # No request was made, and this draft can make none any more.
-        await ProtocolDraftUseRepository(db).remove(request.draft_id)
+        await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
     await db.commit()
 
 
