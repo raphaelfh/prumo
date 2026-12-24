@@ -10,6 +10,7 @@ import {useEffect, useRef} from 'react';
 
 import type {ApiError} from '@/integrations/api/client';
 import {checkDue, checkEnded, checkOnItsWay} from '@/lib/duplicates/check';
+import {isRefused} from '@/lib/duplicates/errors';
 import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import {
   fetchDuplicates,
@@ -76,8 +77,11 @@ export function useDuplicateCheck(projectId: string, enabled: boolean): Duplicat
   const query = useQuery({
     ...duplicatesQueryOptions(projectId),
     enabled: enabled && Boolean(projectId),
-    refetchOnMount: 'always',
-    refetchInterval: ({state: {data}}) => (data && checkOnItsWay(data.check) ? CHECK_POLL_MS : false),
+    // Not `refetchOnMount`: the tab mounts before it knows the caller is a manager, and a
+    // query enabled later reads again only when its cached data is stale.
+    staleTime: 0,
+    refetchInterval: ({state: {data, error}}) =>
+      data && checkOnItsWay(data.check) && !isRefused(error) ? CHECK_POLL_MS : false,
   });
   const check = query.data?.check;
 

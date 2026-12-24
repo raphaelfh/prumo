@@ -39,7 +39,8 @@ import {useDuplicates, useDuplicateVerdicts, type DuplicateCheckRequest} from '@
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {duplicatesErrorMessage} from '@/lib/duplicates/errors';
+import {checkOnItsWay} from '@/lib/duplicates/check';
+import {duplicatesErrorMessage, isRefused} from '@/lib/duplicates/errors';
 import {
   findSelectedPair,
   pairKey,
@@ -258,8 +259,11 @@ export function DuplicatesWorkspace({
     </>
   );
 
+  // While a check runs the next poll reads again: one that failed keeps the list it had.
+  const pollFailed = data !== undefined && checkOnItsWay(data.check) && !isRefused(query.error);
+
   let list: ReactNode;
-  if (query.isError) {
+  if (query.isError && !pollFailed) {
     const forbidden = query.error instanceof ApiError && query.error.status === 403;
     list = (
       <ErrorState

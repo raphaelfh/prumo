@@ -4,7 +4,7 @@
  * Merge / Not duplicates / Skip / Undo, "Accept N exact", refusals, the busy
  * guard, the line of the duplicate check and the j/k/Enter/Esc keys. Real English copy; MSW for the API.
  */
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation} from 'react-router';
@@ -21,6 +21,7 @@ import {DuplicatesWorkspace} from '@/components/screening/duplicates/DuplicatesW
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import type {DuplicatePair, DuplicatesRead, DuplicateVerdictCreate} from '@/services/duplicatesService';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {server} from '@/test/mocks/server';
@@ -121,8 +122,8 @@ const search = () => new URLSearchParams(screen.getByTestId('location').textCont
 const IDLE: DuplicateCheckRequest = {requesting: false, requestFailed: false, request: () => {}};
 
 function renderWorkspace(query = '', checkRequest: DuplicateCheckRequest = IDLE) {
-  const {wrapper: Wrapper} = createQueryWrapper();
-  return render(
+  const {wrapper: Wrapper, queryClient} = createQueryWrapper();
+  const view = render(
     <Wrapper>
       <TooltipProvider delayDuration={0}>
         <HeaderActionsProvider>
@@ -134,6 +135,7 @@ function renderWorkspace(query = '', checkRequest: DuplicateCheckRequest = IDLE)
       </TooltipProvider>
     </Wrapper>,
   );
+  return {...view, queryClient};
 }
 
 const pairRow = (title: RegExp) => screen.findByRole('button', {name: title});
@@ -229,6 +231,23 @@ describe('DuplicatesWorkspace — the duplicate check', () => {
     renderWorkspace('', {...IDLE, requestFailed: true});
     expect(await screen.findByText('The duplicate check did not finish.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+  });
+
+  it('keeps the list when one read fails while a check runs, but not when it is refused', async () => {
+    serveDuplicates(checked({status: 'running', records: 8}));
+    const {queryClient} = renderWorkspace();
+    await pairRow(/^Aspirin trial copy/);
+    const key = screeningKeys.duplicates('p1');
+
+    server.use(http.get(DUPLICATES_URL, () => fail(500, 'INTERNAL')));
+    await act(() => queryClient.refetchQueries({queryKey: key}));
+    expect(queryClient.getQueryState(key)?.status).toBe('error');
+    expect(await pairRow(/^Aspirin trial copy/)).toBeInTheDocument();
+    expect(screen.queryByText('Could not load duplicates')).toBeNull();
+
+    server.use(http.get(DUPLICATES_URL, () => fail(403, 'FORBIDDEN')));
+    await act(() => queryClient.refetchQueries({queryKey: key}));
+    expect(await screen.findByText('Only project managers can do this')).toBeInTheDocument();
   });
 
   it('says nothing when the check is done, whatever an older request answered', async () => {

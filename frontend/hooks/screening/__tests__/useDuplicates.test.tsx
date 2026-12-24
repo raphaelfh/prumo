@@ -13,6 +13,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {CHECK_POLL_MS, useDuplicateCheck, useDuplicates, useDuplicateVerdicts} from '@/hooks/screening/useDuplicates';
+import {queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {DuplicatesRead} from '@/services/duplicatesService';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
@@ -137,6 +138,62 @@ describe('useDuplicateCheck', () => {
     const {state, poll} = setup(NEVER, false);
     await poll();
     expect(state).toMatchObject({reads: 0, posts: 0});
+  });
+
+  it('reads again and asks once when it is enabled over a read still fresh in the cache', async () => {
+    const state = {reads: 0, posts: 0};
+    server.use(
+      http.get(DUPLICATES_URL, () => {
+        state.reads += 1;
+        return HttpResponse.json({ok: true, data: {...READ, check: NEVER}});
+      }),
+      http.post(CHECK_URL, () => {
+        state.posts += 1;
+        return HttpResponse.json({ok: true, data: PENDING}, {status: 202});
+      }),
+    );
+    const {wrapper, queryClient} = createQueryWrapper();
+    // The app's own defaults: under them a read made by another screen stays fresh for minutes.
+    queryClient.setDefaultOptions(queryDefaultOptions);
+    queryClient.setQueryData(screeningKeys.duplicates('p1'), {...READ, check: NEVER});
+    // The tab learns that the caller is a manager only after it mounts.
+    const {rerender} = renderHook(({enabled}) => useDuplicateCheck('p1', enabled), {
+      wrapper,
+      initialProps: {enabled: false},
+    });
+    expect(state).toEqual({reads: 0, posts: 0});
+    rerender({enabled: true});
+    await waitFor(() => expect(state.posts).toBe(1));
+    expect(state.reads).toBeGreaterThan(0);
+  });
+
+  it.each([403, 404])('stops polling when the read is refused (%s)', async (status) => {
+    const {state, hook, poll} = setup({...PENDING, status: 'running'});
+    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    server.use(
+      http.get(DUPLICATES_URL, () => {
+        state.reads += 1;
+        return HttpResponse.json({ok: false, error: {code: 'X', message: 'X'}}, {status});
+      }),
+    );
+    await poll();
+    await waitFor(() => expect(hook.result.current.read.isError).toBe(true));
+    const after = state.reads;
+    await poll();
+    await poll();
+    expect(state.reads).toBe(after);
+  });
+
+  it('keeps polling after a read that merely failed', async () => {
+    const {state, hook, poll} = setup({...PENDING, status: 'running'});
+    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    server.use(http.get(DUPLICATES_URL, () => HttpResponse.json({ok: false}, {status: 500}), {once: true}));
+    await poll();
+    await waitFor(() => expect(hook.result.current.read.isError).toBe(true));
+    const after = state.reads;
+    await poll();
+    await waitFor(() => expect(state.reads).toBeGreaterThan(after));
+    await waitFor(() => expect(hook.result.current.read.isError).toBe(false));
   });
 
   it('asks once for each project it is given', async () => {
