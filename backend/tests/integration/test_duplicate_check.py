@@ -27,7 +27,7 @@ from app.models.article_duplicate import (
 )
 from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
-from app.models.study import Study, StudyReport
+from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.repositories.screening_repository import live_assignments
 from app.schemas.duplicates import DuplicateVerdictCreate, DuplicateVerdictValue
@@ -231,8 +231,24 @@ async def _link_to_study(db: AsyncSession, project_id: UUID, article_id: UUID) -
     await db.flush()
 
 
+async def _flag_overlap(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    other = await make_screening_article(db, project_id, title=f"Report {uuid4().hex}")
+    low, high = sorted((article_id, other))
+    db.add(
+        StudyOverlapFlag(
+            project_id=project_id,
+            article_a=low,
+            article_b=high,
+            reason="Same hospital and years",
+            created_by=MANAGER,
+        )
+    )
+    await db.flush()
+
+
 @pytest.mark.parametrize(
-    "work", [_decide, _send_to_full_text, _extract, _select_elsewhere, _link_to_study]
+    "work",
+    [_decide, _send_to_full_text, _extract, _select_elsewhere, _link_to_study, _flag_overlap],
 )
 async def test_a_copy_a_person_worked_on_is_never_removed(
     db_session: AsyncSession, work: Any
@@ -333,6 +349,21 @@ async def test_the_kept_record_takes_the_place_of_its_enrolled_copies(
     assert await _removed(db, project_id) == {copy, third}
     (live,) = await _queue(db, project_id)
     assert (live.article_id, live.enrolled_by) == (kept, enroller if enroller_known else None)
+
+
+async def test_a_kept_record_selected_elsewhere_is_not_sent_to_screening(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    kept, copy = await _twins(db, project_id)
+    await _select_elsewhere(db, project_id, kept)
+    await enroll_articles(db, project_id, [copy], by=MANAGER)
+
+    await _check(db, project_id)
+
+    assert await _removed(db, project_id) == {copy}
+    assert list(await _queue(db, project_id)) == []
 
 
 async def test_a_record_nobody_enrolled_is_not_enrolled(db_session: AsyncSession) -> None:

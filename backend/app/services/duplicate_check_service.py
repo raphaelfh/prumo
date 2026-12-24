@@ -3,10 +3,11 @@ rule's removals.
 
 To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it answered True.
 ``run`` compares every record with no lock held, then applies under the project row lock: every
-writer of a verdict takes that row for update, and an answer, an external selection and a study
-link take it for share, so what is read again there is what stands when the removals commit.
-Each of them takes the project row before any other row lock. The insert of an extraction run or
-instance holds the project row for key share, by its foreign key, so one in flight is waited for.
+writer of a verdict takes that row for update, and an answer, an external selection, a study link
+and an overlap flag take it for share, so what is read again there is what stands when the
+removals commit. Each of them takes the project row before any other row lock. The insert of an
+extraction run or instance holds the project row for key share, by its foreign key, so one in
+flight is waited for.
 """
 
 from __future__ import annotations
@@ -200,10 +201,18 @@ class DuplicateCheckService:
         """Remove what a rule may and store what waits. The caller holds the project lock."""
         await self.repo.lock_articles(project_id=project_id)
         decided = await self._plan(project_id, pairs)
+        # A kept record a person selected elsewhere stays there: no rule sends it to screening.
+        selected = await self.repo.selected_among(
+            project_id=project_id, article_ids=[p.kept_article_id for p in decided.removals]
+        )
         await enroll_kept(
             self.db,
             project_id=project_id,
-            pairs=[(p.article_id, p.kept_article_id) for p in decided.removals],
+            pairs=[
+                (p.article_id, p.kept_article_id)
+                for p in decided.removals
+                if p.kept_article_id not in selected
+            ],
         )
         await self.repo.add_rule_verdicts(
             [

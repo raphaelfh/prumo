@@ -118,6 +118,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '10s'")
     op.execute(f"DELETE FROM public.{_VERDICTS} WHERE rule IS NOT NULL")
     op.drop_table(_CHECKS, schema="public")
     op.drop_table(_PAIRS, schema="public")

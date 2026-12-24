@@ -27,7 +27,7 @@ from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
-from app.models.study import StudyReport
+from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import current_duplicate_verdict
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
@@ -74,24 +74,32 @@ def review_work(article: type[Article]) -> ColumnElement[bool]:
     return or_(ta_decision, refusing_work(article))
 
 
-def protected(article: type[Article]) -> ColumnElement[bool]:
-    """A rule never removes this record, and the keep order puts it first (R12).
-
-    :func:`review_work`, an active external selection, or a live study-report link,
-    each in the article's current project. A person's own ruling asks only
-    :func:`refusing_work`.
-    """
-    selected = exists().where(
+def _selected(article: type[Article]) -> ColumnElement[bool]:
+    """An active external selection of the article, in its current project."""
+    return exists().where(
         ExternalSelection.article_id == article.id,
         ExternalSelection.project_id == article.project_id,
         ACTIVE_SELECTION,
     )
+
+
+def protected(article: type[Article]) -> ColumnElement[bool]:
+    """A rule never removes this record, and the keep order puts it first (R12).
+
+    :func:`review_work`, an active external selection, a live study-report link, or a
+    suspected-overlap flag whatever its status, each in the article's current project.
+    A person's own ruling asks only :func:`refusing_work`.
+    """
     linked = exists().where(
         StudyReport.article_id == article.id,
         StudyReport.project_id == article.project_id,
         LIVE_REPORT_LINK,
     )
-    return or_(review_work(article), selected, linked)
+    flagged = exists().where(
+        StudyOverlapFlag.project_id == article.project_id,
+        or_(StudyOverlapFlag.article_a == article.id, StudyOverlapFlag.article_b == article.id),
+    )
+    return or_(review_work(article), _selected(article), linked, flagged)
 
 
 def _has_abstract(article: type[Article]) -> ColumnElement[bool]:
@@ -282,6 +290,13 @@ class DuplicateRepository:
             .with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.enrolled_by)
         )
         return {row.article_id: row.enrolled_by for row in (await self.db.execute(stmt)).all()}
+
+    async def selected_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
+        """The given project articles that are actively selected outside this review."""
+        stmt = select(Article.id).where(
+            Article.project_id == project_id, Article.id.in_(article_ids), _selected(Article)
+        )
+        return set((await self.db.execute(stmt)).scalars())
 
     async def add_verdict(
         self,
