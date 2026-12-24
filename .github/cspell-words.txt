@@ -102,6 +102,7 @@ httpx
 idempotently
 ImageUrl
 IMRaD
+interventional
 isr
 JATS
 JSONB

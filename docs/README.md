@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
@@ -35,6 +35,7 @@ tutorial lives here.*
 | [Migrations](./reference/migrations.md) | Alembic vs Supabase split, squash recipe, RLS conventions |
 | [Constitution](./reference/constitution.md) | Non-negotiable architectural principles (layering, typed everything, split migration ownership) |
 | [Extraction + HITL architecture](./reference/extraction-hitl-architecture.md) | Canonical schema, run lifecycle, RLS posture |
+| [Protocol facts](./reference/protocol-facts.md) | How other modules read the protocol and write its first criteria; criterion ids |
 | [Test strategy](./reference/test-strategy.md) | Load-bearing tests, pyramid layout |
 | [MCP chat eval](./reference/mcp-chat-eval.md) | Chat eval suite for the MCP server: tasks, thresholds, baseline |
 | [Extraction observability](./reference/observability-extraction.md) | Metrics + structured events; debugging extraction latency/errors (browser → API → DB) |

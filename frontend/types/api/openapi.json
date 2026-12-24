@@ -3632,6 +3632,54 @@
         "title": "ApiResponse[ProtocolDraftState]",
         "type": "object"
       },
+      "ApiResponse_ProtocolFacts_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolFacts]",
+        "type": "object"
+      },
       "ApiResponse_ProtocolRead_": {
         "properties": {
           "data": {
@@ -14274,6 +14322,55 @@
         "title": "ProtocolClash",
         "type": "object"
       },
+      "ProtocolCriteriaWrite": {
+        "additionalProperties": false,
+        "description": "The first general criteria of a protocol, bounded as the protocol page bounds them.",
+        "properties": {
+          "exclude": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Include",
+            "type": "array"
+          }
+        },
+        "title": "ProtocolCriteriaWrite",
+        "type": "object"
+      },
+      "ProtocolCriterion": {
+        "description": "One criterion. The id survives a move, a change of case and a change of spacing.",
+        "properties": {
+          "id": {
+            "description": "``<rule>-<hash>`` of include or exclude plus the text, without the element. The same text in two elements has one id; a rewording makes a new one.",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "description": "The criterion as stored, trimmed.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "ProtocolCriterion",
+        "type": "object"
+      },
       "ProtocolDocument": {
         "description": "Every protocol field, each in canonical form.",
         "properties": {
@@ -14636,6 +14733,265 @@
         "title": "ProtocolDraftState",
         "type": "object"
       },
+      "ProtocolElement": {
+        "description": "One element of the question that says something; an empty one is left out.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``picots.<key>.description``.",
+            "title": "Description"
+          },
+          "exclude": {
+            "description": "From ``picots.<key>.exclusion``.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolCriterion"
+            },
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "description": "From ``picots.<key>.inclusion``.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolCriterion"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "key": {
+            "enum": [
+              "population",
+              "index_models",
+              "comparator_models",
+              "outcomes",
+              "timing",
+              "setting_and_intended_use"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The element's name for the review type.",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "include",
+          "exclude"
+        ],
+        "title": "ProtocolElement",
+        "type": "object"
+      },
+      "ProtocolFacts": {
+        "description": "What the protocol says, live or at one saved version.",
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``condition_studied``.",
+            "title": "Condition"
+          },
+          "criteria_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``<rule>-<hash>`` of the sorted unique criterion ids; null without criteria. A move or a new description leaves it alone; ``revision`` covers those.",
+            "title": "Criteria Hash"
+          },
+          "databases": {
+            "description": "From ``protocol_metadata.databases``.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "date_restrictions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.study_date_restrictions``.",
+            "title": "Date Restrictions"
+          },
+          "elements": {
+            "description": "From ``picots``, in the order of the document.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolElement"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
+          "final": {
+            "description": "Always null: a protocol cannot be marked as final yet.",
+            "title": "Final",
+            "type": "null"
+          },
+          "general": {
+            "$ref": "#/components/schemas/ProtocolGeneralCriteria"
+          },
+          "has_criteria": {
+            "description": "Whether any element or the general criteria hold a criterion.",
+            "title": "Has Criteria",
+            "type": "boolean"
+          },
+          "keywords": {
+            "description": "From ``review_keywords``.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.language_restrictions``: free text, as stored.",
+            "title": "Languages"
+          },
+          "other_sources": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.other_id_methods``.",
+            "title": "Other Sources"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.review_question``.",
+            "title": "Question"
+          },
+          "review_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``review_type``; null while nobody chose it, whatever is stored.",
+            "title": "Review Type"
+          },
+          "revision": {
+            "description": "The counter that moves with the elements, the general criteria, the study designs, the review type and the switch that sends them to the AI.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "search_dates": {
+            "$ref": "#/components/schemas/ProtocolSearchDates"
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``search_strategy``.",
+            "title": "Strategy"
+          },
+          "study_designs": {
+            "description": "From ``study_design.types``.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Study Designs",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``review_title``.",
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version read. For the live text, the latest saved number, or null before the first change; the text is newer than that number when a save lands during the read or the project was changed outside the versions. Reading that number gives its own text.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "version",
+          "revision",
+          "review_type",
+          "title",
+          "question",
+          "condition",
+          "keywords",
+          "elements",
+          "general",
+          "study_designs",
+          "date_restrictions",
+          "search_dates",
+          "languages",
+          "databases",
+          "strategy",
+          "other_sources",
+          "criteria_hash",
+          "has_criteria"
+        ],
+        "title": "ProtocolFacts",
+        "type": "object"
+      },
       "ProtocolFieldChange": {
         "properties": {
           "after": {
@@ -14777,6 +15133,46 @@
           }
         },
         "title": "ProtocolFieldsWrite",
+        "type": "object"
+      },
+      "ProtocolGeneralCriteria": {
+        "description": "The criteria that belong to no element.",
+        "properties": {
+          "exclude": {
+            "description": "From ``eligibility_criteria.exclusion``.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolCriterion"
+            },
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "description": "From ``eligibility_criteria.inclusion``.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolCriterion"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``eligibility_criteria.notes``.",
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "include",
+          "exclude",
+          "notes"
+        ],
+        "title": "ProtocolGeneralCriteria",
         "type": "object"
       },
       "ProtocolMetadata": {
@@ -15487,6 +15883,41 @@
           "fields"
         ],
         "title": "ProtocolSave",
+        "type": "object"
+      },
+      "ProtocolSearchDates": {
+        "description": "Free text, as stored: not necessarily a date.",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.search_date_to``.",
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From ``protocol_metadata.search_date_from``.",
+            "title": "Start"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ProtocolSearchDates",
         "type": "object"
       },
       "ProtocolVersionDetail": {
@@ -26677,6 +27108,64 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/protocol/criteria": {
+      "post": {
+        "description": "Write the first general criteria; refused once the protocol has any.",
+        "operationId": "set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolCriteriaWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolFacts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "description": "Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA)"
+          },
+          "422": {
+            "description": "No criterion, too many or too long, an unknown key, or a NUL character"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Set Protocol Criteria",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/protocol/draft": {
       "get": {
         "description": "Whether the caller can start a draft, the latest one, and their own unused text.",
@@ -26786,6 +27275,74 @@
           }
         ],
         "summary": "Start Protocol Draft",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/facts": {
+      "get": {
+        "description": "What the protocol says, live or at one saved version.",
+        "operationId": "read_protocol_facts_api_v1_projects__project_id__protocol_facts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved version; the live text when left out.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A saved version; the live text when left out.",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolFacts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "404": {
+            "description": "No such version in this project"
+          },
+          "422": {
+            "description": "version out of range"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Protocol Facts",
         "tags": [
           "projects"
         ]

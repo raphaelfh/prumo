@@ -1,0 +1,8 @@
+# Reads of the protocol columns not yet moved to the facts. `path:what  # reason`. Only shrinks.
+backend/app/services/project_read_service.py:getattr  # the agent's project overview returns the stored details, which it sends back as `expected` in an edit
+backend/app/services/project_read_service.py:protocol_revision  # the same read tells the agent the counter
+backend/app/services/project_setup_readiness.py:protocol_revision  # the readiness answer carries the counter
+backend/app/services/project_setup_readiness.py:review_type  # warns when no type is stored; moves when "chosen" replaces "stored" there
+backend/app/services/run_prompt_context.py:protocol_revision  # one-column read on every run view, to show that the question moved
+backend/app/services/screening_ai_run_service.py:eligibility_criteria  # the screening session moves it to the facts
+backend/app/services/screening_ai_run_service.py:picots_config_ai_review  # the screening session moves it to the facts
