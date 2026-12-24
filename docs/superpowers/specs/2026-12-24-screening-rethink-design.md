@@ -1,12 +1,14 @@
 ---
-status: draft
+status: approved
 last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
 # Screening, rethought: duplicates, a fast decision screen, and a team that may include AI — design
 
-> **Status:** Draft, waiting for the owner's approval · Owner: @raphaelfh · Ceiling: prod
+> **Status:** Approved by the owner on 2026-12-24 (version R, the match after the answer, AI only
+> last, the constitution clause), on the condition that every screen uses the full window and one
+> header and side-panel standard: `2026-12-24-layout-standard-design.md` · Owner: @raphaelfh · Ceiling: prod
 >
 > Our own design. Once approved it supersedes, for screening and deduplication,
 > `2026-05-03-screening-and-imports-design.md`,
@@ -15,8 +17,7 @@ owner: '@raphaelfh'
 > `2026-12-20-puraite-roadmap-design.md`. Nothing in the live docs points at an
 > outside proposal after it.
 
-Marks: **[owner]** the owner decided it · **[ask]** open, the owner decides ·
-**[call]** the author's choice, open to correction.
+Marks: **[owner]** the owner decided it · **[call]** the author's choice, open to correction.
 
 ## 1. Why
 
@@ -64,26 +65,31 @@ criteria rail of B, the list cut by the line of C.
 
 The views stay in the **app header**, where screening has them today: **Title & abstract**,
 **Full text**, **Duplicates**, **Second look**, always in the same place, each with the number
-of records left. There is no second row of tabs. On the right: **Setup** and `?`.
+of records left. There is no second row of tabs. On the right: **Setup**, the bell and the panel
+toggle. Header and right panel follow the layout standard, on every screen here.
 
 The home of each phase says how many are left, has one filled button, and then quiet rows
-written as sentences that open in place: who decides; AI match (when it shows, and the line);
+written as sentences that open in the right panel: who decides; AI match (when it shows, and the line);
 key terms; all records; text for the Methods section. No set-up step stands before the button.
-**Setup** opens the first three of these from any screen. Who cannot manage reads them without
+Below, **Your last answers**: the last ten stored ones, without any AI result; on a first visit the
+criteria stand there. **Setup** opens the first three rows from any screen. Who cannot manage reads them without
 the controls.
 
 ### 3.2 Reading screen, the same in both phases
 
-The text in one column on the left; on the right one rail, always in the same order: the
-criteria, the result of the last record, the answers. An answer loads the next record at once.
+The text on the left at a readable width with the record's details beside it, the **criteria** in
+the right panel, and an **answer bar** along the bottom of the content: answers on the left, the
+last record's result on the right. The bar keeps its height and the answers their order and
+places, whether the panel is open or not and also in Look again, where the current answer reads
+"Keep Exclude" in its own place. An answer loads the next record at once.
 
 - **Title & abstract:** `I` Include, `M` Maybe, `E` Exclude.
-- **Full text:** the PDF. `I` Include; `E` turns the criteria in the rail into the question
+- **Full text:** the PDF. `I` Include; `E` turns the criteria in the panel into the question
   "Which criterion rules it out?", and their own digit picks the one main reason (required;
   the last one is "Other reason"). One list, one numbering. A bare digit never excludes. Without a PDF: **Add PDF** or **Not
   retrieved** (`N`), nothing else; `J` skips. One line repeats the person's own
   answer of the first phase, without its match.
-- **Last record**, a reserved place in the rail, always with its name so it is not read as the
+- **Last record**, a reserved place in the bar, always with its name so it is not read as the
   open one: "Barros 2022. You: Exclude. AI match 71" and, when the findings do not fit the
   answer, why, with **Look again** (`B`). The large number belongs only to the open record.
 - **Show now** (`R`) opens the AI for the open record before the answer and marks that answer
@@ -94,12 +100,12 @@ criteria, the result of the last record, the answers. An answer loads the next r
   never an opinion: "The AI found no reason to exclude. Randomised trial: unclear." or "The
   AI found a criterion that is not met: randomised trial."
 - **All records:** search, one row per record with the answer and, once answered, the match.
-- **Keys** are printed only on the answers and on Enter; the rest is under `?`: `U` undo,
+- **Keys** are printed only on the answers and on Enter; the rest is in the **Keys** panel (`?`): `U` undo,
   `J`/`K` move, `1`-`9` find a criterion in the text
   (further ones by click), `H` marks, `W` key terms, `L` line, Esc
   back. `?` can turn single keys off (WCAG 2.1.4). A held key does nothing, an answer key is
-  ignored until 350 ms of quiet after a new record appears, and no answer key works while a panel, menu
-  or slider is open: in the prototypes a fast double press answered a record nobody had read.
+  ignored until 350 ms of quiet after a new record appears, and no answer key works while Setup,
+  key terms, keys, a menu or a slider is open (the bar says so; Criteria does not pause them): in the prototypes a fast double press answered a record nobody had read.
 - No answer button is filled, so none is suggested. An answer that did not save stays on
   screen as "Not saved. Retry", and the queue does not run ahead of it.
 - Phone: text first, answers at thumb reach, 44 px targets, criteria one tap away.
@@ -133,7 +139,7 @@ One list per phase and one tick. Guidance shows only under the chosen line.
 |---|---|
 | **One person** decides | Title/abstract: accepted by Cochrane, but finds fewer studies than two people. Full text: Cochrane asks for two people. |
 | **Two people** decide, without seeing each other's answers | What Cochrane asks for at full text. Settle differences together. |
-| **AI only** **[ask]** (title/abstract, under "More") | Not accepted for a review presented as systematic. |
+| **AI only** **[owner]** (title/abstract, under "More") | Not accepted for a review presented as systematic. |
 | Tick: **AI also reads every record** and shows its match and the quotes (either phase) | You still read every record. The AI does not replace a second person. Say in your report that you used it. |
 
 Full text has one more line, **No full-text step**. **Default [call]:** one person in both
@@ -148,7 +154,7 @@ one answer become final." No answer is ever deleted.
 **Two people differ.** Both see the record under Second look with both answers. Either of them,
 or a manager or consensus member, records what they agreed, stored with that name.
 
-**When the AI match shows [ask]:** after I answer (default) or before I answer. With two
+**When the AI match shows [owner]:** after I answer (default) or before I answer. With two
 people it shows only after both have answered, and a record that still waits for the second
 person never shows it, whatever the setting is changed to. The test agents, the one in the
 owner's role included, all ended at "after".
@@ -311,6 +317,9 @@ Each module owns its tables; others call its functions only.
   in the stored snapshot) stays the same, not while the criteria hash does. At full text it gets
   the parsed pages, with a token limit of its own sized for papers; a paper over it is Not
   scored, with that reason.
+- **Views and the panel.** A sent result counts as seen, so a closed panel requests no AI result,
+  Criteria is keyed by record and phase, and key-term suggestions are neither requested nor
+  counted beside an unanswered record.
 - **Security.** New tables deny all through RLS, reached only by the API. Every id is bound to
   its project in the WHERE clause. Preview and header counts, lists, order,
   filters, scope, PRISMA, overview and AI results obey blinding.
@@ -321,12 +330,12 @@ Each module owns its tables; others call its functions only.
   counts and their lock, `calibration/`, the AI-visibility switch and endpoint,
   `ScreeningSettings`, `DuplicatesWorkspace` and its list, their copy keys and tests.
 
-## 6. AI only [ask]
+## 6. AI only [owner: last]
 
-If the owner wants it, it is the last slice: title/abstract only, only with a full-text step
+The last slice: title/abstract only, only with a full-text step
 (where people read), only with written criteria. It starts with a **random check** on this
 review: records drawn at random from those with an abstract and no answer, answered by a person,
-the AI hidden (pauses included) until 10 are kept or the check is given up. Then, one-sided 95%
+the AI hidden everywhere, in both phases and in Second look (pauses included), until 10 are kept or the check is given up. Then, one-sided 95%
 as everywhere: "You kept 11 of 150. The AI would have dropped 1 of them. With 95% confidence, it
 could drop up to 36% of the records you would keep." It is on only when 10 were kept and a named
 manager, having seen that sentence, accepts it; the number and the name go to Methods. At 5%
@@ -347,16 +356,17 @@ updated: `docs/ROADMAP.md`, `docs/reference/puraite-benchmark.md`, `README.md`,
 
 ## 8. Slices
 
-Each is one PR, safe in production alone, with its own PRISMA and Methods part. They run one after
-the other: they share the screening page, the Methods text and the generated API types.
+Each is one PR, safe in production alone, with its own PRISMA and Methods part. `,` shares a
+wave. The rest run one after the other: they share the screening page, the Methods text and the generated API types.
 
-`dedup_engine | policy | dedup_screen | entry | title_screen | fulltext_screen | sorting | key_terms | ai_match | ai_fulltext | ai_only (if approved)`
+`dedup_engine, shell_frame | policy | dedup_screen | entry | title_screen | fulltext_screen | sorting | key_terms | ai_match | ai_fulltext | ai_only`
 
 | Slice | Delivers | Accepted when |
 |---|---|---|
 | dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win |
+| shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
 | policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
-| dedup_screen | Groups, Removed, Restore | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
+| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
 | entry | Trigger, backfill, automatic full text; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first |
 | title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; starting and stopping today's AI run stays reachable until `ai_match` replaces it |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
