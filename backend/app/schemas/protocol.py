@@ -14,6 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import refuse_nul
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
@@ -22,7 +23,6 @@ from app.schemas.project_protocol import (
     ProtocolMetadata,
     StudyDesign,
 )
-from app.utils.nul import refuse_nul
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]

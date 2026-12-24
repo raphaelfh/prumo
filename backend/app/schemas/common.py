@@ -45,6 +45,8 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, Field
 
+from app.utils.nul import nul_path
+
 T = TypeVar("T")
 
 
@@ -100,6 +102,15 @@ class ApiErrorCode(StrEnum):
     PDF_PROCESSING_ERROR = "PDF_PROCESSING_ERROR"
     UNEXPECTED_ERROR = "UNEXPECTED_ERROR"
     HTTP_ERROR = "HTTP_ERROR"
+
+
+def refuse_nul(data: Any) -> Any:
+    """``data``, or a ``ValueError`` that names where its first U+0000 sits."""
+    found = nul_path(data)
+    if found is not None:
+        where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
+        raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
+    return data
 
 
 class ErrorDetail(BaseModel):

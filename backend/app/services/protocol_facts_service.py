@@ -107,11 +107,8 @@ def facts_of(
         exclude=_criteria("exclude", document.eligibility_criteria.exclusion),
         notes=_written(document.eligibility_criteria.notes),
     )
-    ids = {
-        criterion.id
-        for group in (*elements, general)
-        for criterion in (*group.include, *group.exclude)
-    }
+    groups: tuple[ProtocolElement | ProtocolGeneralCriteria, ...] = (*elements, general)
+    ids = {criterion.id for group in groups for criterion in (*group.include, *group.exclude)}
 
     return ProtocolFacts(
         version=version,
@@ -185,7 +182,10 @@ def protocol_counts(project: Project) -> OverviewProtocol:
     snapshot = snapshot_of(project)
     # The history only decides ``review_type``, which no number here reads.
     facts = facts_of(snapshot, version=None, revision=project.protocol_revision, history=())
-    groups = (*facts.elements, facts.general)
+    groups: tuple[ProtocolElement | ProtocolGeneralCriteria, ...] = (
+        *facts.elements,
+        facts.general,
+    )
     needs = protocol_needs(field_values(snapshot))
     return OverviewProtocol(
         inclusion_criteria=len({c.text for group in groups for c in group.include}),

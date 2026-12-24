@@ -12,8 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import refuse_nul
 from app.schemas.project_protocol import CriteriaList, PicotsSlotKey
-from app.utils.nul import refuse_nul
 
 
 class _Fact(BaseModel):
