@@ -7,42 +7,129 @@ vi.mock('@/integrations/api/client', async (importOriginal) => ({
 }));
 
 import {ApiError} from '@/integrations/api/client';
-import {importRisRecords, readRisFile, rejectedRows} from '@/services/articleImportService';
+import type {ParsedRisRecord} from '@/lib/risParser';
+import {importRisFile, readRisFile, type RisFile} from '@/services/articleImportService';
 
-beforeEach(() => apiClientMock.mockReset());
-
-describe('importRisRecords', () => {
-  it('POSTs the records to the RIS route and returns the result', async () => {
-    apiClientMock.mockResolvedValueOnce({created: 1, skipped: 0, failed: []});
-    const records = [{title: 'T', ris_fields: {TI: ['T']}}];
-
-    const result = await importRisRecords('p1', records);
-
-    expect(apiClientMock).toHaveBeenCalledWith('/api/v1/projects/p1/articles/import/ris', {
-      method: 'POST',
-      body: {records},
-    });
-    expect(result).toEqual({ok: true, data: {created: 1, skipped: 0, failed: []}});
-  });
-
-  it('keeps the server message on a 403', async () => {
-    apiClientMock.mockRejectedValueOnce(new ApiError('FORBIDDEN', 'Reviewer role required', 403));
-    const result = await importRisRecords('p1', [{title: 'T', ris_fields: {}}]);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('Reviewer role required');
-  });
+beforeEach(() => {
+  apiClientMock.mockReset();
 });
 
-describe('rejectedRows', () => {
-  it('reads the per-row failures a refused import carries', () => {
-    const failed = [{index: 0, title: 'T', reason: 'FIELD_TOO_LONG', fields: ['abstract']}];
-    const error = new ApiError('VALIDATION_ERROR', 'No record in the file could be imported', 422, undefined, {failed});
-    expect(rejectedRows(error)).toEqual(failed);
+const URL = '/api/v1/projects/p1/articles/import/ris';
+const SHA = 'a'.repeat(64);
+
+const records = (n: number): ParsedRisRecord[] =>
+  Array.from({length: n}, (_, i) => ({line: i * 5 + 1, fields: {TY: ['JOUR'], TI: [`Study ${i + 1}`]}}));
+const risFile = (n: number, over: Partial<RisFile> = {}): RisFile => ({
+  name: 'refs.ris',
+  sha256: SHA,
+  encoding: 'utf-8',
+  records: records(n),
+  unreadLines: [],
+  ...over,
+});
+const answer = (created: number, over: object = {}) => ({sync_run_id: 'r1', created, skipped: 0, failed: [], ...over});
+const bodyOf = (call: number) => apiClientMock.mock.calls[call][1].body;
+
+describe('importRisFile', () => {
+  it('sends the batches one after the other', async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    apiClientMock
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce(answer(500))
+      .mockResolvedValueOnce(answer(200));
+    const done: number[] = [];
+
+    const running = importRisFile('p1', risFile(1200), null, (p) => done.push(p.done));
+    await Promise.resolve();
+    expect(apiClientMock).toHaveBeenCalledTimes(1);
+    answerFirst(answer(500));
+    const {progress, error} = await running;
+
+    expect(error).toBeNull();
+    expect(apiClientMock).toHaveBeenCalledTimes(3);
+    for (const [url, options] of apiClientMock.mock.calls) {
+      expect(url).toBe(URL);
+      expect(options).toMatchObject({method: 'POST', timeout: 120_000});
+    }
+    expect(bodyOf(0)).toMatchObject({
+      first_index: 0,
+      file: {name: 'refs.ris', sha256: SHA, total_records: 1200, import_id: progress.importId},
+    });
+    expect(bodyOf(0)).not.toHaveProperty('sync_run_id');
+    for (const [call, firstIndex] of [[1, 500], [2, 1000]]) {
+      expect(bodyOf(call)).toMatchObject({first_index: firstIndex, sync_run_id: 'r1'});
+      expect(bodyOf(call)).not.toHaveProperty('file');
+    }
+    expect(done).toEqual([500, 1000, 1200]);
+    expect(progress).toMatchObject({syncRunId: 'r1', batchesDone: 3, batches: 3, total: 1200, created: 1200});
   });
 
-  it('names no row for any other error', () => {
-    expect(rejectedRows(new Error('boom'))).toEqual([]);
-    expect(rejectedRows(new ApiError('FORBIDDEN', 'no', 403))).toEqual([]);
+  it('cuts the file name to 255 code points', async () => {
+    apiClientMock.mockResolvedValueOnce(answer(1));
+
+    await importRisFile('p1', risFile(1, {name: '\u{1F4C4}'.repeat(300)}), null, () => {});
+
+    expect(bodyOf(0).file.name).toBe('\u{1F4C4}'.repeat(255));
+  });
+
+  it('stops at a failed batch and goes on from it', async () => {
+    const failure = new ApiError('TIMEOUT', 'Request expired', 408);
+    apiClientMock.mockResolvedValueOnce(answer(500)).mockRejectedValueOnce(failure);
+
+    const first = await importRisFile('p1', risFile(1200), null, () => {});
+
+    expect(first.error).toBe(failure);
+    expect(first.progress).toMatchObject({batchesDone: 1, done: 500, created: 500});
+    expect(apiClientMock).toHaveBeenCalledTimes(2);
+
+    apiClientMock.mockReset();
+    apiClientMock.mockResolvedValueOnce(answer(400, {skipped: 100})).mockResolvedValueOnce(answer(200));
+    const second = await importRisFile('p1', risFile(1200), first.progress, () => {});
+
+    expect(second.error).toBeNull();
+    expect(bodyOf(0)).toMatchObject({first_index: 500, sync_run_id: 'r1'});
+    expect(second.progress).toMatchObject({done: 1200, total: 1200, created: 1100, skipped: 100});
+  });
+
+  it('a failed first batch is sent again with the file and the same key', async () => {
+    apiClientMock.mockRejectedValue(new Error('offline'));
+
+    const first = await importRisFile('p1', risFile(2), null, () => {});
+    await importRisFile('p1', risFile(2), first.progress, () => {});
+    await importRisFile('p1', risFile(2), null, () => {});
+
+    expect(first.progress.syncRunId).toBeNull();
+    expect(bodyOf(1).file.import_id).toBe(bodyOf(0).file.import_id);
+    expect(bodyOf(2).file.import_id).not.toBe(bodyOf(0).file.import_id);
+  });
+
+  it('a progress of another file is ignored', async () => {
+    apiClientMock.mockResolvedValueOnce(answer(500)).mockRejectedValueOnce(new Error('offline'));
+    const other = await importRisFile('p1', risFile(600), null, () => {});
+    apiClientMock.mockReset();
+    apiClientMock.mockResolvedValue(answer(1));
+
+    await importRisFile('p1', risFile(1, {sha256: 'b'.repeat(64)}), other.progress, () => {});
+
+    expect(bodyOf(0).first_index).toBe(0);
+    expect(bodyOf(0)).not.toHaveProperty('sync_run_id');
+    expect(bodyOf(0).file.import_id).not.toBe(other.progress.importId);
+  });
+
+  it('a refused record carries its file line', async () => {
+    const all = records(503);
+    all[0].fields.N1 = ['x'.repeat(15_000_001)];
+    const refusal = {index: 501, title: 'Study 503', reason: 'FIELD_TOO_LONG', fields: ['abstract']};
+    apiClientMock.mockResolvedValueOnce(answer(500)).mockResolvedValueOnce(answer(1, {failed: [refusal]}));
+
+    const {progress} = await importRisFile('p1', risFile(0, {records: all}), null, () => {});
+
+    expect(progress.total).toBe(502);
+    expect(progress.refused).toEqual([
+      {line: all[0].line, title: 'Study 1', reason: 'RECORD_TOO_LARGE', fields: []},
+      // sent[501] is the file's 503rd record: the first one was not sent.
+      {line: all[502].line, title: 'Study 503', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
+    ]);
   });
 });
 
@@ -54,6 +141,7 @@ describe('readRisFile', () => {
       ok: true,
       data: {
         name: 'refs.ris',
+        sha256: 'b1fe6f8a46fdb72921a23fe7f19e03b9c8cef003a47b6da434837d2a44898832',
         encoding: 'utf-8',
         records: [{line: 1, fields: {TY: ['JOUR']}}],
         unreadLines: [{line: 2, text: 'TI- Broken'}],

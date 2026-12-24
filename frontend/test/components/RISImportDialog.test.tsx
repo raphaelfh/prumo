@@ -16,7 +16,10 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import {server} from '@/test/mocks/server';
 
 const URL = '*/api/v1/projects/:projectId/articles/import/ris';
-const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const ok = (data: object) => HttpResponse.json({ok: true, data: {sync_run_id: 'r1', ...data}});
+const forbidden = () =>
+  HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403});
+type Body = {first_index: number; sync_run_id?: string; file?: {import_id: string}; records: unknown[]};
 const RIS = (n: number) =>
   Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\nDO  - 10.1/${i}\nER  - \n`).join('\n');
 
@@ -73,7 +76,7 @@ describe('RISImportDialog write path', () => {
 
     expect(await screen.findByText('2 imported')).toBeInTheDocument();
     expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText(/Record 2: Study 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Line 6: Study 2/)).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Go to Screening'})).toBeInTheDocument();
   });
 
@@ -94,28 +97,20 @@ describe('RISImportDialog write path', () => {
 
     expect(await screen.findByText('2 imported')).toBeInTheDocument();
     expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('Record 3: Study 3 (too long, not imported: abstract, journal_title)')).toBeInTheDocument();
+    expect(screen.getByText('Line 11: Study 3 (too long, not imported: abstract, journal_title)')).toBeInTheDocument();
   });
 
-  it('a file with nothing importable shows the error and every row with its reason', async () => {
+  it('shows every row when nothing could be imported', async () => {
     server.use(
       http.post(URL, () =>
-        HttpResponse.json(
-          {
-            ok: false,
-            error: {
-              code: 'VALIDATION_ERROR',
-              message: 'No record in the file could be imported',
-              details: {
-                failed: [
-                  {index: 0, title: 'Study 1', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
-                  {index: 1, title: '', reason: 'MISSING_TITLE', fields: []},
-                ],
-              },
-            },
-          },
-          {status: 422},
-        ),
+        ok({
+          created: 0,
+          skipped: 0,
+          failed: [
+            {index: 0, title: 'Study 1', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
+            {index: 1, title: '', reason: 'MISSING_TITLE', fields: []},
+          ],
+        }),
       ),
     );
     setup();
@@ -123,10 +118,10 @@ describe('RISImportDialog write path', () => {
 
     await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No record in the file could be imported');
-    expect(screen.getByText('2 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('Record 1: Study 1 (too long, not imported: abstract)')).toBeInTheDocument();
-    expect(screen.getByText('Record 2: No title (no title)')).toBeInTheDocument();
+    expect(await screen.findByText('2 could not be imported')).toBeInTheDocument();
+    expect(screen.getByText('Line 1: Study 1 (too long, not imported: abstract)')).toBeInTheDocument();
+    expect(screen.getByText('Line 6: No title (no title)')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('link', {name: 'Go to Screening'})).toBeNull();
   });
 
@@ -152,14 +147,64 @@ describe('RISImportDialog write path', () => {
     expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled();
   });
 
-  it('shows the server error and keeps the file so the user can retry', async () => {
-    server.use(http.post(URL, () => HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403})));
-    setup();
+  it('shows the server error, keeps the file and invalidates: a lost answer may hide a write', async () => {
+    server.use(http.post(URL, forbidden));
+    const {invalidate, onImportComplete} = setup();
     await pick(2);
 
     await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
     expect(screen.getByRole('button', {name: /^Import 2/})).toBeEnabled();
+    expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
+    expect(onImportComplete).not.toHaveBeenCalled();
+  });
+
+  it('keeps what a failed run created, invalidates, and goes on from the failed batch', async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(URL, async ({request}) => {
+        bodies.push((await request.json()) as Body);
+        if (bodies.length === 2) return forbidden();
+        return ok({created: bodies.length === 1 ? 500 : 1, skipped: 0, failed: []});
+      }),
+    );
+    const {invalidate, onImportComplete} = setup();
+    await pick(501);
+
+    await userEvent.click(screen.getByRole('button', {name: /^Import 501/}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
+    expect(screen.getByText('500 imported')).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
+    expect(onImportComplete).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', {name: /^Import 501/}));
+
+    expect(await screen.findByText('501 imported')).toBeInTheDocument();
+    expect(bodies[2]).toMatchObject({first_index: 500, sync_run_id: 'r1'});
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a file imported to the end is sent from the start when picked again', async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(URL, async ({request}) => {
+        bodies.push((await request.json()) as Body);
+        return ok({created: 0, skipped: 2, failed: []});
+      }),
+    );
+    setup();
+
+    for (const calls of [1, 2]) {
+      await pick(2);
+      await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
+      await screen.findByText('2 already in the project');
+      expect(bodies).toHaveLength(calls);
+    }
+    expect(bodies[1].first_index).toBe(0);
+    expect(bodies[1].file!.import_id).not.toBe(bodies[0].file!.import_id);
   });
 });
