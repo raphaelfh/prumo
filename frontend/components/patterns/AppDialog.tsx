@@ -42,6 +42,8 @@ interface AppDialogProps {
   cancelLabel?: string;
   confirmVariant?: ButtonProps['variant'];
   confirmDisabled?: boolean;
+  /** The id of the text that says why the confirm button is disabled. */
+  confirmDescribedBy?: string;
   isLoading?: boolean;
   showFooter?: boolean;
 }
@@ -59,6 +61,7 @@ export function AppDialog({
                               cancelLabel = t('common', 'cancel'),
   confirmVariant = 'default',
   confirmDisabled = false,
+  confirmDescribedBy,
   isLoading = false,
   showFooter = true,
 }: AppDialogProps) {
@@ -84,7 +87,13 @@ export function AppDialog({
               {cancelLabel}
             </Button>
             {onConfirm && (
-              <Button variant={confirmVariant} size="sm" onClick={onConfirm} disabled={isLoading || confirmDisabled}>
+              <Button
+                variant={confirmVariant}
+                size="sm"
+                onClick={onConfirm}
+                disabled={isLoading || confirmDisabled}
+                aria-describedby={confirmDescribedBy}
+              >
                 {confirmLabel}
               </Button>
             )}

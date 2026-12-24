@@ -474,7 +474,7 @@ describe('PubMedImportDialog search', () => {
     const importButton = await check(user);
     await user.clear(screen.getByLabelText('Date of the search'));
     expect(importButton).toBeDisabled();
-    expect(screen.getByText('Pick the date of the search.')).toBeInTheDocument();
+    expect(importButton).toHaveAccessibleDescription('Pick the date of the search.');
     // Changing the search keeps the counts.
     expect(screen.getByText('4 PMIDs')).toBeInTheDocument();
   });
@@ -487,22 +487,26 @@ describe('PubMedImportDialog search', () => {
     // Typed past the input's `max`, which only limits the picker.
     fireEvent.change(screen.getByLabelText('Date of the search'), {target: {value: '2999-01-01'}});
     expect(importButton).toBeDisabled();
-    expect(screen.getByText('The date of the search cannot be in the future.')).toBeInTheDocument();
+    expect(importButton).toHaveAccessibleDescription('The date of the search cannot be in the future.');
   });
 
-  it('takes the date when the dialog opens, also on a later opening', async () => {
+  it('Check does not depend on the search, so it is not described by its problem', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.clear(screen.getByLabelText('Date of the search'));
+    expect(screen.getByText('Pick the date of the search.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Check'})).not.toHaveAccessibleDescription();
+  });
+
+  it('takes the date of the day it opens: the page mounts it anew each time', () => {
     vi.useFakeTimers({toFake: ['Date']});
     vi.setSystemTime(new Date(2026, 0, 10, 12));
-    const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
-    const dialog = (open: boolean) => (
-      <QueryClientProvider client={client}>
-        <PubMedImportDialog open={open} onOpenChange={onOpenChange} projectId="p1" />
-      </QueryClientProvider>
-    );
-    const {rerender} = render(dialog(false));
+    const {unmount} = renderDialog();
+    expect(screen.getByLabelText('Date of the search')).toHaveValue('2026-01-10');
+    unmount();
     vi.setSystemTime(new Date(2026, 0, 12, 12));
-    rerender(dialog(true));
-    expect(await screen.findByLabelText('Date of the search')).toHaveValue('2026-01-12');
+    renderDialog();
+    expect(screen.getByLabelText('Date of the search')).toHaveValue('2026-01-12');
     vi.useRealTimers();
   });
 });

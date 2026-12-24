@@ -181,14 +181,9 @@ export function PubMedImportDialog({
   const [tab, setTab] = useState<InputTab>('csv');
   const [text, setText] = useState('');
   const [csv, setCsv] = useState<{name: string; result: PmidParseResult} | null>(null);
+  // Dated the day the dialog opens: the page mounts it anew each time.
   const [draft, setDraft] = useState(() => emptySearchDraft('pubmed'));
-
-  // The date of the search is the day the dialog opens, not the day the page loaded.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setDraft(emptySearchDraft('pubmed'));
-  }
+  const searchProblemId = useId();
 
   const dryRun = usePubmedDryRun(projectId);
   const start = useStartPubmedImport(projectId);
@@ -247,10 +242,12 @@ export function PubMedImportDialog({
     if (parsed?.ok) dryRun.mutate(parsed.pmids);
   };
   let confirmDisabled = !parsed?.ok;
+  let confirmDescribedBy: string | undefined;
   if (counts && checkedPmids) {
     confirmLabel = fill(t('screening', 'importConfirm'), {n: counts.distinct});
     confirm = () => start.mutate({pmids: checkedPmids, search: toImportSearch(draft)});
     confirmDisabled = searchProblem !== null;
+    if (searchProblem) confirmDescribedBy = searchProblemId;
   } else if (dryRun.isPending) {
     confirmLabel = t('screening', 'importChecking');
   }
@@ -267,6 +264,7 @@ export function PubMedImportDialog({
       confirmLabel={confirmLabel}
       onConfirm={confirm}
       confirmDisabled={confirmDisabled}
+      confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
       cancelLabel={showRun ? t('screening', 'importClose') : undefined}
     >
@@ -296,7 +294,11 @@ export function PubMedImportDialog({
           </Tabs>
           {counts && <DryRunCounts counts={counts} />}
           <ImportSearchFields value={draft} onChange={changeSearch} />
-          {searchProblem && <p className="text-[13px] text-muted-foreground">{searchProblem}</p>}
+          {searchProblem && (
+            <p id={searchProblemId} className="text-[13px] text-muted-foreground">
+              {searchProblem}
+            </p>
+          )}
           {submitError && <Problem>{importErrorMessage(submitError)}</Problem>}
         </div>
       )}

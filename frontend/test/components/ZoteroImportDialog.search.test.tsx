@@ -134,4 +134,32 @@ describe('ZoteroImportDialog search', () => {
     expect(await screen.findByText('Import finished')).toBeInTheDocument();
     await waitFor(() => expect(onImportComplete).toHaveBeenCalledTimes(calls));
   });
+
+  it('a sync that names a search and ends minimised with only skipped items refreshes the counts', async () => {
+    serveZotero();
+    let end = () => {};
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    server.use(
+      http.post('*/api/v1/zotero/sync-status', async () => {
+        await ended;
+        return ok({syncRunId: 'run-1', status: 'completed', counts: {...noCounts, skipped: 3}});
+      }),
+    );
+    const user = userEvent.setup();
+    const {setOpen, onImportComplete} = renderDialog();
+    await toOptions(user);
+    await pickSource(user, 'Embase');
+    await start(user);
+    await user.click(await screen.findByRole('button', {name: 'Minimize'}));
+    await user.click(await screen.findByRole('button', {name: 'Continue in background'}));
+    setOpen(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onImportComplete).not.toHaveBeenCalled();
+
+    end();
+
+    await waitFor(() => expect(onImportComplete).toHaveBeenCalledTimes(1));
+  });
 });
