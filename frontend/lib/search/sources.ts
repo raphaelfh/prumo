@@ -65,7 +65,9 @@ export function toImportSearch(draft: SearchDraft): ImportSearch | null {
 export function searchDraftProblem(draft: SearchDraft): string | null {
   if (draft.source === null) return null;
   if (draft.source === 'other' && !draft.label.trim()) return t('search', 'needName');
-  return draft.searchedOn ? null : t('search', 'needDate');
+  if (!draft.searchedOn) return t('search', 'needDate');
+  // The input's `max` only limits the picker: a typed date gets past it.
+  return draft.searchedOn > localToday() ? t('search', 'futureDate') : null;
 }
 
 export function isSearchDraftReady(draft: SearchDraft): boolean {

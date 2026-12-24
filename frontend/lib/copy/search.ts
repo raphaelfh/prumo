@@ -21,6 +21,7 @@ export const search = {
     queryPlaceholder: 'Paste the search as it was run',
     needName: 'Write the name of the source.',
     needDate: 'Pick the date of the search.',
+    futureDate: 'The date of the search cannot be in the future.',
     fileSeen: 'This file was imported on {{date}}. Importing it again adds only records that are no longer in the project.',
     fileSeenSource: 'Its records stay under {{source}}.',
     fileJoined: 'This file already belongs to a search in {{source}}. Its records stay there.',

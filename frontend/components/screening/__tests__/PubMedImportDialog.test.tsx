@@ -3,7 +3,7 @@
  * errors, progress polling and the terminal states (spec-gate #33).
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -477,6 +477,17 @@ describe('PubMedImportDialog search', () => {
     expect(screen.getByText('Pick the date of the search.')).toBeInTheDocument();
     // Changing the search keeps the counts.
     expect(screen.getByText('4 PMIDs')).toBeInTheDocument();
+  });
+
+  it('a future date disables Import and says why', async () => {
+    recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    const importButton = await check(user);
+    // Typed past the input's `max`, which only limits the picker.
+    fireEvent.change(screen.getByLabelText('Date of the search'), {target: {value: '2999-01-01'}});
+    expect(importButton).toBeDisabled();
+    expect(screen.getByText('The date of the search cannot be in the future.')).toBeInTheDocument();
   });
 
   it('takes the date when the dialog opens, also on a later opening', async () => {

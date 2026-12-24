@@ -72,7 +72,12 @@ describe('isSearchDraftReady', () => {
     [draft({searchedOn: ''}), 'Pick the date of the search.'],
     [draft({source: 'other', label: ' '}), 'Write the name of the source.'],
     [draft({source: 'other', label: 'PsycINFO'}), null],
+    [draft({searchedOn: '2026-12-24'}), null],
+    [draft({searchedOn: '2026-12-25'}), 'The date of the search cannot be in the future.'],
+    [draft({source: null, searchedOn: '2026-12-25'}), null],
   ])('%j misses: %s', (value, problem) => {
+    vi.useFakeTimers({now: new Date(2026, 11, 24, 12)});
+
     expect(searchDraftProblem(value)).toBe(problem);
     expect(isSearchDraftReady(value)).toBe(problem === null);
   });
