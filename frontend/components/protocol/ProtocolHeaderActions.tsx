@@ -26,6 +26,7 @@ import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {applyEdits, isFieldKey, isToRegister, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {waitingSlots} from '@/lib/protocol/frames';
 import {editsIn} from '@/lib/protocol/ledger';
 import {connectionAccess} from '@/lib/mcp/agentConnection';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
@@ -120,13 +121,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const choseMissing = useRef(false);
 
   /** The text as it is on screen: the loaded document with what is typed on top. */
-  const textOnScreen = () =>
-    prosperoMarkdown(applyEdits(doc.ledger.read.document, editsIn(doc.form.getValues(), doc.ledger)), doc.ledger.read.labels, projectName);
+  const documentOnScreen = () => applyEdits(doc.ledger.read.document, editsIn(doc.form.getValues(), doc.ledger));
+  const textOnScreen = () => prosperoMarkdown(documentOnScreen(), doc.ledger.read.labels, projectName, waitingSlots(doc.ledger.read));
 
   const copy = async () => {
+    const copied = documentOnScreen().review_type === 'scoping' ? t('protocolFrames', 'copiedScoping') : t('protocol', 'copiedSuccess');
     try {
       await navigator.clipboard.writeText(textOnScreen());
-      toast.success(t('protocol', 'copiedSuccess'));
+      toast.success(copied);
     } catch {
       toast.error(t('protocol', 'copiedError'));
     }

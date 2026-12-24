@@ -132,6 +132,16 @@ const needsOf = (values: Flat, typeChosen: boolean = values.review_type != null)
 
 const LABELS = Object.fromEntries(SLOTS.map((slot) => [slot, slot.replaceAll('_', ' ')]));
 
+/** `waiting_slots` and the page's labels, as the read derives them from the saved type. */
+export const framesOf = (type: unknown, labels: Record<string, string> = LABELS): Pick<ProtocolRead, 'more_slots' | 'labels'> => ({
+  more_slots: type === 'scoping' ? ['comparator_models', 'outcomes', 'timing'] : [],
+  labels: {
+    ...labels,
+    ...(type === 'scoping' ? {index_models: 'Concept', setting_and_intended_use: 'Context'} : {}),
+    ...(type === 'diagnostic' ? {condition_studied: 'Target condition'} : {}),
+  },
+});
+
 /** A complete, valid read: all 23 needs, `can_edit`, `base_version: 3`. */
 export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
   const values = emptyFlat();
@@ -282,6 +292,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       document: nest(live),
       needs: needsOf(live, chosen),
       review_type_chosen: chosen,
+      ...framesOf(live.review_type),
       version: latest,
       base_version: latest + (stale ? 1 : 0),
     });

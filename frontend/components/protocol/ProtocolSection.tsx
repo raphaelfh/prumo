@@ -12,6 +12,7 @@ import {COARSE_HIT} from '@/components/ui/touch';
 import {REVEAL_FIELD} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useTuckedColumns} from '@/hooks/protocol/useTuckedColumns';
 import {t} from '@/lib/copy';
 import {columnOf, type CriteriaColumn} from '@/lib/protocol/criteria';
 import {
@@ -57,23 +58,32 @@ function EligibilityIntro({doc}: {doc: ProtocolDocumentApi}) {
 const filledRare = (read: ProtocolRead, keys: ProtocolFieldKey[]): ProtocolFieldKey[] =>
   keys.filter((key) => PROTOCOL_FIELDS[key].rare && contentCount(readValue(read.document, key)) > 0);
 
-/** "More details", and how many fields behind it hold something: one filled while the page is open stays there. */
+const keysIn = (block: Block): ProtocolFieldKey[] => {
+  if (block.kind === 'field') return [block.key];
+  const {description, inclusion, exclusion} = block.column;
+  return [...(description ? [description] : []), inclusion, exclusion];
+};
+
+/** "More details", and how many blocks behind it hold something: one filled while the page is open stays there. */
 function MoreDetails({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]}) {
-  const filled = useProtocolFact(
-    doc,
-    (edits, ledger) => keys.filter((key) => contentCount(key in edits ? (edits[key] as FieldValue) : readValue(ledger.read.document, key)) > 0).length,
-  );
+  const filled = useProtocolFact(doc, (edits, ledger) => {
+    const holds = (key: ProtocolFieldKey) =>
+      contentCount(key in edits ? (edits[key] as FieldValue) : readValue(ledger.read.document, key)) > 0;
+    return blocksOf(keys).filter((block) => keysIn(block).some(holds)).length;
+  });
   return filled === 0 ? t('protocol', 'moreDetails') : fillCopy(t('protocol', 'moreDetailsFilled'), {n: filled});
 }
 
-function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]}) {
+type Holds = ReturnType<typeof useTuckedColumns>['holds'];
+
+function Fields({doc, keys, holds}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]; holds: Holds}) {
   return (
     <>
       {blocksOf(keys).map((block) => {
         if (block.kind === 'field') return <ProtocolField key={block.key} doc={doc} fieldKey={block.key} />;
         const {id, description, inclusion, exclusion} = block.column;
         return (
-          <div key={id} className="space-y-3">
+          <div key={id} className="space-y-3" {...holds(id)}>
             {id === 'general' && <ElementLabel label={t('protocol', 'generalCriteria')} />}
             {description && <ProtocolField doc={doc} fieldKey={description} />}
             <div className="border-l border-border/40 pl-4">
@@ -89,7 +99,8 @@ function Fields({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]
 /**
  * One section of the document. It reads the loaded protocol alone: only the fields follow what is
  * typed, so a keystroke renders one field. Rarely used fields wait behind "More details" while they
- * are empty on load; one that was filled on load sits in the page.
+ * are empty on load; one that was filled on load sits in the page. So do the elements the saved review
+ * type leaves waiting, as whole blocks, ahead of the rare fields (`useTuckedColumns`).
  */
 export function ProtocolSection({
   doc,
@@ -107,8 +118,13 @@ export function ProtocolSection({
   // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
   // the page is open, a save included. It moves on the next visit.
   const [inPage] = useState(() => new Set(filledRare(read, keys)));
-  const shown = keys.filter((key) => !PROTOCOL_FIELDS[key].rare || inPage.has(key));
-  const hidden = keys.filter((key) => PROTOCOL_FIELDS[key].rare && !inPage.has(key));
+  const {tucked, holds} = useTuckedColumns(read, () => read.document, (wasTucked) => wasTucked);
+  const behind = (key: ProtocolFieldKey) => {
+    const column = columnOf(key);
+    return column ? tucked.has(column.id) : PROTOCOL_FIELDS[key].rare === true && !inPage.has(key);
+  };
+  const shown = keys.filter((key) => !behind(key));
+  const hidden = keys.filter(behind);
   const [open, setOpen] = useState(false);
   // "Go to this field" for a field behind "More details": open it, the field exists on the next render.
   useEffect(() => {
@@ -140,7 +156,7 @@ export function ProtocolSection({
         </div>
         {section === 'question' && <ProtocolViewTabs />}
       </div>
-      <Fields doc={doc} keys={shown} />
+      <Fields doc={doc} keys={shown} holds={holds} />
       {hidden.length > 0 && (
         <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">
           <CollapsibleTrigger className={`group relative flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}>
@@ -148,7 +164,7 @@ export function ProtocolSection({
             <MoreDetails doc={doc} keys={hidden} />
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-6">
-            <Fields doc={doc} keys={hidden} />
+            <Fields doc={doc} keys={hidden} holds={holds} />
           </CollapsibleContent>
         </Collapsible>
       )}

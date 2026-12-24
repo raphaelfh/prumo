@@ -7,4 +7,6 @@ export const protocolFrames = {
     typeOnSave: 'The elements and what is left follow the new type once you save.',
     toRegister: '{{n}} to register',
     versionTypeConfirmed: 'The review type was confirmed: {{type}}. No text changed.',
+    copiedScoping: 'Copied. PROSPERO does not accept scoping reviews: OSF does.',
+    moreElements: 'More details',
 } as const;

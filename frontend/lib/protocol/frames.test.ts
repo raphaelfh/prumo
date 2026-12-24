@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {announcesFrames, isUnconfirmed, offersType} from '@/lib/protocol/frames';
+import {announcesFrames, isUnconfirmed, offersType, waitingSlots} from '@/lib/protocol/frames';
 import {previousRead, protocolRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
 
 const old = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
@@ -16,6 +16,11 @@ describe('frames', () => {
     expect(offersType(protocolRead(), 'scoping')).toBe(true);
     expect(offersType(previousRead(), 'scoping')).toBe(false);
     expect(offersType(previousRead(), 'other')).toBe(true);
+  });
+
+  it('names the waiting elements of the read, and none for the previous API', () => {
+    expect(waitingSlots(protocolRead({more_slots: ['comparator_models', 'outcomes', 'timing']}))).toEqual(['comparator_models', 'outcomes', 'timing']);
+    expect(waitingSlots(previousRead())).toEqual([]);
   });
 
   it('a type is unconfirmed only when it is stored and nobody chose it', () => {

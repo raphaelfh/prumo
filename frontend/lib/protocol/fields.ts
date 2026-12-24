@@ -310,6 +310,8 @@ export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>
   const spec = PROTOCOL_FIELDS[key];
   const own = t('protocolFields', spec.label);
   if (spec.control === 'criteria') return [ownerLabel(key, labels), own].filter(Boolean).join(': ');
+  // The one field that is no element and still takes the read's name ("Target condition").
+  if (key === 'condition_studied') return labels.condition_studied ?? own;
   return (spec.slot && labels[spec.slot]) || own;
 }
 
