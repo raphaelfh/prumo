@@ -111,18 +111,23 @@ ev(a)     = events of runs of this project whose article is in this project, wit
 src(e)    = the search's source (with its label when `other`), else the channel
 rid(e)    = source_record_id, else the PMID in the payload of old PubMed events
 chan(a)   = lower(coalesce(a.ingestion_source, 'manual'))
-own(a)    = first live ev of a whose channel = chan(a), by processed_at, id;
-            if none and a has a withdrawn one on that channel: first live ev of a on any channel
+own(a)    = channel pubmed or zotero: the first live ev of a on that channel, by processed_at, id
+            channel ris: the event that created a (`inserted`), when its run is linked to a live search;
+            created before the log, or without a search: none, so a later match counts as its own record
+            when own would come from a withdrawn search: the first live ev of a on any channel
 origin(a) = (chan(a), none) when own(a) is empty, else (src(own), first live strong rid of a in src(own), or none)
 
 identified(s) = articles whose origin source is s
               + distinct live strong (s, rid) that are no article's origin
-              + distinct (s, article) whose live events in s are all weak and whose origin source is not s
+              + for each (s, article) whose live events in s are all weak: the largest number of distinct weak
+                ids one run holds for it, minus 1 when s is the article's origin source
 ```
 
 So `identified_total` is never below the articles in the project and "duplicates removed" is never invented. Old projects
 keep their figures, pinned by tests, with one accepted correction: a PMID linked to two PubMed articles counts both.
 `reported_count` never enters. Groups without a search keep today's names and have no kind.
+A logged import of a file that an earlier run of the project brought in without a search (same hash) gives that run the
+same search, so naming the source later changes the group and not the total.
 
 - **Screening session:** until `handover`, a record that matches an existing article is not a new article, as today. Then
   only "same record from the same source" is skipped and `dedup.check(db, project_id, article_ids)` runs on the rest. We
@@ -150,7 +155,7 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   characters; working downgrade; head pin and round trip moved.
 - **Ownership.** One new guard `search.runs.owned_search_run` (row in its project, 404 for missing and foreign alike,
   `for_update` for writers), listed in `backend/AGENTS.md`. A batch joins its sync run only through
-  `ArticleSyncRunRepository.run_in_project` with the requester and the channel. Joining refuses a withdrawn search, a
+  `ArticleSyncRunRepository.run_in_project` with the requester and the channel, which slice `ris` adds to its WHERE clause. Joining refuses a withdrawn search, a
   search run in prumo and another source.
 - **What a client may say.** Request schemas forbid extra fields. `run_here`, `source_detail`, `strategy_snapshot`,
   `created_by`, `withdrawn_*`, `corrections` and record ids are set by the server only.
@@ -181,7 +186,7 @@ date, the count and the files. Nothing shows a translation that was not tested.
 
 | Id | Requirement | Acceptance test |
 |---|---|---|
-| R1 | Fields come from the tags of §12: title from the first `TI`, else `T1`, else `ST` (never `T2`, `T3`); abstract from all `AB` lines, else all `N2` lines, blank line between; authors from `AU` and `A1` in order, no repeats; year, journal and DOI as listed; PubMed id from `C5` or `C2` only for the site that uses it so | `risParser.test.ts`: one case per rule |
+| R1 | Fields come from the tags of §12: title from the first `TI`, else `T1`, else `ST` (never `T2`, `T3`); abstract from all `AB` lines, else all `N2` lines, blank line between; authors from `AU` and `A1` in order, no repeats; year, journal and DOI as listed; PubMed id only from the tag and under the condition §12 gives for that site | `risParser.test.ts`: one case per rule |
 | R2 | A line with no tag, trimmed, continues the value above (one space). After `KW`, `AU`, `A1`, `UR` it is a new value | wrapped title and abstract whole; two keywords on untagged lines stay two |
 | R3 | Read: one or two spaces before the dash, CR-only line ends, a leading byte-order mark. Text before the first `TY` and between `ER` and the next `TY` is outside a record: joined to nothing | cases for each, and the Ovid shape (record number before, journal and link lines after) |
 | R4 | One `KW` line is one keyword; only `;` splits it | "Diabetes Mellitus, Type 2" stays one keyword |
@@ -203,9 +208,12 @@ PRISMA does not read the new `ris` events in this slice: figures stay as they ar
 (jsonb), `not_imported_reason`, `corrections` (jsonb, append-only: when, who, field, old value), `withdrawn_at`,
 `withdrawn_by`, timestamps. Unique (`project_id`, `id`). CHECKs: source, kind, origin; a label only and always with
 `other`; text present for `changed`, `pasted` and `run_here`; the two withdrawn columns together.
-`article_sync_runs` gains `search_run_id` (with `project_id`, a deferred foreign key to that pair), `file_name`,
+`search_runs` also keeps `found_ids` (jsonb, the ids a search run in prumo returned), so a retry or a resumed import uses the
+same list. `article_sync_runs` gains `search_run_id` (with `project_id`, a deferred foreign key to that pair), `file_name`,
 `file_sha256`. `article_sync_events` gains `source_record_id`. New indexes: sync runs (`project_id`, `search_run_id`),
-events (`article_id`) and (`project_id`, `source_record_id`), one per profile key. No backfill.
+events (`article_id`) and (`project_id`, `source_record_id`), one per profile key. The migration copies the
+file name and hash that slice `ris` keeps in `failure_summary` into the new columns and removes them there; nothing else
+is backfilled.
 
 | Id | Requirement | Acceptance test |
 |---|---|---|
@@ -213,7 +221,7 @@ events (`article_id`) and (`project_id`, `source_record_id`), one per profile ke
 | U2 | RIS events carry the record id; a repeat in the same file, across batches, is `duplicate_in_request` | 10 records, 3 present, 1 repeated, 1 invalid: exact events |
 | U3 | Record ids and matches follow §5 | two files with the same `ID` and different titles give two articles; two "Editorial" records in one file give two; two `other` sources do not collide |
 | U4 | Before the import the browser sends the file's hash: a file already in the project is announced with its date. Importing it anyway changes no article and no PRISMA figure | integration test with records that have no PMID, DOI or URL; import twice, `prisma` equal |
-| U5 | Identified follows the rule of §5 | all existing PRISMA fixtures equal, per source; one new case each: only a PubMed event on a RIS article; two articles with one record id; a Zotero re-sync under a database; one record by Zotero and then by RIS; an article moved to another project; a withdrawn search whose record another source holds; a deleted article. In every case `identified_total` is at least the number of articles |
+| U5 | Identified follows the rule of §5 | all existing PRISMA fixtures equal, per source; one new case each: only a PubMed event on a RIS article; two articles with one record id; a Zotero re-sync under a database; one record by Zotero and then by RIS; an article moved to another project; a withdrawn search whose record another source holds; a deleted article; a RIS article with no search, then matched by a logged RIS file (2 identified, 1 duplicate); two rows of one CENTRAL file with one DOI (2 identified, 1 duplicate). In every case `identified_total` is at least the number of articles |
 | U6 | A record whose article was deleted comes back with *Run again* and is counted once. Regression, already true: PMIDs imported before the log create no second article | integration tests |
 | U7 | `identified_by_source(db, project_id)` returns source, label, kind, count, first and last search date, first and last import date. PRISMA and Methods read it, so neither loses its dates; the UI has a name for every source and shows the label of `other` | contract test; `prismaSource` test over the whole list; API types regenerated |
 | U8 | Tables and guard as in §7 | RLS test: a viewer reads, a non-member reads nothing, no role writes even if INSERT is granted again; 404 for a foreign search; forged fields refused |
@@ -231,12 +239,12 @@ This slice ships the Sources view only: no Strategy view and no *Build a search*
 | S1 | "Search" in the sidebar, group Review, before Articles, shortcut F, in the URL and on the phone; empty state with *Paste a PubMed query* and *Log a search I already ran* | navigation tests; `/design-review` at 1280 and 390 |
 | S2 | The PubMed client searches by POST (count, ids, PubMed's reading, phrases not found); the gate as in §7 | client tests on recorded answers, 429 and timeout; Redis test: a slow request does not delay the next start |
 | S3 | Check a pasted query: count, PubMed's reading, skipped phrases, and local warnings (fewer than 4 letters before `*`, unbalanced quotes or brackets, an operator inside a phrase). An edit marks the result as outdated. Nothing is saved until *Run* | table test on the cases measured in the review (`hea*`, a stray quote, a phrase outside the index) |
-| S4 | Run: at most 9,999 records, else refused with how to split by date. The search stores the text, PubMed's reading, the count and the date; the existing import job brings the records in. Such a search cannot be corrected, only withdrawn | integration test with a stubbed client; 10,000 is refused and nothing is written |
+| S4 | Run: at most 9,999 records, else refused with how to split by date. The search stores the text, PubMed's reading, the count and the date; the existing import job brings the records in, and a retry uses the stored ids. Such a search cannot be corrected, only withdrawn | integration test with a stubbed client; 10,000 is refused and nothing is written; NCBI fails in the middle, retry, all records are in and the count is the same |
 | S5 | Log a search: source, date, count, the query as the user ran it (`pasted`) or "I did not keep it" (`not_recorded`), then files, or zero results, or "records not imported" with a reason. *As copied* and *I changed it* arrive with `translate`: there is no translation to copy yet | form tests; API: a logged search needs zero results or a reason, a search with files is created by its first batch |
 | S6 | Several files per search. Imported = records received minus refused, over the distinct files of that search; "500 of 812 imported" until equal, and a note when more arrived than the site showed | service test, with a deleted article and a repeated record |
 | S7 | Correct a logged search from a fixed list of fields (the old value is kept) and withdraw one (its articles stay) | API tests by role: creator, manager, another reviewer refused |
 | S8 | Every source has its label, kind, steps and export limit, with the page they come from. A limit or step with no page to cite is left out and the card says "Export limit not confirmed" | copy test over the whole list |
-| S9 | `preview_search(query, sources, limit)`, read-only, per source, never summed; the caller checks membership | contract test |
+| S9 | `preview_search(query, sources, limit)`, read-only, per source, never summed; it takes the person and checks the reviewer role itself | contract test; a viewer is refused |
 | S10 | Quotas and privacy as in §7 | quota test with two tokens of one person; a marker query never appears in stdlib or structured logs or spans, for all clients |
 | S11 | *Run again* and "Last searched N months ago" | service and component tests |
 | S12 | Notices, credits and "sent to PubMed" line | copy test |
