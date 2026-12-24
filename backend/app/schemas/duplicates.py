@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 DuplicateVerdictValue = Literal["duplicate", "distinct", "cleared"]
 DuplicateBasis = Literal["pmid", "doi", "title", "manual"]
 DuplicateTier = Literal["exact", "likely", "possible"]
-MatchLabel = Literal["pmid", "doi_title", "title", "doi_only"]
+MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title"]
+DuplicateRule = Literal["pmid", "doi_title", "title"]
+DuplicateCheckStatus = Literal["pending", "running", "done", "failed"]
 
 
 class DuplicateSide(BaseModel):

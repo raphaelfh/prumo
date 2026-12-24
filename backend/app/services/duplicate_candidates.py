@@ -1,4 +1,4 @@
-"""Duplicate candidates (spec §8.2): matching, vetoes, pairing and the keep order.
+"""Duplicate candidates (spec §8.2): matching, vetoes and pairing.
 
 Pure: no I/O. The sources come from ``DuplicateRepository.candidate_sources``,
 one row per non-removed project article. Pairs are found by grouping on PMID,
@@ -19,10 +19,9 @@ from uuid import UUID
 
 from app.repositories.duplicate_repository import CandidateSource
 from app.schemas.duplicates import DuplicateBasis, DuplicateTier, MatchLabel
+from app.services.duplicate_rules import is_conference_like, normalize_title, suggest_kept
 
 _MIN_TITLE_LENGTH = 20
-_CONFERENCE_WORDS = ("congress", "conference", "meeting", "protocol")
-_CONFERENCE_RIS_TAGS = frozenset({"CONF", "CPAPER", "ABST"})
 _TIER_ORDER: dict[DuplicateTier, int] = {"exact": 0, "likely": 1, "possible": 2}
 
 Match = tuple[DuplicateTier, MatchLabel, DuplicateBasis]
@@ -35,24 +34,6 @@ class Candidate:
     tier: DuplicateTier
     match_label: MatchLabel
     basis: DuplicateBasis
-
-
-def normalize_title(title: str | None) -> str:
-    """Case-folded alphanumerics only: punctuation, spaces and case never split a pair."""
-    return "".join(c for c in (title or "").casefold() if c.isalnum())
-
-
-def is_conference_like(source: CandidateSource) -> bool:
-    """A conference or protocol record: never Likely or Exact by title, only by PMID."""
-    if source.zotero_item_type == "conferencePaper":
-        return True
-    if source.article_type is None:
-        return False
-    folded = source.article_type.casefold()
-    return (
-        any(word in folded for word in _CONFERENCE_WORDS)
-        or source.article_type.strip().upper() in _CONFERENCE_RIS_TAGS
-    )
 
 
 def match(a: CandidateSource, b: CandidateSource) -> Match | None:
@@ -82,24 +63,6 @@ def match(a: CandidateSource, b: CandidateSource) -> Match | None:
     ):
         return "possible", "title", "title"
     return "likely", "title", "title"
-
-
-def _keep_rank(source: CandidateSource) -> tuple[bool, bool, bool, bool, object, UUID]:
-    """Lower ranks first: review work → PDF → abstract → identifier → oldest (then id)."""
-    has_identifier = source.pmid is not None or source.doi_key is not None
-    return (
-        not source.has_review_work,
-        not source.has_pdf,
-        not source.has_abstract,
-        not has_identifier,
-        source.created_at,
-        source.article_id,
-    )
-
-
-def suggest_kept(a: CandidateSource, b: CandidateSource) -> UUID:
-    """The one keep order (spec §8.4)."""
-    return min(a, b, key=_keep_rank).article_id
 
 
 def candidate_pairs(

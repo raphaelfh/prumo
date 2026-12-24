@@ -36,7 +36,10 @@ def _source(n: int, **fields: Any) -> CandidateSource:
         "journal_title": None,
         "article_type": None,
         "zotero_item_type": None,
-        "has_review_work": False,
+        "authors": (),
+        "volume": None,
+        "pages": None,
+        "protected": False,
         "has_pdf": False,
         "has_abstract": False,
         "created_at": JAN_1,
@@ -185,8 +188,8 @@ _BASE = _source(10, created_at=JAN_1)
 _KEEP_CASES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     # (id, winner overrides, loser overrides): the loser is older and otherwise better below the level.
     (
-        "review_work_beats_pdf",
-        {"has_review_work": True},
+        "protected_beats_pdf",
+        {"protected": True},
         {"has_pdf": True, "has_abstract": True, "pmid": "1"},
     ),
     ("pdf_beats_abstract", {"has_pdf": True}, {"has_abstract": True, "pmid": "1"}),

@@ -18,11 +18,14 @@ from sqlalchemy.orm import aliased
 
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
+from app.models.study import StudyReport
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
     has_main_pdf,
@@ -53,7 +56,7 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
 
 
 def review_work(article: type[Article]) -> ColumnElement[bool]:
-    """Any title/abstract decision, or :func:`refusing_work`: the keep order's first level."""
+    """Any title/abstract decision, or :func:`refusing_work`."""
     ta_decision = (
         exists()
         .where(
@@ -64,6 +67,26 @@ def review_work(article: type[Article]) -> ColumnElement[bool]:
         .correlate(article)
     )
     return or_(ta_decision, refusing_work(article))
+
+
+def protected(article: type[Article]) -> ColumnElement[bool]:
+    """A rule never removes this record, and the keep order puts it first (R12).
+
+    :func:`review_work`, an active external selection, or a live study-report link,
+    each in the article's current project. A person's own ruling asks only
+    :func:`refusing_work`.
+    """
+    selected = exists().where(
+        ExternalSelection.article_id == article.id,
+        ExternalSelection.project_id == article.project_id,
+        ACTIVE_SELECTION,
+    )
+    linked = exists().where(
+        StudyReport.article_id == article.id,
+        StudyReport.project_id == article.project_id,
+        LIVE_REPORT_LINK,
+    )
+    return or_(review_work(article), selected, linked)
 
 
 def _has_abstract(article: type[Article]) -> ColumnElement[bool]:
@@ -82,7 +105,10 @@ class CandidateSource:
     journal_title: str | None
     article_type: str | None
     zotero_item_type: str | None
-    has_review_work: bool
+    authors: tuple[str, ...]
+    volume: str | None
+    pages: str | None
+    protected: bool
     has_pdf: bool
     has_abstract: bool
     created_at: datetime
@@ -100,24 +126,34 @@ class LatestVerdict:
 
 def _sources_stmt(project_id: UUID) -> Select[Any]:
     return select(
-        Article.id,
+        Article.id.label("article_id"),
         Article.title,
         Article.pmid,
-        doi_match_key(Article.doi),
+        doi_match_key(Article.doi).label("doi_key"),
         Article.publication_year,
         Article.journal_title,
         Article.article_type,
-        Article.source_payload["data"]["itemType"].astext,
-        review_work(Article),
-        has_main_pdf(Article),
-        _has_abstract(Article),
+        Article.source_payload["data"]["itemType"].astext.label("zotero_item_type"),
+        Article.authors,
+        Article.volume,
+        Article.pages,
+        protected(Article).label("protected"),
+        has_main_pdf(Article).label("has_pdf"),
+        _has_abstract(Article).label("has_abstract"),
         Article.created_at,
     ).where(Article.project_id == project_id)
 
 
 def _source(row: Any) -> CandidateSource:
-    article_id, title, pmid, doi_key, *rest = row
-    return CandidateSource(article_id, title, (pmid or "").strip() or None, doi_key or None, *rest)
+    values = dict(row._mapping)
+    return CandidateSource(
+        **{
+            **values,
+            "pmid": (values["pmid"] or "").strip() or None,
+            "doi_key": values["doi_key"] or None,
+            "authors": tuple(values["authors"] or ()),
+        }
+    )
 
 
 _LOW = func.least(ArticleDuplicateVerdict.article_id, ArticleDuplicateVerdict.kept_article_id)

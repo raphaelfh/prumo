@@ -22,6 +22,7 @@ from app.models.article import Article
 from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.repositories.screening_repository import ScreeningRepository, live_assignments
 from app.schemas.external_selection import (
     ExternalPreviewItem,
@@ -48,7 +49,7 @@ def _owned_selection_where(project_id: UUID, article_ids: Collection[UUID]) -> t
     return (
         ExternalSelection.project_id == project_id,
         ExternalSelection.article_id.in_(article_ids),
-        ExternalSelection.removed_at.is_(None),
+        ACTIVE_SELECTION,
     )
 
 
@@ -76,7 +77,7 @@ def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
         )
         .where(
             ExternalSelection.project_id == project_id,
-            ExternalSelection.removed_at.is_(None),
+            ACTIVE_SELECTION,
             ~removed_duplicate(Article),
         )
     )
