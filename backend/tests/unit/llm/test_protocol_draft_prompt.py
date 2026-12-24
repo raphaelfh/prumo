@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import time
 from typing import Any, Literal
@@ -281,4 +280,5 @@ def test_the_draft_is_told_about_scoping() -> None:
         "names them;\n"
     ) in idea
     reply = output_model("idea", hints).model_json_schema()["properties"]["review_type"]
-    assert "scoping" in json.dumps(reply)
+    # The list itself: the description also says "scoping".
+    assert "scoping" in reply["anyOf"][0]["enum"]

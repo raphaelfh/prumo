@@ -1336,6 +1336,11 @@ _0107_FIXTURE_STATEMENTS = (
     "INSERT INTO public.projects (id, name, created_by_id, is_active, review_type) VALUES "
     f"('{_0107_PROJECT}', 'Scoping 0107 Project', '{_0107_PROFILE}', true, 'scoping')",
 )
+_0107_CLEANUP_STATEMENTS = (
+    f"DELETE FROM public.projects WHERE id = '{_0107_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_0107_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_0107_PROFILE}'",
+)
 _REVIEW_TYPES = text("SELECT enum_range(NULL::public.review_type)::text[]")
 _0107_PROJECT_TYPE = text(
     f"SELECT review_type::text FROM public.projects WHERE id = '{_0107_PROJECT}'"
@@ -1354,16 +1359,23 @@ async def test_0107_review_type_scoping_roundtrip(
         await migration_session.execute(text(statement))
     await migration_session.commit()
 
-    _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
     try:
-        assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
-        assert (await migration_session.execute(_0107_PROJECT_TYPE)).scalar_one() == "scoping"
-    finally:
-        await migration_session.rollback()
-        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+        try:
+            assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+            assert (await migration_session.execute(_0107_PROJECT_TYPE)).scalar_one() == "scoping"
+        finally:
+            await migration_session.rollback()
+            _run_alembic("upgrade", "head", database_url=migration_db_url)
 
-    assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
-    assert at_head.count("scoping") == 1
+        assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+        assert at_head.count("scoping") == 1
+    finally:
+        # The scratch database is shared by the whole session.
+        await migration_session.rollback()
+        for statement in _0107_CLEANUP_STATEMENTS:
+            await migration_session.execute(text(statement))
+        await migration_session.commit()
 
 
 @pytest.mark.asyncio
