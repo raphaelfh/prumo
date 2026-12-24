@@ -430,7 +430,7 @@ test.describe("Protocol page", () => {
     await page.keyboard.press("Control+Shift+Q");
     const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
     await expect(ask).toBeVisible();
-    await expect(ask).toContainText("The text you started for a protocol is not saved and will be lost.");
+    await expect(ask).toContainText("The text you typed for a new project or protocol is not saved and will be lost.");
     await ask.getByRole("button", { name: "Keep editing" }).click();
     await expect(ask).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${runPath}$`));

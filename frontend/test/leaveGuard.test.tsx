@@ -107,8 +107,8 @@ type Loss = 'edits' | 'text' | 'edits and text' | null;
 
 const WORDING: Record<Exclude<Loss, null>, string> = {
   edits: 'Your unsaved edits on this page will be lost.',
-  text: 'The text you started for a protocol is not saved and will be lost.',
-  'edits and text': 'Your unsaved edits on this page, and the text you started for a protocol, will be lost.',
+  text: 'The text you typed for a new project or protocol is not saved and will be lost.',
+  'edits and text': 'Your unsaved edits on this page, and the text you typed for a new project or protocol, will be lost.',
 };
 
 const url = () => window.location.pathname + window.location.search;
