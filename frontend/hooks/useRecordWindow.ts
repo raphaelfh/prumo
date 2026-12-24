@@ -1,6 +1,6 @@
 /**
- * Row windowing for the screening record list (spec §4.6 size target: 5,000
- * records). Up to `WINDOW_THRESHOLD` rows every row mounts; above it only the
+ * Row windowing for the long record lists: screening (spec §4.6 size target:
+ * 5,000 records) and Articles (25,000, no cursor). Up to `WINDOW_THRESHOLD` rows every row mounts; above it only the
  * rows in the scroller's viewport plus an overscan, with spacer heights
  * standing in for the rest. A cursor move (a new cursor row, never a refetch
  * that only shifts its index) scrolls the cursor row into the window and, when
@@ -8,6 +8,7 @@
  * Enter opens the cursor row.
  */
 import {
+  defaultKeyExtractor,
   measureElement as measureDomElement,
   observeElementRect,
   useVirtualizer,
@@ -28,11 +29,18 @@ interface RecordWindowOptions {
   rowHeight: number;
   /** Height of the sticky header inside the scroller, so a scrolled-to row clears it. */
   headerHeight: number;
-  cursorIndex: number;
+  /**
+   * A row's identity, for a list with measured heights that sorts or filters:
+   * a height follows its row, not its index. Keep the function stable while the
+   * rows are the same; a new one re-reads every size.
+   */
+  itemKey?: (index: number) => string | number;
+  /** The keyboard cursor; a list without one leaves out all three. */
+  cursorIndex?: number;
   /** The cursor row's identity: scroll and focus follow when it changes, not when its index does. */
-  cursorKey: string | null;
+  cursorKey?: string | null;
   /** The cursor row's focus target, or null while it is not mounted. */
-  cursorElement: () => HTMLElement | null;
+  cursorElement?: () => HTMLElement | null;
 }
 
 export interface RecordWindow {
@@ -52,8 +60,9 @@ export function useRecordWindow({
   scroller,
   rowHeight,
   headerHeight,
-  cursorIndex,
-  cursorKey,
+  itemKey = defaultKeyExtractor,
+  cursorIndex = -1,
+  cursorKey = null,
   cursorElement,
 }: RecordWindowOptions): RecordWindow {
   // kept: babel-plugin-react-compiler hard-codes `useVirtualizer()` as a
@@ -66,6 +75,7 @@ export function useRecordWindow({
     enabled: windowed,
     getScrollElement: () => scroller,
     estimateSize: () => rowHeight,
+    getItemKey: itemKey,
     overscan: OVERSCAN,
     paddingStart: headerHeight,
     scrollPaddingStart: headerHeight,
@@ -97,7 +107,7 @@ export function useRecordWindow({
   // Every commit: the scroll re-render is the one that mounts a far cursor row.
   useEffect(() => {
     if (!focusPending.current) return;
-    const element = cursorElement();
+    const element = cursorElement?.();
     if (!element) return;
     focusPending.current = false;
     element.focus();

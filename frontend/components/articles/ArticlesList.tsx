@@ -1,33 +1,19 @@
 import type {CSSProperties} from "react";
 import type {LucideIcon} from "lucide-react";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
-import {Button} from "@/components/ui/button";
-import {Badge} from "@/components/ui/badge";
 import {Checkbox} from "@/components/ui/checkbox";
-import {FileText, FileUp, Import, MoreHorizontal, Plus, Search, Trash2, Upload} from "lucide-react";
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger
-} from "@/components/ui/dropdown-menu";
-import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {FileText, FileUp, Import, Plus, Search} from "lucide-react";
+import {Table, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Separator} from "@/components/ui/separator";
 import {IconButton} from "@/components/patterns/IconButton";
 import {toast} from "sonner";
-import {
-    fetchArticleIdsWithMainFile,
-    fetchArticlePdfSignedUrl,
-} from "@/services/articlesService";
+import {fetchArticleIdsWithMainFile} from "@/services/articlesService";
 import {deleteArticles} from "@/services/articleListService";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 import {useProjectMemberRole} from "@/hooks/useProjectMemberRole";
 import {canEditArticles} from "@/types/project";
 import {t} from "@/lib/copy";
-import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {useListKeyboardShortcuts} from "@/hooks/useListKeyboardShortcuts";
 import type {FilterFieldConfig, FilterValues} from "@/components/shared/list";
@@ -39,7 +25,6 @@ import {
     ListCount,
     ListDisplaySortPopover,
     ListFilterPanel,
-    ListRowCard,
     SortIconHeader,
     ListToolbarSearch,
     ResponsiveList,
@@ -52,12 +37,21 @@ import {ArticlesListDialogs} from "./ArticlesListDialogs";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
 import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
 import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
-import {ArticleScreeningChip} from "./ArticleScreeningChip";
+import {ArticlesCardList} from "./ArticlesCardList";
+import {ArticlesTableRows} from "./ArticlesTableRow";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useImportSelect} from "@/hooks/articles/useImportSelect";
 import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import type {Article} from "@/types/article";
-import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, matchesSourceFilter} from "@/lib/articlesListDisplay";
+import {ARTICLES_DATA_COLUMN_DEFS} from "@/lib/articlesListDisplay";
+import {
+    articleFacets,
+    articleSearchTexts,
+    filterArticles,
+    sortArticles,
+    type SortDirection,
+    type SortField,
+} from "@/lib/articlesListFilter";
 
 interface ArticlesListProps {
   articles: Article[];
@@ -69,15 +63,6 @@ interface ArticlesListProps {
     /** Opens the article editor panel (toolbar "Add" and the empty state). */
     onOpenAddArticle: () => void;
 }
-
-type SortField =
-    | 'title'
-    | 'authors'
-    | 'journal_title'
-    | 'publication_year'
-    | 'created_at'
-    | 'has_main_file';
-type SortDirection = 'asc' | 'desc';
 
 const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
     {id: 'title', label: 'Title', type: 'text', placeholder: t('articles', 'listSearchTitlePlaceholder')},
@@ -292,34 +277,37 @@ export function ArticlesList({
   const [articleToUpload, setArticleToUpload] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
-  const [articlesWithMainFile, setArticlesWithMainFile] = useState<Set<string>>(new Set());
+    const [scroller, setScroller] = useState<HTMLElement | null>(null);
 
     const searchInputRef = useRef<HTMLInputElement>(null);
     const selectImport = useImportSelect(onOpenImport);
 
-    // Fetch articles that have MAIN PDF file
-  useEffect(() => {
-    const fetchMainFiles = async () => {
-      if (articles.length === 0) {
-        setArticlesWithMainFile(new Set());
-        return;
-      }
-
-      const articleIds = articles.map(a => a.id);
-      const result = await fetchArticleIdsWithMainFile(articleIds);
-      if (result.ok) {
-        setArticlesWithMainFile(new Set(result.data));
-      }
-      // silent on error — PDF badges are best-effort
-    };
-
-    fetchMainFiles();
-  }, [articles]);
+    // Which articles have a MAIN PDF: re-read with the list, one read per project.
+    // `ids` is null after a failed read, so the list never gives a wrong answer.
+    const [mainFiles, setMainFiles] = useState<{projectId: string; ids: ReadonlySet<string> | null} | null>(null);
+    useEffect(() => {
+        if (articles.length === 0) return;
+        let current = true;
+        void fetchArticleIdsWithMainFile(projectId).then((result) => {
+            if (current) setMainFiles({projectId, ids: result.ok ? new Set(result.data) : null});
+        });
+        return () => {
+            current = false;
+        };
+    }, [articles, projectId]);
+    const loadedMainFiles = mainFiles?.projectId === projectId ? mainFiles : null;
+    const mainFileIds = loadedMainFiles?.ids ?? null;
+    const pdfStatusFailed = articles.length > 0 && loadedMainFiles !== null && loadedMainFiles.ids === null;
 
     // State for sort and filters
   const [sortField, setSortField] = useState<SortField>('publication_year');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-    const [filterValues, setFilterValues] = useState<FilterValues>(INITIAL_ARTICLES_FILTER_VALUES);
+    const [chosenFilterValues, setFilterValues] = useState<FilterValues>(INITIAL_ARTICLES_FILTER_VALUES);
+    // The PDF filter needs a known PDF status: without it, it is disabled and set aside.
+    const filterValues = mainFileIds ? chosenFilterValues : {...chosenFilterValues, has_main_file: []};
+    const filterFields = ARTICLES_FILTER_FIELDS.map((field) =>
+        field.id === 'has_main_file' ? {...field, disabled: mainFileIds === null} : field,
+    );
     const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
 
     // Visible columns
@@ -398,52 +386,8 @@ export function ArticlesList({
         setFilterValues(INITIAL_ARTICLES_FILTER_VALUES);
     };
 
-    // Faceted values for Filter suggestions (derived from articles)
-    const facetedValues = (() => {
-        const years = new Map<number, number>();
-        const journals = new Map<string, number>();
-        const authors = new Map<string, number>();
-        const keywords = new Map<string, number>();
-        articles.forEach(a => {
-            if (a.publication_year != null) {
-                years.set(a.publication_year, (years.get(a.publication_year) ?? 0) + 1);
-            }
-            if (a.journal_title?.trim()) {
-                const j = a.journal_title.trim();
-                journals.set(j, (journals.get(j) ?? 0) + 1);
-            }
-            a.authors?.forEach(auth => {
-                if (auth?.trim()) {
-                    const t = auth.trim();
-                    authors.set(t, (authors.get(t) ?? 0) + 1);
-                }
-            });
-            a.keywords?.forEach(kw => {
-                if (kw?.trim()) {
-                    const k = kw.trim();
-                    keywords.set(k, (keywords.get(k) ?? 0) + 1);
-                }
-            });
-        });
-        return {
-            years: Array.from(years.entries()).sort((a, b) => b[0] - a[0]).map(([year, count]) => ({
-                value: String(year),
-                count
-            })),
-            journals: Array.from(journals.entries()).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({
-                value: name,
-                count
-            })),
-            authors: Array.from(authors.entries()).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({
-                value: name,
-                count
-            })),
-            keywords: Array.from(keywords.entries()).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({
-                value: name,
-                count
-            })),
-    };
-    })();
+    // Suggestions of the filter panel (derived from articles)
+    const facetedValues = articleFacets(articles);
 
     const ARTICLES_FILTER_LABELS: Record<string, string> = {
         title: 'Title',
@@ -543,132 +487,18 @@ export function ArticlesList({
     setUploadDialogOpen(true);
   };
 
-  // Filtrar e ordenar artigos
-  const filteredArticles = (() => {
-    const filtered = articles.filter(article => {
-      // Filtro global de busca
-      if (searchTerm) {
-        const searchLower = searchTerm.toLowerCase();
-        const matchesSearch =
-            (article.title ?? '').toLowerCase().includes(searchLower) ||
-            (article.abstract ?? '').toLowerCase().includes(searchLower) ||
-            article.authors?.some((a) => (a ?? '').toLowerCase().includes(searchLower)) ||
-            (article.journal_title ?? '').toLowerCase().includes(searchLower) ||
-            article.keywords?.some((k) => (k ?? '').toLowerCase().includes(searchLower)) ||
-            article.mesh_terms?.some((m) => (m ?? '').toLowerCase().includes(searchLower)) ||
-            (article.doi ?? '').toLowerCase().includes(searchLower) ||
-            (article.pmid ?? '').toLowerCase().includes(searchLower) ||
-            (article.pmcid ?? '').toLowerCase().includes(searchLower);
-        
-        if (!matchesSearch) return false;
-      }
-
-        // Panel filters (FilterValues)
-        const titleFilter = filterValues.title as string | undefined;
-        if (titleFilter?.trim() && !(article.title ?? '').toLowerCase().includes(titleFilter.toLowerCase())) {
-        return false;
-      }
-
-        const authorsFilter = filterValues.authors as string | undefined;
-        if (authorsFilter?.trim()) {
-            const authorMatch = article.authors?.some(author =>
-                author.toLowerCase().includes(authorsFilter.toLowerCase())
-        );
-        if (!authorMatch) return false;
-      }
-
-        const journalFilter = filterValues.journal_title as string | undefined;
-        if (journalFilter?.trim()) {
-            if (!article.journal_title || !article.journal_title.toLowerCase().includes(journalFilter.toLowerCase())) {
-          return false;
-        }
-      }
-
-        const yearRange = filterValues.publication_year as { min?: number; max?: number } | undefined;
-        if (yearRange && (yearRange.min != null || yearRange.max != null)) {
-            const y = article.publication_year ?? null;
-            if (y == null) return false;
-            if (yearRange.min != null && y < yearRange.min) return false;
-            if (yearRange.max != null && y > yearRange.max) return false;
-      }
-
-        const keywordsFilter = filterValues.keywords as string[] | undefined;
-        // OR: artigo passa se tiver qualquer keyword selecionada (string exata; facetas usam trim).
-        if (keywordsFilter && keywordsFilter.length > 0) {
-            const articleKw = new Set(
-                (article.keywords ?? []).map((k) => (k ?? '').trim()).filter(Boolean)
-            );
-            const keywordMatch = keywordsFilter.some((k) => articleKw.has(k));
-            if (!keywordMatch) return false;
-        }
-
-        const hasMainFileFilter = filterValues.has_main_file as string[] | undefined;
-        if (hasMainFileFilter?.length) {
-            const hasPdf = articlesWithMainFile.has(article.id);
-            const wantYes = hasMainFileFilter.includes('yes');
-            const wantNo = hasMainFileFilter.includes('no');
-            if (wantYes && !wantNo && !hasPdf) return false;
-            if (wantNo && !wantYes && hasPdf) return false;
-        }
-
-        const sourceFilter = filterValues.ingestion_source as string[] | undefined;
-        if (sourceFilter?.length) {
-            if (!matchesSourceFilter(article.ingestion_source, sourceFilter)) return false;
-        }
-
-        const syncStateFilter = filterValues.sync_state as string[] | undefined;
-        if (syncStateFilter?.length) {
-            const syncStateValue = article.sync_state ?? "active";
-            if (!syncStateFilter.includes(syncStateValue)) return false;
-        }
-
-      return true;
-    });
-
-      // Sort
-    filtered.sort((a, b) => {
-      let aValue: any;
-      let bValue: any;
-
-      switch (sortField) {
-        case 'title':
-          aValue = a.title.toLowerCase();
-          bValue = b.title.toLowerCase();
-          break;
-        case 'authors':
-          aValue = a.authors?.join(', ').toLowerCase() || '';
-          bValue = b.authors?.join(', ').toLowerCase() || '';
-          break;
-        case 'journal_title':
-          aValue = a.journal_title?.toLowerCase() || '';
-          bValue = b.journal_title?.toLowerCase() || '';
-          break;
-        case 'publication_year':
-          aValue = a.publication_year || 0;
-          bValue = b.publication_year || 0;
-          break;
-        case 'has_main_file':
-          aValue = articlesWithMainFile.has(a.id) ? 1 : 0;
-          bValue = articlesWithMainFile.has(b.id) ? 1 : 0;
-            break;
-          case 'created_at':
-              aValue = new Date(a.created_at).getTime();
-              bValue = new Date(b.created_at).getTime();
-          break;
-        default:
-          return 0;
-      }
-
-      if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
-      if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
-      return 0;
-    });
-
-    return filtered;
-  })();
+  // Sort, then filter: a key press in the search only filters.
+  // kept: useMemo, because the compiler merges these calls with the filter below
+  // and would sort and lower-case all 25,000 articles again on every key press.
+  const sortedArticles = useMemo(
+    () => sortArticles(articles, sortField, sortDirection, mainFileIds),
+    [articles, sortField, sortDirection, mainFileIds],
+  );
+  const searching = searchTerm !== '';
+  const searchTexts = useMemo(() => (searching ? articleSearchTexts(articles) : null), [searching, articles]);
+  const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds});
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
-
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -706,10 +536,19 @@ export function ArticlesList({
         </div>
     ) : null;
 
+    const rowActions = {
+        canDelete: isManager,
+        onOpen: onArticleClick,
+        onSelect: handleSelectArticle,
+        onUpload: openUploadDialog,
+        onDelete: openDeleteDialog,
+    };
+
     const tableContent = (
-            <Table containerClassName="overflow-visible" className="table-fixed w-max min-w-full">
+            <Table containerClassName="overflow-visible" className="table-fixed w-max min-w-full"
+                   aria-rowcount={filteredArticles.length + 1}>
                       <TableHeader className="sticky top-0 z-10 bg-background">
-                          <TableRow className="hover:bg-transparent border-b border-border/40 h-8">
+                          <TableRow aria-rowindex={1} className="hover:bg-transparent border-b border-border/40 h-8">
                               <TableHead className="w-[40px] min-w-[40px] px-2 py-1.5 text-left align-middle">
                                   <Checkbox
                                       checked={selectedArticles.size === filteredArticles.length && filteredArticles.length > 0}
@@ -752,372 +591,21 @@ export function ArticlesList({
                               <TableHead className="w-[40px] min-w-[40px] px-2 py-1.5 text-right"/>
                           </TableRow>
                       </TableHeader>
-                      <TableBody>
-                          {filteredArticles.map((article) => (
-                              <TableRow
-                                  key={article.id}
-                                  className="border-b border-border/40 hover:bg-muted/50 transition-colors duration-75 group h-8"
-                              >
-                                  {/* Checkbox */}
-                                  <TableCell className={TABLE_CELL_CLASS}>
-                                      <Checkbox
-                                          checked={selectedArticles.has(article.id)}
-                                          onCheckedChange={(checked) => handleSelectArticle(article.id, checked as boolean)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          aria-label={t('articles', 'listSelectArticle').replace('{{title}}', article.title ?? t('articles', 'listArticle'))}
-                                          className="h-3.5 w-3.5 rounded-sm"
-                                      />
-                                  </TableCell>
-
-                                  {/* Title */}
-                                  <TableCell
-                                      className={`${TABLE_CELL_CLASS} relative font-medium ${colVisibilityClass('sm')}`}
-                                      style={getColumnStyle('title')}
-                                  >
-                                      {/* Stretched over the cell by its ::after, so the whole cell stays
-                                          the click target (as the td's onClick was) and the keyboard can reach it. */}
-                                      <button
-                                          type="button"
-                                          onClick={() => onArticleClick(article.id)}
-                                          className="block w-full min-w-0 rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                                      >
-                                          <span
-                                              className="line-clamp-1 text-[13px] leading-tight text-foreground font-medium group-hover:text-primary transition-colors">
-                                              {article.title ?? t('articles', 'listUntitled')}
-                                          </span>
-                                      </button>
-                                  </TableCell>
-
-                                  {/* PDF */}
-                                  {visibleColumns.pdf === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('sm')}`}
-                                                 style={getColumnStyle('pdf')}>
-                                          <div className="flex items-center gap-1 min-w-0">
-                                          {articlesWithMainFile.has(article.id) ? (
-                                              <Tooltip>
-                                              <TooltipTrigger asChild>
-                                              <button
-                                                  type="button"
-                                                  className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-success/10 text-success text-[10px] font-bold uppercase tracking-tight hover:bg-success/20 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                                                  onClick={async (e) => {
-                                                      e.stopPropagation();
-                                                      const result = await fetchArticlePdfSignedUrl(article.id);
-                                                      if (!result.ok) {
-                                                          toast.error(t('articles', 'listErrorAccessingPdf'));
-                                                          return;
-                                                      }
-                                                      if (result.data === null) {
-                                                          toast.error(t('articles', 'listPdfNotFound'));
-                                                          return;
-                                                      }
-                                                      window.open(result.data, "_blank");
-                                                  }}
-                                              >
-                                                  PDF
-                                              </button>
-                                              </TooltipTrigger>
-                                              <TooltipContent>{t('articles', 'listOpenPdf')}</TooltipContent>
-                                              </Tooltip>
-                                          ) : (
-                                              <Button
-                                                  size="sm"
-                                                  variant="ghost"
-                                                  onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      openUploadDialog(article.id);
-                                                  }}
-                                                  className="font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                                              >
-                                                  <Plus className="h-2.5 w-2.5 mr-0.5"/>
-                                                  {t('articles', 'listAddPdf')}
-                                              </Button>
-                                          )}
-                                          </div>
-                                      </TableCell>
-                                  )}
-
-                                  {/* Source */}
-                                  {visibleColumns.source === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('md')}`}
-                                                 style={getColumnStyle('source')}>
-                                          <div className="flex items-center gap-1">
-                                              <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
-                                                  {article.ingestion_source ?? "MANUAL"}
-                                              </Badge>
-                                              {article.sync_state && article.sync_state !== "active" && (
-                                                  <Badge variant="secondary" className="h-4 px-1 text-[10px]">
-                                                      {article.sync_state}
-                                                  </Badge>
-                                              )}
-                                          </div>
-                                      </TableCell>
-                                  )}
-
-                                  {/* Authors */}
-                                  {visibleColumns.authors === true && (
-                                      <TableCell
-                                          className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground font-medium ${colVisibilityClass('md')}`}
-                                          style={getColumnStyle('authors')}>
-                                          <Tooltip>
-                                                  <TooltipTrigger asChild>
-                                                      <div className="truncate max-w-[120px]">
-                                                          {(() => {
-                                                              const part = article.authors?.slice(0, 2).join(", ") ?? "";
-                                                              const suffix = (article.authors?.length || 0) > 2 ? " et al." : "";
-                                                              return (part + suffix).trim() || "\u2013";
-                                                          })()}
-                                                      </div>
-                                                  </TooltipTrigger>
-                                                  <TooltipContent>
-                                                      <div className="max-w-xs p-1">
-                                                          <p className="font-semibold text-xs mb-1">{t('articles', 'listAuthorsLabel')}</p>
-                                                          <p className="text-[11px] leading-relaxed">{article.authors?.join(", ") ?? '\u2013'}</p>
-                                                      </div>
-                                                  </TooltipContent>
-                                              </Tooltip>
-                                      </TableCell>
-                                  )}
-
-                                  {/* Journal */}
-                                  {visibleColumns.journal === true && (
-                                      <TableCell
-                                          className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground italic ${colVisibilityClass('lg')}`}
-                                          style={getColumnStyle('journal')}>
-                        <span
-                            className="line-clamp-2 leading-tight"
-                            title={article.journal_title ?? ''}
-                        >
-                          {article.journal_title || "\u2013"}
-                        </span>
-                                      </TableCell>
-                                  )}
-
-                                  {/* Year */}
-                                  {visibleColumns.year === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('md')}`}
-                                                 style={getColumnStyle('year')}>
-                                          {article.publication_year ? (
-                                              <span
-                                                  className="text-xs font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                            {article.publication_year}
-                          </span>
-                                          ) : (
-                                              <span className="text-[12px] text-muted-foreground/50">–</span>
-                                          )}
-                                      </TableCell>
-                                  )}
-
-                                  {visibleColumns.screening === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('md')}`}
-                                                 style={getColumnStyle('screening')}>
-                                          <ArticleScreeningChip projectId={projectId} articleId={article.id}/>
-                                      </TableCell>
-                                  )}
-
-                                  {/* Keywords */}
-                                  {visibleColumns.keywords === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('lg')}`}
-                                                 style={getColumnStyle('keywords')}>
-                                          {article.keywords && article.keywords.length > 0 ? (
-                                              <div className="flex flex-wrap gap-1">
-                                                  {article.keywords.slice(0, 1).map((keyword, idx) => (
-                                                      <Badge key={idx} variant="outline"
-                                                             className="text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
-                                                          {keyword ?? '\u2013'}
-                                                      </Badge>
-                                                  ))}
-                                                  {article.keywords.length > 1 && (
-                                                      <Badge variant="outline"
-                                                             className="text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
-                                                          +{article.keywords.length - 1}
-                                                      </Badge>
-                                                  )}
-                                              </div>
-                                          ) : (
-                                              <span className="text-[12px] text-muted-foreground/50">–</span>
-                                          )}
-                                      </TableCell>
-                                  )}
-
-                                  {/* DOI */}
-                                  {visibleColumns.doi === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('lg')}`}
-                                                 style={getColumnStyle('doi')}>
-                                          {article.doi ? (
-                                                  <Tooltip>
-                                                      <TooltipTrigger asChild>
-                                                          <button
-                                                              type="button"
-                                                              className="max-w-full text-left text-[12px] font-medium text-primary underline-offset-2 hover:underline line-clamp-2"
-                                                              onClick={(e) => {
-                                                                  e.stopPropagation();
-                                                                  const href = doiUrl(article.doi);
-                                                                  if (href) {
-                                                                      window.open(href, '_blank', 'noopener,noreferrer');
-                                                                  }
-                                                              }}
-                                                          >
-                                                              {article.doi.trim()}
-                                                          </button>
-                                                      </TooltipTrigger>
-                                                      <TooltipContent side="top" className="max-w-sm">
-                                                          <p className="break-all text-xs">{article.doi}</p>
-                                                          <p className="text-[11px] text-muted-foreground mt-1">{t('articles', 'listDoiOpenHint')}</p>
-                                                      </TooltipContent>
-                                                  </Tooltip>
-                                          ) : (
-                                              <span className="text-[12px] text-muted-foreground/50">–</span>
-                                          )}
-                                      </TableCell>
-                                  )}
-
-                                  {/* Abstract */}
-                                  {visibleColumns.abstract === true && (
-                                      <TableCell className={`${TABLE_CELL_CLASS} ${colVisibilityClass('lg')}`}
-                                                 style={getColumnStyle('abstract')}>
-                                          <div
-                                              className="text-[12px] text-muted-foreground/80 line-clamp-2 leading-tight">
-                                              {article.abstract || "\u2013"}
-                                          </div>
-                                      </TableCell>
-                                  )}
-
-                                  {ARTICLES_DATA_COLUMN_DEFS.map(({id}) =>
-                                      visibleColumns[id] === true ? (
-                                          <TableCell
-                                              key={id}
-                                              className={`${TABLE_CELL_CLASS} hidden lg:table-cell`}
-                                              style={getColumnStyle(id)}
-                                          >
-                                              <span
-                                                  className="line-clamp-2 text-[12px] leading-tight text-muted-foreground"
-                                                  title={formatArticleListCell(article, id)}
-                                              >
-                                                  {formatArticleListCell(article, id)}
-                                              </span>
-                                          </TableCell>
-                                      ) : null
-                                  )}
-
-                                  {/* Actions */}
-                                  <TableCell className={`${TABLE_CELL_CLASS} text-right`}>
-                                      <DropdownMenu>
-                                          <DropdownMenuTrigger asChild>
-                                              <IconButton
-                                                  label={t('articles', 'listRowActions')}
-                                                  size="icon-xs"
-                                                  className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 transition-opacity"
-                                                  onClick={(e) => e.stopPropagation()}
-                                                  icon={<MoreHorizontal />}
-                                              />
-                                          </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end" className="w-44">
-                                              <DropdownMenuItem
-                                                  onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      onArticleClick(article.id);
-                                                  }}
-                                                  className="text-xs"
-                                              >
-                                                  <FileText className="mr-2 h-3.5 w-3.5"/>
-                                                  Ver Detalhes
-                                              </DropdownMenuItem>
-                                              <DropdownMenuItem
-                                                  onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      openUploadDialog(article.id);
-                                                  }}
-                                                  className="text-xs"
-                                              >
-                                                  <Upload className="mr-2 h-3.5 w-3.5"/>
-                                                  Attach file
-                                              </DropdownMenuItem>
-                                              {isManager && (
-                                                  <>
-                                                      <DropdownMenuSeparator/>
-                                                      <DropdownMenuItem
-                                                          onClick={(e) => {
-                                                              e.stopPropagation();
-                                                              openDeleteDialog(article.id);
-                                                          }}
-                                                          className="text-xs text-destructive focus:text-destructive"
-                                                      >
-                                                          <Trash2 className="mr-2 h-3.5 w-3.5"/>
-                                                          Delete
-                                                      </DropdownMenuItem>
-                                                  </>
-                                              )}
-                                          </DropdownMenuContent>
-                                      </DropdownMenu>
-                                  </TableCell>
-                              </TableRow>
-                          ))}
-                      </TableBody>
+                      <ArticlesTableRows
+                          articles={filteredArticles}
+                          scroller={scroller}
+                          projectId={projectId}
+                          visibleColumns={visibleColumns}
+                          getColumnStyle={getColumnStyle}
+                          selectedIds={selectedArticles}
+                          mainFileIds={mainFileIds}
+                          actions={rowActions}
+                      />
                   </Table>
     );
 
     const cardContent = (
-        <>
-            {filteredArticles.map((article) => (
-                <ListRowCard
-                    key={article.id}
-                    leading={
-                        <Checkbox
-                            checked={selectedArticles.has(article.id)}
-                            onCheckedChange={(checked) => handleSelectArticle(article.id, checked as boolean)}
-                            aria-label={t('articles', 'listSelectArticle').replace('{{title}}', article.title ?? t('articles', 'listArticle'))}
-                            className="h-3.5 w-3.5 rounded-sm"
-                        />
-                    }
-                    title={article.title ?? t('articles', 'listUntitled')}
-                    subtitle={article.authors?.slice(0, 2).join(', ') || undefined}
-                    meta={
-                        <>
-                            <span className="uppercase">{article.ingestion_source ?? "MANUAL"}</span>
-                            {article.publication_year != null && <span>{article.publication_year}</span>}
-                            {article.journal_title && <span className="italic">{article.journal_title}</span>}
-                            {article.sync_state && article.sync_state !== "active" && <span>{article.sync_state}</span>}
-                        </>
-                    }
-                    primaryAction={
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="ghost" className="gap-1"
-                                        onClick={(e) => e.stopPropagation()}>
-                                    <MoreHorizontal className="h-3.5 w-3.5"/>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuItem onClick={(e) => {
-                                    e.stopPropagation();
-                                    onArticleClick(article.id);
-                                }} className="text-xs">
-                                    <FileText className="mr-2 h-3.5 w-3.5"/> Ver Detalhes
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={(e) => {
-                                    e.stopPropagation();
-                                    openUploadDialog(article.id);
-                                }} className="text-xs">
-                                    <Upload className="mr-2 h-3.5 w-3.5"/> Attach file
-                                </DropdownMenuItem>
-                                {isManager && (
-                                    <>
-                                        <DropdownMenuSeparator/>
-                                        <DropdownMenuItem onClick={(e) => {
-                                            e.stopPropagation();
-                                            openDeleteDialog(article.id);
-                                        }} className="text-xs text-destructive focus:text-destructive">
-                                            <Trash2 className="mr-2 h-3.5 w-3.5"/> Delete
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    }
-                    onClick={() => onArticleClick(article.id)}
-                />
-            ))}
-        </>
+        <ArticlesCardList articles={filteredArticles} scroller={scroller} selectedIds={selectedArticles} actions={rowActions}/>
     );
 
     const bodyContent = showEmpty ? emptyContent : (
@@ -1141,15 +629,10 @@ export function ArticlesList({
                             label={t('shared', 'listFilter')}
                         >
                             <ListFilterPanel
-                                fields={ARTICLES_FILTER_FIELDS}
+                                fields={filterFields}
                                 values={filterValues}
                                 onChange={setFilterValues}
-                                facetedValues={{
-                                    authors: facetedValues.authors,
-                                    journal_title: facetedValues.journals,
-                                    publication_year: facetedValues.years,
-                                    keywords: facetedValues.keywords,
-                                }}
+                                facetedValues={facetedValues}
                             />
                         </FilterButtonWithPopover>
                         <ListDisplaySortPopover
@@ -1224,7 +707,11 @@ export function ArticlesList({
                 />
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40">
+            {pdfStatusFailed && (
+                <p role="alert" className="shrink-0 text-[13px] text-destructive">{t('articles', 'listPdfStatusFailed')}</p>
+            )}
+
+            <div ref={setScroller} className="flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40">
             {bodyContent}
 
             {/* Empty state after filters */}

@@ -7,11 +7,11 @@
  */
 import {toast} from 'sonner';
 
-import {ListRowCard, ResponsiveList} from '@/components/shared/list';
+import {ListRowCard, ResponsiveList, WindowSpacer} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
-import {useRecordWindow} from '@/hooks/screening/useRecordWindow';
+import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -132,7 +132,7 @@ export function ScreeningRecordTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        <Spacer height={rowWindow.before} as="tr" />
+        <WindowSpacer height={rowWindow.before} as="tr" />
         {mounted.map((index) => {
           const row = rows[index];
           const active = row.article_id === activeArticleId;
@@ -188,14 +188,14 @@ export function ScreeningRecordTable({
             </TableRow>
           );
         })}
-        <Spacer height={rowWindow.after} as="tr" />
+        <WindowSpacer height={rowWindow.after} as="tr" />
       </TableBody>
     </Table>
   );
 
   const cardContent = (
     <>
-      <Spacer height={rowWindow.before} as="div" />
+      <WindowSpacer height={rowWindow.before} as="div" />
       {mounted.map((index) => {
         const row = rows[index];
         return (
@@ -227,18 +227,11 @@ export function ScreeningRecordTable({
           </div>
         );
       })}
-      <Spacer height={rowWindow.after} as="div" />
+      <WindowSpacer height={rowWindow.after} as="div" />
     </>
   );
 
   return <ResponsiveList isNarrow={isNarrow} tableContent={tableContent} cardContent={cardContent} />;
-}
-
-/** The height of the unmounted rows above or below the window; a table spacer is a row with no cells. */
-function Spacer({height, as: Tag}: {height: number; as: 'tr' | 'div'}) {
-  if (height <= 0) return null;
-  // Inline height: a measured pixel value no utility class can enumerate.
-  return <Tag aria-hidden="true" style={{height}} />;
 }
 
 export function downloadCsv(csv: string, filename: string) {

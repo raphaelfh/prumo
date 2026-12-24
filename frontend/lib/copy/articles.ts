@@ -271,6 +271,7 @@ export const articles = {
     listFilterKeywordsNoMatches: 'No keywords match your search.',
     listHasPdf: 'Has PDF',
     listNoPdf: 'No PDF',
+    listPdfStatusFailed: 'PDF status could not be loaded',
     listSourcePubmed: 'PubMed',
     listDisplayOptions: 'Display options',
     listDisplayAndSort: 'Display & sort',
