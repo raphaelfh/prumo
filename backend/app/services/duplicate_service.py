@@ -53,7 +53,8 @@ class DuplicateService:
                 project_id=project_id, article_ids=list(resolved_ids)
             )
         }
-        names = await profile_names(self.db, {v.decided_by for v in resolved}) if resolved else {}
+        authors = {v.decided_by for v in resolved if v.decided_by}
+        names = await profile_names(self.db, authors) if authors else {}
 
         open_read = [
             DuplicatePair(
@@ -82,7 +83,7 @@ class DuplicateService:
                         "removed": sides[v.article_id],
                         "kept": sides[v.kept_article_id],
                         "verdict": v.verdict,
-                        "decided_by_name": names.get(v.decided_by),
+                        "decided_by_name": names.get(v.decided_by) if v.decided_by else None,
                         "created_at": v.created_at,
                     }
                 )

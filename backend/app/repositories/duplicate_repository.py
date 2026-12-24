@@ -120,7 +120,7 @@ class LatestVerdict:
     kept_article_id: UUID
     verdict: str
     basis: str
-    decided_by: UUID
+    decided_by: UUID | None  # None: a rule wrote it
     created_at: datetime
 
 
