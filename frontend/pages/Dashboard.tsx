@@ -257,7 +257,7 @@ export default function Dashboard() {
       <AddProjectDialog
         open={addDialogOpen}
         onOpenChange={setAddDialogOpen}
-        onProjectCreate={handleCreateProject}
+        onProjectCreate={({name}) => handleCreateProject({how: 'records', name}).then((creation) => creation !== 'failed')}
         isCreating={creating}
       />
     </>

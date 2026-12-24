@@ -18,6 +18,7 @@ import {
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProjectsList} from '@/hooks/useProjectsList';
 import {useCreateProject} from '@/hooks/useCreateProject';
+import {projectInitial} from '@/lib/projectName';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
 import {t} from '@/lib/copy';
 
@@ -44,7 +45,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
           >
             <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
               <span className="text-[10px] font-semibold text-primary leading-none">
-                {(projectName || 'P')[0].toUpperCase()}
+                {projectInitial(projectName)}
               </span>
             </div>
             <div className="min-w-0 flex-1 text-left">
@@ -107,7 +108,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
                   >
                     <div className="h-4 w-4 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15 mr-2">
                       <span className="text-[9px] font-semibold text-primary leading-none">
-                        {project.name[0].toUpperCase()}
+                        {projectInitial(project.name)}
                       </span>
                     </div>
                     <span className="truncate">{project.name}</span>
@@ -136,7 +137,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
       <AddProjectDialog
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
-        onProjectCreate={handleCreateProject}
+        onProjectCreate={({name}) => handleCreateProject({how: 'records', name}).then((creation) => creation !== 'failed')}
         isCreating={isCreating}
       />
     </div>
