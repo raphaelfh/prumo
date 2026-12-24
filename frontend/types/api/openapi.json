@@ -13570,7 +13570,8 @@
                   "diagnostic",
                   "prognostic",
                   "qualitative",
-                  "other"
+                  "other",
+                  "scoping"
                 ],
                 "type": "string"
               },
@@ -13721,7 +13722,8 @@
                   "diagnostic",
                   "prognostic",
                   "qualitative",
-                  "other"
+                  "other",
+                  "scoping"
                 ],
                 "type": "string"
               },
@@ -13844,7 +13846,8 @@
                   "diagnostic",
                   "prognostic",
                   "qualitative",
-                  "other"
+                  "other",
+                  "scoping"
                 ],
                 "type": "string"
               },
@@ -15114,7 +15117,8 @@
                   "diagnostic",
                   "prognostic",
                   "qualitative",
-                  "other"
+                  "other",
+                  "scoping"
                 ],
                 "type": "string"
               },

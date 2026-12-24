@@ -8370,7 +8370,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             /** Study Design */
@@ -8400,7 +8400,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             study_design?: components["schemas"]["StudyDesign"] | null;
@@ -8433,7 +8433,7 @@ export interface components {
             /** Review Title */
             review_title: string | null;
             /** Review Type */
-            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy: string | null;
             /** Study Design */
@@ -8984,7 +8984,7 @@ export interface components {
              */
             review_title: string;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /**
              * Search Strategy
              * @default

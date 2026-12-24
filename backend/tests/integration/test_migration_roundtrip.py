@@ -1325,6 +1325,47 @@ async def test_0056_makes_provenance_server_only(migration_session: AsyncSession
     ).scalar() is False, "authenticated must NOT be able to INSERT a forged provenance either"
 
 
+_0107_PROFILE = "01070000-0000-4000-8000-00000000000a"
+_0107_PROJECT = "01070000-0000-4000-8000-00000000000b"
+_0107_FIXTURE_STATEMENTS = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_0107_PROFILE}', 'scoping-0107@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_0107_PROFILE}', 'scoping-0107@integration-test.prumo.local', 'Scoping 0107')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active, review_type) VALUES "
+    f"('{_0107_PROJECT}', 'Scoping 0107 Project', '{_0107_PROFILE}', true, 'scoping')",
+)
+_REVIEW_TYPES = text("SELECT enum_range(NULL::public.review_type)::text[]")
+_0107_PROJECT_TYPE = text(
+    f"SELECT review_type::text FROM public.projects WHERE id = '{_0107_PROJECT}'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0107_review_type_scoping_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """``0107_review_type_scoping`` adds an enum value, which Postgres cannot drop:
+    the downgrade leaves the value and the rows using it, and the re-upgrade passes."""
+    at_head = (await migration_session.execute(_REVIEW_TYPES)).scalar_one()
+    assert at_head[-1] == "scoping"
+    for statement in _0107_FIXTURE_STATEMENTS:
+        await migration_session.execute(text(statement))
+    await migration_session.commit()
+
+    _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+    try:
+        assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+        assert (await migration_session.execute(_0107_PROJECT_TYPE)).scalar_one() == "scoping"
+    finally:
+        await migration_session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+
+    assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+    assert at_head.count("scoping") == 1
+
+
 @pytest.mark.asyncio
 async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     """Pin the head revision id. If a future migration is added without
@@ -1333,7 +1374,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0106_protocol_drafts"
+    expected_head = "0107_review_type_scoping"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
