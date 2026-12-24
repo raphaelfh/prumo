@@ -52,6 +52,7 @@ logger = get_logger(__name__)
 
 #: Right half of the per-project advisory key that serializes PubMed writes.
 PUBMED_IMPORT_LOCK = UUID("e2d0f3dc-4692-406e-bcaa-5df90c43fcf6")
+_SOURCE = "pubmed"
 LIVE_RUN_STATUSES = ("pending", "running")
 MAX_CONSECUTIVE_FAILED_BATCHES = 3
 #: Past the task's hard time limit (30 min): a run still live this long after
@@ -60,6 +61,9 @@ IMPORT_RUN_STALE_AFTER = timedelta(hours=1)
 
 
 def _is_stale(run: ArticleSyncRun, now: datetime) -> bool:
+    """Only a PubMed run: its task has a time limit, a file goes on when the user does."""
+    if run.source != _SOURCE:
+        return False
     return run.status in LIVE_RUN_STATUSES and run.created_at <= now - IMPORT_RUN_STALE_AFTER
 
 
@@ -130,7 +134,7 @@ class PubmedImportService:
         run = await self._runs.create_run(
             project_id=project_id,
             requested_by_user_id=requester_id,
-            source="pubmed",
+            source=_SOURCE,
             source_collection_key=None,
         )
         return run.id
@@ -178,7 +182,7 @@ class PubmedImportService:
                 "skipped": run.skipped,
                 "failed": run.failed,
                 "not_found": by_status.get("not_found", 0),
-                "fetch_failed": by_status.get("failed", 0),
+                "fetch_failed": by_status.get("failed", 0) if run.source == _SOURCE else 0,
                 "error_code": error_code,
                 "started_at": run.started_at,
                 "completed_at": run.completed_at,

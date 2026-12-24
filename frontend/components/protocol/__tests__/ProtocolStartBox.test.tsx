@@ -105,6 +105,15 @@ describe('the start box: asking for a draft', () => {
     expect(startTextOf('p1')).toHaveLength(60_001);
   });
 
+  it('over 4,000 characters, Fill it in myself opens the document and the notice offers the text', async () => {
+    mountDraft();
+    await typeIn('x'.repeat(4001));
+    await userEvent.click(fillButton());
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Review question')).toHaveValue('');
+    expect(startTextOf('p1')).toHaveLength(4001);
+  });
+
   it('gives both limits the same count', async () => {
     mountDraft();
     await typeIn(`${'x '.repeat(30_500)}`);
@@ -126,7 +135,7 @@ describe('the start box: asking for a draft', () => {
     await ready();
     expect(screen.getByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
     expect(await box()).not.toHaveAttribute('aria-invalid');
-    expect(fillButton()).toBeDisabled();
+    expect(fillButton()).toBeEnabled();
     await userEvent.click(draftButton());
     await screen.findByText(WAIT);
     expect(fake.posts[0].text).toHaveLength(4001);

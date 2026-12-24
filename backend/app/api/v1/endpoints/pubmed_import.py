@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from app.api.deps.security import require_project_scope
+from app.api.deps.security import ensure_project_reviewer, require_project_scope
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.pubmed_import import (
@@ -47,6 +47,7 @@ async def import_pubmed(
     db: DbSession,
     user_sub: UUID = Depends(require_project_scope),
 ) -> ApiResponse[PubmedImportResult]:
+    await ensure_project_reviewer(db, project_id, user_sub)
     trace_id = getattr(request.state, "trace_id", None)
     service = PubmedImportService(db)
     if body.dry_run:

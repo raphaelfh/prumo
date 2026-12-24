@@ -9,18 +9,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from httpx import Response
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.main import app
-from app.models.article_author import ArticleSyncEvent
+from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.repositories.article_repository import ArticleSyncRunRepository
+from app.schemas.article_import import RisArticleRecord, RisImportFile, RisImportRequest
 from app.schemas.prisma import PrismaCountsRead
 from app.services import study_service
+from app.services.article_ris_import_service import ArticleRisImportService
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_import_service import PubmedImportService
 from app.services.screening_config_service import ScreeningConfigService
@@ -34,7 +36,11 @@ from tests.integration.helpers.screening_fixtures import (
     move_article,
     set_reviewer_count,
 )
-from tests.integration.helpers.shared_fixtures import fixture_client, make_project
+from tests.integration.helpers.shared_fixtures import (
+    fixture_client,
+    make_project,
+    throwaway_project,
+)
 
 MANAGER = SEED.primary_profile
 FOUND = ["42908551", "42875467", "42706533"]
@@ -604,3 +610,39 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     assert counts.other_removed == 0
     assert counts.screened == 2
     assert counts.invariant_violations == []
+
+
+async def test_ris_events_change_no_figure(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    records = [
+        RisArticleRecord(title="A new record", ris_fields={}),
+        RisArticleRecord(title="Already from PubMed", pmid="42908551", ris_fields={}),
+        RisArticleRecord(title="", ris_fields={}),
+    ]
+    body = RisImportRequest(
+        records=records,
+        first_index=0,
+        file=RisImportFile(name="a.ris", sha256="a" * 64, total_records=3, import_id=uuid4()),
+    )
+    async with throwaway_project(session_factory) as pid:
+        async with session_factory() as s:
+            await _import(s, pid, ["42908551"])
+        async with session_factory() as s:
+            result = await ArticleRisImportService(s).import_batch(pid, MANAGER, body)
+        assert (result.created, result.skipped, len(result.failed)) == (1, 1, 1)
+
+        async with session_factory() as s:
+            counts = await prisma_counts(s, pid)
+            assert _identified(counts) == [
+                {"source": "pubmed", "count": 1},
+                {"source": "ris", "count": 1},
+            ]
+            assert (counts.duplicates_removed, counts.records_not_found) == (0, 0)
+            # the scope in this WHERE is not optional: the database is shared
+            await s.execute(
+                delete(ArticleSyncRun).where(
+                    ArticleSyncRun.project_id == pid, ArticleSyncRun.source == "ris"
+                )
+            )
+            assert await prisma_counts(s, pid) == counts  # its events went with it

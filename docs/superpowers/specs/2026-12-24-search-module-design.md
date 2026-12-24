@@ -1,0 +1,371 @@
+---
+status: approved
+last_reviewed: 2026-12-24
+owner: '@raphaelfh'
+---
+
+# Search module: from the question to traceable records
+
+> **Status:** Approved 2026-12-24 (owner), ceiling prod · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope
+
+## 1. Intent
+
+A researcher goes from a question to a sound search, runs it in prumo or on the database's own site, and has the
+records in the project with their origin traceable, in few steps. It works for a first review with no librarian
+and for a team that arrives with a finished strategy.
+
+**Reading taken of "extract the articles":** references with abstracts. Full texts stay in the existing full-text
+step, after screening.
+
+**Reverses** the ROADMAP non-goal "Direct database search and query builder". Open Access retrieval stays a non-goal.
+
+## 2. Approaches
+
+- **A. Assistant and copy.** prumo writes and translates the query; every search runs outside. Smallest, but nobody
+  sees that PubMed skipped a term, and counts are typed by hand.
+- **B. Strategy workspace (recommended).** Concept blocks checked on PubMed; PubMed and ClinicalTrials.gov run in
+  prumo; for licensed databases a translated query, steps and file import; every search is logged.
+- **C. One box.** The user types a question, AI searches open sources and ranks. Fast, but not reproducible, and the
+  published tests found that generative searching misses most studies (Clark 2025, PMC12527500: median 91%).
+
+All nine panel lenses chose B and asked for a smaller first version. An adversarial pass then changed: the count
+rules (§5), the "as run" question (§4.2), the PubMed check (§4.1), the registers (§4.2) and the slice order (§8).
+
+## 3. Goals, non-goals, anti-goals
+
+Goals: three ways in (build, paste, log); no silent loss of a term or a record; PRISMA identification per source;
+a search report that needs no retyping.
+
+Non-goals now: Europe PMC, OpenAlex and other aggregators; Ovid, CINAHL, PsycInfo and IEEE translations (they can be
+logged as "Other"); NBIB, BibTeX and EndNote XML; citation chasing; scheduled reruns; a PRESS workflow with a second
+reviewer; automatic split of a PubMed result above 9,999; any licensed API, stored database password or scraping.
+
+Anti-goals: the words "optimised", "validated" or "Cochrane compliant" in the UI; a translated heading shown as
+checked when prumo cannot check it; our draft printed as the query that was run; AI that writes the whole query.
+
+## 4. What the user sees
+
+One sidebar item **Search**, group Review, before Articles, with two views: **Strategy** and **Sources**. The empty
+state offers *Build a search*, *Paste a PubMed query* and *Log a search I already ran*. Prototype:
+<https://claude.ai/artifact/RRHsfHLmAr3zSjhLEGo1Pr> (private to the owner).
+
+### 4.1 Strategy
+
+- Concept blocks: OR inside, AND between. The protocol gives the concept NAMES (population, index model, ...) and its
+  keywords; its sentences are never turned into terms. With an empty protocol the user names the concepts.
+- A term is a MeSH heading (exact lookup), a title/abstract word, or nearby words (`[tiab:~0]`). Synonyms come from
+  MeSH entry terms, with no AI and no key.
+- Check: ONE whole-query PubMed call per edit, plus local rules for what PubMed does not report: fewer than 4 letters
+  before `*`, quotes, brackets and operators inside a term. A phrase PubMed would skip is labelled "Not in PubMed's
+  phrase index" with *Match nearby words* and *Remove*. Counts per term load progressively and are cached for the day.
+- Known articles (PMID or DOI), optional: first check that the article is in PubMed, then found or missed, and which
+  concept misses it. Without them the report says "not tested".
+- Limits are off; each one needs a one-line reason, printed in the report.
+- *Suggest terms* (AI, optional): candidate terms only, never ticked, each checked in PubMed or MeSH, accepted one by
+  one, with a generation snapshot. The user's own key (§9).
+
+### 4.2 Sources
+
+- **Runs here:** PubMed; ClinicalTrials.gov, with whole words only (it ignores `*` silently) and the concepts the user
+  picks. Above 9,999 PubMed records the run is refused with the way to split it.
+- **You run it:** Embase.com, Cochrane CENTRAL, Scopus, Web of Science, LILACS/BVS, WHO ICTRP, Other. A card has the
+  query with Copy, the steps, then date (today by default), the count the site showed, one or more files, and *Did you
+  change the query?* If yes, the user pastes the final text. "500 of 812 imported" until complete.
+- A database without headings (Scopus, Web of Science) gets the heading as words, or drops it when the word is there.
+- A search can be logged with "records not imported: reason" (ICTRP exports no format prumo reads).
+- The existing imports ask for database and date and join the same log.
+- *Run again* is a new run; only records not seen before become new articles. "Last searched 11 months ago" is shown.
+
+### 4.3 Report
+
+Per source: name, platform, kind, date, found, imported, exact text as run, what PubMed skipped, limits with reasons.
+Then known articles, peer review (none, or name and date), published filters or reused strategies, other methods
+(citation searching, contacts), AI use, and what was not searched. Copy as text and Markdown.
+
+### 4.4 States
+
+Loading (skeletons), empty (three ways in), not checked (PubMed unreachable, retry), importing, incomplete, failed
+(retry on the same row), read-only (viewers see everything, no write action), older strategy ("Run with an earlier
+strategy"). Phone: one column; uploads work, licensed exports are expected on a computer.
+
+## 5. Records, counts, contracts
+
+- `search_runs` (new) is one search in one source. It builds on the existing run and event tables; there is no second
+  ledger. `article_sync_runs.source` keeps its meaning, the import **channel** (`pubmed`, `ris`, `zotero`), and never
+  holds a database name.
+- **Sources** (CHECK list): `pubmed`, `embase`, `central`, `scopus`, `wos`, `lilacs` (kind `database`); `ictrp`,
+  `clinicaltrials` (kind `register`); `other` with a label, its kind picked by the user.
+- **Record ids.** Strong: PMID, NCT number, and the site's own number from the tag of §12. Weak: `zotero:<key>` and
+  `fp:<hash>` of title, year, first author, journal and pages; a second equal fingerprint in one file gets `#2`. The key
+  is (source, label when `other`, id). An id or fingerprint hit counts as the same record only when PMID or DOI agrees,
+  or the normalised title is equal and no PMID or DOI contradicts it.
+- **Seen before** = an article STILL in the project, found by that key in earlier events (withdrawn runs included), then
+  by PMID, DOI or URL as today. A record whose article was deleted is imported again.
+
+**Counting rule for "identified".** Every article has exactly one origin; any other distinct record is a match at import.
+
+```text
+ev(a)     = events of runs of this project whose article is in this project, with a found status
+            (inserted, updated, unchanged, duplicate_in_request, success, reactivated, skipped),
+            from channel pubmed or from a run linked to a search; live = the search is not withdrawn
+src(e)    = the search's source (with its label when `other`), else the channel
+rid(e)    = source_record_id, else the PMID in the payload of old PubMed events
+chan(a)   = lower(coalesce(a.ingestion_source, 'manual'))
+own(a)    = channel pubmed or zotero: the first live ev of a on that channel, by processed_at, id
+            channel ris: the event that created a (`inserted`), when its run is linked to a live search;
+            created before the log, or without a search: none, so a later match counts as its own record
+            when own would come from a withdrawn search: the first live ev of a on any channel
+origin(a) = (chan(a), none) when own(a) is empty, else (src(own), first live strong rid of a in src(own), or none)
+
+identified(s) = articles whose origin source is s
+              + distinct live strong (s, rid) that are no article's origin
+              + for each (s, article) whose live events in s are all weak: the largest number of distinct weak
+                ids one run holds for it, minus 1 when s is the article's origin source
+```
+
+So `identified_total` is never below the articles in the project and "duplicates removed" is never invented. Old projects
+keep their figures, pinned by tests, with one accepted correction: a PMID linked to two PubMed articles counts both.
+`reported_count` never enters. Groups without a search keep today's names and have no kind.
+A logged import of a file that an earlier run of the project brought in without a search (same hash) gives that run the
+same search, so naming the source later changes the group and not the total.
+
+- **Screening session:** until `handover`, a record that matches an existing article is not a new article, as today. Then
+  only "same record from the same source" is skipped and `dedup.check(db, project_id, article_ids)` runs on the rest. We
+  expose `identified_by_source(db, project_id)`; they expose `articles_with_activity(...)`.
+- **Protocol session:** we read `protocol_facts(db, project_id)`, which must be on `dev` before `builder` is planned; we
+  expose `preview_search(query, sources, limit)` (per source, never summed) and `current_strategy(project_id)`. We write
+  no protocol column.
+
+## 6. Modules
+
+Backend `app/services/search/`: `runs` (log and reads), `strategy` (one structured document per project, row version),
+`render/` (pure: document + database → query and warnings; one small module per database, golden tests), `sources/pubmed`,
+`sources/clinicaltrials`, `suggest` (AI). Frontend `components/search/`, component → hook → service → apiClient. The
+npm translator of Bond University is not used: we hold a structure, so there is nothing to parse.
+
+## 7. Security, privacy, terms
+
+- **Roles.** Members read. Reviewers and managers write, and only they call a route that spends the shared budget of
+  NCBI, NLM or ClinicalTrials.gov. Correcting or withdrawing a search: its creator or a manager, because it changes the
+  PRISMA figures.
+- **Tables** `search_runs`, `search_strategies` and the suggestion tables follow `external_selections` (migration 0098),
+  not `article_sync_runs`: RLS on in the same migration, one SELECT policy with
+  `public.is_project_member(project_id, (SELECT auth.uid()))`, no write policy; `REVOKE ALL` from `anon` and
+  `authenticated`, then `GRANT SELECT` to `authenticated`; the privilege manifest regenerated; revision id up to 32
+  characters; working downgrade; head pin and round trip moved.
+- **Ownership.** One new guard `search.runs.owned_search_run` (row in its project, 404 for missing and foreign alike,
+  `for_update` for writers), listed in `backend/AGENTS.md`. A batch joins its sync run only through
+  `ArticleSyncRunRepository.run_in_project` with the requester and the channel, which slice `ris` adds to its WHERE clause. Joining refuses a withdrawn search, a
+  search run in prumo and another source.
+- **What a client may say.** Request schemas forbid extra fields. `run_here`, `source_detail`, `strategy_snapshot`,
+  `created_by`, `withdrawn_*`, `corrections` and record ids are set by the server only.
+- **Queries stay private.** PubMed by POST. ClinicalTrials.gov and MeSH accept only GET, so the `httpx` and `httpcore`
+  loggers go to WARNING and errors of these calls log the exception type, never its text. Fixed hosts, no redirects. The
+  UI says which service receives the query.
+- **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
+  person, not per token, with `hit_shared`, inside the service, so `preview_search` is covered: 30 checks, 5 runs and 60
+  term counts a minute.
+- **Files.** The browser refuses above 25,000 records or 150 MB; the API bounds the bytes of a batch before parsing it.
+  One server function keeps a URL only when it is `http` or `https`. Text of a file is never sent to AI.
+- NCBI notice, MeSH and ClinicalTrials.gov credits visible. No email of a person is used: the contact address is the
+  existing `NCBI_EMAIL` setting (its production value was not checked); without it the run answers 503 and says so.
+
+## 8. Slices
+
+Each slice is its own PR to `dev`, safe alone in production. Two manifests, because two slices wait on something no
+agent can produce, and a manifest promotes only when all its slices have landed:
+
+- **This run:** `ris | runs | sources | builder | registers | suggest | report`
+- **Second run, when its input exists:** `translate` (each database waits for a person with access who runs the test
+  strings on the real site), `handover` (waits for the screening session's `dedup.check` on `dev`).
+
+Until `translate`, the licensed databases are already usable: their card takes the query the user writes or pastes, the
+date, the count and the files. Nothing shows a translation that was not tested.
+
+### 8.1 `ris`: a file is imported whole (no migration)
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| R1 | Fields come from the tags of §12: title from the first `TI`, else `T1`, else `ST` (never `T2`, `T3`); abstract from all `AB` lines, else all `N2` lines, blank line between; authors from `AU` and `A1` in order, no repeats; year, journal and DOI as listed; PubMed id only from the tag and under the condition §12 gives for that site | `risParser.test.ts`: one case per rule |
+| R2 | A line with no tag, trimmed, continues the value above (one space). After `KW`, `AU`, `A1`, `UR` it is a new value | wrapped title and abstract whole; two keywords on untagged lines stay two |
+| R3 | Read: one or two spaces before the dash, CR-only line ends, a leading byte-order mark. Text before the first `TY` and between `ER` and the next `TY` is outside a record: joined to nothing | cases for each, and the Ovid shape (record number before, journal and link lines after) |
+| R4 | One `KW` line is one keyword; only `;` splits it | "Diabetes Mellitus, Type 2" stays one keyword |
+| R5 | The placeholder title goes: a record with no title is refused and listed. Bounds: 100,000 characters for the abstract and for a raw value, 5,000 authors, 5,000 keywords, 200 tags; the other field bounds stay and a refusal names the field. A batch where every record is refused is a result, not an error | API test: 5,200-character abstract, 3,000 authors, 1,000 keywords stored whole; untitled refused; all-refused batch answers with its rows |
+| R6 | A file goes in batches of 500 records (fewer when the bytes say so), one after the other, 120 s each, with progress. The first batch opens ONE sync run (channel `ris`: file name, hash, total) and returns its id; later batches send it with the position of their first record. Each record writes one event with its position; a position already written in that run is skipped, so sending a batch again is safe | 2,500 records, the answer of batch 2 is lost after a partial commit, *Continue*: no second article, none missing, with records that have no PMID, DOI or URL |
+| R7 | The route's rate limit lets 25,000 records through (60 calls a minute); matching is one read per batch, not three per record | endpoint test; the batch service is asserted to run a fixed number of statements |
+| R8 | The result adds up over batches: created, already there, refused with file line and reason. A malformed tag line inside a record, and a file that is not UTF-8, are reported | dialog test |
+| R9 | A viewer cannot start a PubMed import (check included), a Zotero sync or a retry: 403. A non-member keeps today's answer; status reads stay open to members. The Zotero route raises `AuthorizationError` after the member check, because its catch-all turns an `HTTPException` into 500 | endpoint tests per route: manager, reviewer, viewer, non-member |
+| R10 | A Zotero collection is read page by page up to the limit (1,000 today). Every fetched key counts as seen, whatever its outcome; an error in the middle or a cut by the limit marks nothing as removed. The cut is stored on the run, returned by the status and shown | service tests: three pages with one failing item, 0 removed; page 2 fails, 0 removed; above the limit, the notice |
+| R11 | A link that is not `http` or `https` is not stored as a link (the raw tag stays) | `javascript:`, `data:`, `ftp:` |
+
+PRISMA does not read the new `ris` events in this slice: figures stay as they are (pinned by the existing tests).
+
+### 8.2 `runs`: every import knows its search (migration)
+
+`search_runs`: `id`, `project_id`, `created_by`, `source`, `source_label`, `kind`, `platform`, `searched_on`,
+`query_text`, `query_origin` (`run_here`, `as_copied`, `changed`, `pasted`, `not_recorded`), `limits_note`,
+`reported_count`, `source_detail` (jsonb: PubMed's reading and warnings, the register's data date), `strategy_snapshot`
+(jsonb), `not_imported_reason`, `corrections` (jsonb, append-only: when, who, field, old value), `withdrawn_at`,
+`withdrawn_by`, timestamps. Unique (`project_id`, `id`). CHECKs: source, kind, origin; a label only and always with
+`other`; text present for `changed`, `pasted` and `run_here`; the two withdrawn columns together.
+`search_runs` also keeps `found_ids` (jsonb, the ids a search run in prumo returned), so a retry or a resumed import uses the
+same list. `article_sync_runs` gains `search_run_id` (with `project_id`, a deferred foreign key to that pair), `file_name`,
+`file_sha256`. `article_sync_events` gains `source_record_id`. New indexes: sync runs (`project_id`, `search_run_id`),
+events (`article_id`) and (`project_id`, `source_record_id`), one per profile key. The migration copies the
+file name and hash that slice `ris` keeps in `failure_summary` into the new columns and removes them there; nothing else
+is backfilled.
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| U1 | PubMed, RIS and Zotero imports take an optional search: source, date, query, or the id of a search to join. PubMed by PMID defaults to `pubmed`, today. Without a search the import works as before and counts by today's formula; the dialogs offer "Several databases / not recorded". A Zotero retry keeps the search of the run it retries | integration test per path; the old request bodies still work with today's figures; retry test |
+| U2 | RIS events carry the record id; a repeat in the same file, across batches, is `duplicate_in_request` | 10 records, 3 present, 1 repeated, 1 invalid: exact events |
+| U3 | Record ids and matches follow §5 | two files with the same `ID` and different titles give two articles; two "Editorial" records in one file give two; two `other` sources do not collide |
+| U4 | Before the import the browser sends the file's hash: a file already in the project is announced with its date. Importing it anyway changes no article and no PRISMA figure | integration test with records that have no PMID, DOI or URL; import twice, `prisma` equal |
+| U5 | Identified follows the rule of §5 | all existing PRISMA fixtures equal, per source; one new case each: only a PubMed event on a RIS article; two articles with one record id; a Zotero re-sync under a database; one record by Zotero and then by RIS; an article moved to another project; a withdrawn search whose record another source holds; a deleted article; a RIS article with no search, then matched by a logged RIS file (2 identified, 1 duplicate); two rows of one CENTRAL file with one DOI (2 identified, 1 duplicate). In every case `identified_total` is at least the number of articles |
+| U6 | A record whose article was deleted comes back with *Run again* and is counted once. Regression, already true: PMIDs imported before the log create no second article | integration tests |
+| U7 | `identified_by_source(db, project_id)` returns source, label, kind, count, first and last search date, first and last import date. PRISMA and Methods read it, so neither loses its dates; the UI has a name for every source and shows the label of `other` | contract test; `prismaSource` test over the whole list; API types regenerated |
+| U8 | Tables and guard as in §7 | RLS test: a viewer reads, a non-member reads nothing, no role writes even if INSERT is granted again; 404 for a foreign search; forged fields refused |
+| U9 | Correct and withdraw lock the row first | two writers at once keep both history entries |
+
+The dialogs guess the source from the file by the signatures of §12 and show it as an editable choice; the date is today
+by default.
+
+### 8.3 `sources`: the Search section, PubMed from a pasted query, logging a search
+
+This slice ships the Sources view only: no Strategy view and no *Build a search* until `builder`.
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| S1 | "Search" in the sidebar, group Review, before Articles, shortcut F, in the URL and on the phone; empty state with *Paste a PubMed query* and *Log a search I already ran* | navigation tests; `/design-review` at 1280 and 390 |
+| S2 | The PubMed client searches by POST (count, ids, PubMed's reading, phrases not found); the gate as in §7 | client tests on recorded answers, 429 and timeout; Redis test: a slow request does not delay the next start |
+| S3 | Check a pasted query: count, PubMed's reading, skipped phrases, and local warnings (fewer than 4 letters before `*`, unbalanced quotes or brackets, an operator inside a phrase). An edit marks the result as outdated. Nothing is saved until *Run* | table test on the cases measured in the review (`hea*`, a stray quote, a phrase outside the index) |
+| S4 | Run: at most 9,999 records, else refused with how to split by date. The search stores the text, PubMed's reading, the count and the date; the existing import job brings the records in, and a retry uses the stored ids. Such a search cannot be corrected, only withdrawn | integration test with a stubbed client; 10,000 is refused and nothing is written; NCBI fails in the middle, retry, all records are in and the count is the same |
+| S5 | Log a search: source, date, count, the query as the user ran it (`pasted`) or "I did not keep it" (`not_recorded`), then files, or zero results, or "records not imported" with a reason. *As copied* and *I changed it* arrive with `translate`: there is no translation to copy yet | form tests; API: a logged search needs zero results or a reason, a search with files is created by its first batch |
+| S6 | Several files per search. Imported = records received minus refused, over the distinct files of that search; "500 of 812 imported" until equal, and a note when more arrived than the site showed | service test, with a deleted article and a repeated record |
+| S7 | Correct a logged search from a fixed list of fields (the old value is kept) and withdraw one (its articles stay) | API tests by role: creator, manager, another reviewer refused |
+| S8 | Every source has its label, kind, steps and export limit, with the page they come from. A limit or step with no page to cite is left out and the card says "Export limit not confirmed" | copy test over the whole list |
+| S9 | `preview_search(query, sources, limit)`, read-only, per source, never summed; it takes the person and checks the reviewer role itself | contract test; a viewer is refused |
+| S10 | Quotas and privacy as in §7 | quota test with two tokens of one person; a marker query never appears in stdlib or structured logs or spans, for all clients |
+| S11 | *Run again* and "Last searched N months ago" | service and component tests |
+| S12 | Notices, credits and "sent to PubMed" line | copy test |
+| S13 | The PubMed dialog moves out of the screening folder; replaced code is deleted | knip in both modes, copy-key gate |
+
+### 8.4 `builder`: from concepts to a checked PubMed query (migration)
+
+`search_strategies`: one row per project, `document` (jsonb, typed schema with a version), `row_version`, who and when.
+The document has a mode: `blocks`, or `text` for a pasted query, which is never turned into blocks (known articles then
+answer found or missed, with no concept). This slice adds the Strategy view and *Build a search*.
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| B1 | Concepts proposed from the population and index model elements, the others one click away and off; the protocol's keywords are a pool the user adds to a concept; no protocol text becomes a term on its own | service test with full, partial and empty protocol facts |
+| B2 | Terms: MeSH heading (with or without narrower headings), title/abstract word, nearby words | golden tests of the PubMed renderer, brackets around every group |
+| B3 | MeSH search and exact check on NLM's public service; synonyms from the entry terms | client tests on recorded answers; a made-up heading is refused |
+| B4 | One whole-query check per edit, 800 ms after the last change; counts per term load after it and are cached for the day | hook test: ten quick edits make one call |
+| B5 | A phrase outside PubMed's index is labelled so, with *Match nearby words* and *Remove* | component test |
+| B6 | Known articles: in PubMed or not, found or missed, and by which concept | service test: found, missed by one concept, not in PubMed, not tested |
+| B7 | Two people editing: the second save gets a conflict and sees the other version, no silent loss | API test on `row_version`; UI test |
+| B8 | Limits: publication dates, language, publication type, humans. Each needs a reason; both are printed in the query and in the report | API and renderer tests |
+| B9 | The run keeps a snapshot of the strategy; "Run with an earlier strategy" when it changed | service test |
+| B10 | Reused strategy or published filter: a note with its reference | round trip test |
+| B11 | `current_strategy(project_id)` for the protocol session: the query text and its version, for both modes | contract test |
+| B12 | Table and roles as in §7 | RLS test as U8; a viewer reads and cannot save |
+
+### 8.5 `registers`: ClinicalTrials.gov
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| G1 | Whole words only: a word with `*` is not sent, and the user is told and offered the full words | renderer test |
+| G2 | The user picks which concepts go; each word is checked alone and an unknown one is marked | service test on recorded answers |
+| G3 | One expression in `query.term`, `(a OR b) AND (c OR d)`; above 9,999 refused as in S4. The run stores the expression, the API version and the data date, and says that the register adds synonyms. A new worker job brings the studies in: official title (else brief), brief summary as abstract, first-posted year, study link, NCT number as record id; counted under registers | integration test with a stub; PRISMA shows registers apart from databases |
+| G4 | The screen says one register is not enough and points to WHO ICTRP | copy test |
+
+### 8.6 `suggest`: terms from the user's own AI key (migration)
+
+`search_suggestion_runs` (project, person, status, generation snapshot, candidates) and append-only decisions per
+candidate. A worker job with polling, as the protocol draft does.
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| A1 | `assert_ai_kickoff` (role, then key) without the deployment key, in the check and in the job: the person's or the project's key, as elsewhere in prumo. No key: the button explains and leads to the settings, and the rest of the page works | 403; 409 with no key; 409 when only the deployment key exists |
+| A2 | The model receives the concept names, the terms in place and the question from `build_review_question`, which obeys the project's "send to AI" switch, never the protocol field; the call is private in traces. It returns candidates per concept only; each is checked in MeSH or PubMed before it is shown | stubbed model: a made-up heading is dropped and counted |
+| A3 | Nothing is accepted by default; accepted and dismissed are recorded with the generation snapshot; the report says AI was used | service test; report test |
+| A4 | No product key, no real model call in tests | `ALLOW_MODEL_REQUESTS=False` |
+
+### 8.7 `report`: search report, PRISMA per source, Methods
+
+The report is the third view of the Search section.
+
+| Id | Requirement | Acceptance test |
+|---|---|---|
+| P1 | One read builds the report from the log. Per source, the identified count is the diagram's, from the same call. Found and imported are shown per search, labelled so, and not compared | test compares both |
+| P2 | Sections: sources with dates and counts, exact text as run, skipped phrases, limits with reasons, known articles or "not tested", peer review, filters, other methods, AI use, sources not searched | golden Markdown |
+| P3 | Peer review (none, or name and date) and other methods (citation searching, contacts) are edited on this screen and stored in the strategy document | API and UI tests |
+| P4 | Copy as text and Markdown | component test |
+| P5 | PRISMA diagram groups by name: databases (today's PubMed, RIS and Zotero groups included), registers, other. A project with no search looks as today | diagram test, old projects unchanged |
+| P6 | Methods, per source: the dates of its searches and, when some records have no search recorded, their number and import dates too | golden test with a source that has both |
+| P7 | ROADMAP (both mentions), `docs/reference` and an ADR (one search log on the sync tables, the counting rule, direct search is a goal) | docs gates |
+
+### 8.8 Second run: `translate`, `handover`
+
+`translate`: a pure renderer per database with golden strings, *Copy*, "I ran it as copied" or "I changed it" (then the
+final text is required); a card shows its translation only when the release list
+names the tester and the date. Headings are never claimed as checked; Scopus and Web of Science get words; Cochrane uses
+`NEXT` for a phrase with truncation; BVS says what it cannot express and asks for Portuguese and Spanish terms.
+`handover`: import stops skipping; only "same id from the same source" is not a new article; `dedup.check` runs on the
+new ids. Not started before that function is on `dev`.
+
+## 9. Decisions of the owner (2026-12-24)
+
+1. Approach B, in this order; "Search" in Review before Articles.
+2. References with abstracts now; full texts after screening.
+3. AI term suggestions on the user's own key only (read as in the rest of prumo: a person's or a project's key, never the
+   deployment's).
+4. Open: who has access to Embase, Scopus and Web of Science to run one test string on each and export one file. Blocks
+   only `translate`.
+
+## 10. States every screen must have
+
+| State | Strategy | Sources | Import from file |
+|---|---|---|---|
+| Loading | skeleton of blocks | skeleton of rows | progress "3,000 of 12,000" |
+| Empty | three ways in | "No search yet" and the ways in | drop area |
+| Error | "Could not load", retry; edits are kept | retry per row | which batch failed, "at least N are in", *Continue* |
+| Outside service down | "Not checked: PubMed did not answer", editing goes on | run refused, nothing written | not applicable |
+| Service not configured, queue down | not applicable | "Searching is not available now", nothing written | not applicable |
+| Too many results, too many calls | count shown, *Run* closed with the reason | how to split; "Try again in a minute" | above 25,000 records or 150 MB: split the export |
+| Working | "Checking"; result marked outdated after an edit | queued, importing 1,200 of 4,310, stalled | sending |
+| Partial | terms not checked are marked | "500 of 812 imported"; records PubMed did not return are listed | refused records and unread lines listed |
+| Seen before | "Run with an earlier strategy" | last searched N months ago | "This file was imported on 12 Dec" |
+| Withdrawn | not applicable | row kept, struck, with who and when | not applicable |
+| No permission | read-only, no write button, one line saying why | same | the button is disabled with the reason |
+| Not found, not a member | the section's existing not-found page | same | same |
+| Conflict | the other person's version, *Use theirs* or *Copy mine* | not applicable | not applicable |
+
+*Suggest terms*: no key, waiting, failed with retry, nothing to suggest, candidates. *Report*: loading, empty ("No search
+logged yet"), error, ready.
+
+## 11. Limits stated to the user
+
+9,999 records per PubMed or register search; 25,000 records and 150 MB per file; the quotas of §7; PubMed's phrase index
+is not the whole of PubMed; counts change every day, so the date is part of the result.
+
+## 12. What each site writes in RIS
+
+Read on 2026-12-24 in public samples and parser fixtures of open-source tools, because most sites do not publish their
+tags. Test files are written by hand in these layouts, with made-up content. A tester's export confirms or corrects them.
+
+| Site | Record id | PubMed id | Abstract, authors, title | Year, journal | Recognised by |
+|---|---|---|---|---|---|
+| Embase.com | `U2` | `C5` | `N2`, `A1`, `T1` | `Y1`, `JF`/`JO` | `UR` with embase.com |
+| Scopus | `eid=` inside `UR` | `C2`, digits only | `AB`, `AU`, `TI` | `PY`, `T2` | `UR` with scopus.com |
+| Web of Science | `AN` (`WOS:...`) | none | `AB` (wrapped, indented), `AU`, `TI` | `PY`, `T2` | `AN` starts `WOS:` |
+| EBSCO | `AN` with `DB` | none | `AB` (may repeat), `AU`, `T1` | `Y1`, `JF` | `DP` = EBSCOhost |
+| Ovid | `AN`, else `ID`, else `AN=` inside `L2` | none | `N2` or `AB`, `A1` or `AU`, `T1` or `TI` | `Y1`, `JF` | `DB` starts "Ovid", or `L2` with ovidsp |
+| LILACS/BVS | `ID` | `ID` when `DB` is MEDLINE | `N2` per language, `AU`, `T1` per language | `PY`, `JO` | `DP` with bvsalud.org |
+| ClinicalTrials.gov | `AN` (NCT) | none | `AB`, none, `TI` else `ST` | `Y1` | `SF` = ClinicalTrials.gov |
+| CENTRAL | not found | not found | not found | not found | no guess |
+
+Everywhere: DOI from `DO`, else a doi.org link in `L2` or `UR`, prefix removed, first one wins. Year is the first four
+digits of `PY`, else `Y1`, else `DA`. Journal is `T2`, else `JF`, `JO`, `JA`, `J2`. `M1` is not an issue number in Embase.
+`C2` and `C5` mean other things in ClinicalTrials.gov. No site was seen to write the search text in the file.

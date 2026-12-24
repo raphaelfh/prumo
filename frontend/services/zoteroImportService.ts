@@ -19,6 +19,11 @@ import type {
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 
+const RUN_ERROR_COPY = {
+  ZOTERO_PAGE_FAILED: 'zoteroPageFailed',
+  IMPORT_TIME_LIMIT: 'zoteroTimeLimit',
+} as const;
+
 /**
  * Main class for managing Zotero import
  */
@@ -147,6 +152,8 @@ export class ZoteroImportService {
     };
 
     const errors: ImportError[] = [];
+    let truncatedAt: number | undefined;
+    let errorCode: ZoteroSyncStatus['errorCode'];
 
     try {
         const started = await this.startSync(projectId, collectionKey, options);
@@ -157,6 +164,8 @@ export class ZoteroImportService {
         while (lastStatus === 'pending' || lastStatus === 'running') {
             const status = await this.getSyncStatus(syncRunId);
             lastStatus = status.status;
+            truncatedAt = status.truncatedAt ?? undefined;
+            errorCode = status.errorCode;
             stats.imported = status.counts.persisted;
             stats.updated = status.counts.updated;
             stats.skipped = status.counts.skipped;
@@ -178,6 +187,7 @@ export class ZoteroImportService {
                     ? t('extraction', 'zoteroProgressProcessingCount').replace('{{current}}', String(current)).replace('{{total}}', String(total))
                     : t('extraction', 'zoteroProgressProcessing'),
             stats,
+            truncatedAt,
         });
 
             if (lastStatus === 'pending' || lastStatus === 'running') {
@@ -199,8 +209,9 @@ export class ZoteroImportService {
                 phase: 'error',
                 current: stats.imported + stats.updated + stats.skipped + stats.errors,
                 total: lastTotal,
-                message: t('extraction', 'zoteroProgressError'),
+                message: t('extraction', errorCode ? RUN_ERROR_COPY[errorCode] : 'zoteroProgressError'),
                 stats,
+                truncatedAt,
             });
         }
 
@@ -209,6 +220,7 @@ export class ZoteroImportService {
         stats,
         errors,
         duration: Date.now() - startTime,
+        truncatedAt,
       };
 
     } catch (error: any) {
@@ -218,6 +230,7 @@ export class ZoteroImportService {
         total: 0,
           message: error.message || t('extraction', 'zoteroProgressError'),
         stats,
+        truncatedAt,
       });
 
       return {
@@ -233,6 +246,7 @@ export class ZoteroImportService {
           },
         ],
         duration: Date.now() - startTime,
+        truncatedAt,
       };
     } finally {
       this.abortController = null;

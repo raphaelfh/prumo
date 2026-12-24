@@ -344,6 +344,46 @@ def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
     session.commit.assert_awaited()  # task commits on the happy path
 
 
+def test_zotero_task_at_its_time_limit_fails_the_run() -> None:
+    from uuid import UUID
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from app.worker.tasks.import_tasks import import_zotero_collection_task
+
+    order: list[str] = []
+    session = _recording_session(order)
+    zotero = MagicMock()
+    zotero.import_collection = AsyncMock(side_effect=SoftTimeLimitExceeded())
+    service_cls, service = _fake_pubmed_service(order)
+    kwargs = {
+        "project_id": str(uuid4()),
+        "collection_key": "ABCD1234",
+        "user_id": str(uuid4()),
+        "sync_run_id": str(uuid4()),
+    }
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=zotero),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=service_cls),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        patch.object(import_zotero_collection_task, "retry") as retry,
+    ):
+        result = import_zotero_collection_task.apply(kwargs=kwargs).get(timeout=5)
+
+    assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
+    zotero.import_collection.assert_awaited_once()
+    retry.assert_not_called()
+    service.mark_failed.assert_awaited_once_with(
+        project_id=UUID(kwargs["project_id"]),
+        sync_run_id=UUID(kwargs["sync_run_id"]),
+        error_code="IMPORT_TIME_LIMIT",
+    )
+    assert order[-2:] == ["mark_failed", "commit"]
+
+
 # ----------------------------------------------------------------------
 # 4. import_tasks.import_pubmed_task
 # ----------------------------------------------------------------------

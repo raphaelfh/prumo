@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from "react";
+import {useRef, useState, type ReactNode} from "react";
 import {useAuth} from "@/contexts/AuthContext";
 import {Button} from "@/components/ui/button";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -42,7 +42,8 @@ export default function Dashboard() {
   const [status, setStatus] = useState<StatusFilter>('active');
   const [sortField, setSortField] = useState<SortField>('updated_at');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-  const {create: handleCreateProject, isCreating: creating} = useCreateProject(() => setAddDialogOpen(false));
+  const newProjectButton = useRef<HTMLButtonElement>(null);
+  const {create, isCreating} = useCreateProject(() => setAddDialogOpen(false));
 
   const {data: projects = [], isLoading, isError, refetch} = useProjectsQuery();
   const archive = useArchiveProject();
@@ -122,10 +123,10 @@ export default function Dashboard() {
           ariaLabel={t('pages', 'dashboardSortAria')}
         />
         <Button
+          ref={newProjectButton}
           variant="default"
           size="sm"
           onClick={() => setAddDialogOpen(true)}
-          disabled={creating}
           className="shrink-0 gap-1.5 font-medium shadow-xs transition-all motion-reduce:transition-none"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true"/>
@@ -137,44 +138,10 @@ export default function Dashboard() {
     </div>
   );
 
-  if (isLoading) {
-    return (
-      <>
-        {header}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="divide-y divide-border/30">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className={cn("flex items-center gap-3 py-3", GUTTER)}>
-                <Skeleton className="h-9 w-9 shrink-0 rounded-lg"/>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3.5 w-1/3 max-w-[180px]"/>
-                  <Skeleton className="h-3 w-1/2 max-w-[280px]"/>
-                </div>
-                <Skeleton className="hidden h-7 w-16 shrink-0 rounded md:block"/>
-                <Skeleton className="h-8 w-8 shrink-0 rounded-md"/>
-              </div>
-            ))}
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  if (isError) {
-    return (
-      <>
-        {header}
-        <div className={cn("min-h-0 flex-1 overflow-y-auto py-6", GUTTER)}>
-          <ErrorState message={t('pages', 'dashboardCouldNotLoadProjects')} onRetry={refetch}/>
-        </div>
-      </>
-    );
-  }
-
   // Three distinct empty states, not one (spec §5).
-  let body: ReactNode;
+  let list: ReactNode;
   if (projects.length === 0) {
-    body = (
+    list = (
       <div className={cn("flex flex-col items-center justify-center py-16 sm:py-20 lg:py-28", GUTTER)}>
         <div className="w-full max-w-sm text-center duration-500 animate-in fade-in slide-in-from-bottom-4 motion-reduce:animate-none">
           <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-border/50 bg-muted/30">
@@ -197,7 +164,7 @@ export default function Dashboard() {
       </div>
     );
   } else if (visible.length === 0 && term !== '') {
-    body = (
+    list = (
       <div className={cn("py-6", GUTTER)}>
         <EmptyListState
           icon={Search}
@@ -214,7 +181,7 @@ export default function Dashboard() {
     // NOT fall through to the archived-tab copy below — that told the user
     // "no archived projects" while looking at the Active tab, with their
     // project one tab away (final-review Finding 1).
-    body = (
+    list = (
       <div className={cn("py-6", GUTTER)}>
         <EmptyListState
           icon={BookOpen}
@@ -226,7 +193,7 @@ export default function Dashboard() {
       </div>
     );
   } else if (visible.length === 0) {
-    body = (
+    list = (
       <div className={cn("py-6", GUTTER)}>
         <EmptyListState
           icon={BookOpen}
@@ -236,7 +203,7 @@ export default function Dashboard() {
       </div>
     );
   } else {
-    body = (
+    list = (
       <div className="divide-y divide-border/30">
         {visible.map((project) => (
           <ProjectRow
@@ -250,15 +217,46 @@ export default function Dashboard() {
     );
   }
 
+  // One return for every state: the dialog, and what is typed in it, outlive a reload that fails.
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="divide-y divide-border/30">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className={cn("flex items-center gap-3 py-3", GUTTER)}>
+              <Skeleton className="h-9 w-9 shrink-0 rounded-lg"/>
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-1/3 max-w-[180px]"/>
+                <Skeleton className="h-3 w-1/2 max-w-[280px]"/>
+              </div>
+              <Skeleton className="hidden h-7 w-16 shrink-0 rounded md:block"/>
+              <Skeleton className="h-8 w-8 shrink-0 rounded-md"/>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  } else if (isError) {
+    body = (
+      <div className={cn("min-h-0 flex-1 overflow-y-auto py-6", GUTTER)}>
+        <ErrorState message={t('pages', 'dashboardCouldNotLoadProjects')} onRetry={refetch}/>
+      </div>
+    );
+  } else {
+    body = <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>;
+  }
+
   return (
     <>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+      {body}
       <AddProjectDialog
         open={addDialogOpen}
         onOpenChange={setAddDialogOpen}
-        onProjectCreate={handleCreateProject}
-        isCreating={creating}
+        onCreate={create}
+        isCreating={isCreating}
+        opener={newProjectButton}
       />
     </>
   );

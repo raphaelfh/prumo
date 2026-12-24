@@ -15,6 +15,7 @@ interface FilterCategoricalFieldProps {
     value: string[];
     onChange: (value: string[]) => void;
     counts?: Record<string, number>;
+    disabled?: boolean;
 }
 
 function triggerSummary(
@@ -43,6 +44,7 @@ export function FilterCategoricalField({
                                            value,
                                            onChange,
                                            counts,
+                                           disabled,
                                        }: FilterCategoricalFieldProps) {
     const [open, setOpen] = React.useState(false);
     const [query, setQuery] = React.useState('');
@@ -83,6 +85,7 @@ export function FilterCategoricalField({
                         type="button"
                         variant="outline"
                         size="sm"
+                        disabled={disabled}
                         id={`${id}-trigger`}
                         className={cn(
                             'w-full justify-between gap-1 font-normal',

@@ -8,10 +8,10 @@
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-vi.mock('@/integrations/supabase/client', () => ({supabase: {from: vi.fn()}}));
+vi.mock('@/integrations/supabase/client', () => ({supabase: {from: vi.fn(), rpc: vi.fn()}}));
 
 import {supabase} from '@/integrations/supabase/client';
-import {listProjectsForDashboard} from '@/services/projectsService';
+import {createProject, listProjectsForDashboard} from '@/services/projectsService';
 
 function readChain(payload: {data: unknown; error?: {message: string} | null}) {
   const c: Record<string, unknown> = {};
@@ -53,5 +53,27 @@ describe('projectsService.listProjectsForDashboard', () => {
     const result = await listProjectsForDashboard('u1');
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.message).toBe('permission denied');
+  });
+});
+
+describe('projectsService.createProject', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('creates with the name alone', async () => {
+    vi.mocked(supabase.rpc).mockResolvedValue({data: 'new-1', error: null} as never);
+
+    expect(await createProject('X')).toEqual({ok: true, data: {projectId: 'new-1'}});
+    const [fn, args] = vi.mocked(supabase.rpc).mock.calls[0];
+    expect(fn).toBe('create_project_with_member');
+    expect(Object.keys(args as object)).toEqual(['p_name']);
+    expect(args).toEqual({p_name: 'X'});
+  });
+
+  it('returns ok:false when the call fails, or answers without an id', async () => {
+    vi.mocked(supabase.rpc).mockResolvedValue({data: null, error: {message: 'rpc failed'}} as never);
+    expect(await createProject('X')).toMatchObject({ok: false, error: {message: 'rpc failed'}});
+
+    vi.mocked(supabase.rpc).mockResolvedValue({data: null, error: null} as never);
+    expect(await createProject('X')).toMatchObject({ok: false});
   });
 });

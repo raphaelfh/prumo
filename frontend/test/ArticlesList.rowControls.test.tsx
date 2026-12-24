@@ -38,6 +38,7 @@ vi.mock("@/hooks/useProjectMemberRole", () => ({
     useProjectMemberRole: () => ({role: "reviewer", isManager: false, loading: false}),
 }));
 
+import {ARTICLES_DATA_COLUMN_DEFS} from "@/lib/articlesListDisplay";
 import {fetchArticleIdsWithMainFile, fetchArticlePdfSignedUrl} from "@/services/articlesService";
 
 const article = (id: string, title: string): Article =>
@@ -84,5 +85,23 @@ describe("ArticlesList row controls", () => {
 
         expect(openSpy).toHaveBeenCalledWith("https://example.test/a1.pdf", "_blank");
         openSpy.mockRestore();
+    });
+});
+
+describe("ArticlesList column breakpoints", () => {
+    it("hides each column's header and cells from the same width", async () => {
+        const visible = ["pdf", "source", "authors", "journal", "year", "screening", "keywords", "doi", "abstract",
+            ...ARTICLES_DATA_COLUMN_DEFS.map((d) => d.id)];
+        localStorage.setItem("articles-list-visible-columns-v3", JSON.stringify(Object.fromEntries(visible.map((k) => [k, true]))));
+        renderList([article("a1", "First article")]);
+        await screen.findByRole("button", {name: "First article"});
+
+        const shownFrom = (cell: Element) => cell.className.match(/hidden (md|lg):table-cell/)?.[1] ?? "always";
+        const [header, row] = screen.getAllByRole("row");
+        const headers = [...header.children].map(shownFrom);
+        expect([...row.children].map(shownFrom)).toEqual(headers);
+        expect(headers).toContain("md");
+        expect(headers).toContain("lg");
+        localStorage.clear();
     });
 });

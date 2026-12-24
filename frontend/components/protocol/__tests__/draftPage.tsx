@@ -1,13 +1,15 @@
 /** The protocol body and its notices over the real hooks, the fake protocol server and the fake draft routes. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {useState} from 'react';
+import {StrictMode, useState, type ReactNode} from 'react';
 import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
 import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
 import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
+import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {serveDraft} from '@/test/helpers/protocolDraft';
@@ -19,6 +21,9 @@ function Body({initial}: {initial: ProtocolRead}) {
   const doc = useProtocolDocument('p1', initial);
   const location = useLocation();
   const navigation = useNavigationType();
+  // Of ProtocolPage, only the closing-tab guard is mirrored: every exit counts as staying on the page,
+  // so no move inside this harness asks about unsaved edits.
+  useLeaveGuard(useProtocolFact(doc, isDirty), () => true);
   // The Board slice's two views of one page: another `protocolTab`, the box mounted again.
   const [shown, setShown] = useState(true);
   const tab = new URLSearchParams(location.search).get('protocolTab') ?? 'document';
@@ -41,12 +46,20 @@ export function mountDraft({
   state = {},
   path = '/projects/p1?tab=protocol',
   prepare,
+  strict = false,
+  cachedState = false,
+  beside,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
   state?: Partial<ProtocolDraftState>;
   path?: string;
   prepare?: (fake: ReturnType<typeof serveDraft>) => void;
+  strict?: boolean;
+  /** The draft's state is already in the cache: the box mounts with it read. */
+  cachedState?: boolean;
+  /** What the shell shows beside the page. */
+  beside?: ReactNode;
 } = {}) {
   const page = createProtocolServer(values);
   server.use(...page.handlers);
@@ -55,14 +68,17 @@ export function mountDraft({
   const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), initial);
-  const view = render(
+  if (cachedState) queryClient.setQueryData(protocolKeys.draft('p1'), fake.state);
+  const tree = (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
+        {beside}
         <Body initial={initial} />
         <LeaveGuardDialog />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   const reread = () => queryClient.refetchQueries({queryKey: protocolKeys.draft('p1')});
   return {page, fake, queryClient, reread, ...view};
 }
