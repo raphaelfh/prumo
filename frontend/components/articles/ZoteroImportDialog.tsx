@@ -20,6 +20,7 @@ import {Label} from '@/components/ui/label';
 import {Progress} from '@/components/ui/progress';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Alert, AlertDescription} from '@/components/ui/alert';
+import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {
     AlertCircle,
     Check,
@@ -39,6 +40,7 @@ import {useBackgroundJobs} from '@/stores/useBackgroundJobs';
 import {useProject} from '@/contexts/ProjectContext';
 import {createZoteroImportJob} from '@/types/background-jobs';
 import type {ImportOptions} from '@/types/zotero';
+import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
@@ -83,6 +85,8 @@ export function ZoteroImportDialog({
     importTags: true,
     conflictResolution: 'update',
   });
+  const [draft, setDraft] = useState(() => emptySearchDraft());
+  const searchProblem = searchDraftProblem(draft);
 
     // Reset the wizard when the dialog opens or projectId changes (during
     // render, so the effect below never sets local state synchronously).
@@ -92,6 +96,7 @@ export function ZoteroImportDialog({
     if (open) {
       setCurrentStep('select-collection');
       setSelectedCollection(null);
+      setDraft(emptySearchDraft());
     }
   }
 
@@ -145,11 +150,14 @@ export function ZoteroImportDialog({
 
     setCurrentStep('importing');
 
+    // Taken now: a minimised dialog can be reopened, which resets the draft.
+    const search = toImportSearch(draft);
+
       // Start import with callback to update job
     const result = await startImport(
       projectId, 
       selectedCollection, 
-      importOptions,
+      search ? {...importOptions, search} : importOptions,
       job.id,
       (updatedProgress) => {
           // Update job with progress
@@ -163,10 +171,11 @@ export function ZoteroImportDialog({
     );
 
     // A failed run can still have changed articles: this is the only refresh
-    // of the article and screening lists.
+    // of the article and screening lists. Items skipped by a sync that names a
+    // search count under that search too.
     if (result) {
-      const {imported, updated, reactivated = 0, removedAtSource = 0} = result.stats;
-      if (imported + updated + reactivated + removedAtSource > 0) {
+      const {imported, updated, skipped, reactivated = 0, removedAtSource = 0} = result.stats;
+      if (imported + updated + reactivated + removedAtSource > 0 || (search && skipped > 0)) {
         onImportComplete?.();
       }
     }
@@ -320,6 +329,8 @@ export function ZoteroImportDialog({
                     {t('articles', 'zoteroStep2Desc')}
                 </AlertDescription>
               </Alert>
+
+              <ImportSearchFields value={draft} onChange={setDraft}/>
 
               <div className="space-y-4">
                 <div className="flex items-start space-x-3 p-4 rounded-lg border">
@@ -507,12 +518,17 @@ export function ZoteroImportDialog({
         </DialogBody>
 
         <DialogFooter className="sm:justify-between">
-          <div>
+          <div className="flex items-center gap-2">
             {currentStep === 'configure-options' && (
               <Button variant="outline" size="sm" onClick={handleBack} disabled={importing}>
                 <ChevronLeft className="mr-2 h-4 w-4" />
                   {t('articles', 'zoteroBack')}
               </Button>
+            )}
+            {currentStep === 'configure-options' && searchProblem && (
+              <p id="zotero-search-problem" className="text-[13px] text-muted-foreground">
+                {searchProblem}
+              </p>
             )}
           </div>
 
@@ -536,7 +552,12 @@ export function ZoteroImportDialog({
             )}
 
             {currentStep === 'configure-options' && (
-              <Button size="sm" onClick={handleStartImport} disabled={importing}>
+              <Button
+                size="sm"
+                onClick={handleStartImport}
+                disabled={importing || searchProblem !== null}
+                aria-describedby={searchProblem ? 'zotero-search-problem' : undefined}
+              >
                 {importing ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

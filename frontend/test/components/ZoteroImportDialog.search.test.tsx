@@ -1,0 +1,137 @@
+/** The options step of the Zotero dialog asks which search the collection came from. */
+import {render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn()}}));
+vi.mock('@/contexts/ProjectContext', () => ({useProject: () => ({project: null})}));
+
+import {ZoteroImportDialog} from '@/components/articles/ZoteroImportDialog';
+import {localToday} from '@/lib/search/sources';
+import {server} from '@/test/mocks/server';
+
+const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const noCounts = {
+  totalReceived: 3, persisted: 0, updated: 0, skipped: 0, failed: 0, removedAtSource: 0, reactivated: 0,
+};
+/** The body of the sync without a search. */
+const PLAIN_BODY = {
+  projectId: 'p1', collectionKey: 'c1', maxItems: 1000, includeAttachments: true, updateExisting: true,
+};
+
+/** Serves one collection and a sync that ends with `counts`; returns the sync bodies. */
+function serveZotero(counts: Partial<typeof noCounts> = {}) {
+  const sent: unknown[] = [];
+  server.use(
+    http.post('*/api/v1/zotero/list-collections', () =>
+      ok({collections: [{key: 'c1', data: {name: 'Trials'}, meta: {numItems: 3}}]}),
+    ),
+    http.post('*/api/v1/zotero/sync-collection', async ({request}) => {
+      sent.push(await request.json());
+      return ok({syncRunId: 'run-1'});
+    }),
+    http.post('*/api/v1/zotero/sync-status', () =>
+      ok({syncRunId: 'run-1', status: 'completed', counts: {...noCounts, ...counts}}),
+    ),
+  );
+  return sent;
+}
+
+function renderDialog(onImportComplete = vi.fn()) {
+  const dialog = (open: boolean) => (
+    <ZoteroImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>
+  );
+  const view = render(dialog(true));
+  return {setOpen: (open: boolean) => view.rerender(dialog(open)), onImportComplete};
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function toOptions(user: User) {
+  await user.click(await screen.findByText('Trials'));
+  await user.click(screen.getByRole('button', {name: /next/i}));
+}
+
+const sourceSelect = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+
+async function pickSource(user: User, name: string) {
+  await user.click(sourceSelect());
+  await user.click(await screen.findByRole('option', {name}));
+}
+
+const start = (user: User) => user.click(screen.getByRole('button', {name: /start import/i}));
+
+describe('ZoteroImportDialog search', () => {
+  it('the options step asks for the search and starts at not recorded', async () => {
+    serveZotero();
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    expect(sourceSelect()).toHaveTextContent('Several databases / not recorded');
+    expect(screen.queryByLabelText('Date of the search')).not.toBeInTheDocument();
+  });
+
+  it('a database is sent with the sync', async () => {
+    const sent = serveZotero();
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    await pickSource(user, 'Embase');
+    await start(user);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({...PLAIN_BODY, search: {source: 'embase', searched_on: localToday()}});
+  });
+
+  it("not recorded sends today's body", async () => {
+    const sent = serveZotero();
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    await start(user);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual(PLAIN_BODY);
+  });
+
+  it('an incomplete draft disables Start import and says why', async () => {
+    serveZotero();
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    await pickSource(user, 'Embase');
+    await user.clear(screen.getByLabelText('Date of the search'));
+    expect(screen.getByRole('button', {name: /start import/i})).toBeDisabled();
+    expect(screen.getByRole('button', {name: /start import/i})).toHaveAccessibleDescription(
+      'Pick the date of the search.',
+    );
+  });
+
+  it('closing and opening the dialog resets the draft', async () => {
+    serveZotero();
+    const user = userEvent.setup();
+    const {setOpen} = renderDialog();
+    await toOptions(user);
+    await pickSource(user, 'Embase');
+    setOpen(false);
+    setOpen(true);
+    await toOptions(user);
+    expect(sourceSelect()).toHaveTextContent('Several databases / not recorded');
+  });
+
+  it.each([
+    ['names a search', 'Embase', 1],
+    ['names none', null, 0],
+  ] as const)('a sync that only skipped items refreshes the counts when it names a search: %s', async (_name, source, calls) => {
+    serveZotero({skipped: 3});
+    const user = userEvent.setup();
+    const {onImportComplete} = renderDialog();
+    await toOptions(user);
+    if (source) await pickSource(user, source);
+    await start(user);
+    expect(await screen.findByText('Import finished')).toBeInTheDocument();
+    await waitFor(() => expect(onImportComplete).toHaveBeenCalledTimes(calls));
+  });
+});

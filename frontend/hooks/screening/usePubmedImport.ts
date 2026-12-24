@@ -10,6 +10,7 @@ import {useEffect} from 'react';
 
 import {ApiError} from '@/integrations/api/client';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import type {ImportSearch} from '@/lib/search/sources';
 import {
   dryRunPubmedImport,
   fetchImportRun,
@@ -38,9 +39,9 @@ export function usePubmedDryRun(projectId: string) {
  */
 export function useStartPubmedImport(projectId: string) {
   const track = usePubmedImportRuns((state) => state.track);
-  return useMutation<PubmedImportStarted, Error, string[]>({
-    mutationFn: async (pmids) => {
-      const result = await startPubmedImport(projectId, pmids);
+  return useMutation<PubmedImportStarted, Error, {pmids: string[]; search: ImportSearch | null}>({
+    mutationFn: async ({pmids, search}) => {
+      const result = await startPubmedImport(projectId, pmids, search);
       if (!result.ok) throw result.error;
       return result.data;
     },
