@@ -3,7 +3,7 @@
  * (Task 7) does not exist yet: `Harness` stands in for it, mounting what the page will mount.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {Profiler, type ReactNode} from 'react';
@@ -610,6 +610,22 @@ describe('the planned use of AI', () => {
     });
     expect(await methods().findByLabelText(LABEL)).toHaveValue('Screening');
     expect(editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), (probe.doc as ProtocolDocumentApi).ledger.read)).toEqual({});
+  });
+});
+
+describe('a starting text', () => {
+  it('two databases: Other sources opens from "More details" with its text, focused on the first blank', async () => {
+    mount();
+    const searches = within(region('Searches'));
+    expect(searches.queryByLabelText('Other sources')).toBeNull();
+    await userEvent.click(searches.getByRole('button', {name: 'Insert a starting text: Databases'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: /^Shortcut: two databases/}));
+
+    const other = (await searches.findByLabelText('Other sources')) as HTMLTextAreaElement;
+    await waitFor(() => expect(other).toHaveFocus());
+    expect(other.value).toContain('only two bibliographic databases will be searched');
+    expect(other.value.slice(other.selectionStart, other.selectionEnd)).toBe('[name the two]');
+    expect(searches.getByRole('button', {name: 'More details (1 filled)'})).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

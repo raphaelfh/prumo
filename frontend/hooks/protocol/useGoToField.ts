@@ -11,28 +11,35 @@ export const REVEAL_FIELD = 'protocol:reveal-field';
 /** A closed section needs a render before its field exists; a few frames are plenty. */
 const FRAMES_TO_WAIT = 5;
 
-function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number): void {
+/** Where to put the cursor, or what to select, in a field arrived at. */
+type Selection = [start: number, end: number];
+
+function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, select?: Selection): void {
   const field = document.getElementById(fieldId(key));
   if (!field) {
-    if (framesLeft > 0) requestAnimationFrame(() => arrive(key, onBoard, framesLeft - 1));
-  } else if (onBoard) {
+    if (framesLeft > 0) requestAnimationFrame(() => arrive(key, onBoard, framesLeft - 1, select));
+    return;
+  }
+  if (onBoard) {
     // The board's pane scrolls both ways: the browser's own focus brings the field in.
     field.focus();
   } else {
     scrollIntoPane(field, 'center');
     field.focus({preventScroll: true});
   }
+  if (select && field instanceof HTMLTextAreaElement) field.setSelectionRange(...select);
 }
 
 /**
  * Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More
  * details" opens it first. A field the board does not draw opens the document, which is handed the
- * field through the history entry (`ProtocolBody` takes it from there).
+ * field through the history entry (`ProtocolBody` takes it from there). `select` is applied after the
+ * focus.
  */
-export function useGoToField(): (key: ProtocolFieldKey) => void {
+export function useGoToField(): (key: ProtocolFieldKey, select?: Selection) => void {
   const location = useLocation();
   const navigate = useNavigate();
-  return (key) => {
+  return (key, select) => {
     const params = new URLSearchParams(location.search);
     const onBoard = isBoard(params);
     if (!document.getElementById(fieldId(key))) {
@@ -45,7 +52,7 @@ export function useGoToField(): (key: ProtocolFieldKey) => void {
       }
       window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
     }
-    arrive(key, onBoard, FRAMES_TO_WAIT);
+    arrive(key, onBoard, FRAMES_TO_WAIT, select);
   };
 }
 
