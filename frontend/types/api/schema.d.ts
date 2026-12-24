@@ -11156,6 +11156,8 @@ export interface components {
             /** Completedat */
             completedAt?: string | null;
             counts: components["schemas"]["SyncCountsResponse"];
+            /** Errorcode */
+            errorCode?: ("ZOTERO_PAGE_FAILED" | "IMPORT_TIME_LIMIT") | null;
             /**
              * Startedat
              * Format: date-time
@@ -11167,6 +11169,8 @@ export interface components {
             syncRunId: string;
             /** Traceid */
             traceId: string;
+            /** Truncatedat */
+            truncatedAt?: number | null;
         };
         /**
          * TakeOverDraftLockResponse

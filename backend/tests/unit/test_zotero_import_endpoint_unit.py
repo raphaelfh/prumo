@@ -8,6 +8,7 @@ the role predicates and the Celery tasks are faked;
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -108,3 +109,41 @@ async def test_a_reviewer_reaches_the_task(
     assert response.status_code == 202
     harness.is_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
     harness.tasks[task].delay.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("summary", "truncated_at", "error_code"),
+    [
+        ({"truncated_at": 1000}, 1000, None),
+        ({"error_code": "ZOTERO_PAGE_FAILED"}, None, "ZOTERO_PAGE_FAILED"),
+        ({"error_code": "NCBI_UNAVAILABLE"}, None, None),
+        (None, None, None),
+    ],
+    ids=["cut", "page", "foreign-code", "none"],
+)
+async def test_sync_status_returns_the_cut_and_the_error(
+    harness: _Harness,
+    summary: dict[str, Any] | None,
+    truncated_at: int | None,
+    error_code: str | None,
+) -> None:
+    harness.service.get_sync_status.return_value = SimpleNamespace(
+        id=SOURCE_RUN,
+        project_id=PROJECT,
+        status="completed",
+        total_received=1,
+        persisted=1,
+        updated=0,
+        skipped=0,
+        failed=0,
+        removed_at_source=0,
+        reactivated=0,
+        started_at=datetime.now(UTC),
+        completed_at=None,
+        failure_summary=summary,
+    )
+
+    response = await harness.call(ep.ZoteroAction.SYNC_STATUS, {"syncRunId": str(SOURCE_RUN)})
+
+    data = response.data
+    assert (data.truncated_at, data.error_code) == (truncated_at, error_code)

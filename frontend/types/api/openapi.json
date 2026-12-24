@@ -19990,6 +19990,21 @@
           "counts": {
             "$ref": "#/components/schemas/SyncCountsResponse"
           },
+          "errorCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ZOTERO_PAGE_FAILED",
+                  "IMPORT_TIME_LIMIT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
           "startedAt": {
             "format": "date-time",
             "title": "Startedat",
@@ -20006,6 +20021,17 @@
           "traceId": {
             "title": "Traceid",
             "type": "string"
+          },
+          "truncatedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Truncatedat"
           }
         },
         "required": [

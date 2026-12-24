@@ -9,6 +9,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# Why a sync run stopped short of the whole collection.
+ZoteroSyncErrorCode = Literal["ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT"]
+
 # =================== REQUEST SCHEMAS ===================
 
 
@@ -264,6 +267,8 @@ class SyncStatusResponse(BaseModel):
     started_at: datetime = Field(alias="startedAt")
     completed_at: datetime | None = Field(default=None, alias="completedAt")
     trace_id: str = Field(alias="traceId")
+    truncated_at: int | None = Field(default=None, alias="truncatedAt")
+    error_code: ZoteroSyncErrorCode | None = Field(default=None, alias="errorCode")
 
     model_config = ConfigDict(populate_by_name=True)
 

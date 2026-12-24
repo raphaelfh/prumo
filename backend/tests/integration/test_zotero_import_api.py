@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -78,3 +80,40 @@ async def test_sync_item_result_returns_items(client: AsyncClient) -> None:
     data = response.json()
     assert data["ok"] is True
     assert data["data"]["total"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("summary", "truncated_at"), [({"truncated_at": 1000}, 1000), (None, None)]
+)
+async def test_sync_status_returns_the_cut_and_the_error(
+    client: AsyncClient, summary: dict[str, int] | None, truncated_at: int | None
+) -> None:
+    run = SimpleNamespace(
+        id=uuid4(),
+        project_id=uuid4(),
+        status="completed",
+        total_received=1,
+        persisted=1,
+        updated=0,
+        skipped=0,
+        failed=0,
+        removed_at_source=0,
+        reactivated=0,
+        started_at=datetime.now(UTC),
+        completed_at=None,
+        failure_summary=summary,
+    )
+    with (
+        patch("app.api.v1.endpoints.zotero_import.ZoteroImportService") as service_cls,
+        patch(
+            "app.api.v1.endpoints.zotero_import.is_project_member",
+            AsyncMock(return_value=True),
+        ),
+    ):
+        service_cls.return_value.get_sync_status = AsyncMock(return_value=run)
+        response = await client.post("/api/v1/zotero/sync-status", json={"syncRunId": str(run.id)})
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert (data["truncatedAt"], data["errorCode"]) == (truncated_at, None)

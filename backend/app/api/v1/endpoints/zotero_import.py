@@ -10,7 +10,7 @@ Endpoints for the Zotero integration:
 """
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
@@ -46,6 +46,7 @@ from app.schemas.zotero import (
     SyncStatusResponse,
     TestConnectionResponse,
     ZoteroActionData,
+    ZoteroSyncErrorCode,
 )
 from app.services.zotero_import_service import ZoteroImportService
 from app.services.zotero_service import ZoteroService
@@ -231,6 +232,8 @@ async def zotero_action(
                 if not run:
                     raise NotFoundError(resource="sync_run", resource_id=status_req.sync_run_id)
                 await _assert_project_member(db, run.project_id, user.sub)
+                summary = run.failure_summary or {}
+                error_code = summary.get("error_code")
                 result = SyncStatusResponse(
                     syncRunId=str(run.id),
                     status=run.status,
@@ -246,6 +249,8 @@ async def zotero_action(
                     startedAt=run.started_at,
                     completedAt=run.completed_at,
                     traceId=trace_id or "",
+                    truncatedAt=summary.get("truncated_at"),
+                    errorCode=error_code if error_code in get_args(ZoteroSyncErrorCode) else None,
                 )
 
             case ZoteroAction.SYNC_RETRY_FAILED:

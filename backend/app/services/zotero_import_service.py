@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import time
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import NAMESPACE_DNS, UUID, uuid5
@@ -24,9 +25,24 @@ from app.repositories.article_repository import (
     ArticleSyncEventRepository,
     ArticleSyncRunRepository,
 )
+from app.schemas.zotero import ZoteroSyncErrorCode
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_source_normalization import normalize_zotero_item
-from app.services.zotero_service import ZoteroService, is_article_item
+from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
+
+# Below the task's soft time limit, which a blocking call or a broad ``except``
+# can swallow.
+IMPORT_TIME_BUDGET_S = 2_700
+
+
+@dataclass(slots=True)
+class CollectionFetch:
+    """What reading a collection page by page gave."""
+
+    items: list[dict[str, Any]]  # one per key, in page order, at most max_items
+    truncated: bool  # the limit cut the collection
+    failed: bool  # a page could not be read; items holds the pages before it
+    changed: bool  # total_results differed between two pages
 
 
 @dataclass
@@ -124,6 +140,7 @@ class ZoteroImportService(LoggerMixin):
         Returns:
             ZoteroImportResult with statistics.
         """
+        started = time.monotonic()
         self.logger.info(
             "zotero_import_start",
             trace_id=self.trace_id,
@@ -141,20 +158,10 @@ class ZoteroImportService(LoggerMixin):
         await self.db.commit()
         await self.db.refresh(run)
 
-        # When the fetch is truncated (Zotero pages at 100 items regardless of
-        # ``max_items``), the returned page is NOT the full collection — so it
-        # must not drive the destructive removal reconciliation below, which
-        # marks any previously-imported article absent from the fetched page as
-        # ``removed_at_source``. On a truncated fetch that would falsely tombstone
-        # every article that fell off the page window.
-        fetch_truncated = False
+        fetched: CollectionFetch | None = None
         if predefined_items is None:
-            items_result = await self._zotero.fetch_items(
-                collection_key=collection_key,
-                limit=max_items,
-            )
-            items = items_result.get("items", [])
-            fetch_truncated = bool(items_result.get("has_more"))
+            fetched = await self._fetch_collection(collection_key, max_items)
+            items = fetched.items
         else:
             # Replayed payloads never pass through the adapter, which is where
             # notes and attachments are otherwise dropped.
@@ -180,9 +187,15 @@ class ZoteroImportService(LoggerMixin):
         removed_at_source = 0
         reactivated = 0
         results: list[ZoteroImportItemResult] = []
-        seen_keys: set[str] = set()
+        # Every fetched key, whether or not its item imports: a failed item is
+        # still in Zotero.
+        seen_keys = {str(item.get("key")) for item in items}
+        out_of_time = False
 
         for item in items:
+            if time.monotonic() - started > IMPORT_TIME_BUDGET_S:
+                out_of_time = True
+                break
             try:
                 result = await self._process_item(
                     item=item,
@@ -205,8 +218,6 @@ class ZoteroImportService(LoggerMixin):
                     skipped += 1
                 else:
                     failed += 1
-                if result.zotero_key:
-                    seen_keys.add(result.zotero_key)
             except Exception as exc:
                 failed += 1
                 results.append(
@@ -245,10 +256,9 @@ class ZoteroImportService(LoggerMixin):
             await self.db.commit()
             await self.db.refresh(run)
 
-        # Only reconcile removals from a complete fetch. A truncated page would
-        # mark real, still-present articles as removed_at_source (see the
-        # fetch_truncated note above).
-        if predefined_items is None and not fetch_truncated:
+        # Removal marks every stored article absent from the read, so it needs
+        # the whole collection, unedited while it was read.
+        if fetched and not (fetched.truncated or fetched.failed or fetched.changed or out_of_time):
             removed_at_source = await self._mark_removed_items(
                 project_id=project_id,
                 collection_key=collection_key,
@@ -277,7 +287,24 @@ class ZoteroImportService(LoggerMixin):
             "removed_at_source": removed_at_source,
             "reactivated": reactivated,
         }
-        await self._sync_runs.update_counts(run, counts, "completed" if failed == 0 else "failed")
+        error_code: ZoteroSyncErrorCode | None = None
+        if out_of_time:
+            error_code = "IMPORT_TIME_LIMIT"
+        elif fetched and fetched.failed:
+            error_code = "ZOTERO_PAGE_FAILED"
+
+        failure_summary: dict[str, Any] | None = None
+        if error_code:
+            failure_summary = {"error_code": error_code}
+        elif fetched and fetched.truncated:
+            failure_summary = {"truncated_at": len(items)}
+
+        await self._sync_runs.update_counts(
+            run,
+            counts,
+            "failed" if failed or error_code else "completed",
+            failure_summary=failure_summary,
+        )
         await self.db.commit()
         await self.db.refresh(run)
 
@@ -291,6 +318,45 @@ class ZoteroImportService(LoggerMixin):
             reactivated=reactivated,
             results=results,
             sync_run_id=str(run.id),
+        )
+
+    async def _fetch_collection(self, collection_key: str, max_items: int) -> CollectionFetch:
+        """Read the collection's pages until it ends or ``max_items`` are held."""
+        items: dict[str, dict[str, Any]] = {}
+        start = 0
+        total: int | None = None
+        has_more = True
+        failed = False
+        changed = False
+        while has_more and len(items) < max_items:
+            try:
+                page = await self._zotero.fetch_items(
+                    collection_key=collection_key, limit=ZOTERO_PAGE_SIZE, start=start
+                )
+            except Exception as exc:
+                self.logger.error(
+                    "zotero_page_fetch_failed",
+                    trace_id=self.trace_id,
+                    collection_key=collection_key,
+                    start=start,
+                    error=str(exc),
+                )
+                failed = True
+                break
+            if start and page.get("total_results") != total:
+                changed = True
+            total = page.get("total_results")
+            for item in page.get("items", []):
+                items.setdefault(str(item.get("key")), item)
+            has_more = bool(page.get("has_more"))
+            # Zotero counts raw entries, notes included, not the items returned.
+            start += ZOTERO_PAGE_SIZE
+
+        return CollectionFetch(
+            items=list(items.values())[:max_items],
+            truncated=len(items) > max_items or (not failed and has_more),
+            failed=failed,
+            changed=changed,
         )
 
     async def retry_failed_items(
@@ -441,16 +507,22 @@ class ZoteroImportService(LoggerMixin):
             if not attachment_key:
                 return False
 
+            # Re-sync idempotency: the key is no longer the filename, so ask the rows that
+            # recorded it (legacy rows keyed by filename carry the same original_filename).
+            stored_names = {
+                f.original_filename
+                for f in await self._article_files.list_for_article_ordered(article_id)
+            }
+            # Asked before the download too, so a restarted import reaches the rest.
+            known_name = attachment.get("data", {}).get("filename")
+            if known_name and known_name in stored_names:
+                return False
+
             download_result = await self._zotero.download_attachment(attachment_key)
             pdf_bytes = base64.b64decode(download_result["base64"])
 
             filename = download_result.get("filename")
-            # Re-sync idempotency: the key is no longer the filename, so ask the rows that
-            # recorded it (legacy rows keyed by filename carry the same original_filename).
-            if any(
-                f.original_filename == filename
-                for f in await self._article_files.list_for_article_ordered(article_id)
-            ):
+            if filename in stored_names:
                 return False
             storage_key = build_article_object_key(project_id, article_id, filename)
             await self.storage.upload(
