@@ -795,7 +795,8 @@ export interface paths {
         put?: never;
         /**
          * Import Ris Articles
-         * @description Create the new records; skip those already in the project; list the rows that failed.
+         * @description Import one batch of a file: create the new records, skip those already in the project,
+         *     list the rows that failed. A batch is safe to send again.
          */
         post: operations["import_ris_articles_api_v1_projects__project_id__articles_import_ris_post"];
         delete?: never;
@@ -6937,9 +6938,9 @@ export interface components {
          * ImportRunRead
          * @description One import run's status and counts.
          *
-         *     ``failed`` is the stored total of ``not_found`` plus ``fetch_failed``
-         *     (NCBI unavailable or an unparseable record); ``unchanged`` matched an
-         *     article and filled nothing.
+         *     For a PubMed run ``failed`` is the stored total of ``not_found`` plus
+         *     ``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0
+         *     for the other sources. ``unchanged`` matched an article and filled nothing.
          */
         ImportRunRead: {
             /** Completed At */
@@ -6960,7 +6961,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "pubmed" | "zotero";
+            source: "pubmed" | "zotero" | "ris";
             /**
              * Started At
              * Format: date-time
@@ -10035,7 +10036,7 @@ export interface components {
             fields: string[];
             /**
              * Index
-             * @description Zero-based position of the record in the request.
+             * @description Zero-based position of the record in the file.
              */
             index: number;
             /**
@@ -10050,16 +10051,48 @@ export interface components {
             title: string;
         };
         /**
+         * RisImportFile
+         * @description The file a run imports, sent with its first batch.
+         */
+        RisImportFile: {
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Made by the browser at each press of Import; Continue sends the same one.
+             */
+            import_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Sha256
+             * @description Hash of the file's bytes.
+             */
+            sha256: string;
+            /**
+             * Total Records
+             * @description The records the client will send.
+             */
+            total_records: number;
+        };
+        /**
          * RisImportRequest
-         * @description The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.
+         * @description One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.
          */
         RisImportRequest: {
+            file?: components["schemas"]["RisImportFile"] | null;
+            /**
+             * First Index
+             * @description Position in the file of records[0].
+             */
+            first_index: number;
             /** Records */
             records: components["schemas"]["RisArticleRecord"][];
+            /** Sync Run Id */
+            sync_run_id?: string | null;
         };
         /**
          * RisImportResult
-         * @description What an RIS import did: ``skipped`` records already match an article of the project.
+         * @description What became of the records of this request: ``skipped`` ones match an article of the project.
          */
         RisImportResult: {
             /** Created */
@@ -10068,6 +10101,11 @@ export interface components {
             failed: components["schemas"]["RisImportFailure"][];
             /** Skipped */
             skipped: number;
+            /**
+             * Sync Run Id
+             * Format: uuid
+             */
+            sync_run_id: string;
         };
         /** RunDetailResponse */
         RunDetailResponse: {
@@ -11400,6 +11438,8 @@ export interface components {
             /** Completedat */
             completedAt?: string | null;
             counts: components["schemas"]["SyncCountsResponse"];
+            /** Errorcode */
+            errorCode?: ("ZOTERO_PAGE_FAILED" | "IMPORT_TIME_LIMIT") | null;
             /**
              * Startedat
              * Format: date-time
@@ -11411,6 +11451,8 @@ export interface components {
             syncRunId: string;
             /** Traceid */
             traceId: string;
+            /** Truncatedat */
+            truncatedAt?: number | null;
         };
         /**
          * TakeOverDraftLockResponse
@@ -13974,14 +14016,21 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a member of the project, or no such project */
+            /** @description Not a member of the project, or no such project, or no such RIS run of the caller in it */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed` */
+            /** @description A request body over 16,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field */
             422: {
                 headers: {
                     [name: string]: unknown;

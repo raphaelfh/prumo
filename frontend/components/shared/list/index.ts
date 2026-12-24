@@ -17,6 +17,7 @@ export {ListCount} from './ListCount';
 export {EmptyListState} from './EmptyListState';
 export {ListRowCard, } from './ListRowCard';
 export {ResponsiveList, } from './ResponsiveList';
+export {WindowSpacer} from './WindowSpacer';
 export {buildActiveFiltersList} from './activeFilters';
 ;
 export {ActiveFilterChips, } from './ActiveFilterChips';

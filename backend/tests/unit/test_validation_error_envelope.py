@@ -9,6 +9,8 @@ These tests pin the custom handler: envelope on the outside, the
 per-field Pydantic errors preserved in ``error.details``.
 """
 
+import re
+
 import pytest
 from structlog.testing import capture_logs
 
@@ -82,3 +84,18 @@ async def test_the_422_log_holds_types_and_declared_places_only(client) -> None:
     assert entry["errors"]
     assert all(set(error) == {"type", "loc"} for error in entry["errors"])
     assert "typed text" not in repr(logs) and "made-up-key" not in repr(logs)
+
+
+@pytest.mark.asyncio
+async def test_a_422_with_many_errors_answers_and_logs_the_first_ones(client) -> None:
+    body = {f"extra{n}": 1 for n in range(500)}
+    with capture_logs() as logs:
+        res = await client.post("/api/v1/projects/x/imports/pubmed", json=body)
+
+    assert res.status_code == 422, res.text
+    error = res.json()["error"]
+    assert len(error["details"]["errors"]) == 50
+    more = re.search(r"\(\+(\d+) more\)$", error["message"])
+    assert more and int(more[1]) >= 500  # the count stays true
+    (entry,) = [e for e in logs if e["event"] == "request_validation_error"]
+    assert len(entry["errors"]) == 50

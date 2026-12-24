@@ -16,6 +16,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import {t} from "@/lib/copy";
 
+/** The delete endpoint's cap on one request (`ArticleIdsSelection.ids`). */
+const MAX_DELETE_IDS = 10_000;
+
 interface ArticlesListDialogsProps {
     deleteOpen: boolean;
     onDeleteOpenChange: (open: boolean) => void;
@@ -37,6 +40,7 @@ export function ArticlesListDialogs({
     bulkCount,
     deleting,
 }: ArticlesListDialogsProps) {
+    const overLimit = bulkCount > MAX_DELETE_IDS;
     return (
         <>
             {/* Delete Confirmation Dialog */}
@@ -67,14 +71,16 @@ export function ArticlesListDialogs({
                     <AlertDialogHeader>
                         <AlertDialogTitle>{t('articles', 'listConfirmBulkDelete')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            {t('articles', 'listConfirmBulkDeleteDesc').replace('{{n}}', String(bulkCount))}
+                            {overLimit
+                                ? t('articles', 'listDeleteOverLimit')
+                                : t('articles', 'listConfirmBulkDeleteDesc').replace('{{n}}', String(bulkCount))}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>{t('articles', 'listCancel')}</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={onConfirmBulkDelete}
-                            disabled={deleting}
+                            disabled={deleting || overLimit}
                             variant="destructive"
                         >
                             {deleting

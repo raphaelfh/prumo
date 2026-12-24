@@ -162,19 +162,27 @@ export function ZoteroImportDialog({
       }
     );
 
-      // Update job with final result
+    // A failed run can still have changed articles: this is the only refresh
+    // of the article and screening lists.
+    if (result) {
+      const {imported, updated, reactivated = 0, removedAtSource = 0} = result.stats;
+      if (imported + updated + reactivated + removedAtSource > 0) {
+        onImportComplete?.();
+      }
+    }
+
+    // Update job with final result
     if (result?.success) {
       updateJob(job.id, {
         status: 'completed',
         completedAt: Date.now(),
         stats: result.stats,
       });
-      onImportComplete?.();
     } else {
       updateJob(job.id, {
         status: 'failed',
         completedAt: Date.now(),
-          error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
+        error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
       });
     }
   };
@@ -213,6 +221,7 @@ export function ZoteroImportDialog({
   };
 
   const canProceed = selectedCollection !== null;
+  const ended = progress?.phase === 'complete' || progress?.phase === 'error';
   const progressPercentage = progress
       ? progress.total > 0
           ? Math.round((progress.current / progress.total) * 100)
@@ -228,7 +237,7 @@ export function ZoteroImportDialog({
           <DialogDescription>
               {currentStep === 'select-collection' && t('articles', 'zoteroSelectCollection')}
               {currentStep === 'configure-options' && t('articles', 'zoteroConfigureOptions')}
-              {currentStep === 'importing' && t('articles', 'zoteroImportingArticles')}
+              {currentStep === 'importing' && t('articles', ended ? 'zoteroImportFinished' : 'zoteroImportingArticles')}
           </DialogDescription>
         </DialogHeader>
 
@@ -396,7 +405,8 @@ export function ZoteroImportDialog({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm gap-2">
-                  <span className="truncate flex-1">{progress.message}</span>
+                  {/* A failure is told once, by the alert below. */}
+                  <span className="truncate flex-1">{progress.phase === 'error' ? null : progress.message}</span>
                   <span className="text-muted-foreground shrink-0">
                     {progress.total > 0 ? `${progress.current}/${progress.total}` : "—"}
                   </span>
@@ -480,6 +490,15 @@ export function ZoteroImportDialog({
                   <XCircle className="h-4 w-4" />
                   <AlertDescription>
                     {progress.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {progress.truncatedAt !== undefined && (
+                <Alert>
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    {t('extraction', 'zoteroTruncated').replace('{{n}}', progress.truncatedAt.toLocaleString('en-US'))}
                   </AlertDescription>
                 </Alert>
               )}
