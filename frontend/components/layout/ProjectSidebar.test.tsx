@@ -4,13 +4,14 @@
  * control below: the same render path with a project id must produce the
  * project rail, so an empty render cannot pass either group vacuously.
  */
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {act, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useProtocolOutline} from '@/stores/protocolOutline';
+import {useSidebarNests} from '@/stores/sidebarNests';
 import {ProjectSidebar} from './ProjectSidebar';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
@@ -49,6 +50,8 @@ function renderSidebar(projectId: string | null, path = '/', activeTab = 'articl
   );
 }
 
+beforeEach(() => useSidebarNests.setState({closed: []}));
+
 describe('ProjectSidebar', () => {
   it('positive control — with a project id it renders the project rail', () => {
     renderSidebar('p1', '/projects/p1');
@@ -85,21 +88,32 @@ describe('ProjectSidebar', () => {
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=extraction');
   });
 
-  it('renders the group as a labelled group without a button of its own', () => {
-    renderSidebar('p1', '/projects/p1?tab=protocol');
+  it('the group closes and opens by its label, goes nowhere, and stays closed for the next visit', async () => {
+    const view = renderSidebar('p1', '/projects/p1?tab=articles');
+    const toggle = () => screen.getByRole('button', {name: 'navPlanning'});
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(within(screen.getByRole('group', {name: 'navPlanning'})).getByRole('button', {name: /^sectionQuestion/})).toBeInTheDocument();
 
-    const group = screen.getByRole('group', {name: 'navPlanning'});
-    expect(within(group).getByRole('button', {name: /^sectionQuestion/})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'navPlanning'})).toBeNull();
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', {name: /^sectionQuestion/})).toBeNull();
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=articles');
+    expect(toggle()).not.toHaveClass('bg-muted');
+
+    view.unmount();
+    expect(localStorage.getItem('prumo:sidebar:nests')).toContain('"closed":["');
+    renderSidebar('p1', '/projects/p1?tab=articles');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle());
+    expect(screen.getByRole('button', {name: /^sectionQuestion/})).toBeInTheDocument();
   });
 
-  it('the group label is text, not an item: no icon and none of an item\'s classes', () => {
-    renderSidebar('p1', '/projects/p1?tab=protocol');
-
-    const label = within(screen.getByRole('group', {name: 'navPlanning'})).getByText('navPlanning');
-    expect(label.parentElement!.querySelector('svg')).toBeNull();
-    expect(label).toHaveClass('text-[11px]');
-    expect(label).not.toHaveClass('text-[13px]');
+  it('closed with the open page inside, the group shows where the person is', async () => {
+    renderSidebar('p1', '/projects/p1?tab=protocol', 'protocol');
+    const toggle = screen.getByRole('button', {name: 'navPlanning'});
+    expect(toggle).not.toHaveClass('bg-muted');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveClass('bg-muted', 'text-foreground');
   });
 
   it('the resize handle controls an element that exists', () => {

@@ -38,7 +38,7 @@ Sessions = async_sessionmaker[AsyncSession]
 
 @pytest.fixture(autouse=True)
 def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
     monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 10)
 
     async def counted(*_args: Any, **_kwargs: Any) -> DraftEngine:
@@ -243,7 +243,7 @@ async def test_a_start_that_is_refused_takes_no_use(
 
     with pytest.raises(AppError, match="already running"):
         await _start(db_session, pid)
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: False)
     with pytest.raises(QueueUnavailableError):
         await _start(db_session, await make_project(db_session))
 

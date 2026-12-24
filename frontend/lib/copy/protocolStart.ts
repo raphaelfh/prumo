@@ -39,7 +39,7 @@ export const protocolStart = {
     draftSetUp: 'Set one up',
     draftChooseEngine: 'Choose an AI engine',
     draftAddKey: 'Add your AI key',
-    draftConnectClaude: 'Connect Claude',
+    draftConnectAgent: 'Connect AI agent',
     draftRunning: 'Drafting your protocol.',
     draftRunningBy: '{{name}} started a draft.',
     draftRunningByColleague: 'A colleague started a draft.',

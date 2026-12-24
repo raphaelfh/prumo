@@ -340,8 +340,8 @@ Four checks across Vercel and the Coolify backend (web + worker + Redis):
 
   C. Coolify — backend health (prumo-web).
      Run: curl -fsS --max-time 10 https://prumo-api.healthnumbers.com.br/health
-     - HTTP 200 with every `checks` flag (jwks_ready, db_ready, storage_ready)
-       true → PASS
+     - HTTP 200 with every `checks` flag (jwks_ready, db_ready, storage_ready,
+       worker_ready) true → PASS
      - HTTP 200 with a false `checks` flag → WARN (name the flag)
      - Anything else, or curl exit non-zero → FAIL
 

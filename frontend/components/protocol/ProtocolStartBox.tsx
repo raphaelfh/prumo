@@ -70,13 +70,13 @@ const WAY_ON = {
 
 /** Opens the connect dialog, which reads the address; every other part of the address stays. Replaced,
  * not added: Back would open the dialog again. */
-function useConnectClaude(): () => void {
+function useConnectAgent(): () => void {
   const [, setSearchParams] = useSearchParams();
   return () =>
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
-        next.set('connect', 'claude');
+        next.set('connect', 'agent');
         return next;
       },
       {replace: true},
@@ -96,7 +96,7 @@ interface NoEngineProps {
 function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProps) {
   const line = useRef<HTMLParagraphElement>(null);
   useRefusalFocus(line, refused);
-  const connect = useConnectClaude();
+  const connect = useConnectAgent();
   const queryClient = useQueryClient();
   const clearMine = useClearMyEngine(projectId);
   const wayOn = WAY_ON[problem];
@@ -129,7 +129,7 @@ function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProp
           </Button>
         )}
         <Button type="button" size="sm" variant="outline" onClick={connect}>
-          {t('protocolStart', 'draftConnectClaude')}
+          {t('protocolStart', 'draftConnectAgent')}
         </Button>
       </div>
       {clearMine.isError && (
@@ -169,7 +169,7 @@ function StartForm({doc, draft, start}: FormProps) {
   const error = length > DRAFT_LIMIT ? overLimit('draftLimit', question.length) : form.formState.errors.question?.message;
   const describedBy = [error && 'protocol-start-error', tooLongForQuestion && 'protocol-start-limit'].filter(Boolean);
 
-  const connect = useConnectClaude();
+  const connect = useConnectAgent();
   const ask = form.handleSubmit(() => start.mutate());
   const fill = () => {
     const text = form.getValues('question');
@@ -286,7 +286,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {!draft.isPending && !engine && (
             <Button type="button" size="sm" variant="outline" onClick={connect}>
               <Plug aria-hidden="true" strokeWidth={1.5} />
-              {t('protocolStart', 'draftConnectClaude')}
+              {t('protocolStart', 'draftConnectAgent')}
             </Button>
           )}
         </div>

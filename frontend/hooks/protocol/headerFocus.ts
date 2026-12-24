@@ -30,7 +30,7 @@ export function focusVersionsControl(): void {
   focusFirstShown([VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
 }
 
-/** The same for Connect my Claude. */
+/** The same for Connect AI agent. */
 export function focusConnectControl(): void {
   focusFirstShown([CONNECT_BUTTON_ID, MORE_BUTTON_ID]);
 }

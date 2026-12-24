@@ -39,7 +39,7 @@ export interface SidebarNavItem {
 }
 
 /**
- * A section of the app shown as a labelled, always-open group of its parts: Protocol, as the five
+ * A section of the app shown as a labelled group that closes of its parts: Protocol, as the five
  * sections of its document. The group owns no state: only its children can be active.
  */
 export interface SidebarNavNestConfig {

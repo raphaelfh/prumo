@@ -1,5 +1,5 @@
 /**
- * "Connect my Claude" in a real browser: allowing on the real consent page, the dialog by keyboard,
+ * "Connect AI agent" in a real browser: allowing on the real consent page, the dialog by keyboard,
  * the top bar at each width, a phone, axe in both themes, and the sentence Methods prints. Only the
  * first test makes a real connection; the others answer the connections read themselves. No test
  * reaches claude.ai: the redirect back to it is answered here. Every test makes its own project
@@ -22,7 +22,7 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const CONNECTIONS = "**/api/v1/me/oauth-connections";
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 const CLIENT_NAME = "Claude e2e";
-const CONNECT = "Connect my Claude";
+const CONNECT = "Connect AI agent";
 
 test.describe.configure({ mode: "serial" });
 
@@ -310,7 +310,7 @@ async function checkBar(
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 }
 
-test.describe("Connect my Claude", () => {
+test.describe("Connect AI agent", () => {
   test.use({ actionTimeout: 10_000 });
 
   test("allow with the box ticked on the real consent page, and the protocol page says Connected", async ({ page, context, request }) => {
@@ -342,7 +342,7 @@ test.describe("Connect my Claude", () => {
       await expect(page.locator("#protocol-connect-button")).toHaveText("Connected");
       // Its name is read once the dialog is gone: behind it the bar is hidden from screen readers.
       await page.keyboard.press("Escape");
-      await expect(page.locator("#protocol-connect-button")).toHaveAccessibleName("Claude connected");
+      await expect(page.locator("#protocol-connect-button")).toHaveAccessibleName("AI agent connected");
     } finally {
       const list = await request.get(`${env.apiUrl}/api/v1/me/oauth-connections`, { headers });
       const { data } = (await list.json()) as { data: { id: string; client_name: string; status: string }[] };
@@ -390,7 +390,7 @@ test.describe("Connect my Claude", () => {
     await tabTo(page, control("link", "Open Claude's connectors"));
     await tabTo(page, control("button", "Check the connection"));
     await tabTo(page, control("button", "Copy request: See what is missing"));
-    await tabTo(page, control("button", "Connect Claude, or connect it again"));
+    await tabTo(page, control("button", "Connect another agent, or connect again"));
     await tabTo(page, control("link", "Settings, Integrations"));
     await tabTo(page, control("button", "Close"));
     await closeByEscape();
@@ -430,7 +430,7 @@ test.describe("Connect my Claude", () => {
     await page.reload();
     await expect(page.locator("#protocol-connect-button")).toHaveText("Connected");
     await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
-    for (const width of widths) await checkBar(page, width, { name: "connected", ...inDocument, connectLabel: "Claude connected" });
+    for (const width of widths) await checkBar(page, width, { name: "connected", ...inDocument, connectLabel: "AI agent connected" });
 
     // A touch screen: the buttons are larger.
     const touch = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, hasTouch: true, viewport: { width: 1600, height: 800 } });
@@ -490,7 +490,7 @@ test.describe("Connect my Claude", () => {
       await more.click();
       await settled(page);
       expect(await smallTargets(page, ['[role="menu"]']), `${status} menu`).toEqual([]);
-      await page.getByRole("menuitem", { name: rows.length && rows[0].scope === "read_write" ? /^(Claude connected|Connect my Claude)$/ : CONNECT }).click();
+      await page.getByRole("menuitem", { name: rows.length && rows[0].scope === "read_write" ? /^(AI agent connected|Connect AI agent)$/ : CONNECT }).click();
       await expect(connectionLine(dialog)).toContainText(status);
       await settled(page);
       await expectNoSidewaysScroll(page, status);
@@ -514,7 +514,7 @@ test.describe("Connect my Claude", () => {
       [[row("read_write")], "Claude can read and edit."],
     ] as const) {
       state.rows = [...rows];
-      await page.goto(`${protocolUrl(projectId)}&connect=claude`);
+      await page.goto(`${protocolUrl(projectId)}&connect=agent`);
       await expect(connectionLine(dialog)).toContainText(status, { timeout: 30_000 });
       await scanBoth(page, status, ['[role="dialog"]']);
     }

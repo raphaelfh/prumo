@@ -6,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
+from app.worker import queue_health
 
 
 @pytest.mark.asyncio
@@ -48,6 +49,20 @@ async def test_health_commit_comes_from_coolify_source_commit(
     response = await client.get("/health")
 
     assert response.json()["commit"] == "abc123"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alive", [True, False])
+async def test_health_says_whether_a_worker_consumes(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, alive: bool
+) -> None:
+    """Web serves without a worker, so a missing one is a flag and never a failed probe."""
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: alive)
+
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["checks"]["worker_ready"] is alive
 
 
 @pytest.mark.asyncio

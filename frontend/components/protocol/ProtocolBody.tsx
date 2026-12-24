@@ -6,7 +6,7 @@ import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
 import {sectionOfParam} from '@/lib/protocol/sectionParam';
 import {isBoard} from '@/lib/protocol/view';
@@ -31,6 +31,17 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     if (opensSection) doc.start('');
     // Only a new request: `doc` is new every render.
   }, [opensSection]);
+
+  // The research question asked for there while nothing is written or typed: always the start box, whatever
+  // was open before. Taken once, so that "Fill it in myself" is not sent back to it.
+  const untouched = !useProtocolFact(doc, isDirty) && doc.ledger.read.is_empty && doc.ledger.read.can_edit;
+  const asksStart = state?.goToSection === true && section === 'question' && untouched ? location.key : null;
+  useEffect(() => {
+    if (asksStart === null) return;
+    doc.backToStart();
+    navigate(location, {replace: true, state: null});
+    // Only a new request: the rest are new values every render.
+  }, [asksStart]);
 
   // "Fill it in myself" opens the document: the review question is where the person goes next.
   const [wasShowingStart, setWasShowingStart] = useState(showStart);
