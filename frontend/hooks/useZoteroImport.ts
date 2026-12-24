@@ -104,23 +104,22 @@ export function useZoteroImport() {
     }
 
     const importResult = result.data;
-    if (importResult.success) {
+    if (!importResult.success) {
+      toast.error(t('extraction', 'zoteroImportCompletedWithErrors'));
+    }
+    if (importResult.truncatedAt !== undefined) {
+      toast.warning(
+        t('extraction', 'zoteroTruncated').replace('{{n}}', importResult.truncatedAt.toLocaleString('en-US')),
+      );
+    } else if (importResult.success) {
       const pdfMsg = importResult.stats.pdfsDownloaded
         ? t('extraction', 'zoteroImportPdfsDownloaded').replace('{{n}}', String(importResult.stats.pdfsDownloaded))
         : '';
-      if (importResult.truncatedAt !== undefined) {
-        toast.warning(
-          t('extraction', 'zoteroTruncated').replace('{{n}}', importResult.truncatedAt.toLocaleString('en-US')),
-        );
-      } else {
-        toast.success(
-          t('extraction', 'zoteroImportCompleteSuccess')
-            .replace('{{imported}}', String(importResult.stats.imported))
-            .replace('{{updated}}', String(importResult.stats.updated)) + pdfMsg
-        );
-      }
-    } else {
-      toast.error(t('extraction', 'zoteroImportCompletedWithErrors'));
+      toast.success(
+        t('extraction', 'zoteroImportCompleteSuccess')
+          .replace('{{imported}}', String(importResult.stats.imported))
+          .replace('{{updated}}', String(importResult.stats.updated)) + pdfMsg
+      );
     }
 
     return importResult;

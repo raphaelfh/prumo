@@ -230,6 +230,7 @@ export class ZoteroImportService {
         total: 0,
           message: error.message || t('extraction', 'zoteroProgressError'),
         stats,
+        truncatedAt,
       });
 
       return {
@@ -245,6 +246,7 @@ export class ZoteroImportService {
           },
         ],
         duration: Date.now() - startTime,
+        truncatedAt,
       };
     } finally {
       this.abortController = null;

@@ -12,11 +12,11 @@ vi.mock('@/services/zoteroImportService', () => ({
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
-async function importWith(truncatedAt?: number) {
+async function importWith(truncatedAt?: number, success = true) {
     vi.mocked(importZoteroCollection).mockResolvedValue({
         ok: true,
         data: {
-            success: true,
+            success,
             stats: {imported: 1000, updated: 0, skipped: 0, errors: 0},
             errors: [],
             duration: 1,
@@ -36,6 +36,16 @@ describe('useZoteroImport toast', () => {
         expect(toast.warning).toHaveBeenCalledWith(
             expect.stringContaining('Only the first 1,000 items were read.'),
         );
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('tells the cut of a run that also failed', async () => {
+        await importWith(1000, false);
+
+        expect(toast.warning).toHaveBeenCalledWith(
+            expect.stringContaining('Only the first 1,000 items were read.'),
+        );
+        expect(toast.error).toHaveBeenCalledTimes(1);
         expect(toast.success).not.toHaveBeenCalled();
     });
 

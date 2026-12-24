@@ -162,8 +162,8 @@ export function ZoteroImportDialog({
       }
     );
 
-      // A failed run can still have changed articles: this is the only refresh
-      // of the article and screening lists.
+    // A failed run can still have changed articles: this is the only refresh
+    // of the article and screening lists.
     if (result) {
       const {imported, updated, reactivated = 0, removedAtSource = 0} = result.stats;
       if (imported + updated + reactivated + removedAtSource > 0) {
@@ -171,7 +171,7 @@ export function ZoteroImportDialog({
       }
     }
 
-      // Update job with final result
+    // Update job with final result
     if (result?.success) {
       updateJob(job.id, {
         status: 'completed',
@@ -182,7 +182,7 @@ export function ZoteroImportDialog({
       updateJob(job.id, {
         status: 'failed',
         completedAt: Date.now(),
-          error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
+        error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
       });
     }
   };

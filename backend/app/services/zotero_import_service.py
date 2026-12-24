@@ -521,9 +521,11 @@ class ZoteroImportService(LoggerMixin):
             download_result = await self._zotero.download_attachment(attachment_key)
             pdf_bytes = base64.b64decode(download_result["base64"])
 
-            filename = download_result.get("filename")
-            if filename in stored_names:
+            # Rows from before the attachment's name was stored hold the header's one.
+            header_name = download_result.get("filename")
+            if header_name in stored_names:
                 return False
+            filename = known_name or header_name
             storage_key = build_article_object_key(project_id, article_id, filename)
             await self.storage.upload(
                 bucket="articles",

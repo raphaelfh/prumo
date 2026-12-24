@@ -139,6 +139,7 @@ async def test_a_non_member_keeps_todays_answer(
     project_id = await make_project(db_session)
     outsider = SEED.outsider_profile
     url, body = await _request_of(call, db_session, project_id, outsider)
+    runs_before = await _run_count(db_session, project_id)
 
     response = await _post(db_session, outsider, url, body)
 
@@ -148,6 +149,7 @@ async def test_a_non_member_keeps_todays_answer(
         if call.startswith("pubmed")
         else "User is not authorized for this project"
     )
+    assert await _run_count(db_session, project_id) == runs_before
     assert delay.call_count == 0
 
 

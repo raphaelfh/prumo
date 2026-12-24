@@ -12,13 +12,13 @@ import {ZoteroImportService} from '@/services/zoteroImportService';
 import {t} from '@/lib/copy';
 import type {ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
 
-async function runImport(end: Partial<ZoteroSyncStatus>) {
+async function runImport(end: Partial<ZoteroSyncStatus>, itemResults = async (): Promise<unknown> => ({items: []})) {
     const service = new ZoteroImportService();
     vi.spyOn(service as unknown as {
         callZoteroApi: (action: string) => Promise<unknown>
     }, 'callZoteroApi').mockImplementation(async (action) => {
         if (action === 'sync-collection') return {syncRunId: 'run-1'};
-        if (action === 'sync-item-result') return {items: []};
+        if (action === 'sync-item-result') return itemResults();
         return {
             syncRunId: 'run-1',
             counts: {
@@ -67,6 +67,17 @@ describe('ZoteroImportService importFromCollection', () => {
         expect(last?.message).toBe(t('extraction', 'zoteroProgressError'));
         expect(last?.truncatedAt).toBe(1000);
         expect(result.truncatedAt).toBe(1000);
+    });
+});
+
+describe('ZoteroImportService when a later call fails', () => {
+    it('keeps the cut it had already read', async () => {
+        const {result, last} = await runImport({status: 'failed', truncatedAt: 1000}, async () => {
+            throw new Error('network down');
+        });
+
+        expect(last).toMatchObject({phase: 'error', message: 'network down', truncatedAt: 1000});
+        expect(result).toMatchObject({success: false, truncatedAt: 1000});
     });
 });
 

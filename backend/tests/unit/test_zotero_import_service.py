@@ -138,6 +138,19 @@ async def test_a_failed_second_page_keeps_the_first_and_removes_nothing(
     }
 
 
+async def test_a_failed_first_page_ends_the_run_failed_and_removes_nothing(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    result = await read(stubbed_service, pages(ValueError("Zotero API error: 500")))
+
+    assert (result.total_items, result.imported) == (0, 0)
+    stubbed_service._mark_removed_items.assert_not_awaited()
+    assert last_update(stubbed_service).args[2] == "failed"
+    assert last_update(stubbed_service).kwargs["failure_summary"] == {
+        "error_code": "ZOTERO_PAGE_FAILED"
+    }
+
+
 async def test_the_limit_cuts_is_stored_and_removes_nothing(
     stubbed_service: ZoteroImportService,
 ) -> None:
@@ -337,3 +350,34 @@ async def test_a_pdf_the_article_already_has_is_not_downloaded_again(
 
     assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
     svc._zotero.download_attachment.assert_not_awaited()  # type: ignore[attr-defined]
+
+
+async def test_the_attachment_filename_is_stored_so_the_next_sync_skips_the_download(
+    service: ZoteroImportService,
+) -> None:
+    # The header's name is cut at the apostrophe: it never equals the attachment's.
+    svc = _pdf_service(service, "O")
+    svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
+        "O'Neil 2020.pdf"
+    )
+    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
+        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
+    row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
+    assert row.original_filename == "O'Neil 2020.pdf"
+
+    svc._article_files.list_for_article_ordered.return_value = [row]  # type: ignore[attr-defined]
+    svc._zotero.download_attachment.reset_mock()  # type: ignore[attr-defined]
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc._zotero.download_attachment.assert_not_awaited()  # type: ignore[attr-defined]
+
+
+async def test_a_file_stored_under_the_header_name_is_not_stored_again(
+    service: ZoteroImportService,
+) -> None:
+    svc = _pdf_service(service, "O", existing=[MagicMock(original_filename="O")])
+    svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
+        "O'Neil 2020.pdf"
+    )
+
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc._article_files.create.assert_not_awaited()  # type: ignore[attr-defined]
