@@ -156,6 +156,34 @@ async def test_the_same_id_with_another_title_is_another_article(session_factory
         assert await _ids(session_factory, pid, two.sync_run_id) == ["7#2"]
 
 
+@pytest.mark.parametrize("size", [20, 10])
+async def test_a_tenth_record_with_one_number_is_recognised(
+    session_factory: Factory, size: int
+) -> None:
+    records = [_lilacs("7", f"Title {n}") for n in range(10)]
+    tenth = records[9]
+    async with throwaway_project(session_factory) as pid:
+        # Its repeat is in the same batch, then in the next one.
+        first = await _import_file(session_factory, pid, [*records, tenth], size=size)
+
+        assert (sum(a.created for a in first), sum(a.skipped for a in first)) == (10, 1)
+        ids = await _ids(session_factory, pid, first[0].sync_run_id)
+        assert ids[:9] == ["7", *(f"7#{n}" for n in range(2, 10))]
+        assert ids[9] == ids[10] and (ids[9] or "").startswith("fp:")
+        events = await ris_events(session_factory, pid)
+        assert [
+            (e.event_payload or {})["position"]
+            for e in events
+            if e.status == "duplicate_in_request"
+        ] == [10]
+
+        [again] = await _import_file(session_factory, pid, [tenth], sha=OTHER_SHA)
+
+        assert (again.created, again.skipped) == (0, 1)
+        assert await _ids(session_factory, pid, again.sync_run_id) == [ids[9]]
+        assert await count_rows(session_factory, Article, pid) == 10
+
+
 @pytest.mark.parametrize("size", [2, 1])
 async def test_two_editorials_in_one_file_are_two_articles(
     session_factory: Factory, size: int

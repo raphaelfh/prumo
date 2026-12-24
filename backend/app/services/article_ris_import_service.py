@@ -58,6 +58,7 @@ from app.services.article_source_normalization import http_url
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
 from app.services.search.record_ids import (
     SeenRecords,
+    id_bases,
     identity,
     ids_to_look_up,
     record_id,
@@ -345,12 +346,14 @@ class ArticleRisImportService:
                 first=rows[0].position,
                 last=rows[-1].position,
             )
-        in_run = await self._record_ids.in_run(run.id, {row.base for row in rows})
+        in_run = await self._record_ids.in_run(
+            run.id, {base for row in rows for base in id_bases(row.record, row.base)}
+        )
         held = await self._record_ids.held(
             project_id=run.project_id,
             source=_SOURCE,
             label="",
-            bases=ids_to_look_up([(row.position, row.base) for row in rows], in_run),
+            bases=ids_to_look_up([(row.position, row.record, row.base) for row in rows], in_run),
         )
         keys = [identity(row.record) for row in rows if not _has_nul(row.record)]
         index = await self._articles.identity_index(

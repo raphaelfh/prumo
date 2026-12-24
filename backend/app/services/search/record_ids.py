@@ -8,6 +8,9 @@ Two records can share an id (a site that numbers each export from 1, two untitle
 editorials). So an id alone never makes two rows one record, and the second article
 to hold it keeps it with a suffix, ``#2``. A ``#`` inside a site's number is escaped,
 so what follows one is always our suffix.
+
+When nine articles share a site's number, the next one gets a fingerprint of the number
+and the row's text. It names one record of the source, so it is matched as the number is.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from hashlib import sha256
+from itertools import chain, count
 from urllib.parse import unquote
 from uuid import UUID
 
@@ -54,8 +58,10 @@ def title_key(title: str) -> str:
     return _digest(_folded(title), 16)
 
 
-def _fingerprint(record: RisArticleRecord) -> str:
+def _fingerprint(record: RisArticleRecord, *number: str) -> str:
+    """Of the row's text, and of its number when that one has no room left."""
     parts = (
+        *number,
         _folded(record.title),
         record.publication_year,
         _folded((record.authors or [""])[0]),
@@ -137,6 +143,11 @@ def _same_title(record: RisArticleRecord, held: HeldId) -> bool:
     return title_key(record.title) in (held.event_title_key, title_key(held.article_title))
 
 
+def id_bases(record: RisArticleRecord, base: str) -> tuple[str, ...]:
+    """Every base the record's id can have: ``base``, then what replaces a full site number."""
+    return (base,) if base.startswith(FINGERPRINT) else (base, _fingerprint(record, base))
+
+
 def _family(held_id: str) -> str:
     return held_id.split("#", 1)[0]
 
@@ -150,20 +161,28 @@ def _fingerprint_positions(in_run: Iterable[InRun]) -> defaultdict[str, set[int]
     return positions
 
 
-def ids_to_look_up(rows: Sequence[tuple[int, str]], in_run: Iterable[InRun]) -> set[str]:
-    """What ``RecordIdRepository.held`` must read for a batch of (position, base id).
+def ids_to_look_up(
+    rows: Sequence[tuple[int, RisArticleRecord, str]], in_run: Iterable[InRun]
+) -> set[str]:
+    """What ``RecordIdRepository.held`` must read for a batch of (position, record, base id).
 
-    The strong bases, and every numbered fingerprint a row of the batch can come to have.
+    The strong bases with every id that can replace them, and every numbered fingerprint
+    a row of the batch can come to have.
     """
     positions = _fingerprint_positions(in_run)
-    start = min((position for position, _ in rows), default=0)
+    start = min((position for position, _, _ in rows), default=0)
     ids: set[str] = set()
-    for base, count in Counter(base for _, base in rows).items():
-        if not base.startswith(FINGERPRINT):
-            ids.add(base)
+    weak: Counter[str] = Counter()
+    for _, record, base in rows:
+        if base.startswith(FINGERPRINT):
+            weak[base] += 1
             continue
+        strong, overflow = id_bases(record, base)
+        ids.add(strong)
+        ids.update(nth_id(overflow, n) for n in range(1, MAX_HOLDERS + 1))
+    for base, times in weak.items():
         before = sum(position < start for position in positions[base])
-        ids.update(nth_id(base, n) for n in range(before + 1, len(positions[base]) + count + 1))
+        ids.update(nth_id(base, n) for n in range(before + 1, len(positions[base]) + times + 1))
     return ids
 
 
@@ -202,8 +221,10 @@ class SeenRecords:
         """The article that is this record: by its place in the same file, then by its id."""
         if position in self._by_position:
             return self._by_position[position]
-        key = self._numbered(position, base) if base.startswith(FINGERPRINT) else base
-        candidates = self._held.get(key, [])
+        if base.startswith(FINGERPRINT):
+            candidates = self._held.get(self._numbered(position, base), [])
+        else:
+            candidates = self._holders(record, base)
         for is_same in (_shares_identifier, _same_title):
             for held in candidates:
                 if is_same(record, held):
@@ -217,11 +238,11 @@ class SeenRecords:
 
         Call it only for an article that is stored: later rows are matched to it.
         """
-        new_id = None if base.startswith(FINGERPRINT) else self._strong_id(base, article_id)
-        if new_id is None:
-            fingerprint = _fingerprint(record)
-            new_id = self._numbered(position, fingerprint)
-            self._fingerprints[fingerprint].add(position)
+        if base.startswith(FINGERPRINT):
+            new_id = self._numbered(position, base)
+            self._fingerprints[base].add(position)
+        else:
+            new_id = self._strong_id(record, base, article_id)
         repeated = (new_id, article_id) in self._in_run
         self._in_run.add((new_id, article_id))
         pmid, doi, _ = identity(record)
@@ -230,12 +251,22 @@ class SeenRecords:
         )
         return new_id, repeated
 
-    def _strong_id(self, base: str, article_id: UUID) -> str | None:
-        """The article's own id of the family, else the first free one; None when all are taken."""
-        family = self._held.get(base, [])
-        for held in family:
+    def _holders(self, record: RisArticleRecord, base: str) -> list[HeldId]:
+        """Who holds the site's number, or the fingerprint that replaces it when it is full."""
+        strong, overflow = id_bases(record, base)
+        replaced = (self._held.get(nth_id(overflow, n), []) for n in range(1, MAX_HOLDERS + 1))
+        return [*self._held.get(strong, []), *chain.from_iterable(replaced)]
+
+    def _strong_id(self, record: RisArticleRecord, base: str, article_id: UUID) -> str:
+        """The id the article has already, else the first free one."""
+        holders = self._holders(record, base)
+        for held in holders:
             if held.article_id == article_id:
                 return held.record_id
-        taken = {held.record_id for held in family}
-        free = (nth_id(base, n) for n in range(1, MAX_HOLDERS + 1))
-        return next((one for one in free if one not in taken), None)
+        taken = {held.record_id for held in holders}
+        strong, overflow = id_bases(record, base)
+        free = chain(
+            (nth_id(strong, n) for n in range(1, MAX_HOLDERS + 1)),
+            (nth_id(overflow, n) for n in count(1)),
+        )
+        return next(one for one in free if one not in taken)

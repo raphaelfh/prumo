@@ -9,7 +9,7 @@ import pytest
 
 from app.repositories.record_id_repository import HeldId
 from app.schemas.article_import import RisArticleRecord
-from app.services.search.record_ids import SeenRecords, record_id, title_key
+from app.services.search.record_ids import SeenRecords, ids_to_look_up, record_id, title_key
 
 Tags = dict[str, list[str]]
 
@@ -172,12 +172,55 @@ def test_an_id_this_run_holds_for_another_article_is_not_a_repeat() -> None:
     assert seen.store(6, _record(), "L1", ARTICLE) == ("L1", True)
 
 
-def test_a_tenth_holder_gets_the_fingerprint() -> None:
+def _nine_holders() -> list[HeldId]:
     ids = ["L1", *(f"L1#{n}" for n in range(2, 10))]
-    seen = _seen(*(_held(uuid4(), held) for held in ids))
-    record = _record("New")
+    return [_held(uuid4(), held, article_title=f"Title {held}") for held in ids]
 
-    assert seen.store(0, record, "L1", uuid4()) == (record_id(record, "ris"), False)
+
+def test_a_tenth_holder_gets_a_fingerprint_and_is_found_by_it() -> None:
+    record, tenth = _record("New"), uuid4()
+    seen = _seen(*_nine_holders())
+
+    assert seen.find(0, record, "L1") is None
+    new_id, repeated = seen.store(0, record, "L1", tenth)
+
+    assert new_id.startswith("fp:") and len(new_id) == 35 and not repeated
+    # Repeated in the file, and in another file that reads what the first one stored.
+    assert seen.find(7, record, "L1") == tenth
+    assert seen.store(7, record, "L1", tenth) == (new_id, True)
+    stored = _held(tenth, new_id, article_title="Edited", event_title_key=title_key("New"))
+    later = _seen(*_nine_holders(), stored)
+    assert new_id in ids_to_look_up([(3, record, "L1")], [])
+    assert later.find(3, record, "L1") == tenth
+    # It keeps its id when one of the nine is free again.
+    assert _seen(stored).store(3, record, "L1", tenth) == (new_id, False)
+
+
+def test_the_fingerprint_of_a_tenth_holder_names_its_number() -> None:
+    record, tenth = _record("Editorial"), uuid4()
+    others = [
+        _held(uuid4(), f"L2{one.record_id[2:]}", article_title="x") for one in _nine_holders()
+    ]
+    seen = _seen(*_nine_holders(), *others)
+    new_id, _ = seen.store(0, record, "L1", tenth)
+
+    # The same text under another number, or under none, is another record.
+    assert seen.find(1, record, "L2") is None
+    assert seen.store(1, record, "L2", uuid4())[0] != new_id
+    plain = record_id(record, "ris")
+    assert plain != new_id
+    assert seen.find(2, record, plain) is None
+    assert seen.store(2, record, plain, uuid4()) == (plain, False)
+
+
+def test_tenth_holders_that_contradict_each_other_have_their_own_ids() -> None:
+    one, other = _record("New", doi="10.1/a"), _record("New", doi="10.1/b")
+    seen = _seen(*_nine_holders())
+    new_id, _ = seen.store(0, one, "L1", uuid4())
+
+    assert seen.find(1, other, "L1") is None
+    assert seen.store(1, other, "L1", uuid4()) == (f"{new_id}#2", False)
+    assert f"{new_id}#2" in ids_to_look_up([(0, other, "L1")], [])
 
 
 def test_equal_fingerprints_are_told_apart_by_their_order_in_the_file() -> None:
