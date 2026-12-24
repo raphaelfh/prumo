@@ -59,14 +59,14 @@ describe('projectsService.listProjectsForDashboard', () => {
 describe('projectsService.createProject', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('creates with the name alone', async () => {
+  it('creates with the name and an explicit empty type', async () => {
     vi.mocked(supabase.rpc).mockResolvedValue({data: 'new-1', error: null} as never);
 
     expect(await createProject('X')).toEqual({ok: true, data: {projectId: 'new-1'}});
     const [fn, args] = vi.mocked(supabase.rpc).mock.calls[0];
     expect(fn).toBe('create_project_with_member');
-    expect(Object.keys(args as object)).toEqual(['p_name']);
-    expect(args).toEqual({p_name: 'X'});
+    expect(Object.keys(args as object)).toEqual(['p_name', 'p_review_type']);
+    expect(args).toEqual({p_name: 'X', p_review_type: null});
   });
 
   it('returns ok:false when the call fails, or answers without an id', async () => {

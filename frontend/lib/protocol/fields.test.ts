@@ -63,7 +63,16 @@ describe('protocol fields', () => {
     expect(open({review_keywords: ['one', 'two', 'three']})).not.toContain('review_keywords');
     expect(open({})).not.toContain('review_title');
     expect(open({review_title: '   '})).toContain('review_title');
-    expect(openNeeds({}, read)).toHaveLength(20);
+    expect(openNeeds({}, read)).toHaveLength(22);
+  });
+
+  it('an unedited field takes the server\'s word, an edited one is counted', () => {
+    const read = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
+    read.needs = read.needs.map((need) => (need.key === 'review_type' ? {...need, missing: true} : need));
+    const typeOpen = (edits: Parameters<typeof openNeeds>[0]) => openNeeds(edits, read).some((need) => need.key === 'review_type');
+    expect(typeOpen({})).toBe(true);
+    expect(typeOpen({review_type: 'diagnostic'})).toBe(false);
+    expect(typeOpen({review_type: null})).toBe(true);
   });
 
   it('compares by content: blank and padded list items and the stage key order are ignored', () => {

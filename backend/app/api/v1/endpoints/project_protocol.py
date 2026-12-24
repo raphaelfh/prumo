@@ -22,12 +22,18 @@ from app.schemas.protocol import (
     ProtocolRefusalResponse,
     ProtocolRestore,
     ProtocolSave,
+    ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
 )
 from app.schemas.protocol_facts import ProtocolCriteriaWrite, ProtocolFacts
 from app.services.protocol_facts_service import protocol_facts, set_criteria
-from app.services.protocol_page_service import read_protocol, restore_version, save_protocol
+from app.services.protocol_page_service import (
+    confirm_review_type,
+    read_protocol,
+    restore_version,
+    save_protocol,
+)
 from app.services.protocol_version_service import list_versions, version_detail
 from app.utils.rate_limiter import limiter
 
@@ -92,6 +98,30 @@ async def save_project_protocol(
         note=body.note,
         keep=body.keep,
     )
+    await db.commit()
+    return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/protocol/review-type/confirm",
+    response_model=ApiResponse[ProtocolRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a manager of the project, or no such project"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "Unknown review type"},
+    },
+)
+@limiter.limit("30/minute")
+async def confirm_protocol_review_type(
+    project_id: UUID,
+    body: ProtocolTypeConfirm,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolRead]:
+    """Record a review type nobody chose as chosen; nothing when it changed or was chosen."""
+    page = await confirm_review_type(db, project_id, user_id=manager, seen=body.review_type)
     await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
 

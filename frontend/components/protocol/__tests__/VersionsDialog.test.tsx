@@ -183,6 +183,23 @@ describe('VersionsDialog', () => {
     expect(within(row(/^v3\b/)).getByText(/Changed: Title, Condition, Rationale and 1 more/)).toBeInTheDocument();
   });
 
+  it('a confirmed type is said in words', async () => {
+    const history = [version(3, {changed_fields: ['review_type']}), version(2), version(1, {origin: 'baseline', changed_fields: []})];
+    mount({
+      history,
+      details: (number) =>
+        HttpResponse.json({
+          ok: true,
+          data: {version: history[3 - number], document: protocolReadWith({review_type: 'interventional'}).document, changes: []},
+        }),
+    });
+    const pane = await loaded();
+    expect(await within(pane).findByText('The review type was confirmed: Interventions. No text changed.')).toBeInTheDocument();
+    // any other version without changes keeps the plain line
+    await userEvent.click(row(/^v2\b/));
+    expect(await within(pane).findByText('No text changed in this version.')).toBeInTheDocument();
+  });
+
   it('shows what the chosen version changed, the newest first', async () => {
     mount();
     const pane = await loaded();

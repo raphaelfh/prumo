@@ -1,16 +1,32 @@
 """What a protocol still needs: one list, asked by the page and by the Overview.
 
 The registry (``protocol_fields``) says which fields are needed and how many items
-each wants; this module only counts what a protocol holds against that. A pure
-rule: nothing here touches the database.
+each wants; this module drops those the review type does without and counts what a
+protocol holds against the rest. A pure rule: nothing here touches the database.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol import ProtocolFieldValue, ProtocolNeed
 from app.services.protocol_fields import PROTOCOL_FIELDS
+
+#: The needed fields a review type does without. A type not listed needs them all.
+_NOT_NEEDED_BY_TYPE: Mapping[str, frozenset[str]] = {
+    "scoping": frozenset({"picots.outcomes.description", "protocol_metadata.rob_plan"}),
+}
+
+
+#: The PICOTS slots a review type keeps behind "More details". A type not listed keeps none.
+_WAITING_BY_TYPE: Mapping[str, tuple[PicotsSlotKey, ...]] = {
+    "scoping": ("comparator_models", "outcomes", "timing"),
+}
+
+
+def waiting_slots(review_type: str | None) -> list[PicotsSlotKey]:
+    return list(_WAITING_BY_TYPE.get(review_type or "", ()))
 
 
 def _items(value: ProtocolFieldValue) -> int:
@@ -22,15 +38,24 @@ def _items(value: ProtocolFieldValue) -> int:
     return 0
 
 
-def protocol_needs(values: Mapping[str, ProtocolFieldValue]) -> list[ProtocolNeed]:
-    """Every needed field with whether it is still short, in registry order."""
+def protocol_needs(
+    values: Mapping[str, ProtocolFieldValue], *, type_chosen: bool
+) -> list[ProtocolNeed]:
+    """Every needed field with whether it is still short, in registry order.
+
+    ``type_chosen`` says whether somebody chose the review type: a new project starts
+    with a value nobody picked, so the type is missing by that, not by its content.
+    """
+    not_needed = _NOT_NEEDED_BY_TYPE.get(str(values["review_type"]), frozenset())
     return [
         ProtocolNeed(
             key=field.key,
             section=field.section,
             minimum=field.needed,
-            missing=_items(values[field.key]) < field.needed,
+            missing=not type_chosen
+            if field.key == "review_type"
+            else _items(values[field.key]) < field.needed,
         )
         for field in PROTOCOL_FIELDS
-        if field.needed
+        if field.needed and field.key not in not_needed
     ]

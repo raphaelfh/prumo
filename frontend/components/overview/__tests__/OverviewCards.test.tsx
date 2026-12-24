@@ -123,19 +123,34 @@ describe('OverviewCards protocol, references and review stages', () => {
 
     expect(screen.getByText('2 inclusion criteria')).toBeInTheDocument();
     expect(screen.getByText('2 exclusion reasons')).toBeInTheDocument();
-    expect(screen.getByText('3 of 21 needed fields missing')).toBeInTheDocument();
+    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
     expect(screen.getByText('40 references')).toBeInTheDocument();
     expect(screen.getByText('4 removed as duplicates')).toBeInTheDocument();
   });
 
+  it('counts what is left to register apart, on a line of its own', () => {
+    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: 7}});
+
+    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
+    expect(screen.getByText('7 to register')).toBeInTheDocument();
+  });
+
+  it.each([0, undefined])('has no register line when to_register is %s', (toRegister) => {
+    // The previous API sends no key, although the generated type says it does.
+    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: toRegister as number}});
+
+    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
+    expect(screen.queryByText(/to register/)).toBeNull();
+  });
+
   it('asks for eligibility criteria when the protocol has none', () => {
-    renderCards({protocol: {inclusion_criteria: 0, exclusion_reasons: 0, needed_missing: 21, needed_total: 21}});
+    renderCards({protocol: {inclusion_criteria: 0, exclusion_reasons: 0, needed_missing: 16, needed_total: 16, to_register: 7}});
 
     expect(screen.getByText('No eligibility criteria yet')).toBeInTheDocument();
   });
 
   it('says nothing needed is missing when the protocol is complete', () => {
-    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 0, needed_total: 21}});
+    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 0, needed_total: 16, to_register: 0}});
 
     expect(screen.getByText('Nothing needed is missing')).toBeInTheDocument();
   });
@@ -166,8 +181,8 @@ describe('OverviewCards protocol, references and review stages', () => {
 
 describe('OverviewCards singular and plural counts', () => {
   const cases: Array<[string, (n: number) => Partial<ProjectOverviewRead>, string, string]> = [
-    ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 21}}), '1 inclusion criterion', '2 inclusion criteria'],
-    ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 21}}), '1 exclusion reason', '2 exclusion reasons'],
+    ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 inclusion criterion', '2 inclusion criteria'],
+    ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 exclusion reason', '2 exclusion reasons'],
     ['references', (n) => ({references: {total: n, removed_duplicates: 0}}), '1 reference', '2 references'],
     ['not enrolled', (n) => ({screening: {configured: true, not_enrolled: n, title_abstract: phaseFixture()}}), '1 reference not enrolled yet', '2 references not enrolled yet'],
     ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 conflict to resolve', '2 conflicts to resolve'],

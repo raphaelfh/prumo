@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -17,9 +18,16 @@ from app.models.article import ArticleFile
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.screening import FULL_TEXT
 from app.schemas.external_selection import ExternalSelectionWrite
+from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.schemas.project_overview import OverviewProtocol, ProjectOverviewRead
 from app.services import external_selection_service as selection
+from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
+from app.services.protocol_version_service import (
+    VersionActor,
+    latest_version_number,
+    versioned_write,
+)
 from tests.integration.conftest import clone_charms
 from tests.integration.fixtures.review_scope import (
     MANAGER,
@@ -241,8 +249,9 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     view = await _overview(db_session, MANAGER, project_id)
 
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (1, 2)
-    assert view.protocol.needed_total == 21
-    assert view.protocol.needed_missing == 19
+    assert view.protocol.needed_total == 16
+    assert view.protocol.needed_missing == 14
+    assert view.protocol.to_register == 7
 
 
 async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession) -> None:
@@ -280,7 +289,8 @@ async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession
     view = await _overview(db_session, MANAGER, project_id)
 
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (4, 2)
-    assert (view.protocol.needed_missing, view.protocol.needed_total) == (18, 21)
+    assert (view.protocol.needed_missing, view.protocol.needed_total) == (13, 16)
+    assert view.protocol.to_register == 7
 
 
 async def test_the_protocol_numbers_come_from_the_protocol_module(
@@ -288,11 +298,17 @@ async def test_the_protocol_numbers_come_from_the_protocol_module(
 ) -> None:
     project_id = await make_project(db_session)
     told = OverviewProtocol(
-        inclusion_criteria=3, exclusion_reasons=1, needed_missing=5, needed_total=9
+        inclusion_criteria=3,
+        exclusion_reasons=1,
+        needed_missing=5,
+        needed_total=9,
+        to_register=2,
     )
-    monkeypatch.setattr(
-        "app.services.project_overview_service.protocol_counts", lambda _project: told
-    )
+
+    async def told_counts(_db: AsyncSession, _project_id: UUID) -> OverviewProtocol:
+        return told
+
+    monkeypatch.setattr("app.services.project_overview_service.protocol_counts", told_counts)
 
     view = await _overview(db_session, MANAGER, project_id)
 
@@ -352,10 +368,11 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
 
 
-#: Statements one Overview read may issue. Measured at 25 on a project with TA + full-text screening
+#: Statements one Overview read may issue. Measured at 28 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: each phase's
-#: ``assignment_states`` is three reads, never one per article.
-# 30, not the measured 25: headroom for a read added later; ``large == small`` is the real guard.
+#: ``assignment_states`` is three reads, never one per article, and the protocol numbers
+#: are three (latest version, history, project row).
+# 30, not the measured 28: headroom for a read added later; ``large == small`` is the real guard.
 OVERVIEW_STATEMENT_BOUND = 30
 
 
@@ -388,9 +405,32 @@ async def _project_of(db: AsyncSession, articles: int) -> tuple[UUID, UUID]:
     return project_id, r1
 
 
-async def test_statement_count_does_not_grow_with_the_articles(db_session: AsyncSession) -> None:
+async def _cut_versions(db: AsyncSession, project_id: UUID, titles: list[str]) -> None:
+    """One saved protocol version per title, after the starting point."""
+    previous = None
+    for title in titles:
+        await versioned_write(
+            db,
+            project_id,
+            actor=VersionActor(user_id=MANAGER),
+            write=partial(
+                update_details,
+                db,
+                project_id=project_id,
+                fields=ProjectDetailsFields(review_title=title),
+                expected=ProjectDetailsExpected(review_title=previous),
+            ),
+        )
+        previous = title
+    assert await latest_version_number(db, project_id) == len(titles) + 1
+
+
+async def test_statement_count_does_not_grow_with_the_articles_or_versions(
+    db_session: AsyncSession,
+) -> None:
     small_project, small_user = await _project_of(db_session, 2)
     large_project, large_user = await _project_of(db_session, 12)
+    await _cut_versions(db_session, large_project, ["A", "B", "C", "D"])
 
     small = await _statements(db_session, small_user, small_project)
     large = await _statements(db_session, large_user, large_project)

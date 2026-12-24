@@ -95,6 +95,10 @@ _WORDING = {
         "Which definitions or measurements of an outcome do not count. Not that an outcome is "
         "missing from the report, unless the text says so."
     ),
+    "picots.index_models.description": (
+        "What is evaluated: the intervention, exposure, test, model or phenomenon; in a scoping "
+        "review, the concept."
+    ),
     "picots.outcomes.description": (
         "The primary and secondary outcomes, the most important first, and how they are measured."
     ),
@@ -103,7 +107,8 @@ _WORDING = {
         "prediction."
     ),
     "picots.setting_and_intended_use.description": (
-        "Where the studies take place and, for a test or model, how it is meant to be used."
+        "Where the studies take place and, for a test or model, how it is meant to be used; in a "
+        "scoping review, the context."
     ),
     "protocol_metadata.additional_outcomes": (
         "Outcomes the text lists beyond its primary and secondary ones, such as costs. Primary "
@@ -113,8 +118,9 @@ _WORDING = {
         "The kind of review: interventional (effects of an intervention); predictive_model "
         "(models that estimate a person's risk of a present or future condition, and their "
         "performance); diagnostic (accuracy of a test); prognostic (factors linked to the course "
-        "of people who already have a condition); qualitative (experiences and views); other "
-        "(none of these, such as causes of disease or prevalence)."
+        "of people who already have a condition); qualitative (experiences and views); "
+        "scoping (maps what has been studied on a topic, usually before a narrower question); "
+        "other (none of these, such as causes of disease or prevalence)."
     ),
     "review_keywords": "Words and short phrases that describe the topic of the review.",
     "review_context": (
@@ -250,3 +256,29 @@ def test_the_version_moves_with_each_part(part: str, monkeypatch: pytest.MonkeyP
     else:
         monkeypatch.setitem(prompt._TASKS, part, "Another task.")
     assert prompt._version() != prompt.VERSION
+
+
+def test_the_draft_is_told_about_scoping() -> None:
+    hints, idea = prompt.FIELD_HINTS, prompt.system_prompt("idea")
+    assert (
+        "scoping (maps what has been studied on a topic, usually before a narrower question); "
+        "other ("
+    ) in hints["review_type"]
+    assert hints["picots.index_models.description"].startswith(
+        "What is evaluated: the intervention, exposure, test, model or phenomenon; in a scoping "
+        "review, the concept."
+    )
+    assert hints["picots.setting_and_intended_use.description"].startswith(
+        "Where the studies take place and, for a test or model, how it is meant to be used; in a "
+        "scoping review, the context."
+    )
+    assert 'ends by naming the design ("a systematic review" or "a scoping review");' in idea
+    assert (
+        "\n- the review type, the condition, and three to eight keywords, with synonyms used in "
+        "bibliographic databases;\n- for a scoping review, only the population, the concept and "
+        "the context: leave the comparison, the outcomes and the timing empty unless the text "
+        "names them;\n"
+    ) in idea
+    reply = output_model("idea", hints).model_json_schema()["properties"]["review_type"]
+    # The list itself: the description also says "scoping".
+    assert "scoping" in reply["anyOf"][0]["enum"]

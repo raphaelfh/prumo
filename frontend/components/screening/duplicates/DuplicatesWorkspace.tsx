@@ -6,8 +6,10 @@
  * `?article=` + `?kept=` the selected pair (`kept` absent → the first open pair
  * holding the article, `findSelectedPair`). A selection no pair matches once
  * the read lands is dropped silently.
- * Local: whether the panel is open, the list cursor while it is closed, and
- * the "Accept N exact" confirm.
+ * Local: whether the panel is open, and the list cursor while it is closed.
+ *
+ * Pairs are ruled one at a time: the rules already removed what is certain, so
+ * an exact pair in the list was held back for a person to judge.
  *
  * Every verdict is one `useDuplicateVerdicts` call; the controls and keys rest
  * while one is in flight. Merge and Not duplicates toast with an Undo
@@ -23,33 +25,23 @@ import {toast} from 'sonner';
 
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
 import {ErrorState} from '@/components/patterns/ErrorState';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
-import {useDuplicates, useDuplicateVerdicts} from '@/hooks/screening/useDuplicates';
+import {useDuplicates, useDuplicateVerdicts, type DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {duplicatesErrorMessage} from '@/lib/duplicates/errors';
+import {checkOnItsWay} from '@/lib/duplicates/check';
+import {duplicatesErrorMessage, isRefused} from '@/lib/duplicates/errors';
 import {
   findSelectedPair,
   pairKey,
   pairsInView,
-  selectAcceptableExact,
   viewCounts,
   type DuplicateStatusView,
 } from '@/lib/duplicates/pairs';
 import type {DuplicatePair, DuplicateVerdictCreate} from '@/services/duplicatesService';
 
+import {DuplicateCheckLine} from './DuplicateCheckLine';
 import {DuplicateComparePanel} from './DuplicateComparePanel';
 import {DUPLICATE_STATUS_VIEWS, DuplicatePairList} from './DuplicatePairList';
 
@@ -77,7 +69,13 @@ function SkeletonRows() {
   );
 }
 
-export function DuplicatesWorkspace({projectId}: {projectId: string}) {
+export function DuplicatesWorkspace({
+  projectId,
+  checkRequest,
+}: {
+  projectId: string;
+  checkRequest: DuplicateCheckRequest;
+}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
   const keptId = searchParams.get('kept');
@@ -98,12 +96,10 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
 
   const [panelOpen, setPanelOpen] = useState(() => articleId !== null);
   const [listCursor, setListCursor] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const visible = data ? pairsInView(data, view) : [];
   const selected = data ? findSelectedPair(data, articleId, keptId) : null;
   const selectedKey = selected ? pairKey(selected) : null;
-  const acceptable = data ? selectAcceptableExact(data.open) : [];
 
   const updateParams = (mutate: (params: URLSearchParams) => void) =>
     setSearchParams(
@@ -170,9 +166,9 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
     else updateParams(clearSelection);
   };
 
-  const post = (items: DuplicateVerdictCreate[], onSuccess?: (written: number) => void) =>
+  const post = (items: DuplicateVerdictCreate[], onSuccess?: () => void) =>
     verdicts.mutate(items, {
-      onSuccess: (result) => onSuccess?.(result.written),
+      onSuccess: () => onSuccess?.(),
       onError: (error) => toast.error(duplicatesErrorMessage(error)),
     });
   const toastWithUndo = (message: string, items: DuplicateVerdictCreate[]) =>
@@ -201,12 +197,6 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
       advance(pair);
     });
   };
-  // The count is the server's: it skips a pair whose record is already removed.
-  const acceptExact = () =>
-    post(
-      acceptable.map((pair) => verdictFor(pair, 'duplicate')),
-      (written) => toast.success(t('duplicates', 'mergedMany').replace('{{n}}', String(written))),
-    );
 
   useKeyboardShortcuts({
     enabled: data !== undefined && !busy,
@@ -225,34 +215,11 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
     ],
   });
 
-  const acceptLabel = t('duplicates', 'acceptExact').replace('{{n}}', String(acceptable.length));
-  // Bulk accept acts on open pairs only: not offered from the Resolved view.
-  const toolbarActions = view !== 'resolved' && acceptable.length > 0 && (
-    <>
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmOpen(true)}>
-        {acceptLabel}
-      </Button>
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {acceptable.length === 1
-                ? t('duplicates', 'acceptExactTitleOne')
-                : t('duplicates', 'acceptExactTitle').replace('{{n}}', String(acceptable.length))}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t('duplicates', 'acceptExactBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common', 'cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={acceptExact}>{acceptLabel}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
-  );
+  // While a check runs the next poll reads again: one that failed keeps the list it had.
+  const pollFailed = data !== undefined && checkOnItsWay(data.check) && !isRefused(query.error);
 
   let list: ReactNode;
-  if (query.isError) {
+  if (query.isError && !pollFailed) {
     const forbidden = query.error instanceof ApiError && query.error.status === 403;
     list = (
       <ErrorState
@@ -273,7 +240,7 @@ export function DuplicatesWorkspace({projectId}: {projectId: string}) {
         activeKey={selectedKey}
         cursorKey={cursorKey}
         onOpenPair={openPair}
-        toolbarActions={toolbarActions}
+        checkLine={<DuplicateCheckLine check={data.check} request={checkRequest} />}
       />
     );
   }

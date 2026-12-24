@@ -149,7 +149,8 @@ guard that drifted or was never made.
   the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
   written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
 - **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
-  `interventional` or `other` alone does not say so.
+  `interventional` or `other` alone does not say so. Confirming a stored type is
+  `protocol_version_service.record_review_type`, the only version without a change.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
   `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
@@ -158,8 +159,8 @@ guard that drifted or was never made.
   is left out and what is not (AI prompts, log-line fields, headers). A log line's
   request path, query and validation errors go through `app/core/redaction.py`.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
-- **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
-  the Overview; never re-derive it.
+- **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
+  by the page and the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →
   `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
   on, only `ok` rows, a manager who can review is blinded on a record they have
@@ -206,6 +207,11 @@ guard that drifted or was never made.
   its editor's name).
 - Endpoints may not reach a repository, so an api-layer guard calls the
   service wrapper (`assert_instance_in_coordinate`), not the repo.
+- **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
+  `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
+  (an import: `request_check_after_import`).
+  A rule's removal is written only by `DuplicateCheckService.run`; a new writer that
+  protects a record from it takes the project row for share first (ADR 0029).
 
 CI: `scripts/fitness/check_scope_guards.py` — a second implementation of
 an existing predicate fails the gate. Grandfathering needs a baseline

@@ -63,7 +63,7 @@ _SLOT_KEYS = (
     "setting_and_intended_use",
 )
 
-#: Slots whose label never varies.
+#: Slots whose label varies only for a scoping review (see ``_SCOPING_LABELS``).
 _FIXED_LABELS = {
     "population": "Population",
     "outcomes": "Outcome(s)",
@@ -71,10 +71,14 @@ _FIXED_LABELS = {
     "setting_and_intended_use": "Setting and intended use",
 }
 
+#: A scoping review frames its question as Population, Concept and Context (PCC).
+_SCOPING_LABELS = {"index_models": "Concept", "setting_and_intended_use": "Context"}
+
 #: The I and C labels vary by review type, and use the INSTRUMENT's own wording
 #: — PROBAST+AI phrases its applicability items against "index model(s)", so a
 #: generic "Intervention" would decouple the prompt from the tool grading it.
-#: Keys mirror the ``review_type`` enum; anything else falls back to ``other``.
+#: Keys mirror the ``review_type`` enum; anything else (``scoping`` too, whose I
+#: label is then replaced) falls back to ``other``.
 _IC_LABELS = {
     "interventional": ("Intervention", "Comparator"),
     "predictive_model": ("Index model(s)", "Comparator model(s)"),
@@ -95,7 +99,10 @@ _TIMING_PARTS = ("prediction_moment", "prediction_horizon")
 
 def labels_for(review_type: str | None) -> dict[str, str]:
     index_label, comparator_label = _IC_LABELS.get(review_type or "", _IC_LABELS["other"])
-    return {**_FIXED_LABELS, "index_models": index_label, "comparator_models": comparator_label}
+    labels = {**_FIXED_LABELS, "index_models": index_label, "comparator_models": comparator_label}
+    if review_type == "scoping":
+        labels.update(_SCOPING_LABELS)
+    return labels
 
 
 def _texts(raw: Any) -> tuple[str, list[str], list[str]]:

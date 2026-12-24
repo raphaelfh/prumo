@@ -23,6 +23,9 @@ belong to the protocol modules; everybody else gets frozen facts.
 The facts themselves are described in `backend/app/schemas/protocol_facts.py`, whose
 descriptions name the stored field of each.
 
+`review_type` is null until somebody chooses or confirms it: a stored default nobody
+picked is not reported.
+
 ## What `version` means on the live read
 
 It is the latest saved number (null before the first change), and the text can be newer: a
@@ -54,6 +57,7 @@ criteria. Other modules store these values: a change to the rule needs a new num
 | Change case or spacing of a criterion | same | same | moves | moves |
 | Reword a criterion | new | moves | moves | moves |
 | New element description, study design or review type | – | same | moves | moves |
+| Confirm the review type | – | same | same | moves |
 | New title, question, databases, dates or strategy | – | same | same | moves |
 | Edit criteria or study design notes, or turn the AI switch | – | same | moves | moves |
 

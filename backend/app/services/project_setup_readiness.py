@@ -47,6 +47,7 @@ from app.services.project_read_service import (
     template_summaries,
 )
 from app.services.project_template_active_service import owned_template
+from app.services.protocol_facts_service import protocol_facts
 from app.services.template_lint import lint_tree
 from app.services.template_versioning import (
     NoActiveTemplateVersionError,
@@ -228,13 +229,16 @@ async def _protocol_items(db: AsyncSession, project: Project) -> list[McpReadine
                     next_step=_SET_REVIEW_QUESTION,
                 )
             )
-    if not project.review_type:
+    if (await protocol_facts(db, project.id)).review_type is None:
         items.append(
             McpReadinessItem(
                 code="REVIEW_TYPE_MISSING",
                 status="warn",
-                message="The project has no review type.",
-                next_step="call update_project_details with review_type",
+                message="Nobody has chosen the review type.",
+                next_step=(
+                    "call update_project_details with review_type; if the stored one is "
+                    "already right, a manager confirms it on the Protocol page"
+                ),
             )
         )
     return items
