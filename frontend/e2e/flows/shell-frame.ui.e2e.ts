@@ -123,6 +123,18 @@ async function painted(target: Locator): Promise<boolean> {
   });
 }
 
+/**
+ * The text is wider than its box, so it ends in an ellipsis. The text's own width, not `scrollWidth`:
+ * that one is a whole number, and a tenth of a pixel is enough to cut a word.
+ */
+async function isCut(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getBoundingClientRect().width > element.getBoundingClientRect().width;
+  });
+}
+
 /** The first tab, or the menu button where the views are one menu. */
 async function viewsStart(page: Page): Promise<number> {
   await settled(page);
@@ -248,8 +260,7 @@ test("the bar holds its controls at each width, with the views of Screening and 
         expect(await barFaults(window), `${tab}, ${pointer}, bar of ${width} beside the hamburger`).toEqual([]);
         if (width >= 800 && tab === "screening") {
           const section = trail(window).getByText("Screening", { exact: true });
-          const whole = await section.evaluate((element) => element.scrollWidth <= element.clientWidth);
-          expect(whole, `${pointer}, bar of ${width}: "Screening" is not cut while the bar has room`).toBe(true);
+          expect(await isCut(section), `${pointer}, bar of ${width}: "Screening" is cut while the bar has room`).toBe(false);
         }
       }
       await window.setViewportSize({ width: 1600, height: 800 });
@@ -431,27 +442,21 @@ test("focus is never dropped to the body by a toggle or a fold", async ({ page }
   await settled(page);
   await expect(listSearch(page)).toBeFocused();
 
-  // A name of 62 characters, cut in the bar. A cut crumb is meant to be a Tab stop, but TruncatedText
-  // drops its tabindex as soon as it sets it, so the stop is given here: what is tested is where the
-  // focus goes when the crumb folds.
+  // A name of 62 characters, cut in the bar: a cut crumb is a Tab stop, and folds with the focus on it.
   const longName = `${uniqueName("frame")} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
   await page.goto("/");
   const projectId = await createProject(page, longName);
   await rememberSidebar(page, { collapsed: true });
   const crumb = trail(page).getByText(longName, { exact: true });
   const focusCrumb = async () => {
-    await crumb.evaluate((element: HTMLElement) => {
-      element.tabIndex = 0;
-      element.focus();
-    });
+    await crumb.focus();
     await expect(crumb).toBeFocused();
   };
-  const cut = (target: Locator) => target.evaluate((element) => element.scrollWidth > element.clientWidth);
   await page.setViewportSize({ width: 1100, height: 800 });
   await open(page, projectId, "extraction");
   await expect(crumb).toBeVisible();
-  expect(await cut(crumb), "the long name is cut").toBe(true);
-  expect(await cut(trail(page).getByText("Data extraction", { exact: true })), "the section is whole: the name gives way").toBe(false);
+  expect(await isCut(crumb), "the long name is cut").toBe(true);
+  expect(await isCut(trail(page).getByText("Data extraction", { exact: true })), "the section is whole: the name gives way").toBe(false);
   await focusCrumb();
   await page.keyboard.press("Control+b");
   await expect(leftToggle(page)).toHaveAttribute("aria-pressed", "true");
