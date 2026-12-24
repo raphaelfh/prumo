@@ -175,10 +175,14 @@ owner's role included, all ended at "after".
   it comes from the person's own answers and only describes them. After 10 kept records it is
   set so that at least 95% of those kept so far are above it: "56 of the 58 records you kept so
   far are above this line. Records you have not read may differ." Before that: "No line yet. It
-  appears after you keep 10 records." A person may move it, and the sentence follows. It labels
+  appears after you keep 10 records." A person may move it, or set one by hand from the start in
+  either phase; until 10 are kept its sentence is "Set by hand. Not yet compared with your own
+  answers." The rule is stated beside it, and when it moves by itself one line says so: "Line
+  moved from 45 to 40 after your last answers." It labels
   and sorts, never hides or excludes, and only speaks about records whose match this person may
   already see: with "after I answer", no label, group, order or filter tells where an unanswered
-  record stands. With "before I answer", the list by match cut by the line is the reading order.
+  record stands. With "before I answer", the list by match cut by the line is the reading order, at title and
+  abstract and at full text.
   With two people there is no line. New criteria, model or prompt recompute it **[call]**: a
   line from a random sample with a confidence bound was dropped, because 150 random records are
   enough in only 22% of reviews where 5% of records are relevant, and in 2% where 3% are.
@@ -191,7 +195,8 @@ owner's role included, all ended at "after".
 - **Methods text** is counted from stored answers, never from the current setting: how many
   records one person and two people decided and how many wait; answers before the match, after
   it, and changed after it; how many the AI sent to Second look and how many changed; reading
-  order; how many key terms the AI suggested; the line and any move by hand. A sentence whose
+  order, random at first and then learned, also said on the home screen; the random check when one
+  was run; how many key terms the AI suggested; the line and any move by hand. A sentence whose
   count is zero is left out.
 - **Consent.** Turning it on shows the number of records, the model and whose key pays, and
   asks once per phase; later imports are read under the same consent, up to the shown limit.
@@ -200,7 +205,9 @@ owner's role included, all ended at "after".
   when no criterion speaks against the record; at full text also an inclusion when one does.
   The person's answer keeps counting everywhere until someone answers again, so turning the AI
   on never takes an article out of extraction. It is derived from every reading since that
-  answer, so a newer reading does not clear it. With two people both see it, and what they
+  answer, so a newer reading does not clear it. At full text it also lists an exclusion whose reason does
+  not fit the findings: "You excluded for: animal study. The AI found no text for that. It found:
+  randomised trial, not met." With two people both see it, and what they
   agree is recorded as in "Two people differ". Changed criteria, model or prompt mark the
   results outdated and offer a new reading.
 
@@ -351,8 +358,8 @@ the other: they share the screening page, the Methods text and the generated API
 | policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
 | dedup_screen | Groups, Removed, Restore | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
 | entry | Trigger, backfill, automatic full text; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first |
-| title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record; starting and stopping today's AI run stays reachable until `ai_match` replaces it |
-| fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required; seven usual reasons work without a protocol |
+| title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; starting and stopping today's AI run stays reachable until `ai_match` replaces it |
+| fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
 | sorting | Classifier and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
 | key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record; a colleague's term is not served before both answered |
 | ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; with "after I answer" nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
