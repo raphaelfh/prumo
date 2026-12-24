@@ -18,7 +18,7 @@ owner: '@raphaelfh'
 - English only in code, comments, commits and copy. Commits end with `Co-Authored-By: Claude Code <noreply@anthropic.com>`; no model name anywhere.
 - Work in a new worktree cut from `origin/dev`, with its own `npm ci`. Commands run from the repo root. Never `make db-fresh`, `make reset-db`, `supabase db reset`, bare `git stash`.
 - Frontend only: no migration, no endpoint, no new copy key (`layout.sidebarToggleAriaLabel` and the callers' toggle labels stay).
-- **Run routes do not change.** These files have no diff: `frontend/components/runs/**`, `layout/HeaderShell.tsx`, `layout/PanelToggleButton.tsx`, `layout/MobileSidebar.tsx`, `ui/resizable-panel.tsx`. The one exception is `ShellSkeleton`, their first loading frame (ruling 9).
+- **Run routes do not change.** These files have no diff: `frontend/components/runs/**`, `layout/HeaderShell.tsx`, `layout/PanelToggleButton.tsx`, `layout/MobileSidebar.tsx`, `ui/resizable-panel.tsx`. Two exceptions: `ShellSkeleton`, their first loading frame (ruling 9), and `runs/header/TruncatedText.tsx` with its test (ruling 15).
 - React Compiler: no `try/finally` or `throw` in a component body; destructure any `*Ref` prop; read a context where it is used (`Topbar`, the pin), never as a prop from `AppShell`.
 - Labels fold to `sr-only`, never `hidden`. Icon-only controls are `IconButton`, or a Button whose label is `sr-only`.
 - Keep on the shell root: `data-testid="app-shell"`, `data-project-id`, `data-rail`, `group/shell`, `relative`, `overflow-hidden`. The header is beside `<main>`, not inside it (banner landmark), and no other part of the frame is a `<header>`.
@@ -37,11 +37,14 @@ owner: '@raphaelfh'
 8. **The profile-loading branch of `Topbar` is deleted.** The bar uses nothing of the profile, and its parts own their loading states. That also keeps the hamburger, the left control under 1024.
 9. **`ShellSkeleton` follows the frame everywhere**, run routes and `/auth` included: the fallback sits above the router and cannot know the route. It draws the default 280px sidebar.
 10. **The header is 48px with its border.** Today the row is 48 and the border adds one, which would break the line beside the sidebar's 48px row. `AppShell` passes `h-12` to `Topbar`; `HeaderShell` is untouched.
-11. **Focus on a crumb.** A cut crumb is a Tab stop, and `TruncatedText` (frozen here) replaces its node when it stops being cut or folds. `Breadcrumb` then hands focus to the left control that is drawn: the pinned toggle, or the hamburger under 1024. So `mod+B` and crossing 800 never drop focus to the body.
+11. **Focus on a crumb.** A cut crumb is a Tab stop; when it stops being cut or folds it no longer is one, and the browser would drop focus to the body. `Breadcrumb` then hands focus to the left control that is drawn: the pinned toggle, or the hamburger under 1024. So `mod+B` and crossing 800 never drop focus to the body.
 12. **Focus at 740 and 600 is not handed over.** Narrowing the bar with focus on a tab, the menu button, the info button or the missing total loses it, as today at 544. So does crossing 384 on Connect or Versions. The spec asks for this at 800 only.
 13. **The split shell's own switch at 640 stays**: Articles and Screening remount their list there today, until PRs 2 to 4 and 8 replace the shell.
 
 14. **Accepted by the PMO on 2026-12-24**: the exceptions of rulings 4 and 7. They keep every control reachable where it does not fit; nothing disappears. The layout spec gets one line for each in Task 3.
+15. **`TruncatedText` is no longer frozen** (PMO, 2026-12-24). It replaced its node when the text became cut; its observer kept the detached one, heard size 0 and took the Tab stop and the tooltip back. So a cut name had neither, and ruling 11 had nothing to hand over. It now keeps one node for its life. The run title gains the same fix; the other frozen files stay frozen.
+16. **Screening's left slot is `9rem` from 800** beside the hamburger, not `7.5rem`, which cut the word "Screening" with free room in the bar. From 740 to 799 it stays `7.5rem` and still cuts the word, with a mouse as on touch: the tabs need the room.
+17. **The root crumb's shrink factor is 99999.** At 999 the section still gave up a tenth of a pixel, enough to cut it to an ellipsis.
 
 ## Task 1: header slots and frame
 
@@ -143,12 +146,12 @@ useLayoutEffect(() => {
 | under 384 | Protocol's Connect and Versions go to More actions | `ProtocolHeaderActions` |
 | never | bell, panel toggle | |
 
-- `Breadcrumb` reads `useSidebar()`. The fold classes go on a wrapper around `TruncatedText`. Sidebar collapsed: `sr-only @[50rem]/headerbar:not-sr-only …`. Sidebar open and `project !== undefined`: the same classes behind `max-lg:`, so no two classes compete. "Project name unavailable" and "Unknown project" keep the collapsed classes in both states: the sidebar prints only "Project" there, so this is the one place that says it. The loading shimmer folds like the name, so nothing flashes and goes; its `sr-only` words stay. Beside views, the section crumb loses `shrink-0` and truncates; the root crumb gives way first. Rewrite the comment that points at Topbar's loading state. The test gains a `SidebarProvider`.
-- Focus hand-over (ruling 11), in `Breadcrumb`, for both crumbs: a `ResizeObserver` on the crumb's wrapper; if the focused element is inside and is no longer cut (`clientWidth <= 1`, or `scrollWidth <= clientWidth`), focus the first drawn `[data-sidebar-control]` (on the hamburger and the left toggle). It runs before React replaces the node, because `TruncatedText` only sets state in its own observer.
+- `Breadcrumb` reads `useSidebar()`. The fold classes go on a wrapper around `TruncatedText`. Sidebar collapsed: `sr-only @[50rem]/headerbar:not-sr-only …`. Sidebar open and `project !== undefined`: the same classes behind `max-lg:`, so no two classes compete. "Project name unavailable" and "Unknown project" keep the collapsed classes in both states: the sidebar prints only "Project" there, so this is the one place that says it. The loading shimmer folds like the name, so nothing flashes and goes; its `sr-only` words stay. Beside views, the section crumb loses `shrink-0` and truncates; the root crumb gives way first (ruling 17). Rewrite the comment that points at Topbar's loading state. The test gains a `SidebarProvider`.
+- Focus hand-over (ruling 11), in `Breadcrumb`, for both crumbs: a `ResizeObserver` on the crumb's wrapper; if the focused element is inside and is no longer cut (`clientWidth <= 1`, or `scrollWidth <= clientWidth`), focus the first drawn `[data-sidebar-control]` (on the hamburger and the left toggle). It runs before React takes the Tab stop away, because `TruncatedText` only sets state in its own observer.
 - `Topbar`, left slot when `getSectionViews(activeSection ?? '')` is not empty. Window variants are stacked on the container ones, so they win.
   - Under 600: `w-[36%] shrink-0`. The menu starts there and takes what is left: centre wrapper `min-w-0`, trigger `min-w-0 max-w-full` with its label in a `truncate` span.
   - Four views or fewer, from 600: `w-48 min-w-24 shrink`; `w-72` from an 800px window and `w-80` from `xl`, except that from `lg` with the sidebar open it is `w-48`.
-  - Screening (more than four entries in `getSectionViews`, for every role; PR 3 deletes this branch): `w-[36%]` up to 740, then `w-[7.5rem]`; `w-72` from `lg` with the sidebar collapsed, `w-48` from `xl` with it open. Always `shrink-0`. If the touch case fails at 740, narrow this width, not the fold.
+  - Screening (more than four entries in `getSectionViews`, for every role; PR 3 deletes this branch): `w-[36%]` up to 740, then `w-[7.5rem]`, then `w-36` from 800 (ruling 16); `w-72` from `lg` with the sidebar collapsed, `w-48` from `xl` with it open. Always `shrink-0`. If the touch case fails at 740, narrow this width, not the fold.
   - Without views: `min-w-0 flex-1`, and no centre wrapper. Right slot: `ml-auto shrink-0`.
 - `ProtocolHeaderActions`: the labels go in a span, `sr-only @[46.25rem]/headerbar:not-sr-only`, and the icon's margin becomes `@[46.25rem]/headerbar:mr-1.5`, here and on both Save buttons, so a lone icon is centred. Connect and Versions are `hidden @[24rem]/headerbar:inline-flex` for managers and readers alike; on the start box More actions is hidden from `24rem`. The missing total and "Nothing missing" are drawn from `37.5rem`. `aria-label` stays only where `short` differs from `label`. Rewrite the widths comment.
 
@@ -177,7 +180,7 @@ useLayoutEffect(() => {
   - `frontend-ux/SKILL.md`: §2 (toggle sentence; the header is in the content column; actions, bell, panel toggle in that order), §9 rule 10 and §10 rules 4, 5 and 9 (800, 740, 600; fixed start of the views; where the panel toggle is), plus the rule for counts and Back's word for the PRs that add them.
   - Update `last_reviewed`; run `bash scripts/docs/check-frontmatter.sh`.
 - [ ] Look at the result with `/design-review` on Articles, Data extraction, Screening and Protocol at the four sizes, in both themes, beside prototype `R`.
-- [ ] Full gate: `npm run test:run`, `npm run typecheck`, `npm run lint`, `npx knip --no-tag-hints`, `npx knip --production --no-tag-hints`, `python3 scripts/fitness/check_copy_keys.py`, `check_ui_primitives.py`, `check_button_scale.py`, `npm run build` (React Compiler). `git diff --stat origin/dev...HEAD -- frontend/components/runs frontend/components/layout/HeaderShell.tsx frontend/components/layout/PanelToggleButton.tsx frontend/components/layout/MobileSidebar.tsx frontend/components/ui/resizable-panel.tsx` prints nothing. Commit `feat(shell): one set of fold widths for the header`.
+- [ ] Full gate: `npm run test:run`, `npm run typecheck`, `npm run lint`, `npx knip --no-tag-hints`, `npx knip --production --no-tag-hints`, `python3 scripts/fitness/check_copy_keys.py`, `check_ui_primitives.py`, `check_button_scale.py`, `npm run build` (React Compiler). `git diff --stat origin/dev...HEAD -- frontend/components/runs frontend/components/layout/HeaderShell.tsx frontend/components/layout/PanelToggleButton.tsx frontend/components/layout/MobileSidebar.tsx frontend/components/ui/resizable-panel.tsx` prints only `TruncatedText` and its test. Commit `feat(shell): one set of fold widths for the header`.
 
 ## Acceptance checks of D
 
@@ -190,5 +193,5 @@ useLayoutEffect(() => {
 | 16 folds at 800, 740, 600 | yes, with the exceptions of rulings 4 and 7; counts and Back's word when they exist | unit classes; e2e Folding; Protocol specs |
 | 17 every entry opens | yes | `appShell.routes`; e2e |
 | No remount, no lost focus at 800 (section C) | today's pages; PR 2 repeats it for `SidePanel` | e2e 800 px; same input node in `appShell.frame` |
-| Run routes unchanged | yes, but for ruling 9 | empty `git diff`; class strings without the prop; run unit specs; `pdf-collapsed-default` in CI; `extraction-review-workspace`, run by hand in Task 3 |
+| Run routes unchanged | yes, but for rulings 9 and 15 | `git diff` with `TruncatedText` and its test only; class strings without the prop; run unit specs; `pdf-collapsed-default` in CI; `extraction-review-workspace`, run by hand in Task 3 |
 | 3 to 13 | no: they need `SidePanel` or the screening screens | PRs 2 to 4 |
