@@ -24,8 +24,9 @@ import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/proto
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
-import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {applyEdits, isFieldKey, isToRegister, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {waitingSlots} from '@/lib/protocol/frames';
 import {editsIn} from '@/lib/protocol/ledger';
 import {connectionAccess} from '@/lib/mcp/agentConnection';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
@@ -85,7 +86,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const dirty = useProtocolFact(doc, isDirty);
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
   const starting = useProtocolFact(doc, isStarting) && canEdit;
-  const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).length);
+  // Of the protocol only: what is left to register is said by its section.
+  const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).filter((need) => !isToRegister(need)).length);
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
   const goTo = useGoToField();
   const [saveOpen, setSaveOpen] = useState(false);
@@ -117,13 +119,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const choseMissing = useRef(false);
 
   /** The text as it is on screen: the loaded document with what is typed on top. */
-  const textOnScreen = () =>
-    prosperoMarkdown(applyEdits(doc.ledger.read.document, editsIn(doc.form.getValues(), doc.ledger)), doc.ledger.read.labels, projectName);
+  const documentOnScreen = () => applyEdits(doc.ledger.read.document, editsIn(doc.form.getValues(), doc.ledger));
+  const textOnScreen = () => prosperoMarkdown(documentOnScreen(), doc.ledger.read.labels, projectName, waitingSlots(doc.ledger.read));
 
   const copy = async () => {
+    const copied = documentOnScreen().review_type === 'scoping' ? t('protocolFrames', 'copiedScoping') : t('protocol', 'copiedSuccess');
     try {
       await navigator.clipboard.writeText(textOnScreen());
-      toast.success(t('protocol', 'copiedSuccess'));
+      toast.success(copied);
     } catch {
       toast.error(t('protocol', 'copiedError'));
     }
@@ -138,7 +141,9 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     toast.success(t('protocol', 'exportedSuccess'));
   };
   const goToFirstMissing = () => {
-    const first = openNeeds(editsIn(doc.form.getValues(), doc.ledger), doc.ledger.read).find((need) => isFieldKey(need.key));
+    const first = openNeeds(editsIn(doc.form.getValues(), doc.ledger), doc.ledger.read).find(
+      (need) => !isToRegister(need) && isFieldKey(need.key),
+    );
     if (first) goTo(first.key as ProtocolFieldKey);
   };
   const goToFirstError = useGoToFirstError(doc);

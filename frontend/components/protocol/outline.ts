@@ -10,3 +10,6 @@ export const PROTOCOL_OUTLINE = [
   {id: 'methods', icon: FlaskConical, title: 'sectionMethods', intro: 'methodsIntro'},
   {id: 'registration', icon: ClipboardList, title: 'sectionRegistration', intro: 'registrationIntro'},
 ] as const satisfies readonly {id: ProtocolSectionId; icon: unknown; title: string; intro: string}[];
+
+/** The sidebar's entry for Registration, by the id `sidebarConfig` gives it. */
+export const isRegistrationEntry = (id: string): boolean => id === 'protocol-registration';

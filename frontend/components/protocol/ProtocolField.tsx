@@ -1,6 +1,7 @@
 import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes';
 import {CriteriaField} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
+import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
 import {StageField} from '@/components/protocol/StageField';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
@@ -24,7 +25,6 @@ import {
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
-import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** A date the native control can show: ISO-shaped and on the calendar ("2026-02-30" is not). */
 function isRealDate(text: string): boolean {
@@ -43,6 +43,7 @@ export function ProtocolField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldK
   const control = PROTOCOL_FIELDS[fieldKey].control;
   if (control === 'criteria') return <CriteriaField doc={doc} fieldKey={fieldKey} />;
   if (control === 'stage') return <StageField doc={doc} fieldKey={fieldKey} />;
+  if (control === 'reviewType') return <ReviewTypeField doc={doc} />;
   return <ValueField doc={doc} fieldKey={fieldKey} />;
 }
 
@@ -134,20 +135,9 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
           <FieldError id={id} message={error} />
         </div>
       );
-    case 'reviewType':
     case 'status': {
-      // Only a review type has a line under its name; a status says enough by itself.
-      const options: (readonly [string, string, string?])[] =
-        spec.control === 'reviewType'
-          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [
-              type,
-              REVIEW_TYPES[type].label,
-              t('reviewTypes', REVIEW_TYPES[type].line),
-            ])
-          : REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
+      const options = REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)] as const);
       const current = typeof value === 'string' ? value : '';
-      const line = options.find(([option]) => option === current)?.[2];
-      const hintId = line ? `${id}-hint` : undefined;
       return (
         <div className="space-y-1.5">
           {head}
@@ -157,14 +147,14 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
               size="sm"
               className={`relative ${COARSE_HIT}`}
               aria-invalid={common['aria-invalid']}
-              aria-describedby={[common['aria-describedby'], hintId].filter(Boolean).join(' ') || undefined}
+              aria-describedby={common['aria-describedby']}
             >
               <SelectValue placeholder={ask} />
             </SelectTrigger>
-            {/* Never wider than the room there is: a line wraps on a phone. */}
+            {/* Never wider than the room there is. */}
             <SelectContent className="max-w-[var(--radix-select-content-available-width)]">
-              {options.map(([option, name, hint]) => (
-                <SelectItem key={option} value={option} hint={hint}>
+              {options.map(([option, name]) => (
+                <SelectItem key={option} value={option}>
                   {name}
                 </SelectItem>
               ))}
@@ -173,11 +163,6 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
               )}
             </SelectContent>
           </Select>
-          {hintId && (
-            <p id={hintId} className="text-[13px] text-muted-foreground">
-              {line}
-            </p>
-          )}
           <FieldError id={id} message={error} />
         </div>
       );

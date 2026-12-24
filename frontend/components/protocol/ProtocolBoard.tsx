@@ -1,4 +1,5 @@
-import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import {ChevronRight} from 'lucide-react';
+import {useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import {toast} from 'sonner';
 
 import {AiLimitWarning} from '@/components/protocol/AiContextPreview';
@@ -6,15 +7,19 @@ import {BoardDragContext, DragGrip, DropColumn} from '@/components/protocol/boar
 import {CriteriaPair, criterionId, removeButtonId, type CriterionAt} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {AiMark} from '@/components/protocol/FieldNotes';
+import {MoreDetails} from '@/components/protocol/MoreDetails';
 import {MoveMenu, moveButtonId, QUIET_FOCUS} from '@/components/protocol/MoveMenu';
 import {ProtocolViewTabs} from '@/components/protocol/ProtocolViewTabs';
+import {Button} from '@/components/ui/button';
 import {applyMove} from '@/hooks/protocol/applyMove';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
+import {useTuckedColumns} from '@/hooks/protocol/useTuckedColumns';
 import {t} from '@/lib/copy';
-import {columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
+import {columnKeys, columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
 import {fieldId, fieldLabel, ownerLabel, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {cn} from '@/lib/utils';
 
 /** What takes the focus after a move, where its cursor stands, and whether a pointer made the move. */
 interface Focus {
@@ -88,9 +93,11 @@ function Column({
   doc,
   column,
   row,
+  holds,
 }: {
   doc: ProtocolDocumentApi;
   column: CriteriaColumn;
+  holds: Pick<ComponentProps<typeof DropColumn>, 'onFocus'>;
   row: (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => ReactNode;
 }) {
   const headingId = useId();
@@ -98,6 +105,7 @@ function Column({
     <DropColumn
       id={column.id}
       aria-labelledby={headingId}
+      {...holds}
       // Two rows shared by all columns: a name that wraps moves every column's lists down with it.
       className="row-span-2 grid snap-start grid-rows-subgrid content-start gap-y-3 border-l border-border/40 py-3 pl-4 pr-3 first:border-l-0"
     >
@@ -118,6 +126,18 @@ function Column({
  */
 export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
   const {can_edit: canEdit, labels, preview} = doc.ledger.read;
+  // "More details": closed, the empty waiting columns are not drawn. A focused column stays drawn.
+  const {tucked, anyWaits, retuck, holds} = useTuckedColumns(doc.ledger.read, () => doc.form.getValues(), () => false);
+  const [open, setOpen] = useState(false);
+  // Memoized by hand: a new list each render would redraw every column when the focus moves.
+  const columns = useMemo(() => CRITERIA_COLUMNS.filter((column) => open || !tucked.has(column.id)), [open, tucked]);
+  // What the closed toggle counts: a column filled by another save stays behind it.
+  const behind = open ? [] : CRITERIA_COLUMNS.filter((column) => tucked.has(column.id)).map(columnKeys);
+  const paneId = useId();
+  const toggle = () => {
+    if (open) retuck();
+    setOpen(!open);
+  };
   // The focus to place once the rows are drawn again: after a drop or an Undo (the menu places its own).
   const [pending, setPending] = useState<Focus | null>(null);
   useEffect(() => {
@@ -162,6 +182,8 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
     const now = (readValue(doc.form.getValues(), to) as string[]).findIndex((item) => item.trim() === text);
     const home = columnOf(from);
     if (now < 0 || !home) return gone(text, to);
+    // The column it left may have been closed away since.
+    if (tucked.has(home.id)) setOpen(true);
     const back = move(to, now, home.id, at);
     if (!back) return;
     say(said('movedBack', back));
@@ -213,6 +235,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
                 from={fieldKey}
                 index={index}
                 name={name}
+                columns={columns}
                 disabled={!text.trim()}
                 onMove={(to, byPointer) => {
                   const moved = moveAndOffer(fieldKey, index, to);
@@ -235,6 +258,12 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
     <div className="@container/board flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/40 px-4 py-2">
         <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">{t('protocol', 'sectionQuestion')}</h2>
+        {anyWaits && (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={open} aria-controls={paneId} onClick={toggle}>
+            <ChevronRight aria-hidden="true" strokeWidth={1.5} className={cn('h-4 w-4 transition-transform', open && 'rotate-90')} />
+            <MoreDetails doc={doc} blocks={behind} />
+          </Button>
+        )}
         <ProtocolViewTabs />
       </div>
       <div className="px-4 pt-3 empty:hidden">
@@ -242,6 +271,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
       </div>
       <BoardDragContext onMove={drop}>
         <div
+          id={paneId}
           role="region"
           data-board-pane
           tabIndex={0}
@@ -250,8 +280,8 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
           className="relative min-h-0 flex-1 snap-x snap-proximity overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring has-[[data-dragging]]:snap-none @[42rem]/board:snap-none"
         >
           <div className="grid min-h-full grid-flow-col grid-rows-[auto_1fr] auto-cols-[min(18rem,82%)] px-1 @[42rem]/board:auto-cols-[minmax(17rem,1fr)]">
-            {CRITERIA_COLUMNS.map((column) => (
-              <Column key={column.id} doc={doc} column={column} row={row} />
+            {columns.map((column) => (
+              <Column key={column.id} doc={doc} column={column} row={row} holds={holds(column.id)} />
             ))}
           </div>
         </div>

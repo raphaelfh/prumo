@@ -171,7 +171,7 @@ async def build_overview(
     extraction = await _stage(db, project_id, templates, TemplateKind.EXTRACTION, included.ids)
     quality = await _stage(db, project_id, templates, TemplateKind.QUALITY_ASSESSMENT, included.ids)
 
-    protocol = protocol_counts(project)
+    protocol = await protocol_counts(db, project_id)
 
     action = choose_next_action(
         OverviewFacts(

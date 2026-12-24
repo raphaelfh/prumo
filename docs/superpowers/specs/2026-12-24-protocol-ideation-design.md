@@ -190,7 +190,8 @@ details", with links under it. The terms are built from the condition and the
 keywords (from the candidate, on a candidate) and are visible.
 
 - With the terms in the link: PubMed (systematic-review filter), ED-Reviews (the
-  successor of Epistemonikos.org, beta), and OSF for a scoping review.
+  successor of Epistemonikos.org, beta), and OSF for a scoping review. OSF gets
+  one phrase, the condition or the first keyword: its search is not Boolean.
 - Copy the terms, then open the search page: PROSPERO, Cochrane Library.
 
 **Add today's check** inserts the date and the terms, and leaves "Where I looked"

@@ -31,6 +31,7 @@ import {SidebarFooter} from './SidebarFooter';
 import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProtocolOutline} from '@/stores/protocolOutline';
+import {isRegistrationEntry} from '@/components/protocol/outline';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -97,6 +98,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                     shortcut={entry.shortcut}
                     active={entry.active}
                     left={entry.left}
+                    toRegister={isRegistrationEntry(entry.id)}
                     onClick={() => navigate(entry.path, {state: entry.state})}
                   />
                 );

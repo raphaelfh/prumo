@@ -120,7 +120,7 @@ def _slot_fields() -> list[ProtocolField]:
 PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
     _plain("review_title", "question", needed=1),
     *_meta("question", ("review_question",), needed={"review_question": 1}),
-    _plain("review_type", "question", "choice"),
+    _plain("review_type", "question", "choice", needed=1),
     _plain("condition_studied", "question", needed=1),
     _plain("review_rationale", "question", needed=1),
     _plain("review_keywords", "question", "list", needed=3),
@@ -158,7 +158,7 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
         {"databases": "list"},
         {"databases": 1},
     ),
-    _plain("search_strategy", "searches"),
+    _plain("search_strategy", "searches", needed=1),
     *_meta("searches", ("published_search_url",)),
     *_meta(
         "methods",

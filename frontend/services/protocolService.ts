@@ -48,6 +48,14 @@ export function fetchProtocolVersion(projectId: string, number: number): Promise
   );
 }
 
+/** Records the type the person saw as chosen. Nothing is recorded if it changed meanwhile: the read says. */
+export function confirmReviewType(projectId: string, seen: string): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/review-type/confirm`, {method: 'POST', body: {review_type: seen}}),
+    'protocolService.confirmReviewType',
+  );
+}
+
 /** `baseVersion` is the `base_version` of the read the page shows. */
 export function restoreProtocolVersion(
   projectId: string,

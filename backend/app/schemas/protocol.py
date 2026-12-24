@@ -19,6 +19,7 @@ from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots,
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
     EligibilityCriteria,
+    PicotsSlotKey,
     PicotsSlotsWrite,
     ProtocolMetadata,
     StudyDesign,
@@ -154,6 +155,20 @@ class ProtocolRead(BaseModel):
     screening_began_at: datetime | None = Field(
         description="When the first record was enrolled in screening, or null before."
     )
+    review_type_chosen: bool = Field(
+        description="Somebody chose the stored review type; false also when there is none."
+    )
+    more_slots: list[PicotsSlotKey] = Field(
+        description="Slots that wait behind More details for this review type."
+    )
+
+
+class ProtocolTypeConfirm(BaseModel):
+    """The review type the caller saw, to be recorded as chosen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_type: ReviewTypeValue
 
 
 class ProtocolClash(BaseModel):

@@ -9,6 +9,7 @@
 import React from 'react';
 import {useLocation} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
+import {isRegistrationEntry} from '@/components/protocol/outline';
 import {SectionStatus} from '@/components/protocol/SectionStatus';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 import {ROW_BASE} from './sidebarRow';
@@ -86,7 +87,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                       >
                         <Icon className={cn('h-4 w-4 shrink-0', entry.active && 'text-foreground')} strokeWidth={1.5} />
                         <span className="text-[13px]">{entry.label}</span>
-                        {entry.left !== undefined && <SectionStatus left={entry.left} />}
+                        {entry.left !== undefined && <SectionStatus left={entry.left} toRegister={isRegistrationEntry(entry.id)} />}
                       </button>
                     );
                   };
