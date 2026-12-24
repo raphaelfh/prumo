@@ -118,7 +118,8 @@ async def test_a_foreign_article_is_a_404_and_writes_nothing(db_session: AsyncSe
     [
         {"source": "   "},
         {"source": "x" * 201},
-        {"selected_on": (datetime.now(UTC).date() + timedelta(days=1)).isoformat()},
+        # Two days: this is read at collection, and a suite can run past midnight UTC.
+        {"selected_on": (datetime.now(UTC).date() + timedelta(days=2)).isoformat()},
         {"note": "n" * 2001},
         {"unexpected": True},
     ],
