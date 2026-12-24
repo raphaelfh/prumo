@@ -1,9 +1,10 @@
 /** The page and the app's sidebar: what the page tells it, and what a click there asks of the page. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, type InitialEntry} from 'react-router';
+import {useEffect} from 'react';
+import {MemoryRouter, useLocation, useNavigate, type InitialEntry} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -18,8 +19,14 @@ import {useProtocolOutline} from '@/stores/protocolOutline';
 import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
+/** The page's own navigate, for a click in the sidebar, which is drawn elsewhere. */
+let navigate: (to: InitialEntry) => void;
 function Where() {
   const {search, state} = useLocation();
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = (to) => void (typeof to === 'string' ? go(to) : go(to, {state: to.state}));
+  });
   return (
     <div data-testid="where" data-state={JSON.stringify(state)}>
       {search}
@@ -40,6 +47,7 @@ function mount({read, entry = '/projects/p1?tab=protocol'}: {read?: ProtocolRead
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return () => navigate;
 }
 
 const empty = (): ProtocolRead => protocolReadWith({}, {is_empty: true, version: null});
@@ -81,6 +89,28 @@ describe('the protocol page beside the sidebar', () => {
   it('the research question asked for on the start box stays there', async () => {
     mount({read: empty(), entry: click('overview')});
     expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+  });
+
+  it('an empty protocol: Research question shows the start box, whatever was open before', async () => {
+    const go = mount({read: empty(), entry: click('eligibility')});
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Eligibility'})).toHaveFocus());
+    act(() => go()(click('overview')));
+    // The section that had the focus is gone: it goes to the box's heading, not to the body.
+    await waitFor(() => expect(screen.getByRole('heading', {name: 'What do you want to find out?'})).toHaveFocus());
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', 'null'));
+    // Taken once: filling it in by hand is not sent back to the box.
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    expect(await title()).toBeInTheDocument();
+    act(() => go()(click('overview')));
+    expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+  });
+
+  it('with something typed, Research question shows the document and keeps the text', async () => {
+    const go = mount({read: empty(), entry: click('eligibility')});
+    fireEvent.change(await title(), {target: {value: 'A title'}});
+    act(() => go()(click('overview')));
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Research question'})).toHaveFocus());
+    expect(await title()).toHaveValue('A title');
   });
 
   it('Criteria board and Document sit in the research question, and each opens with the focus', async () => {

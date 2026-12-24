@@ -42,7 +42,7 @@ export function HITLActiveTemplateBar({ templates, activeTemplate, onSelect }: P
         className="flex items-center gap-2 rounded-md border border-dashed border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
         data-testid={`${TEST_ID}-bar-empty`}
       >
-        <ShieldCheck className="h-4 w-4 text-warning" />
+        <ShieldCheck className="h-4 w-4 text-muted-foreground" />
         <span>{t("qa", "activeTemplateNone")}</span>
       </div>
     );
@@ -51,7 +51,7 @@ export function HITLActiveTemplateBar({ templates, activeTemplate, onSelect }: P
   const name = activeTemplate?.name ?? templates[0].name;
   const content = (
     <>
-      <ShieldCheck className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+      <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="sr-only @[48rem]/listbar:not-sr-only text-muted-foreground">
         {t("qa", "activeTemplateLabel")}
       </span>{" "}
@@ -98,7 +98,7 @@ export function HITLActiveTemplateBar({ templates, activeTemplate, onSelect }: P
                 onSelect={() => onSelect(tpl.id)}
                 data-testid={`${TEST_ID}-option-${tpl.id}`}
               >
-                <ShieldCheck className="mr-2 h-3.5 w-3.5 text-warning" />
+                <ShieldCheck className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                 <span className="text-sm">{tpl.name}</span>
                 <span className="ml-2 text-[10px] text-muted-foreground">v{tpl.version}</span>
               </DropdownMenuItem>

@@ -62,6 +62,17 @@ jobs:
             sleep 1
           done
           grep -q "celery@.*ready" worker.log || (echo "Worker never became ready"; cat worker.log; exit 1)
+      - name: Assert the worker leaves its sign of life
+        working-directory: backend
+        run: |
+          uv run python -c "
+          import time
+          from app.worker.queue_health import is_worker_alive
+          deadline = time.time() + 15
+          while not is_worker_alive() and time.time() < deadline:
+              time.sleep(1)
+          assert is_worker_alive(), 'no sign of life from the running worker'
+          "
       - name: Dispatch two sequential extraction_export tasks
         working-directory: backend
         run: |

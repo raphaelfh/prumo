@@ -98,7 +98,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                   />
                 );
                 return isNestEntry(item) ? (
-                  <SidebarNavNest key={item.id} label={item.label}>
+                  <SidebarNavNest key={item.id} id={item.id} label={item.label} active={item.children.some((child) => child.active)}>
                     {item.children.map(renderItem)}
                   </SidebarNavNest>
                 ) : (

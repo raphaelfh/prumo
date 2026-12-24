@@ -141,7 +141,7 @@ describe('the start box: asking for a draft', () => {
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
     expect(screen.getByRole('link')).toHaveAccessibleName(link);
     expect(screen.getByRole('link')).toHaveAttribute('href', target);
-    expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Connect AI agent'})).toBeInTheDocument();
     expect(screen.queryByText('or fill it in yourself.')).toBeNull();
     expect(fillButton()).toBeEnabled();
   });
@@ -183,18 +183,18 @@ describe('the start box: asking for a draft', () => {
     expect(await screen.findByText(sentence)).toBeInTheDocument();
   });
 
-  it('Connect Claude adds connect=claude and keeps tab, section and protocolTab', async () => {
+  it('Connect AI agent adds connect=agent and keeps tab, section and protocolTab', async () => {
     mountDraft({state: {engine_problem: 'MISSING_API_KEY'}, path: '/projects/p1?tab=protocol&section=methods&protocolTab=board'});
-    await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect AI agent'}));
     const search = new URLSearchParams(screen.getByTestId('where').textContent ?? '');
-    expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'claude'});
+    expect(Object.fromEntries(search)).toEqual({tab: 'protocol', section: 'methods', protocolTab: 'board', connect: 'agent'});
   });
 
-  it('with an engine too, Connect Claude is one of the other ways, once', async () => {
+  it('with an engine too, Connect AI agent is one of the other ways, once', async () => {
     mountDraft();
     await ready();
-    await userEvent.click(screen.getByRole('button', {name: 'Connect Claude'}));
-    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+    await userEvent.click(screen.getByRole('button', {name: 'Connect AI agent'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=agent');
   });
 
   it('an example names its kind, fills the box and gives way to the text', async () => {
@@ -205,10 +205,10 @@ describe('the start box: asking for a draft', () => {
     expect(screen.queryByRole('button', {name: /^Diagnostic/})).toBeNull();
   });
 
-  it('Connect Claude leaves no page behind: Back does not open the dialog again', async () => {
+  it('Connect AI agent leaves no page behind: Back does not open the dialog again', async () => {
     mountDraft({state: {engine_problem: 'MISSING_API_KEY'}});
-    await userEvent.click(await screen.findByRole('button', {name: 'Connect Claude'}));
-    expect(screen.getByTestId('where')).toHaveTextContent('connect=claude');
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect AI agent'}));
+    expect(screen.getByTestId('where')).toHaveTextContent('connect=agent');
     expect(screen.getByTestId('navigation')).toHaveTextContent('REPLACE');
   });
 
@@ -270,7 +270,7 @@ describe('the start box: today\'s drafts are used', () => {
     expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
     expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
-    expect(screen.getByRole('button', {name: 'Connect Claude'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Connect AI agent'})).toBeInTheDocument();
     expect(fillButton()).toBeEnabled();
     expect(await box()).toHaveValue('Do statins help?');
   });

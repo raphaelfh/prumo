@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from celery.signals import heartbeat_sent
+
+from app.worker import celery_app as worker
 from app.worker import queue_health
 
 
@@ -19,3 +22,27 @@ def test_queue_is_unavailable_when_the_ping_raises() -> None:
     with patch.object(queue_health, "Redis") as redis_cls:
         redis_cls.from_url.return_value.ping.side_effect = ConnectionError("down")
         assert queue_health.is_queue_available() is False
+
+
+def test_a_worker_heartbeat_leaves_a_sign_that_expires() -> None:
+    assert worker is not None  # imported for its signal handler
+    with patch.object(queue_health, "Redis") as redis_cls:
+        heartbeat_sent.send(sender=None)
+    redis_cls.from_url.return_value.set.assert_called_once_with(
+        queue_health._ALIVE_KEY, "1", ex=queue_health.ALIVE_SECONDS
+    )
+
+
+def test_a_worker_is_alive_while_its_sign_is_there() -> None:
+    with patch.object(queue_health, "Redis") as redis_cls:
+        redis_cls.from_url.return_value.exists.return_value = 1
+        assert queue_health.is_worker_alive() is True
+        redis_cls.from_url.return_value.exists.return_value = 0
+        assert queue_health.is_worker_alive() is False
+
+
+def test_a_broker_that_is_down_means_no_worker_and_never_stops_one() -> None:
+    with patch.object(queue_health, "Redis") as redis_cls:
+        redis_cls.from_url.side_effect = ConnectionError("down")
+        assert queue_health.is_worker_alive() is False
+        queue_health.mark_worker_alive()

@@ -52,7 +52,7 @@ _GAVE_NOTHING = ["failed", "nothing", "expired"]
 @pytest.fixture(autouse=True)
 def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
     """The queue answers and the engine is ready, unless a test says otherwise."""
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
 
     async def ready(*_args: Any, **_kwargs: Any) -> DraftEngine:
         return _ENGINE
@@ -273,7 +273,7 @@ async def test_a_repeated_request_starts_nothing_whatever_came_of_its_draft(
         await _finish(db_session, pid, draft_id, state)
     [before] = await _rows(db_session, pid)
     # Its answer needs no queue: nothing is enqueued.
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: False)
 
     assert await _ask(db_session, pid, request_id, "another text") is None
 
@@ -374,7 +374,7 @@ async def test_a_dead_queue_writes_nothing(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid = await make_project(db_session)
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: False)
 
     with pytest.raises(QueueUnavailableError):
         await _start(db_session, pid)

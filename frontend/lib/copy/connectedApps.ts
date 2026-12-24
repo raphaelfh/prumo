@@ -1,7 +1,7 @@
 /**
  * UI copy for Integrations → Connected apps: apps the user allowed through
- * the OAuth consent page, with their access and a revoke. The `claude` keys are
- * the protocol's "Connect my Claude" dialog, which reads the same connections.
+ * the OAuth consent page, with their access and a revoke. The `agent` and `claude`
+ * keys are the protocol's "Connect AI agent" dialog, which reads the same connections.
  * English only.
  */
 export const connectedApps = {
@@ -25,12 +25,11 @@ export const connectedApps = {
     revokeCancel: 'Cancel',
     revokeFailed: "Couldn't revoke this app. Try again.",
     revoked: 'App revoked',
-    claudeButton: 'Connect my Claude',
-    claudeConnected: 'Connected',
-    claudeConnectedClaude: 'Claude connected',
-    claudeConnectedApp: 'AI app connected',
-    claudeTitle: 'Connect my Claude',
-    claudeDescription: 'Use your own Claude account to read this protocol and help you write it.',
+    agentButton: 'Connect AI agent',
+    agentConnected: 'Connected',
+    agentConnectedName: 'AI agent connected',
+    agentTitle: 'Connect AI agent',
+    agentDescription: 'Use an AI agent you already have to read this protocol and help you write it.',
     claudeStepAdd: 'Add prumo in Claude',
     claudeStepAddBody: 'Claude opens in a new tab with the name and address filled in. Choose Continue or Add, then Connect.',
     claudeOpen: 'Open Claude',
@@ -44,34 +43,41 @@ export const connectedApps = {
     claudePhone: 'On a phone: do this once on a computer. The Claude app has it the next time you sign in there.',
     claudeStepAllow: 'Sign in to prumo and tick "Edit project setup"',
     claudeStepAllowBody: 'prumo asks what Claude may do. The box starts empty. Without it, Claude can read but not write.',
-    claudeStepBack: 'Come back to this page',
-    claudeStepBackBody: 'It checks the connection by itself.',
-    claudeStatusHeading: 'Connection',
-    claudeCheck: 'Check the connection',
-    claudeChecking: 'Checking…',
-    claudeCheckFailed: 'Could not check the connection.',
-    claudeNone: 'None yet.',
-    claudeEdit: '{{name}} can read and edit.',
-    claudeRead: '{{name}} can only read.',
-    claudeSince: 'Connected {{from}}. Access ends {{to}}.',
+    agentStepBack: 'Come back to this page',
+    agentStepBackBody: 'It checks the connection by itself.',
+    agentStatusHeading: 'Connection',
+    agentCheck: 'Check the connection',
+    agentChecking: 'Checking…',
+    agentCheckFailed: 'Could not check the connection.',
+    agentNone: 'None yet.',
+    agentEdit: '{{name}} can read and edit.',
+    agentRead: '{{name}} can only read.',
+    agentSince: 'Connected {{from}}. Access ends {{to}}.',
     claudeReadFix:
         'To let it edit, connect prumo again from {{name}} and tick "Edit project setup". In Claude: open your connectors, select prumo, choose Disconnect, then Connect.',
     claudeReadFixLink: "Open Claude's connectors",
-    claudeAgain: 'Connect Claude, or connect it again',
-    claudeCheckedNow: 'Checked.',
-    claudeMore: 'More connections: {{n}}.',
-    claudeScope: 'The connection covers every project you belong to.',
-    claudeRequestsHeading: 'Try a first request',
-    claudeCopyRequest: 'Copy request: {{label}}',
-    claudeAskMissingLabel: 'See what is missing',
-    claudeAskMissing:
+    agentAgain: 'Connect another agent, or connect again',
+    agentCheckedNow: 'Checked.',
+    agentMore: 'More connections: {{n}}.',
+    agentScope: 'The connection covers every project you belong to.',
+    agentRequestsHeading: 'Try a first request',
+    agentCopyRequest: 'Copy request: {{label}}',
+    agentAskMissingLabel: 'See what is missing',
+    agentAskMissing:
         'Use prumo. Read the protocol of my project "{{name}}" (project id {{id}}) and tell me in plain words what is still missing. Do not change anything.',
-    claudeAskDraftLabel: 'Write the question and criteria',
-    claudeAskDraft:
+    agentAskDraftLabel: 'Write the question and criteria',
+    agentAskDraft:
         'Use prumo. Help me write the review question and the eligibility criteria of my project "{{name}}" (project id {{id}}). Ask me one thing at a time, show me the full text, and save it after I say yes.',
-    claudeWrites:
-        'What Claude writes is saved at once as a new version. In Versions it reads "Written by an AI agent", with the name of the connection, and you can restore an earlier version.',
-    claudeOther: 'Another app? See',
-    claudeOtherLink: 'Settings, Integrations',
-    claudeOtherScope: 'Only sign-in connections are checked here.',
+    agentWrites:
+        'What your agent writes is saved at once as a new version. In Versions it reads "Written by an AI agent", with the name of the connection, and you can restore an earlier version.',
+    agentManage: 'See and end your connections in',
+    agentManageLink: 'Settings, Integrations',
+    tokenStepCreate: 'Create an access token',
+    tokenStepCreateBody:
+        'In Settings, Integrations, choose Create token. Pick the read-write scope if your agent should write in the protocol. Copy the token: it is shown once.',
+    tokenOpen: 'Open Settings',
+    tokenStepAdd: 'Add prumo to {{agent}}',
+    tokenStepAddBody: 'Put your token in the place of {{placeholder}}.',
+    tokenStepAsk: 'Ask your agent',
+    tokenStepAskBody: 'Copy a first request below into it.',
 } as const;

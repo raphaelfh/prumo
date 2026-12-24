@@ -115,11 +115,16 @@ Authorization = "Bearer <token>"
 }
 ```
 
+## Connect from the protocol
+
+On the project, **Protocol** → **Connect AI agent** (on a narrow window it is
+in the **More actions** menu) shows the steps for the agent you pick: the
+sign-in below for claude.ai, or a token and its config for the others.
+
 ## Connect your Claude (web, desktop, phone)
 
-Start on the project: **Protocol** → **Connect my Claude** (on a narrow
-window it is in the **More actions** menu). Only the project's managers see
-the button. Other members connect from Settings → Integrations, with the
+Start on the project: **Protocol** → **Connect AI agent** → **claude.ai**.
+Only the project's managers see the button. Other members connect from Settings → Integrations, with the
 steps under [By hand](#by-hand), and their Claude can read.
 
 1. Click **Open Claude**. Claude opens in a new tab with "prumo" and its

@@ -101,6 +101,23 @@ jobs:
           echo "::error::prod runs $DEPLOYED but main is $EXPECTED — stale deploy"
           exit 1
 
+      - name: Worker consumes the queue
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Web is healthy without a worker, and then every AI run, import and
+          # export waits in the queue unseen. Only the scheduled run fails: a
+          # push run can meet the worker's own rollout.
+          READY=$(curl -fsS --max-time 15 "$API_BASE/health" | jq -r '.checks.worker_ready')
+          echo "worker_ready -> $READY"
+          [ "$READY" = "true" ] && exit 0
+          if [ "$EVENT" != "schedule" ]; then
+            echo "::warning::no worker consumes the queue: check prumo-worker in Coolify"
+            exit 0
+          fi
+          echo "::error::no worker consumes the queue: check prumo-worker in Coolify"
+          exit 1
+
       - name: Frontend root
         run: |
           CODE=$(curl -fsSL --max-time 15 -o /dev/null -w "%{http_code}" \

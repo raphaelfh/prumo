@@ -53,7 +53,8 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
       <KbdBadge
         keys={['G', shortcut]}
         variant="sequence"
-        className="opacity-0 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
+        // Out of the row until it shows: an invisible badge still takes the label's width.
+        className="hidden group-hover:inline-flex group-focus-visible:inline-flex"
       />
     )}
   </button>
