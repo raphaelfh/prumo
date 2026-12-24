@@ -106,7 +106,7 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   condition_studied: field('question', 'line', 'conditionStudiedLabel', 'conditionStudiedAsk'),
   review_rationale: field('question', 'prose', 'reviewRationaleLabel', 'reviewRationaleAsk'),
   review_keywords: field('question', 'tags', 'reviewKeywordsLabel', 'reviewKeywordsAsk'),
-  'protocol_metadata.check_similar': field('question', 'prose', 'checkSimilarLabel', 'checkSimilarAsk', rare),
+  'protocol_metadata.check_similar': field('question', 'prose', 'checkSimilarLabel', 'checkSimilarAsk'),
   'protocol_metadata.original_language_title': field(
     'question',
     'title',

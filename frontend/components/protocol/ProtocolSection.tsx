@@ -4,6 +4,7 @@ import {useEffect, useId, useState} from 'react';
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
 import {CriteriaPair} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
+import {ExistingReviews} from '@/components/protocol/ExistingReviews';
 import {MoreDetails} from '@/components/protocol/MoreDetails';
 import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
@@ -65,6 +66,15 @@ function Fields({doc, keys, holds}: {doc: ProtocolDocumentApi; keys: ProtocolFie
   return (
     <>
       {blocksOf(keys).map((block) => {
+        // The links belong to "Similar reviews" and stay with it.
+        if (block.kind === 'field' && block.key === 'protocol_metadata.check_similar') {
+          return (
+            <div key={block.key} className="space-y-3">
+              <ProtocolField doc={doc} fieldKey={block.key} />
+              <ExistingReviews doc={doc} />
+            </div>
+          );
+        }
         if (block.kind === 'field') return <ProtocolField key={block.key} doc={doc} fieldKey={block.key} />;
         const {id, description, inclusion, exclusion} = block.column;
         return (
