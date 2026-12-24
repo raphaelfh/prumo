@@ -24,6 +24,8 @@ export function PinnedToggle({side, ref, children}: PinnedToggleProps) {
       ref={ref}
       role="presentation"
       data-testid={`pinned-toggle-${side}`}
+      // Where the breadcrumb finds the control to hand focus to.
+      data-sidebar-control={side === 'left' ? '' : undefined}
       onMouseDown={side === 'left' ? keepFocus : undefined}
       className={cn(
         'absolute top-0 h-12 items-center z-[calc(var(--z-header)+1)]',

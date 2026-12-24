@@ -1,5 +1,5 @@
 /**
- * On a small phone the bar folds the missing total away and More actions offers it instead.
+ * Under 600 the bar folds the missing total away and More actions offers it instead.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
@@ -57,7 +57,7 @@ const hideFolded = () => {
 };
 const openMenu = async () => userEvent.click(slot().getByRole('button', {name: 'More actions'}));
 
-describe('ProtocolPage: the missing total on a small phone', () => {
+describe('ProtocolPage: the missing total on a narrow bar', () => {
   it('offers what is missing in More actions when the bar has folded the total away, and goes there', async () => {
     hideFolded();
     await mount(readWithLeft(5));
@@ -73,8 +73,8 @@ describe('ProtocolPage: the missing total on a small phone', () => {
   });
 
   it.each([
-    ['nothing is missing', readWithLeft(0), 'Nothing missing', '@[30rem]/headerbar:inline'],
-    ['a reader has something missing', {...readWithLeft(5), can_edit: false}, '5 left', '@[25rem]/headerbar:inline'],
+    ['nothing is missing', readWithLeft(0), 'Nothing missing', '@[37.5rem]/headerbar:inline'],
+    ['a reader has something missing', {...readWithLeft(5), can_edit: false}, '5 left', '@[37.5rem]/headerbar:inline'],
   ])('draws the plain total from its own width: %s', async (_name, read, text, from) => {
     await mount(read);
     expect(slot().getByText(text)).toHaveClass('hidden', from);
@@ -82,7 +82,7 @@ describe('ProtocolPage: the missing total on a small phone', () => {
 
   it('does not offer the total twice when the bar draws it', async () => {
     await mount(readWithLeft(5));
-    expect(slot().getByRole('button', {name: '5 left'})).toBeInTheDocument();
+    expect(slot().getByRole('button', {name: '5 left'})).toHaveClass('hidden', '@[37.5rem]/headerbar:inline-flex');
     await openMenu();
     await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
     expect(screen.queryByRole('menuitem', {name: '5 left'})).toBeNull();

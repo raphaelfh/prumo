@@ -1,6 +1,6 @@
 /**
  * The shell's top bar: hamburger + breadcrumb (left),
- * SectionViewSwitcher (centre), page actions then NotificationCenter (right).
+ * SectionViewSwitcher (after it), page actions then NotificationCenter (right).
  *
  * `isProjectPage` used to be read from `window.location`, which never
  * re-rendered on client navigation. That survived only because `/` and
@@ -9,8 +9,8 @@
  * (ledger 2026-09-07T14:33Z — not optional).
  *
  * HeaderShell is kept verbatim: `h-12`, sticky, frosted, `z-header`, and the
- * `@container/headerbar` declaration that the breadcrumb's info button and
- * both SectionViewSwitcher tiers key off.
+ * `@container/headerbar` declaration that every fold of the bar keys off:
+ * 800, 740 and 600px are 50, 46.25 and 37.5rem of it.
  */
 
 import React from 'react';
@@ -26,7 +26,28 @@ import {AppBreadcrumb} from './Breadcrumb';
 import type {TopbarProps} from '@/types/navigation';
 import {t} from '@/lib/copy';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
+import {getSectionViews, hasWideViews} from '@/components/layout/sectionViews';
+import {useShellLocation} from '@/hooks/useShellLocation';
 import {cn} from '@/lib/utils';
+
+/**
+ * The left slot's width beside views, so that they start at a fixed place: it
+ * depends on the window, the bar and the sidebar, never on a text, the active
+ * view or the panel. `usual` may shrink when Save appears on a full row.
+ * `wide` (Screening) never does: only some of its views have a panel toggle,
+ * so shrinking would slide the tabs. Window variants are stacked on the
+ * container ones, so they win.
+ */
+const VIEWS_START = {
+  usual: {
+    open: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
+    closed: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
+  },
+  wide: {
+    open: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] xl:@[46.25rem]/headerbar:w-48',
+    closed: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] lg:@[46.25rem]/headerbar:w-72',
+  },
+};
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
   const scrolled = useScrolled();
@@ -35,16 +56,17 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
   // documented React Compiler hazard for a subscription like this one.
   const headerActions = useHeaderActions();
   const panelToggle = usePanelToggle();
+  const section = useShellLocation().activeSection ?? '';
+  const hasViews = getSectionViews(section).length > 0;
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
-      {/* Left — hamburger + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
-          view name beside it wins the room: it is the more specific label, so the crumb yields.
-          With the sidebar closed the shell's pinned toggle is over this corner, so the slot
-          leaves room, in step with the sidebar. */}
+      {/* Left — hamburger + breadcrumb. With the sidebar closed the shell's pinned toggle is over
+          this corner, so the slot leaves room, in step with the sidebar. */}
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+          'flex items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+          hasViews ? VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open'] : 'min-w-0 flex-1',
           sidebarCollapsed && PIN_ROOM.headerLeft,
         )}
       >
@@ -52,23 +74,20 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
           label={t('navigation', 'ariaOpenMenu')}
           onClick={toggleMobile}
           className="lg:hidden"
+          data-sidebar-control=""
           icon={<Menu strokeWidth={1.5} aria-hidden="true" />}
         />
         <AppBreadcrumb />
       </div>
 
-      {/* Centre — view switcher (yields width so the crumbs can truncate) */}
-      <div className="flex shrink-0 items-center justify-center">
-        <SectionViewSwitcher />
-      </div>
+      <SectionViewSwitcher />
 
       {/* Right — whatever the current page slots in, then notifications. The page's panel
-          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room. */}
-      {/* Below 48rem the right slot is only as wide as its content, so the left slot
-          (the breadcrumb) gets all the room; the equal split is for centring the switcher. */}
+          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room.
+          Always as wide as its content. */}
       <div
         className={cn(
-          'flex min-w-0 shrink-0 items-center justify-end gap-1.5 @[48rem]/headerbar:flex-1',
+          'ml-auto flex shrink-0 items-center justify-end gap-1.5',
           panelToggle !== null && PIN_ROOM.headerRight,
         )}
       >

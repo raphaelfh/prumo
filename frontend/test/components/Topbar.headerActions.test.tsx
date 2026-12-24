@@ -10,10 +10,11 @@
  * before the notification icon, and a page that fills nothing leaves the bar
  * with the bell alone on the right.
  */
-import {describe, expect, it, vi} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {getSectionViews} from '@/components/layout/sectionViews';
 import {Topbar} from '@/components/navigation/Topbar';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider, useSetHeaderActions} from '@/contexts/HeaderActionsContext';
@@ -22,19 +23,20 @@ vi.mock('@/components/navigation/NotificationCenter', () => ({
     NotificationCenter: () => <div data-testid="notification-center" />,
 }));
 
+let projects: {id: string; name: string}[] = [];
 vi.mock('@/hooks/useProjectsQuery', () => ({
-    useProjectsQuery: () => ({data: [], isLoading: false, isError: false, refetch: vi.fn()}),
+    useProjectsQuery: () => ({data: projects, isLoading: false, isError: false, refetch: vi.fn()}),
 }));
 
 vi.mock('@/hooks/useProjectMemberRole', () => ({
     useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
 }));
 
-function Harness({children}: {children?: React.ReactNode}) {
+function Harness({children, path = '/'}: {children?: React.ReactNode; path?: string}) {
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
     return (
         <QueryClientProvider client={queryClient}>
-            <MemoryRouter initialEntries={['/']}>
+            <MemoryRouter initialEntries={[path]}>
                 <SidebarProvider>
                     <HeaderActionsProvider>
                         <Topbar />
@@ -71,5 +73,73 @@ describe('Topbar header-actions slot', () => {
         expect(
             action.compareDocumentPosition(notificationCenter) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
+    });
+});
+
+describe('Topbar left slot: the views start at a fixed place', () => {
+    const leftSlot = () => screen.getByRole('button', {name: 'Open menu'}).parentElement!;
+    const slotAt = (path: string, name = 'Alpha') => {
+        projects = [{id: 'p1', name}];
+        render(<Harness path={path} />);
+        const {className} = leftSlot();
+        cleanup();
+        return className;
+    };
+    const setCollapsed = (collapsed: boolean) =>
+        localStorage.setItem('prumo:sidebar:collapsed', String(collapsed));
+
+    beforeEach(() => {
+        localStorage.clear();
+        projects = [];
+    });
+
+    it.each(['extraction', 'quality', 'prisma', 'screening'])(
+        '%s: same slot with a short name, a long name and every view',
+        (section) => {
+            for (const collapsed of [false, true]) {
+                setCollapsed(collapsed);
+                const slot = slotAt(`/projects/p1?tab=${section}`);
+                expect(slot).toContain('w-[36%]');
+                expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
+                for (const {urlParam, value} of getSectionViews(section)) {
+                    expect(slotAt(`/projects/p1?tab=${section}&${urlParam}=${value}`)).toBe(slot);
+                }
+            }
+        },
+    );
+
+    it('with four views or fewer it may shrink from 600, to 96px', () => {
+        const classes = slotAt('/projects/p1?tab=extraction').split(' ');
+        expect(classes).toEqual(expect.arrayContaining([
+            'shrink-0',
+            '@[37.5rem]/headerbar:shrink',
+            '@[37.5rem]/headerbar:min-w-24',
+            '@[37.5rem]/headerbar:w-48',
+            'min-[50rem]:@[37.5rem]/headerbar:w-72',
+            'lg:@[37.5rem]/headerbar:w-48',
+        ]));
+        setCollapsed(true);
+        const collapsed = slotAt('/projects/p1?tab=extraction').split(' ');
+        expect(collapsed).toContain('xl:@[37.5rem]/headerbar:w-80');
+        expect(collapsed).not.toContain('lg:@[37.5rem]/headerbar:w-48');
+    });
+
+    it('in Screening it never shrinks', () => {
+        const open = slotAt('/projects/p1?tab=screening').split(' ');
+        expect(open).toEqual(expect.arrayContaining([
+            'shrink-0', '@[46.25rem]/headerbar:w-[7.5rem]', 'xl:@[46.25rem]/headerbar:w-48',
+        ]));
+        expect(open).not.toContain('@[37.5rem]/headerbar:shrink');
+        setCollapsed(true);
+        expect(slotAt('/projects/p1?tab=screening').split(' ')).toContain('lg:@[46.25rem]/headerbar:w-72');
+    });
+
+    it('without views the breadcrumb gets the free width and nothing stands in the centre', () => {
+        projects = [{id: 'p1', name: 'Alpha'}];
+        render(<Harness path="/projects/p1?tab=articles" />);
+        expect(leftSlot()).toHaveClass('min-w-0', 'flex-1');
+        const right = screen.getByTestId('notification-center').parentElement!;
+        expect(right).toHaveClass('ml-auto', 'shrink-0');
+        expect(leftSlot().nextElementSibling).toBe(right);
     });
 });
