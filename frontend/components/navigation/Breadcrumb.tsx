@@ -29,8 +29,8 @@ import {useProjectsQuery} from '@/hooks/useProjectsQuery';
 import {tabIdToLabel} from '@/components/layout/sidebarConfig';
 import {getSectionViews, hasWideViews, sectionDescriptionKey} from '@/components/layout/sectionViews';
 import {useSidebar} from '@/contexts/SidebarContext';
-import {isShown} from '@/hooks/protocol/headerFocus';
 import {t} from '@/lib/copy';
+import {isShown} from '@/lib/isShown';
 
 type BreadcrumbRoot = {kind: 'loading'} | {kind: 'text'; text: string};
 

@@ -15,7 +15,6 @@ import {
   CONNECT_BUTTON_ID,
   focusConnectControl,
   focusVersionsControl,
-  isShown,
   MORE_BUTTON_ID,
   VERSIONS_BUTTON_ID,
 } from '@/hooks/protocol/headerFocus';
@@ -24,6 +23,7 @@ import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtoco
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
+import {isShown} from '@/lib/isShown';
 import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
