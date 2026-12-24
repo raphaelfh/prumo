@@ -8,6 +8,7 @@ the row.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,8 +17,11 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.project_protocol import ProtocolMetadata
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
+from tests.integration.helpers.protocol_versions import versions_of
+from tests.integration.helpers.shared_fixtures import make_project
 
 client_as_manager = engine_setup.client_as_manager
 client_as_outsider = engine_setup.client_as_outsider
@@ -184,3 +188,137 @@ async def test_a_legacy_stored_eligibility_echoed_in_expected_is_replaced(
     assert res.status_code == 200, res.text
     assert res.json()["data"]["eligibility_criteria"] == {"inclusion": ["adults"]}
     await db_session.rollback()
+
+
+# A non-default value for every metadata key, so that a dropped one shows.
+_FILLED: dict[str, Any] = {
+    "original_language_title": "Titulo",
+    "review_question": "Question",
+    "is_living_review": True,
+    "check_similar": "Checked",
+    "additional_outcomes": "Outcomes",
+    "study_date_restrictions": "Since 2000",
+    "databases": ["MEDLINE", "Embase"],
+    "search_date_from": "2000-01-01",
+    "search_date_to": "2026-01-01",
+    "language_restrictions": "None",
+    "other_id_methods": "Citation chasing",
+    "unpublished_studies": "Registries",
+    "published_search_url": "https://example.org/search",
+    "screening_plan": "Two people",
+    "data_extraction_plan": "Form",
+    "rob_plan": "Tool",
+    "data_synthesis_strategy": "Narrative",
+    "subgroups": "Age",
+    "reporting_bias": "Funnel plot",
+    "certainty": "GRADE",
+    "start_date": "2026-01-01",
+    "completion_date": "2026-12-01",
+    "review_stage": {
+        "pilot": "completed",
+        "searching": "completed",
+        "screening": "started",
+        "extraction": "started",
+        "rob": "started",
+        "synthesis": "started",
+    },
+    "review_status": "ongoing",
+    "publication_plans": "Journal",
+    "named_contact": "A Person",
+    "named_contact_email": "person@example.org",
+    "organisational_affiliation": "Institute",
+    "funding": "Grant",
+    "conflicts_of_interest": "None declared",
+    "country": "Brazil",
+    "registration_id": "CRD1",
+    "published_protocol_url": "https://example.org/protocol",
+    "other_registration_details": "Details",
+    "same_author_existing_review": "No",
+    "additional_info": "Info",
+}
+
+
+async def _filled_project(db: AsyncSession) -> UUID:
+    pid = await make_project(db)
+    await db.execute(
+        text("UPDATE public.projects SET protocol_metadata = CAST(:m AS jsonb) WHERE id = :pid"),
+        {"m": json.dumps(_FILLED), "pid": str(pid)},
+    )
+    await db.flush()
+    return pid
+
+
+async def _metadata(db: AsyncSession, pid: UUID) -> Any:
+    return (
+        await db.execute(
+            text("SELECT protocol_metadata FROM public.projects WHERE id = :pid"),
+            {"pid": str(pid)},
+        )
+    ).scalar_one()
+
+
+async def _write_metadata(client: AsyncClient, pid: UUID, sent: dict[str, Any]) -> None:
+    res = await client.patch(
+        _URL.format(pid=pid),
+        json={
+            "fields": {"protocol_metadata": sent},
+            "expected": {"protocol_metadata": _FILLED},
+        },
+    )
+    assert res.status_code == 200, res.text
+
+
+@pytest.mark.asyncio
+async def test_every_metadata_key_left_out_survives_a_details_write(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    assert set(_FILLED) == set(ProtocolMetadata.model_fields)
+    pid = await _filled_project(db_session)
+
+    await _write_metadata(client_as_manager, pid, {"funding": "Other grant"})
+
+    assert await _metadata(db_session, pid) == {**_FILLED, "funding": "Other grant"}
+
+
+@pytest.mark.asyncio
+async def test_a_review_phase_is_cleared_by_not_started_and_an_empty_stage_changes_nothing(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    pid = await _filled_project(db_session)
+
+    await _write_metadata(client_as_manager, pid, {"review_stage": {}})
+
+    assert await _metadata(db_session, pid) == _FILLED
+    assert await versions_of(db_session, pid) == []
+
+    await _write_metadata(client_as_manager, pid, {"review_stage": {"pilot": "not_started"}})
+
+    stage = {**_FILLED["review_stage"], "pilot": "not_started"}
+    assert await _metadata(db_session, pid) == {**_FILLED, "review_stage": stage}
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_empty_clears_through_the_details_route(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    pid = await _filled_project(db_session)
+    empties: dict[str, Any] = {"funding": "", "databases": [], "is_living_review": False}
+
+    await _write_metadata(client_as_manager, pid, empties)
+
+    assert await _metadata(db_session, pid) == {**_FILLED, **empties}
+    rows = await versions_of(db_session, pid)
+    assert [r["number"] for r in rows] == [1, 2]  # the starting point and one version
+    assert sorted(rows[1]["changed_fields"]) == sorted(f"protocol_metadata.{k}" for k in empties)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_metadata_object_changes_nothing(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    pid = await _filled_project(db_session)
+
+    await _write_metadata(client_as_manager, pid, {})
+
+    assert await _metadata(db_session, pid) == _FILLED
+    assert await versions_of(db_session, pid) == []

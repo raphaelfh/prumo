@@ -13819,7 +13819,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Merged key by key: a key left out is kept, an explicit empty value clears it."
           },
           "review_context": {
             "anyOf": [
