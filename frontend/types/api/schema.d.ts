@@ -8500,7 +8500,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
-            /** @description Merged key by key: a key left out is kept, an explicit empty value clears it. */
+            /** @description Merged key by key: a key left out is kept, an explicit empty value clears it. review_stage is merged by phase: not_started clears a phase, and {} changes nothing. */
             protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;

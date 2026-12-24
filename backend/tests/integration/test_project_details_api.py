@@ -296,6 +296,9 @@ async def test_a_review_phase_is_cleared_by_not_started_and_an_empty_stage_chang
 
     stage = {**_FILLED["review_stage"], "pilot": "not_started"}
     assert await _metadata(db_session, pid) == {**_FILLED, "review_stage": stage}
+    rows = await versions_of(db_session, pid)
+    assert [r["number"] for r in rows] == [1, 2]  # the starting point and one version
+    assert rows[1]["changed_fields"] == ["protocol_metadata.review_stage"]
 
 
 @pytest.mark.asyncio

@@ -608,6 +608,9 @@ async def test_planned_ai_use_survives_a_write_that_leaves_it_out(
         )
 
     await write({"planned_ai_use": "Screening"})
+    version = (await versions_of(db_session, P))[-1]
+    assert version["origin"] == "agent"
+    assert version["changed_fields"] == ["protocol_metadata.planned_ai_use"]
     body = await write({"funding": "X"})
 
     assert body["after"]["protocol_metadata"]["planned_ai_use"] == "Screening"
