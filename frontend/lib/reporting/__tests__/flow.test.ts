@@ -109,6 +109,21 @@ describe('buildFlow', () => {
     expect(line.endsWith(': 3')).toBe(true);
   });
 
+  it('names each search source in the box and in the text alternative', () => {
+    const name = 'A very long name of a regional database of the health literature';
+    const c = {
+      ...BASE,
+      identified: [
+        {source: 'embase', count: 5},
+        {source: 'other', label: 'PsycINFO', count: 4},
+        {source: 'other', label: name, count: 3},
+      ],
+    };
+    expect(text(c, 'identification')).toContain('Embase: 5 | PsycINFO: 4 | A very long name');
+    expect(text(c, 'identification')).toContain('…: 3');
+    expect(buildFlow(c).alt[0]).toContain(`PsycINFO: 4. ${name}: 3`);
+  });
+
   it('gives every box a sentence in the text alternative', () => {
     const flow = buildFlow(BASE);
     expect(flow.alt).toHaveLength(flow.boxes.length);

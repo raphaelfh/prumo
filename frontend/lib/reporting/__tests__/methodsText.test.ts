@@ -46,6 +46,42 @@ describe('buildMethodsText', () => {
     expect(buildMethodsText(undated, NO_AI, null)).toMatch(/PubMed \(n = 1\)/);
   });
 
+  const sourcesSentence = (...sources: Record<string, unknown>[]) =>
+    buildMethodsText({...FACTS, sources} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+
+  const EMBASE = {
+    source: 'embase',
+    count: 812,
+    first_imported: '2026-03-02T00:00:00Z',
+    last_imported: '2026-03-02T09:00:00Z',
+  };
+
+  it('puts the day of the search before the import day', () => {
+    expect(sourcesSentence({...EMBASE, first_searched_on: '2026-03-01', last_searched_on: '2026-03-01'})).toBe(
+      'Sources and import dates: Embase (n = 812, searched Mar 1, 2026, imported Mar 2, 2026).',
+    );
+  });
+
+  it('gives a range when the search dates differ, and the name of an "other" source', () => {
+    const source = {...EMBASE, source: 'other', label: 'PsycINFO', first_searched_on: '2026-02-20',
+      last_searched_on: '2026-03-01', last_imported: '2026-03-05T00:00:00Z'};
+    expect(sourcesSentence(source)).toBe(
+      'Sources and import dates: PsycINFO (n = 812, searched Feb 20, 2026 to Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
+    );
+  });
+
+  it('without search dates reads exactly as before', () => {
+    expect(sourcesSentence({...EMBASE, first_searched_on: null, last_searched_on: null})).toBe(
+      'Sources and import dates: Embase (n = 812, imported Mar 2, 2026).',
+    );
+  });
+
+  it('keeps the undated sentence for a source without import dates', () => {
+    const source = {...EMBASE, first_imported: null, last_imported: null, first_searched_on: '2026-03-01',
+      last_searched_on: '2026-03-01'};
+    expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812).');
+  });
+
   it('uses the singular forms', () => {
     const one = {
       ...FACTS,

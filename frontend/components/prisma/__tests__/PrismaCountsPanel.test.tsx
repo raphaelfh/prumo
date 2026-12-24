@@ -382,6 +382,26 @@ describe('PrismaCountsPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps two "other" sources with different names apart, under their own keys', async () => {
+    const errors = vi.spyOn(console, 'error');
+    server.use(
+      http.get(PRISMA_URL, () =>
+        ok({
+          ...COUNTS,
+          identified: [
+            {source: 'other', label: 'PsycINFO', count: 2},
+            {source: 'other', label: 'CINAHL', count: 5},
+          ],
+        }),
+      ),
+    );
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'PsycINFO 2'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'CINAHL 5'})).toBeInTheDocument();
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('names known sources and shows an unknown one as sent', async () => {
     server.use(
       http.get(PRISMA_URL, () =>
@@ -391,6 +411,7 @@ describe('PrismaCountsPanel', () => {
             {source: 'zotero', count: 2},
             {source: 'manual', count: 1},
             {source: 'scopus', count: 4},
+            {source: 'hand_search', count: 6},
           ],
           excluded_without_reason: 1,
         }),
@@ -400,7 +421,8 @@ describe('PrismaCountsPanel', () => {
 
     expect(await screen.findByRole('row', {name: 'Zotero 2'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Manual 1'})).toBeInTheDocument();
-    expect(screen.getByRole('row', {name: 'scopus 4'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Scopus 4'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'hand_search 6'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'No reason given 1'})).toBeInTheDocument();
   });
 

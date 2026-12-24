@@ -90,7 +90,7 @@ function specs(c: PrismaCountsRead): Spec[] {
     {
       id: 'identification', title: t('reporting', 'boxIdentification'), col: 'left', row: 0,
       lines: [
-        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source), s.count)),
+        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count)),
         fill(t('reporting', 'lineTotal'), {n: c.identified_total}),
       ],
     },

@@ -80,7 +80,12 @@ function externalLines(counts: PrismaCountsRead): Line[] {
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: prismaSourceLabel(source), count, nested: true})),
+    ...counts.identified.map(({source, label, count}) => ({
+      id: `source:${source}:${label ?? ''}`,
+      label: prismaSourceLabel(source, label),
+      count,
+      nested: true,
+    })),
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},
