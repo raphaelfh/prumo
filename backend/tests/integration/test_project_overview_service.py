@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from typing import Any
 from uuid import UUID, uuid4
@@ -16,7 +17,7 @@ from app.models.article import ArticleFile
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.screening import FULL_TEXT
 from app.schemas.external_selection import ExternalSelectionWrite
-from app.schemas.project_overview import ProjectOverviewRead
+from app.schemas.project_overview import OverviewProtocol, ProjectOverviewRead
 from app.services import external_selection_service as selection
 from app.services.project_overview_service import build_overview
 from tests.integration.conftest import clone_charms
@@ -242,6 +243,60 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (1, 2)
     assert view.protocol.needed_total == 21
     assert view.protocol.needed_missing == 19
+
+
+async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    picots = {
+        "population": {
+            "description": "Adults in intensive care",
+            "inclusion": ["Adults", "adults"],
+        },
+        "outcomes": {"inclusion": ["Adults", "30-day  mortality"]},  # two spaces
+        "timing": {
+            "prediction_moment": {"exclusion": ["After discharge"]},
+            "prediction_horizon": "",
+        },
+    }
+    eligibility = {
+        "inclusion": ["Adults ", "30-day mortality", " "],
+        "exclusion": ["After discharge", "Not ML"],
+    }
+    metadata = {"review_question": "Does X predict Y?", "databases": ["PubMed"]}
+    await db_session.execute(
+        text(
+            "UPDATE public.projects SET picots_config_ai_review = CAST(:s AS jsonb), "
+            "eligibility_criteria = CAST(:e AS jsonb), "
+            "protocol_metadata = CAST(:m AS jsonb) WHERE id = :p"
+        ),
+        {
+            "s": json.dumps(picots),
+            "e": json.dumps(eligibility),
+            "m": json.dumps(metadata),
+            "p": str(project_id),
+        },
+    )
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (4, 2)
+    assert (view.protocol.needed_missing, view.protocol.needed_total) == (18, 21)
+
+
+async def test_the_protocol_numbers_come_from_the_protocol_module(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_id = await make_project(db_session)
+    told = OverviewProtocol(
+        inclusion_criteria=3, exclusion_reasons=1, needed_missing=5, needed_total=9
+    )
+    monkeypatch.setattr(
+        "app.services.project_overview_service.protocol_counts", lambda _project: told
+    )
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert view.protocol == told
 
 
 async def test_figures_equal_the_records_list_statuses_for_every_role(

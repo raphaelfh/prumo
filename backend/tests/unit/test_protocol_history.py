@@ -14,6 +14,7 @@ from app.services.protocol_history import (
     eligibility_changes_since,
     field_origins,
     protocol_is_empty,
+    was_chosen,
 )
 
 
@@ -170,3 +171,25 @@ def test_only_criteria_and_slot_changes_after_the_start_count():
     assert found[0] == began + timedelta(minutes=1)
     assert found[-1] == began + timedelta(minutes=10)
     assert eligibility_changes_since(history, began + timedelta(hours=1)) == []
+
+
+_START = _v(1, "baseline", [])
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "history", "stale", "chosen"),
+    [
+        ("review_type", "interventional", [], (), False),
+        ("review_type", "other", [], (), False),
+        ("review_type", None, [], (), False),
+        ("review_type", "diagnostic", [], (), True),
+        ("review_type", "interventional", [_START, _v(2, "edit", ["review_title"])], (), False),
+        ("review_type", "interventional", [_START, _v(2, "edit", ["review_type"])], (), True),
+        ("review_type", "other", [_START, _v(2, "external", ["review_type"])], (), True),
+        ("review_type", "other", [_START], ("review_type",), True),
+        ("protocol_metadata.review_status", "", [], (), False),
+        ("protocol_metadata.review_status", "completed", [], (), True),
+    ],
+)
+def test_a_value_counts_as_chosen_only_when_something_says_so(key, value, history, stale, chosen):
+    assert was_chosen(key, value, history=history, stale=stale) is chosen
