@@ -15,8 +15,10 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.models.project import Project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.common import ApiErrorCode
+from app.schemas.project_overview import OverviewProtocol
 from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol_facts import (
     ProtocolCriteriaWrite,
@@ -28,8 +30,15 @@ from app.schemas.protocol_facts import (
 )
 from app.services.project_ai_context import labels_for
 from app.services.project_protocol import write_project_columns
-from app.services.protocol_fields import canonical_value, document_of, merged_columns
+from app.services.protocol_fields import (
+    canonical_value,
+    document_of,
+    field_values,
+    merged_columns,
+    snapshot_of,
+)
 from app.services.protocol_history import was_chosen
+from app.services.protocol_needs import protocol_needs
 from app.services.protocol_page_service import live_state
 from app.services.protocol_version_service import (
     VersionActor,
@@ -164,6 +173,25 @@ async def protocol_facts(
         revision=saved.protocol_revision,
         # What was chosen later was not chosen then.
         history=[version for version in history if version.number <= at],
+    )
+
+
+def protocol_counts(project: Project) -> OverviewProtocol:
+    """The protocol's numbers on the Overview, from the row already loaded.
+
+    A criterion counts once per exact text, wherever it is written. Its id would not do:
+    ids ignore case and spacing.
+    """
+    snapshot = snapshot_of(project)
+    # The history only decides ``review_type``, which no number here reads.
+    facts = facts_of(snapshot, version=None, revision=project.protocol_revision, history=())
+    groups = (*facts.elements, facts.general)
+    needs = protocol_needs(field_values(snapshot))
+    return OverviewProtocol(
+        inclusion_criteria=len({c.text for group in groups for c in group.include}),
+        exclusion_reasons=len({c.text for group in groups for c in group.exclude}),
+        needed_missing=sum(need.missing for need in needs),
+        needed_total=len(needs),
     )
 
 
