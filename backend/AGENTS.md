@@ -206,6 +206,11 @@ guard that drifted or was never made.
   its editor's name).
 - Endpoints may not reach a repository, so an api-layer guard calls the
   service wrapper (`assert_instance_in_coordinate`), not the repo.
+- **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
+  `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
+  (an import: `request_check_after_import`).
+  A rule's removal is written only by `DuplicateCheckService.run`; a new writer that
+  protects a record from it takes the project row for share first (ADR 0029).
 
 CI: `scripts/fitness/check_scope_guards.py` — a second implementation of
 an existing predicate fails the gate. Grandfathering needs a baseline

@@ -15,6 +15,11 @@ const CODE_TO_KEY: Record<string, DuplicatesCopyKey> = {
   VALIDATION_ERROR: 'errGeneric',
 };
 
+/** The server said no: asking again gives the same answer. Any other failure may pass. */
+export function isRefused(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404);
+}
+
 export function duplicatesErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     const key = CODE_TO_KEY[error.code];

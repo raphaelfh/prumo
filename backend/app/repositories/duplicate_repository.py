@@ -1,4 +1,4 @@
-"""Duplicate candidates' sources, the latest verdict per pair, and the compare fields.
+"""The records the rules compare, the verdicts, waiting pairs and checks, and the compare fields.
 
 Every read takes ``project_id`` and binds each article to it in the WHERE
 clause; a verdict is listed only while both of its articles are in the project.
@@ -12,17 +12,25 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models.article import Article
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
+from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
+from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import current_duplicate_verdict
+from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
     has_main_pdf,
@@ -53,7 +61,7 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
 
 
 def review_work(article: type[Article]) -> ColumnElement[bool]:
-    """Any title/abstract decision, or :func:`refusing_work`: the keep order's first level."""
+    """Any title/abstract decision, or :func:`refusing_work`."""
     ta_decision = (
         exists()
         .where(
@@ -64,6 +72,34 @@ def review_work(article: type[Article]) -> ColumnElement[bool]:
         .correlate(article)
     )
     return or_(ta_decision, refusing_work(article))
+
+
+def _selected(article: type[Article]) -> ColumnElement[bool]:
+    """An active external selection of the article, in its current project."""
+    return exists().where(
+        ExternalSelection.article_id == article.id,
+        ExternalSelection.project_id == article.project_id,
+        ACTIVE_SELECTION,
+    )
+
+
+def protected(article: type[Article]) -> ColumnElement[bool]:
+    """A rule never removes this record, and the keep order puts it first (R12).
+
+    :func:`review_work`, an active external selection, a live study-report link, or a
+    suspected-overlap flag whatever its status, each in the article's current project.
+    A person's own ruling asks only :func:`refusing_work`.
+    """
+    linked = exists().where(
+        StudyReport.article_id == article.id,
+        StudyReport.project_id == article.project_id,
+        LIVE_REPORT_LINK,
+    )
+    flagged = exists().where(
+        StudyOverlapFlag.project_id == article.project_id,
+        or_(StudyOverlapFlag.article_a == article.id, StudyOverlapFlag.article_b == article.id),
+    )
+    return or_(review_work(article), _selected(article), linked, flagged)
 
 
 def _has_abstract(article: type[Article]) -> ColumnElement[bool]:
@@ -82,7 +118,10 @@ class CandidateSource:
     journal_title: str | None
     article_type: str | None
     zotero_item_type: str | None
-    has_review_work: bool
+    authors: tuple[str, ...]
+    volume: str | None
+    pages: str | None
+    protected: bool
     has_pdf: bool
     has_abstract: bool
     created_at: datetime
@@ -94,30 +133,42 @@ class LatestVerdict:
     kept_article_id: UUID
     verdict: str
     basis: str
-    decided_by: UUID
+    decided_by: UUID | None  # None: a rule wrote it
+    rule: str | None
+    score: float | None
     created_at: datetime
 
 
 def _sources_stmt(project_id: UUID) -> Select[Any]:
     return select(
-        Article.id,
+        Article.id.label("article_id"),
         Article.title,
         Article.pmid,
-        doi_match_key(Article.doi),
+        doi_match_key(Article.doi).label("doi_key"),
         Article.publication_year,
         Article.journal_title,
         Article.article_type,
-        Article.source_payload["data"]["itemType"].astext,
-        review_work(Article),
-        has_main_pdf(Article),
-        _has_abstract(Article),
+        Article.source_payload["data"]["itemType"].astext.label("zotero_item_type"),
+        Article.authors,
+        Article.volume,
+        Article.pages,
+        protected(Article).label("protected"),
+        has_main_pdf(Article).label("has_pdf"),
+        _has_abstract(Article).label("has_abstract"),
         Article.created_at,
     ).where(Article.project_id == project_id)
 
 
 def _source(row: Any) -> CandidateSource:
-    article_id, title, pmid, doi_key, *rest = row
-    return CandidateSource(article_id, title, (pmid or "").strip() or None, doi_key or None, *rest)
+    values = dict(row._mapping)
+    return CandidateSource(
+        **{
+            **values,
+            "pmid": (values["pmid"] or "").strip() or None,
+            "doi_key": values["doi_key"] or None,
+            "authors": tuple(values["authors"] or ()),
+        }
+    )
 
 
 _LOW = func.least(ArticleDuplicateVerdict.article_id, ArticleDuplicateVerdict.kept_article_id)
@@ -135,6 +186,8 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
             verdict.verdict,
             verdict.basis,
             verdict.decided_by,
+            verdict.rule,
+            verdict.score,
             verdict.created_at,
         )
         .join(removed, removed.id == verdict.article_id)
@@ -153,16 +206,27 @@ class DuplicateRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def candidate_sources(self, *, project_id: UUID) -> list[CandidateSource]:
-        """Every non-removed article of the project."""
-        stmt = _sources_stmt(project_id).where(~removed_duplicate(Article))
-        return [_source(row) for row in (await self.db.execute(stmt)).all()]
+    async def lock_articles(self, *, project_id: UUID) -> None:
+        """Hold every project article's key, in id order, to the end of the transaction.
+
+        A deletion takes its articles in the same order and only then reaches the rows that
+        point at them, so whoever writes such rows and holds the keys first cannot deadlock
+        with it. A record deleted meanwhile is gone from every later read.
+        """
+        await self.db.execute(
+            select(Article.id)
+            .where(Article.project_id == project_id)
+            .order_by(Article.id)
+            .with_for_update(read=True, key_share=True)
+        )
 
     async def article_sources(
-        self, *, project_id: UUID, article_ids: Sequence[UUID]
+        self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
     ) -> list[CandidateSource]:
-        """The given project articles, removed ones included (a resolved pair's tier)."""
-        stmt = _sources_stmt(project_id).where(Article.id.in_(article_ids))
+        """The given project articles, removed ones included; ``None`` is every one."""
+        stmt = _sources_stmt(project_id)
+        if article_ids is not None:
+            stmt = stmt.where(Article.id.in_(article_ids))
         return [_source(row) for row in (await self.db.execute(stmt)).all()]
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
@@ -182,6 +246,29 @@ class DuplicateRepository:
         row = (await self.db.execute(stmt)).first()
         return None if row is None else LatestVerdict(*row)
 
+    async def removed_into(self, *, project_id: UUID) -> dict[UUID, UUID]:
+        """Each removed project article and the one it was removed in favour of (the latest)."""
+        verdict = ArticleDuplicateVerdict
+        stmt = (
+            select(verdict.article_id, verdict.kept_article_id)
+            .join(Article, Article.id == verdict.article_id)
+            .where(
+                verdict.project_id == project_id,
+                Article.project_id == project_id,
+                current_duplicate_verdict(verdict),
+            )
+            .order_by(verdict.created_at, verdict.id)
+        )
+        return {row.article_id: row.kept_article_id for row in (await self.db.execute(stmt)).all()}
+
+    async def ruled_apart(self, *, project_id: UUID) -> set[frozenset[UUID]]:
+        """The pairs on which a person ever wrote ``distinct`` or ``cleared`` (a rule never does)."""
+        verdict = ArticleDuplicateVerdict
+        stmt = select(verdict.article_id, verdict.kept_article_id).where(
+            verdict.project_id == project_id, verdict.verdict.in_(("distinct", "cleared"))
+        )
+        return {frozenset(row) for row in (await self.db.execute(stmt)).all()}
+
     async def has_refusing_work(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> bool:
         """Any of the given project articles has :func:`refusing_work`."""
         stmt = select(
@@ -193,12 +280,21 @@ class DuplicateRepository:
         )
         return bool((await self.db.execute(stmt)).scalar_one())
 
-    async def enrolled_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
-        """The given articles with a live title/abstract assignment in the project."""
+    async def enrolled_among(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> dict[UUID, UUID | None]:
+        """The given articles with a live title/abstract assignment, and who enrolled each."""
         stmt = (
             live_assignments(project_id, TITLE_ABSTRACT)
             .where(ScreeningAssignment.article_id.in_(article_ids))
-            .with_only_columns(ScreeningAssignment.article_id)
+            .with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.enrolled_by)
+        )
+        return {row.article_id: row.enrolled_by for row in (await self.db.execute(stmt)).all()}
+
+    async def selected_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
+        """The given project articles that are actively selected outside this review."""
+        stmt = select(Article.id).where(
+            Article.project_id == project_id, Article.id.in_(article_ids), _selected(Article)
         )
         return set((await self.db.execute(stmt)).scalars())
 
@@ -224,6 +320,75 @@ class DuplicateRepository:
             )
         )
         await self.db.flush()
+
+    async def add_rule_verdicts(self, verdicts: Sequence[ArticleDuplicateVerdict]) -> None:
+        """Append the removals of one check, in bulk (the project row is locked meanwhile)."""
+        self.db.add_all(verdicts)
+        await self.db.flush()
+
+    async def stored_pairs(self, *, project_id: UUID) -> list[ArticleDuplicatePair]:
+        """The pairs the last check left waiting, both articles in the project.
+
+        A ruling written since deletes none of them: the reader passes them through
+        ``duplicate_rules.waiting_pairs``.
+        """
+        pair = ArticleDuplicatePair
+        copy, kept = aliased(Article), aliased(Article)
+        stmt = (
+            select(pair)
+            .join(copy, copy.id == pair.article_id)
+            .join(kept, kept.id == pair.kept_article_id)
+            .where(
+                pair.project_id == project_id,
+                copy.project_id == project_id,
+                kept.project_id == project_id,
+            )
+        )
+        return list((await self.db.execute(stmt)).scalars())
+
+    async def add_waiting(self, pair: ArticleDuplicatePair) -> None:
+        """Store one more waiting pair (the project row is locked meanwhile)."""
+        self.db.add(pair)
+        await self.db.flush()
+
+    async def replace_waiting(
+        self, *, project_id: UUID, pairs: Sequence[ArticleDuplicatePair]
+    ) -> None:
+        """The project's waiting pairs become ``pairs``. The caller holds ``lock_articles``."""
+        await self.db.execute(
+            delete(ArticleDuplicatePair).where(ArticleDuplicatePair.project_id == project_id)
+        )
+        self.db.add_all(pairs)
+        await self.db.flush()
+
+    async def add_check(self, *, project_id: UUID) -> bool:
+        """The project's first check, pending; False when it already has a row."""
+        stmt = (
+            insert(ArticleDuplicateCheck)
+            .values(project_id=project_id, status="pending", requested_at=func.clock_timestamp())
+            .on_conflict_do_nothing(index_elements=["project_id"])
+            .returning(ArticleDuplicateCheck.project_id)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
+
+    async def check(
+        self, *, project_id: UUID, for_update: bool = False
+    ) -> ArticleDuplicateCheck | None:
+        """The project's check row, never a stale identity-map copy."""
+        stmt = (
+            select(ArticleDuplicateCheck)
+            .where(ArticleDuplicateCheck.project_id == project_id)
+            .execution_options(populate_existing=True)
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def clock(self) -> datetime:
+        """The database's time now. Read it after ``check(for_update=True)``: every time of a
+        check is taken under its row lock, so a request is before or after a start, never both."""
+        now: datetime = (await self.db.execute(select(func.clock_timestamp()))).scalar_one()
+        return now
 
     async def compare_fields(
         self, *, project_id: UUID, article_ids: Sequence[UUID]

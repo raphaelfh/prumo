@@ -35,7 +35,8 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 
 - [x] **Screening workflow + imports** — shipped. The `screening_*` module
   (per-project-optional, reusing the extraction HITL/consensus pattern) covers
-  PubMed and RIS import, deterministic deduplication, title/abstract and
+  PubMed and RIS import, deduplication (certain copies removed by rule, similar
+  titles left to a person: ADR 0029), title/abstract and
   full-text screening with dual review and arbitration, PRISMA counts, and the
   AI pre-screen with blind on-read calibration (#1114). Designed in
   [`docs/superpowers/specs/2026-05-03-screening-and-imports-design.md`](superpowers/specs/2026-05-03-screening-and-imports-design.md)
@@ -95,7 +96,6 @@ Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 - [ ] **Quick-evidence and standalone statistics entry modes.**
 - [ ] **PRISMA-trAIce toggle and DOCX/PPTX export.**
 - [ ] **MCP tools for screening and deduplication.**
-- [ ] **Fuzzy deduplication.**
 
 ## Recently shipped (2026-Q2)
 

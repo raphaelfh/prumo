@@ -12,9 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import Article, ArticleFile
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
+from app.models.external_selection import ExternalSelection
+from app.models.study import Study, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
-from app.repositories.duplicate_repository import refusing_work
+from app.repositories.duplicate_repository import DuplicateRepository, refusing_work
+from app.schemas.duplicates import MatchLabel
+from app.services.duplicate_check_service import DuplicateCheckService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -49,6 +53,37 @@ async def _read(db: AsyncSession, user: UUID, project_id: UUID) -> dict[str, Any
     response = await _get(db, user, project_id)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+async def _check(db: AsyncSession, project_id: UUID) -> None:
+    service = DuplicateCheckService(db)
+    await service.request(project_id)
+    await db.commit()
+    await service.run(project_id)
+
+
+async def _wait(
+    db: AsyncSession,
+    project_id: UUID,
+    *pairs: tuple[UUID, UUID],
+    certain: bool = True,
+    label: MatchLabel = "pmid",
+) -> None:
+    """Store (copy, kept) pairs as a check leaves them."""
+    db.add_all(
+        [
+            ArticleDuplicatePair(
+                project_id=project_id,
+                article_id=copy,
+                kept_article_id=kept,
+                certain=certain,
+                label=label,
+                score=1.0,
+            )
+            for copy, kept in pairs
+        ]
+    )
+    await db.flush()
 
 
 def _pairs(pairs: list[dict[str, Any]]) -> list[tuple[str, str]]:
@@ -128,10 +163,10 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
         created_at=JAN_2,
     )
     worked = await make_screening_article(db, project_id, title="Exact two", pmid="1001")
-    likely_a = await make_screening_article(
+    title_a = await make_screening_article(
         db, project_id, title=LONG_TITLE, publication_year=2020, created_at=JAN_1
     )
-    likely_b = await make_screening_article(
+    title_b = await make_screening_article(
         db, project_id, title=LONG_TITLE.upper(), publication_year=2020, created_at=JAN_2
     )
     possible_a = await make_screening_article(
@@ -155,18 +190,20 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
     await add_decision(db, assignment, reviewer_b, "exclude", reason="Not ML")
     await add_decision(db, assignment, reviewer_b, "include")
     await _start_extraction(db, project_id, worked)
+    await _check(db, project_id)
 
     data = await _read(db, SEED.primary_profile, project_id)
 
-    assert [p["tier"] for p in data["open"]] == ["exact", "likely", "possible"]
+    assert [p["tier"] for p in data["open"]] == ["exact", "possible", "possible"]
     assert [p["match_label"] for p in data["open"]] == ["pmid", "title", "doi_only"]
     assert [p["basis"] for p in data["open"]] == ["pmid", "title", "doi"]
     assert _pairs(data["open"]) == [
         (str(worked), str(screened)),
-        (str(likely_b), str(likely_a)),
+        (str(title_b), str(title_a)),
         (str(possible_b), str(possible_a)),
     ]
     assert data["resolved"] == []
+    assert (data["check"]["status"], data["check"]["records"]) == ("done", 6)
     exact = data["open"][0]
     assert exact["kept"] == {
         "article_id": str(screened),
@@ -195,34 +232,62 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
     assert data["open"][2]["removed"]["doi"] == "https://doi.org/10.5/P"
 
 
-async def test_vetoes(db_session: AsyncSession) -> None:
+async def test_only_what_a_check_stored_is_open(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-
-    async def article(**fields: Any) -> UUID:
-        fields.setdefault("title", LONG_TITLE)
-        fields.setdefault("publication_year", 2021)
-        return await make_screening_article(db, project_id, **fields)
-
-    await article(doi="10.1/one")
-    await article(doi="10.1/two")
-    await article(article_type="Congress")
-    await article(source_payload={"data": {"itemType": "conferencePaper"}})
-    conf_pmid = await article(title="Congress abstract", pmid="55", article_type="Congress")
-    journal_pmid = await article(title="Journal article", pmid="55", created_at=JAN_1)
-    conf_doi = await article(title="Shared title of both", doi="10.9/c", article_type="CONF")
-    journal_doi = await article(title="Shared title of both", doi="10.9/c", created_at=JAN_1)
+    a, b, c = await _triple(db, project_id)
+    await _wait(db, project_id, (c, b), certain=False, label="doi_only")
 
     data = await _read(db, SEED.primary_profile, project_id)
 
-    assert [(p["tier"], p["match_label"]) for p in data["open"]] == [
-        ("exact", "pmid"),
-        ("possible", "doi_title"),
-    ]
-    assert {frozenset(pair) for pair in _pairs(data["open"])} == {
-        frozenset({str(conf_pmid), str(journal_pmid)}),
-        frozenset({str(conf_doi), str(journal_doi)}),
+    assert data["check"] == {
+        "status": "never",
+        "finished_at": None,
+        "records": 3,
+        "outdated": False,
     }
+    (pair,) = data["open"]
+    assert (pair["article_id"], pair["kept_article_id"]) == (str(c), str(b))
+    assert (pair["tier"], pair["match_label"], pair["basis"]) == ("possible", "doi_only", "doi")
+    assert (pair["verdict"], pair["rule"], pair["decided_by_name"]) == (None, None, None)
+
+
+async def test_the_suggested_keeper_follows_an_answer_given_after_the_check(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, _ = await _triple(db, project_id)
+    await _wait(db, project_id, (b, a))
+    (assignment,) = await enroll_articles(db, project_id, [b], by=SEED.primary_profile)
+    await add_decision(db, assignment, SEED.primary_profile, "include")
+
+    data = await _read(db, SEED.primary_profile, project_id)
+
+    assert _pairs(data["open"]) == [(str(a), str(b))]
+
+
+async def test_a_rule_removal_is_resolved_with_its_rule_and_no_name(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = await _triple(db, project_id)
+    await _verdict(db, project_id, c, a, "duplicate", by=SEED.primary_profile, created_at=JAN_1)
+    await _check(db, project_id)
+
+    data = await _read(db, SEED.primary_profile, project_id)
+
+    assert data["open"] == []
+    by_rule, by_person = data["resolved"]  # newest first
+    assert _pairs([by_rule, by_person]) == [(str(b), str(a)), (str(c), str(a))]
+    assert (by_rule["verdict"], by_rule["rule"], by_rule["decided_by_name"]) == (
+        "duplicate",
+        "pmid",
+        None,
+    )
+    assert (by_rule["tier"], by_rule["match_label"], by_rule["basis"]) == ("exact", "pmid", "pmid")
+    assert by_person["rule"] is None
 
 
 async def test_distinct_suppresses_and_cleared_reopens(db_session: AsyncSession) -> None:
@@ -231,6 +296,7 @@ async def test_distinct_suppresses_and_cleared_reopens(db_session: AsyncSession)
     boss = await add_member(db, project_id, "manager")
     a = await make_screening_article(db, project_id, pmid="9", created_at=JAN_1)
     b = await make_screening_article(db, project_id, pmid="9", created_at=JAN_2)
+    await _wait(db, project_id, (b, a))
     await _verdict(db, project_id, b, a, "distinct", by=boss, created_at=JAN_2)
 
     data = await _read(db, SEED.primary_profile, project_id)
@@ -258,6 +324,7 @@ async def test_removed_record_never_pairs_again(db_session: AsyncSession) -> Non
     db = db_session
     project_id = await make_project(db)
     a, b, c = await _triple(db, project_id)
+    await _wait(db, project_id, (b, a), (c, a), (c, b))
     await _verdict(db, project_id, b, a, "duplicate", by=SEED.primary_profile)
 
     data = await _read(db, SEED.primary_profile, project_id)
@@ -273,12 +340,14 @@ async def test_moved_article_is_ignored(db_session: AsyncSession) -> None:
     db = db_session
     project_id, other = await make_project(db), await make_project(db)
     a, b, c = await _triple(db, project_id)
+    await _wait(db, project_id, (b, a), (c, a), (c, b))
     await _verdict(db, project_id, b, a, "duplicate", by=SEED.primary_profile)
     await move_article(db, b, other)
     db.expire_all()
 
     assert not await _is_removed(db, b)
-    assert (await _read(db, SEED.primary_profile, other)) == {"open": [], "resolved": []}
+    elsewhere = await _read(db, SEED.primary_profile, other)
+    assert (elsewhere["open"], elsewhere["resolved"]) == ([], [])
     data = await _read(db, SEED.primary_profile, project_id)
     assert _pairs(data["open"]) == [(str(c), str(a))]
     assert data["resolved"] == []
@@ -289,6 +358,7 @@ async def test_kept_article_moved_revives_and_unlists(db_session: AsyncSession) 
     project_id, other = await make_project(db), await make_project(db)
     a = await make_screening_article(db, project_id, pmid="3", created_at=JAN_1)
     b = await make_screening_article(db, project_id, pmid="3", created_at=JAN_2)
+    await _wait(db, project_id, (b, a))
     await _verdict(db, project_id, b, a, "duplicate", by=SEED.primary_profile)
     assert await _is_removed(db, b)
 
@@ -297,7 +367,7 @@ async def test_kept_article_moved_revives_and_unlists(db_session: AsyncSession) 
 
     assert not await _is_removed(db, b)
     data = await _read(db, SEED.primary_profile, project_id)
-    assert data == {"open": [], "resolved": []}
+    assert (data["open"], data["resolved"]) == ([], [])
 
 
 async def test_later_duplicate_on_the_reversed_pair_wins(db_session: AsyncSession) -> None:
@@ -317,10 +387,13 @@ async def test_later_duplicate_on_the_reversed_pair_wins(db_session: AsyncSessio
 async def test_foreign_project_articles_never_pair(db_session: AsyncSession) -> None:
     db = db_session
     project_id, other = await make_project(db), await make_project(db)
-    await make_screening_article(db, project_id, pmid="12")
-    await make_screening_article(db, other, pmid="12")
+    mine = await make_screening_article(db, project_id, pmid="12")
+    foreign = await make_screening_article(db, other, pmid="12")
+    await _wait(db, project_id, (foreign, mine))
 
-    assert await _read(db, SEED.primary_profile, project_id) == {"open": [], "resolved": []}
+    for project in (project_id, other):
+        data = await _read(db, SEED.primary_profile, project)
+        assert (data["open"], data["resolved"]) == ([], [])
 
 
 async def test_refusing_work_is_extraction_bound_to_the_project(
@@ -339,3 +412,72 @@ async def test_refusing_work_is_extraction_bound_to_the_project(
         Article.id.in_([worked, screened, moved]), refusing_work(Article)
     )
     assert set((await db.execute(stmt)).scalars().all()) == {worked}
+
+
+async def test_candidate_sources_carry_the_citation_and_what_a_rule_may_not_remove(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id, other_project = await make_project(db), await make_project(db)
+    by = SEED.primary_profile
+    names = ("plain", "answered", "selected", "unselected", "linked", "unlinked", "moved")
+    ids = {
+        name: await make_screening_article(db, project_id, title=name)
+        for name in names
+        if name != "moved"
+    }
+    ids["moved"] = await make_screening_article(db, other_project, title="moved")
+    ids["cited"] = await make_screening_article(
+        db, project_id, title="cited", authors=["Smith J", "Li W"], volume="12", pages="123-30"
+    )
+    (assignment,) = await enroll_articles(db, project_id, [ids["answered"]], by=by)
+    await add_decision(db, assignment, await add_member(db, project_id, "reviewer"), "include")
+
+    async def select_and_link(
+        project: UUID, selected: str, linked: str, *, removed: bool = False
+    ) -> None:
+        gone = {"removed_at": JAN_3, "removed_by": by} if removed else {}
+        study = Study(project_id=project, label="Study", created_by=by)
+        db.add(study)
+        await db.flush()
+        db.add(
+            ExternalSelection(
+                project_id=project,
+                article_id=ids[selected],
+                source="Elsewhere",
+                created_by=by,
+                **gone,
+            )
+        )
+        db.add(
+            StudyReport(
+                project_id=project,
+                study_id=study.id,
+                article_id=ids[linked],
+                role="primary",
+                justification="Same trial",
+                created_by=by,
+                **gone,
+            )
+        )
+        await db.flush()
+
+    await select_and_link(project_id, "selected", "linked")
+    await select_and_link(project_id, "unselected", "unlinked", removed=True)
+    # Selected and linked in another project, then moved here: that use stays there.
+    await select_and_link(other_project, "moved", "moved")
+    await move_article(db, ids["moved"], project_id)
+
+    sources = {
+        s.title: s for s in await DuplicateRepository(db).article_sources(project_id=project_id)
+    }
+
+    assert set(sources) == set(ids)
+    assert {title for title, source in sources.items() if source.protected} == {
+        "answered",
+        "selected",
+        "linked",
+    }
+    cited, plain = sources["cited"], sources["plain"]
+    assert (cited.authors, cited.volume, cited.pages) == (("Smith J", "Li W"), "12", "123-30")
+    assert (plain.authors, plain.volume, plain.pages) == ((), None, None)

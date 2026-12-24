@@ -10,6 +10,7 @@ import type {components} from '@/types/api/schema';
 
 export type DuplicatePair = components['schemas']['DuplicatePair'];
 export type DuplicatesRead = components['schemas']['DuplicatesRead'];
+export type DuplicateCheckRead = components['schemas']['DuplicateCheckRead'];
 export type DuplicateVerdictCreate = components['schemas']['DuplicateVerdictCreate'];
 export type DuplicateVerdictsResult = components['schemas']['DuplicateVerdictsResult'];
 
@@ -17,6 +18,14 @@ export function fetchDuplicates(projectId: string): Promise<ErrorResult<Duplicat
   return toResult(
     () => apiClient<DuplicatesRead>(`/api/v1/projects/${projectId}/duplicates`),
     'duplicatesService.fetchDuplicates',
+  );
+}
+
+/** Ask for a check of the whole project; it joins one already on its way. Answers the check's state. */
+export function postDuplicateCheck(projectId: string): Promise<ErrorResult<DuplicateCheckRead>> {
+  return toResult(
+    () => apiClient<DuplicateCheckRead>(`/api/v1/projects/${projectId}/duplicates/check`, {method: 'POST'}),
+    'duplicatesService.postDuplicateCheck',
   );
 }
 

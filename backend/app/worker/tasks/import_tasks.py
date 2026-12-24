@@ -18,6 +18,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 from app.core.logging import get_logger
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+from app.worker.tasks.duplicate_tasks import request_check_after_import
 
 logger = get_logger(__name__)
 
@@ -82,6 +83,7 @@ def import_zotero_collection_task(
                 )
 
                 await session.commit()
+                await request_check_after_import(session, UUID(project_id))
 
                 result_payload = {
                     "sync_run_id": result.sync_run_id,
@@ -105,8 +107,12 @@ def import_zotero_collection_task(
                     ],
                 }
                 return result_payload
+            except SoftTimeLimitExceeded:
+                raise  # one handler, on the sync side
             except Exception:
                 await session.rollback()
+                # The items before the failure are already committed.
+                await request_check_after_import(session, UUID(project_id))
                 raise
 
     async def fail_at_time_limit() -> dict[str, Any]:
@@ -122,6 +128,7 @@ def import_zotero_collection_task(
                     error_code="IMPORT_TIME_LIMIT",
                 )
                 await session.commit()
+            await request_check_after_import(session, UUID(project_id))
         return {"sync_run_id": sync_run_id, "status": "failed"}
 
     try:
@@ -171,6 +178,7 @@ def retry_failed_zotero_sync_task(
                     limit=limit,
                 )
                 await session.commit()
+                await request_check_after_import(session, UUID(project_id))
                 return {
                     "sync_run_id": sync_run_id,
                     "retry_of_sync_run_id": source_sync_run_id,
@@ -182,6 +190,8 @@ def retry_failed_zotero_sync_task(
                 }
             except Exception:
                 await session.rollback()
+                # The items before the failure are already committed.
+                await request_check_after_import(session, UUID(project_id))
                 raise
 
     try:
@@ -269,7 +279,8 @@ def import_pubmed_task(
     from a signal handler, so while the loop awaits I/O it escapes
     ``asyncio.run`` and the coroutine only sees a cancellation. Every efetch
     passes the deployment-wide Redis gate, so concurrent imports share
-    NCBI's 3 requests/s.
+    NCBI's 3 requests/s. Every way out asks for a duplicate check: the batches
+    before a failure are already committed.
     """
 
     async def run() -> dict[str, str]:
@@ -294,6 +305,7 @@ def import_pubmed_task(
                     client=client,
                 )
                 await session.commit()
+                await request_check_after_import(session, UUID(project_id))
                 return {"sync_run_id": sync_run_id, "status": status or "missing"}
             except SoftTimeLimitExceeded:
                 raise  # one handler, on the sync side
@@ -311,6 +323,7 @@ def import_pubmed_task(
                 project_id=UUID(project_id), sync_run_id=UUID(sync_run_id)
             )
             await session.commit()
+            await request_check_after_import(session, UUID(project_id))
             return {"sync_run_id": sync_run_id, "status": "failed"}
 
     async def fail_at_time_limit() -> dict[str, str]:
@@ -324,6 +337,7 @@ def import_pubmed_task(
                 error_code="IMPORT_TIME_LIMIT",
             )
             await session.commit()
+            await request_check_after_import(session, UUID(project_id))
         return {"sync_run_id": sync_run_id, "status": "failed"}
 
     try:

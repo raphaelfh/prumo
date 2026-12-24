@@ -50,6 +50,9 @@ async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> Non
     facts = MethodsFactsRead(
         sources=[],
         dedup_bases=[],
+        duplicates_by_rule=0,
+        duplicates_by_person=0,
+        duplicate_rule_version=None,
         title_abstract_reviewers=None,
         full_text_reviewers=None,
         arbitrators=1,

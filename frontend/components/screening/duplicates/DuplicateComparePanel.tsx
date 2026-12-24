@@ -46,6 +46,11 @@ function fieldValue(side: Side, field: CompareField): string {
 
 const truncate = (s: string) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
 
+function resolvedKey(pair: DuplicatePair) {
+  if (pair.rule) return 'resolvedByRule';
+  return pair.verdict === 'duplicate' ? 'resolvedMerged' : 'resolvedDistinct';
+}
+
 interface Props {
   pair: DuplicatePair;
   busy: boolean;
@@ -140,7 +145,7 @@ export function DuplicateComparePanel({pair, busy, onMerge, onDistinct, onSkip, 
       {resolved ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-[13px] text-muted-foreground">
-            {t('duplicates', pair.verdict === 'duplicate' ? 'resolvedMerged' : 'resolvedDistinct')
+            {t('duplicates', resolvedKey(pair))
               .replace('{{name}}', pair.decided_by_name ?? '')
               .replace('{{date}}', pair.created_at ? new Date(pair.created_at).toLocaleDateString('en-US') : '')}
           </p>

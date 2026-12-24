@@ -18,10 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import Article
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_service import DuplicateService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -73,6 +75,26 @@ async def _rows(db: AsyncSession, project_id: UUID) -> list[ArticleDuplicateVerd
         .order_by(ArticleDuplicateVerdict.created_at, ArticleDuplicateVerdict.id)
     )
     return list((await db.execute(stmt)).scalars())
+
+
+async def _check(db: AsyncSession, project_id: UUID) -> None:
+    service = DuplicateCheckService(db)
+    await service.request(project_id)
+    await db.commit()
+    await service.run(project_id)
+
+
+async def _waiting(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID, bool, str]]:
+    pair = ArticleDuplicatePair
+    stmt = select(pair.article_id, pair.kept_article_id, pair.certain, pair.label).where(
+        pair.project_id == project_id
+    )
+    return [tuple(row) for row in (await db.execute(stmt)).all()]
+
+
+async def _open(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID]]:
+    read = await DuplicateService(db).read(project_id)
+    return [(p.article_id, p.kept_article_id) for p in read.open]
 
 
 async def _is_removed(db: AsyncSession, article_id: UUID) -> bool:
@@ -374,3 +396,199 @@ async def test_written_counts_inserted_rows(db_session: AsyncSession) -> None:
     )
 
     assert result == {"written": 3, "enrolled_kept": 0}
+
+
+async def test_undo_of_a_rule_removal_reopens_the_pair_and_stands(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await make_screening_article(db, project_id, title="A", pmid="77", created_at=JAN_1)
+    b = await make_screening_article(db, project_id, title="B", pmid="77")
+    await _check(db, project_id)
+    assert await _is_removed(db, b)
+    assert await _waiting(db, project_id) == []
+
+    result = await _write(db, project_id, [_item(b, a, "cleared")])
+
+    assert result["written"] == 1
+    assert not await _is_removed(db, b)
+    assert await _waiting(db, project_id) == [(b, a, True, "pmid")]
+    rows = await _rows(db, project_id)
+    assert [(r.verdict, r.rule, r.decided_by) for r in rows] == [
+        ("duplicate", "pmid", None),
+        ("cleared", None, MANAGER),
+    ]
+
+    await _check(db, project_id)
+    assert not await _is_removed(db, b)
+    assert await _open(db, project_id) == [(b, a)]
+    assert len(await _rows(db, project_id)) == 2
+
+
+async def test_a_ruling_leaves_the_stored_pair_and_the_read_follows_the_ruling(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await make_screening_article(db, project_id, title=LONG_TITLE, created_at=JAN_1)
+    b = await make_screening_article(db, project_id, title=LONG_TITLE)
+    await _check(db, project_id)
+    stored = [(b, a, False, "title")]
+    assert await _waiting(db, project_id) == stored
+
+    for verdict, listed in (
+        ("duplicate", []),
+        ("cleared", [(b, a)]),
+        ("distinct", []),
+        ("cleared", [(b, a)]),
+    ):
+        await _write(db, project_id, [_item(b, a, verdict)])
+        assert await _open(db, project_id) == listed
+        assert await _waiting(db, project_id) == stored
+
+
+async def test_one_batch_may_clear_a_pair_twice(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, _ = await _pmid_triple(db, project_id)
+
+    result = await _write(
+        db,
+        project_id,
+        [_item(b, a, v) for v in ("distinct", "cleared", "distinct", "cleared")],
+    )
+
+    assert result["written"] == 4
+    assert len(await _waiting(db, project_id)) == 1
+
+
+async def test_a_pair_joined_through_a_removed_copy_keeps_its_reason(
+    db_session: AsyncSession,
+) -> None:
+    """A and C share nothing themselves: C waits against A because of B, which a rule removed."""
+    db = db_session
+    project_id = await make_project(db)
+    a = await make_screening_article(
+        db, project_id, title="Unrelated", pmid="1", abstract="Text", created_at=JAN_1
+    )
+    b = await make_screening_article(
+        db, project_id, title=LONG_TITLE, pmid="1", doi="10.1000/x", created_at=JAN_1
+    )
+    c = await make_screening_article(db, project_id, title=LONG_TITLE, doi="10.1000/x")
+    await _check(db, project_id)
+    assert await _is_removed(db, b)
+    assert await _open(db, project_id) == [(c, a)]
+
+    await _write(db, project_id, [_item(c, a, "duplicate")])
+    assert (await _rows(db, project_id))[-1].basis == "doi"
+    await _check(db, project_id)
+    assert await _waiting(db, project_id) == []
+
+    await _write(db, project_id, [_item(c, a, "cleared")])
+    assert await _open(db, project_id) == [(c, a)]
+
+
+# --- a waiting pair whose record was removed since ------------------------------------
+
+
+async def _three_in_a_row(db: AsyncSession, project_id: UUID) -> tuple[UUID, UUID, UUID]:
+    """X, A, K after a check: X waits with A (one DOI) and A with K (one title); X and K
+    share nothing."""
+    k = await make_screening_article(db, project_id, title=LONG_TITLE, abstract="Text")
+    a = await make_screening_article(
+        db, project_id, title=LONG_TITLE, doi="10.1000/x", created_at=JAN_1
+    )
+    x = await make_screening_article(db, project_id, title="Unrelated", doi="10.1000/x")
+    await _check(db, project_id)
+    assert set(await _waiting(db, project_id)) == {
+        (a, k, False, "title"),
+        (x, a, False, "doi_only"),
+    }
+    return x, a, k
+
+
+@pytest.mark.parametrize("verdict", ["duplicate", "distinct"])
+async def test_a_pair_follows_a_record_a_person_merged(
+    db_session: AsyncSession, verdict: str
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    x, a, k = await _three_in_a_row(db, project_id)
+
+    await _write(db, project_id, [_item(a, k, "duplicate")])
+
+    (shown,) = (await DuplicateService(db).read(project_id)).open
+    assert (shown.article_id, shown.kept_article_id) == (x, k)
+    assert (shown.tier, shown.match_label, shown.basis) == ("possible", "doi_only", "doi")
+    assert (shown.removed.article_id, shown.kept.article_id) == (x, k)
+
+    assert (await _write(db, project_id, [_item(x, k, verdict)]))["written"] == 1
+    assert (await _rows(db, project_id))[-1].basis == "doi"
+    assert await _is_removed(db, x) is (verdict == "duplicate")
+    assert await _open(db, project_id) == []
+    await _check(db, project_id)
+    assert await _open(db, project_id) == []
+
+    await _write(db, project_id, [_item(x, k, "cleared")])
+    assert await _open(db, project_id) == [(x, k)]
+
+
+async def test_the_shown_pair_is_the_one_the_next_check_stores(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    x, a, k = await _three_in_a_row(db, project_id)
+    await _write(db, project_id, [_item(a, k, "duplicate")])
+    shown = await _open(db, project_id)
+
+    await _check(db, project_id)
+
+    assert await _waiting(db, project_id) == [(x, k, False, "doi_only")]
+    assert await _open(db, project_id) == shown
+
+
+async def test_a_pair_a_person_settled_does_not_come_back_through_a_merge(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    x, a, k = await _three_in_a_row(db, project_id)
+
+    await _write(db, project_id, [_item(x, k, "distinct"), _item(a, k, "duplicate")])
+
+    assert await _open(db, project_id) == []
+
+
+async def test_a_pair_that_became_one_record_is_not_shown(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    x, a, k = await _three_in_a_row(db, project_id)
+
+    await _write(db, project_id, [_item(a, k, "duplicate"), _item(x, k, "duplicate")])
+
+    assert await _open(db, project_id) == []
+
+
+async def test_undo_after_the_keeper_was_merged_shows_the_pair_with_the_live_one(
+    db_session: AsyncSession,
+) -> None:
+    """A rule removed B into A, a person merged A into K, then brings B back."""
+    db = db_session
+    project_id = await make_project(db)
+    k = await make_screening_article(
+        db, project_id, title=LONG_TITLE, abstract="Text", created_at=JAN_1
+    )
+    a = await make_screening_article(db, project_id, title=LONG_TITLE, pmid="77", created_at=JAN_1)
+    b = await make_screening_article(db, project_id, title="Unrelated", pmid="77")
+    await _check(db, project_id)
+    assert await _is_removed(db, b)
+    await _write(db, project_id, [_item(a, k, "duplicate")])
+
+    await _write(db, project_id, [_item(b, a, "cleared")])
+
+    assert not await _is_removed(db, b)
+    assert await _open(db, project_id) == [(b, k)]
+    assert (await _write(db, project_id, [_item(b, k, "duplicate")]))["written"] == 1
+    assert (await _rows(db, project_id))[-1].basis == "pmid"
+    assert await _is_removed(db, b)
+    assert await _open(db, project_id) == []

@@ -39,7 +39,7 @@ import {
   SCREENING_ARTICLES,
   SCREENING_PROJECT_ID,
 } from "../_fixtures/fixture-ids";
-import { resetScreeningProject } from "../_fixtures/screening";
+import { resetScreeningProject, seedRuleRemoval } from "../_fixtures/screening";
 import { seedAiPrescreen } from "../_fixtures/screening-ai";
 
 const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE] = SCREENING_ARTICLES;
@@ -311,6 +311,31 @@ test("a reset after the full flow starts clean", async () => {
   const prisma = await apiGet<PrismaResponse>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
   expect(prisma.screened).toBe(0);
   expect(prisma.other_removed).toBe(4); // total - enrolled - removed = 4 - 0 - 0
+});
+
+/**
+ * A record a rule removed, seeded by service role (CI has no worker to run a check): the owner
+ * finds it under Resolved with the rule in place of a name, and Undo makes the pair wait again.
+ * Ends on a reset, so the tests below still start from the clean state proved above.
+ */
+test("shows a duplicate a rule removed and undoes it", async ({ browser }) => {
+  test.setTimeout(90_000);
+  await resetScreeningProject();
+  await seedRuleRemoval();
+
+  const ownerContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
+  await owner.goto(`${DUPLICATES_URL}&status=resolved`);
+  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Resolved 1", exact: true })).toBeVisible();
+  await owner.getByRole("button", { name: ALPHA_DUPLICATE.title }).click();
+  await expect(owner.getByText(/^Removed by rule · /)).toBeVisible();
+  await owner.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Resolved 0", exact: true })).toBeVisible();
+  await ownerContext.close();
+  await resetScreeningProject();
 });
 
 /**

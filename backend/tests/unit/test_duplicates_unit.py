@@ -6,6 +6,7 @@ endpoint coroutine is called here with the service patched.
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -18,6 +19,7 @@ from app.api.v1.endpoints import duplicates as endpoint
 from app.main import app
 from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
+    DuplicateCheckRead,
     DuplicateSide,
     DuplicatesRead,
     DuplicateVerdictCreate,
@@ -51,7 +53,8 @@ def test_duplicate_side_has_the_compare_fields() -> None:
 
 
 async def test_duplicates_handler_returns_the_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    read = DuplicatesRead(open=[], resolved=[])
+    check = DuplicateCheckRead(status="never", finished_at=None, records=0, outdated=False)
+    read = DuplicatesRead(check=check, open=[], resolved=[])
     service = MagicMock()
     service.read = AsyncMock(return_value=read)
     monkeypatch.setattr(endpoint, "DuplicateService", MagicMock(return_value=service))
@@ -134,6 +137,41 @@ async def test_verdicts_handler_maps_missing_to_404(
 
     assert raised.value.status_code == 404
     db.commit.assert_not_awaited()
+
+
+def test_check_route_limit() -> None:
+    limits = limiter._route_limits["app.api.v1.endpoints.duplicates.post_duplicate_check"]
+
+    assert [str(limit.limit) for limit in limits] == ["10 per 1 minute"]
+
+
+@pytest.mark.parametrize("must_kick", [True, False])
+async def test_check_handler_commits_then_kicks_only_a_new_check(
+    monkeypatch: pytest.MonkeyPatch, must_kick: bool
+) -> None:
+    order: list[str] = []
+    read = DuplicateCheckRead(status="pending", finished_at=None, records=3, outdated=False)
+    service = MagicMock(
+        request=AsyncMock(return_value=must_kick), read=AsyncMock(return_value=read)
+    )
+    monkeypatch.setattr(endpoint, "DuplicateCheckService", MagicMock(return_value=service))
+    kicked_on: list[int] = []
+
+    def kick(_project_id: object) -> None:
+        order.append("kick")
+        kicked_on.append(threading.get_ident())
+
+    monkeypatch.setattr(endpoint, "kick_duplicate_check", kick)
+    db = MagicMock(commit=AsyncMock(side_effect=lambda: order.append("commit")))
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="trace-3"))
+
+    response = await endpoint.post_duplicate_check.__wrapped__(request, PROJECT, db)
+
+    assert response.data is read
+    assert response.trace_id == "trace-3"
+    assert order == (["commit", "kick"] if must_kick else ["commit"])
+    service.request.assert_awaited_once_with(PROJECT)
+    assert threading.get_ident() not in kicked_on  # a slow broker must not hold the event loop
 
 
 def test_error_codes_exist() -> None:
