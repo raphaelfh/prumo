@@ -225,7 +225,8 @@ async def test_the_page_and_the_overview_agree_on_what_is_missing(
         write=lambda: update_details(
             db_session,
             project_id=pid,
-            fields=F(review_type="diagnostic"),
+            # "other" is a start value too: only the history shows that somebody chose it.
+            fields=F(review_type="other"),
             expected=E(review_type="interventional"),
         ),
     )

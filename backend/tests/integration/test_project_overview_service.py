@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -17,9 +18,16 @@ from app.models.article import ArticleFile
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.screening import FULL_TEXT
 from app.schemas.external_selection import ExternalSelectionWrite
+from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.schemas.project_overview import OverviewProtocol, ProjectOverviewRead
 from app.services import external_selection_service as selection
+from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
+from app.services.protocol_version_service import (
+    VersionActor,
+    latest_version_number,
+    versioned_write,
+)
 from tests.integration.conftest import clone_charms
 from tests.integration.fixtures.review_scope import (
     MANAGER,
@@ -397,9 +405,32 @@ async def _project_of(db: AsyncSession, articles: int) -> tuple[UUID, UUID]:
     return project_id, r1
 
 
-async def test_statement_count_does_not_grow_with_the_articles(db_session: AsyncSession) -> None:
+async def _cut_versions(db: AsyncSession, project_id: UUID, titles: list[str]) -> None:
+    """One saved protocol version per title, after the starting point."""
+    previous = None
+    for title in titles:
+        await versioned_write(
+            db,
+            project_id,
+            actor=VersionActor(user_id=MANAGER),
+            write=partial(
+                update_details,
+                db,
+                project_id=project_id,
+                fields=ProjectDetailsFields(review_title=title),
+                expected=ProjectDetailsExpected(review_title=previous),
+            ),
+        )
+        previous = title
+    assert await latest_version_number(db, project_id) == len(titles) + 1
+
+
+async def test_statement_count_does_not_grow_with_the_articles_or_versions(
+    db_session: AsyncSession,
+) -> None:
     small_project, small_user = await _project_of(db_session, 2)
     large_project, large_user = await _project_of(db_session, 12)
+    await _cut_versions(db_session, large_project, ["A", "B", "C", "D"])
 
     small = await _statements(db_session, small_user, small_project)
     large = await _statements(db_session, large_user, large_project)
