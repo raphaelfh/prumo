@@ -33,13 +33,14 @@ caller that stores the number does one of two things:
   (`ProjectRepository(db).lock_for_update(project_id)`), then reads. That shuts out other
   saves, but not a change made outside the versions;
 - or reads again at that number (`at=<n>`), which is always exact and is the only way over
-  HTTP.
+  HTTP. While `version` is null, nothing is saved yet and there is no number to read.
 
 ## Criterion id and `criteria_hash`
 
 Rule number **1** (`CRITERION_RULE`) stands in front of both, as `1-<hash>`:
 
-1. Normalize the text to NFC and collapse every run of white space to one space.
+1. Drop zero-width spaces (U+200B), soft hyphens (U+00AD) and BOMs (U+FEFF), normalize to
+   NFC and collapse every run of white space to one space.
 2. Case-fold it.
 3. Normalize to NFC again.
 4. Hash `include` or `exclude`, a line break and that text (SHA-256, first 16 hex digits).
@@ -54,6 +55,7 @@ criteria. Other modules store these values: a change to the rule needs a new num
 | Reword a criterion | new | moves | moves | moves |
 | New element description, study design or review type | – | same | moves | moves |
 | New title, question, databases, dates or strategy | – | same | same | moves |
+| Edit criteria or study design notes, or turn the AI switch | – | same | moves | moves |
 
 ## Writing the first criteria
 

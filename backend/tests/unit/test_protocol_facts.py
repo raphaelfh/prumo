@@ -224,6 +224,20 @@ def test_composed_and_split_accents_share_an_id():
     assert criterion_id("include", "Caf\u00e9") == criterion_id("include", "CAFE\u0301")
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["Adults with sep\u200bsis", "Adults with sep\u00adsis", "\ufeffAdults with sepsis"],
+    ids=["zero width space", "soft hyphen", "bom"],
+)
+def test_invisible_characters_do_not_change_the_id(text):
+    assert criterion_id("include", text) == _SEPSIS
+    assert _facts(eligibility_criteria={"inclusion": [text]}).general.include[0].text == text
+
+
+def test_a_joiner_is_part_of_the_text():
+    assert criterion_id("include", "Adults with sep\u200dsis") != _SEPSIS
+
+
 @pytest.mark.parametrize("text", ["Adults with severe sepsis", "Adults with sepsis."])
 def test_a_rewording_makes_a_new_id(text):
     assert criterion_id("include", text) != _SEPSIS

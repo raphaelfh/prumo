@@ -52,14 +52,22 @@ CRITERION_RULE = 1
 
 Side = Literal["include", "exclude"]
 
+#: Zero-width space, soft hyphen and BOM: text pasted from Word or PDF carries them unseen.
+#: Not the joiners (U+200C, U+200D), which carry meaning in some scripts.
+_INVISIBLE = str.maketrans("", "", "\u200b\u00ad\ufeff")
+
 
 def _ruled_hash(text: str) -> str:
     return f"{CRITERION_RULE}-{sha256(text.encode('utf-8')).hexdigest()[:16]}"
 
 
 def criterion_id(side: Side, text: str) -> str:
-    """The id of a criterion: the same across elements, case, spacing and accent forms."""
-    collapsed = " ".join(unicodedata.normalize("NFC", text).split())
+    """The id of a criterion: the same across elements, case, spacing and accent forms.
+
+    Zero-width spaces (U+200B), soft hyphens (U+00AD) and BOMs (U+FEFF) do not count.
+    """
+    visible = text.translate(_INVISIBLE)
+    collapsed = " ".join(unicodedata.normalize("NFC", visible).split())
     normalised = unicodedata.normalize("NFC", collapsed.casefold())
     return _ruled_hash(f"{side}\n{normalised}")
 

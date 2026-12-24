@@ -298,8 +298,8 @@ the live text.
 - `criteria_hash`, `has_criteria`
 
 A criterion is `{id, text}`. The id is a hash of include or exclude plus the
-normalised text (Unicode composed, trimmed, inner spaces collapsed, case
-ignored), without the element: a move keeps it, a rewording makes a new one, the
+normalised text (zero-width spaces, soft hyphens and BOMs dropped, Unicode
+composed, trimmed, inner spaces collapsed, case ignored), without the element: a move keeps it, a rewording makes a new one, the
 same text in two elements shares it. `criteria_hash` is a hash of the sorted
 unique ids: a move or a new description leaves it alone, and `revision` covers
 those. Both carry the number of the rule that made them. An empty protocol gives

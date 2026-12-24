@@ -17,11 +17,14 @@ name annotated with `Project`, or a name assigned from an expression that holds
   a column as a whole word;
 - any use of `snapshot_of`, which returns all the columns at once.
 
-It cannot see: a row under another name in a file that never mentions `Project`,
-`Project.__table__.c`, the `.snapshot` of a `LiveState`
-(`protocol_draft_runner.py` uses it), and SQL whose columns and table sit in
-different pieces. SQL that joins `projects` to a table with a column of the same
-name is reported.
+It cannot see: a row under any name other than those above, also in a file that
+mentions `Project` (a loop variable, a row taken from a statement or repository
+held in a variable or attribute, an aliased import); `Project.__table__.c`; the
+`.snapshot` of a `LiveState` (`protocol_draft_runner.py` uses it); and SQL whose
+columns and table sit in different pieces. Names are per file, so it can also
+over-report: a plain write, or another row selected in a query that mentions
+`Project`. SQL that joins `projects` to a table with a column of the same name is
+reported.
 
 The `.baseline` file lists the reads not yet moved, one `path:what  # reason` per
 line. It only shrinks: a listed read that is gone fails too.
