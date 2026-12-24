@@ -72,12 +72,13 @@ export function reviewLinks(subject: SearchSubject, {scoping}: {scoping: boolean
 
 /**
  * The text with today's check after it, and where the person writes. Only the date and the terms are
- * filled in: where they looked and what they found are theirs.
+ * filled in: where they looked and what they found are theirs. Line breaks come out as LF, as a
+ * textarea counts them, so that the cursor is an offset into it.
  */
 export function withTodaysCheck(text: string, terms: string, today: Date): {text: string; cursor: number} {
   // The person's own day, written in English.
   const date = today.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
-  const before = text.trim() ? `${text.trimEnd()}\n\n` : '';
+  const before = text.trim() ? `${text.replace(/\r\n?/g, '\n').trimEnd()}\n\n` : '';
   const head = `${before}${fillCopy(t('protocolFrames', 'checkWhen'), {date, terms})}\n${t('protocolFrames', 'checkWhere')}`;
   return {text: `${head}\n${t('protocolFrames', 'checkFound')}`, cursor: head.length};
 }

@@ -100,6 +100,13 @@ describe('ExistingReviews', () => {
     }
   });
 
+  it('the links are a list, so their number is said', () => {
+    mount(SUBJECT);
+    const items = within(block().getByRole('list')).getAllByRole('listitem');
+    expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual(linkNames());
+    expect(items).toHaveLength(4);
+  });
+
   it('no terms yet: the sentence, no link, no button', () => {
     mount();
     expect(block().getByText(NO_TERMS)).toBeInTheDocument();

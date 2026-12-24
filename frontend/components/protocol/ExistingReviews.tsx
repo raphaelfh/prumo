@@ -80,9 +80,9 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
             <dd className="break-words text-foreground">{terms}</dd>
           </dl>
           {/* Apart enough that two touch targets never overlap. */}
-          <div className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
+          <ul className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
             {links.map((link) => (
-              <div key={link.id} className="max-w-full">
+              <li key={link.id} className="max-w-full">
                 <a
                   href={link.href}
                   target="_blank"
@@ -95,9 +95,9 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
                   <ExternalLink className="ml-1 inline h-3 w-3 align-baseline text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
                   <span className="sr-only">, {t('protocolFrames', 'opensNewTab')}</span>
                 </a>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
           {read.can_edit && (
             <div className="flex flex-wrap items-center gap-2 pt-1 [@media(pointer:coarse)]:pt-3">
               <Button type="button" variant="outline" size="sm" aria-describedby={stillFull ? reasonId : undefined} onClick={addCheck}>

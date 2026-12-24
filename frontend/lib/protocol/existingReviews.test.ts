@@ -84,4 +84,11 @@ describe("withTodaysCheck", () => {
       expect(text.slice(cursor)).toBe('\nWhat I found: ');
     }
   });
+
+  // A textarea's selection counts its value with LF breaks only.
+  it('a text stored with CRLF breaks: the cursor still lands where the person writes', () => {
+    const {text, cursor} = withTodaysCheck('Smith 2020 differs.\r\nLee 2021 too.\rKim 2022.\r\n', TERMS, TODAY);
+    expect(text).toBe(`Smith 2020 differs.\nLee 2021 too.\nKim 2022.\n\n${CHECK}`);
+    expect(cursor).toBe(text.indexOf('\nWhat I found'));
+  });
 });
