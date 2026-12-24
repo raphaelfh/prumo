@@ -221,6 +221,7 @@ export function ZoteroImportDialog({
   };
 
   const canProceed = selectedCollection !== null;
+  const ended = progress?.phase === 'complete' || progress?.phase === 'error';
   const progressPercentage = progress
       ? progress.total > 0
           ? Math.round((progress.current / progress.total) * 100)
@@ -236,7 +237,7 @@ export function ZoteroImportDialog({
           <DialogDescription>
               {currentStep === 'select-collection' && t('articles', 'zoteroSelectCollection')}
               {currentStep === 'configure-options' && t('articles', 'zoteroConfigureOptions')}
-              {currentStep === 'importing' && t('articles', 'zoteroImportingArticles')}
+              {currentStep === 'importing' && t('articles', ended ? 'zoteroImportFinished' : 'zoteroImportingArticles')}
           </DialogDescription>
         </DialogHeader>
 
@@ -404,7 +405,8 @@ export function ZoteroImportDialog({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm gap-2">
-                  <span className="truncate flex-1">{progress.message}</span>
+                  {/* A failure is told once, by the alert below. */}
+                  <span className="truncate flex-1">{progress.phase === 'error' ? null : progress.message}</span>
                   <span className="text-muted-foreground shrink-0">
                     {progress.total > 0 ? `${progress.current}/${progress.total}` : "—"}
                   </span>

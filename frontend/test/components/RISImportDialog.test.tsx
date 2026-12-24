@@ -14,6 +14,7 @@ import {RISImportDialog} from '@/components/articles/RISImportDialog';
 import {articleKeys} from '@/lib/query-keys';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {server} from '@/test/mocks/server';
+import openapi from '@/types/api/openapi.json';
 
 const URL = '*/api/v1/projects/:projectId/articles/import/ris';
 const ok = (data: object) => HttpResponse.json({ok: true, data: {sync_run_id: 'r1', ...data}});
@@ -131,7 +132,7 @@ describe('RISImportDialog write path', () => {
 
     expect(await screen.findByText('2 imported')).toBeInTheDocument();
     expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('Line 11: Study 3 (too long, not imported: abstract, journal_title)')).toBeInTheDocument();
+    expect(screen.getByText('Line 11: Study 3 (too long, not imported: abstract, journal)')).toBeInTheDocument();
   });
 
   it('shows every row when nothing could be imported', async () => {
@@ -273,7 +274,10 @@ describe('RISImportDialog telling what went in', () => {
     await userEvent.click(importButton('1,200'));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Stopped at batch 2 of 3. At least 500 are in. Server broke.');
+    expect(alert).toHaveTextContent(
+      'Stopped at batch 2 of 3. 500 confirmed so far. The last batch may be in too; Continue checks it. Server broke.',
+    );
+    expect(alert).not.toHaveTextContent('At least');
     expect(screen.getByText('500 imported')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
 
@@ -388,8 +392,8 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     const area = screen.getByText('Drop a .ris file here, or select one');
 
-    expect(fireEvent.dragOver(area)).toBe(false);
-    fireEvent.drop(area, {dataTransfer: {files: [risFile(RIS(3))]}});
+    expect(fireEvent.dragOver(area, fileDrag())).toBe(false);
+    fireEvent.drop(area, fileDrag());
 
     expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
     expect(screen.getByText('refs.ris')).toBeInTheDocument();
@@ -527,5 +531,135 @@ describe('RISImportDialog telling what went in', () => {
 
     expect(screen.queryByText(/record\(s\) found/)).toBeNull();
     expect(screen.queryByText('Reading the file…')).toBeNull();
+  });
+});
+
+/** Imports one record that the server refuses for these fields. */
+async function refuseFor(fields: string[]) {
+  server.use(
+    http.post(URL, () =>
+      ok({created: 0, skipped: 0, failed: [{index: 0, title: 'Study 1', reason: 'FIELD_TOO_LONG', fields}]}),
+    ),
+  );
+  setup();
+  await pick(1);
+  await userEvent.click(importButton('1'));
+  return (await screen.findByText(/^Line 1: Study 1/)).textContent;
+}
+
+const fileDrag = (file = risFile(RIS(3))) => ({dataTransfer: {types: ['Files'], files: [file]}});
+const zone = () => fileInput().parentElement as HTMLElement;
+
+describe('RISImportDialog after the browser check', () => {
+  it.each([
+    [['abstract', 'ris_fields'], 'abstract'],
+    [['ris_fields'], 'raw RIS fields'],
+    [['url_landing'], 'link'],
+  ])('names %j for a person', async (fields, named) => {
+    expect(await refuseFor(fields)).toBe(`Line 1: Study 1 (too long, not imported: ${named})`);
+  });
+
+  it('has a name for every bounded field of a record', async () => {
+    const bounded = Object.entries(openapi.components.schemas.RisArticleRecord.properties)
+      .filter(([, schema]) => /"max(Length|Items|Properties)"/.test(JSON.stringify(schema)))
+      .map(([name]) => name);
+    expect(bounded).toContain('ris_fields');
+
+    const row = await refuseFor(bounded);
+
+    const named = row!.slice(row!.indexOf('imported: ') + 'imported: '.length, -1).split(', ');
+    expect(row).not.toContain('_');
+    expect(row).not.toContain('raw RIS fields');
+    expect(named).toHaveLength(bounded.length - 1);
+    expect(new Set(named).size).toBe(named.length);
+  });
+
+  it('says "At least" when the server answered that it refused the batch', async () => {
+    server.use(http.post(URL, forbidden));
+    setup();
+    await pick(2);
+
+    await userEvent.click(importButton('2'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Stopped at batch 1 of 1. At least 0 are in. Reviewer role required');
+    expect(alert).not.toHaveTextContent('Continue checks it');
+  });
+
+  it('does not know what went in when the connection drops', async () => {
+    server.use(http.post(URL, () => HttpResponse.error()));
+    setup();
+    await pick(2);
+
+    await userEvent.click(importButton('2'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('0 confirmed so far. The last batch may be in too;');
+  });
+
+  it('wraps long lines and caps both lists taller, with their counts above', async () => {
+    server.use(
+      http.post(URL, () =>
+        ok({created: 0, skipped: 0, failed: [{index: 0, title: 'x', reason: 'INSERT_FAILED', fields: []}]}),
+      ),
+    );
+    setup();
+    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\nER  - \n`));
+    await screen.findByText(/record\(s\) found/);
+    await userEvent.click(importButton('1'));
+
+    expect(await screen.findByText('1 could not be imported')).toBeInTheDocument();
+    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    for (const row of [screen.getByText(/^Line 1: x/), screen.getByText(/^Line 3: TI- y/)]) {
+      expect(row.closest('ul')!.parentElement).toHaveClass('max-h-60', 'overflow-y-auto', 'min-w-0', 'break-words');
+    }
+  });
+
+  it('takes a file dropped anywhere in the dialog and highlights the zone meanwhile', async () => {
+    setup();
+    const title = screen.getByText('Import articles from RIS file');
+
+    expect(fireEvent.dragOver(title, fileDrag())).toBe(false);
+    expect(zone()).toHaveAttribute('data-drag-over', 'true');
+    fireEvent.dragLeave(title, {relatedTarget: document.body});
+    expect(zone()).not.toHaveAttribute('data-drag-over');
+
+    fireEvent.dragOver(title, fileDrag());
+    fireEvent.drop(title, fileDrag());
+
+    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(zone()).not.toHaveAttribute('data-drag-over');
+  });
+
+  it('a file dropped beside the dialog does not leave the page, only while it is open', () => {
+    const {setOpen} = setup();
+
+    expect(fireEvent.dragOver(document.body, fileDrag())).toBe(false);
+    expect(fireEvent.drop(document.body, fileDrag())).toBe(false);
+    expect(screen.queryByText('refs.ris')).toBeNull();
+
+    setOpen(false);
+    expect(fireEvent.drop(document.body, fileDrag())).toBe(true);
+  });
+
+  it('refuses a drag while an import runs, without leaving the page', async () => {
+    server.use(http.post(URL, () => new Promise<never>(() => {})));
+    setup();
+    await pick(2);
+    await userEvent.click(importButton('2'));
+    const dataTransfer = {types: ['Files'], files: [], dropEffect: 'copy'};
+
+    expect(fireEvent.dragOver(screen.getByText('refs.ris'), {dataTransfer})).toBe(false);
+
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(zone()).not.toHaveAttribute('data-drag-over');
+  });
+
+  it('shows Go to Screening as an outline button', async () => {
+    serveBatches();
+    setup();
+    await pick(2);
+    await userEvent.click(importButton('2'));
+
+    expect(await screen.findByRole('link', {name: 'Go to Screening'})).toHaveClass('border', 'border-input');
   });
 });

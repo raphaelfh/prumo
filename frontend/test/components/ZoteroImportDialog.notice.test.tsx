@@ -81,6 +81,32 @@ describe("ZoteroImportDialog cut notice", () => {
     });
 });
 
+describe("ZoteroImportDialog ended run", () => {
+    it("shows the failure once, in the alert", async () => {
+        hookValue.progress = progressAt("error");
+        await startImport();
+
+        expect(screen.getByRole("alert")).toHaveTextContent("status line");
+        expect(screen.getAllByText("status line")).toHaveLength(1);
+    });
+
+    it.each(["complete", "error"] as const)("no longer says it is importing: %s", async (phase) => {
+        hookValue.progress = progressAt(phase);
+        await startImport();
+
+        expect(screen.queryByText("Importing articles…")).not.toBeInTheDocument();
+        expect(screen.getByText("Import finished")).toBeInTheDocument();
+    });
+
+    it("says it is importing while it runs", async () => {
+        hookValue.progress = progressAt("processing");
+        await startImport();
+
+        expect(screen.getByText("Importing articles…")).toBeInTheDocument();
+        expect(screen.getByText("status line")).toBeInTheDocument();
+    });
+});
+
 describe("ZoteroImportDialog refresh", () => {
     function partial(stats: Partial<ImportResult["stats"]>): ImportResult {
         return {success: false, stats: {...noCounts, ...stats}, errors: [], duration: 1};
