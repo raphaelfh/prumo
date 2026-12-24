@@ -27,7 +27,9 @@ length: WCAG 2 AAA allows 80 characters. Sizes are opinion unless marked **measu
 - **Centre:** views, with counts, starting at one fixed place: they do not slide when a label or
   panel changes.
 - **Right:** page actions, notifications, panel toggle.
-- **Toggles** are pinned to the window's top corners; an open side's 48px top row holds its toggle in the same spot.
+- **Toggles** are pinned to the window's top corners; an open side's 48px top row holds its toggle in the same spot. They sit outside `HeaderShell`'s
+  padded row, at one fixed inset; that padding does not change, because `RunHeader` uses it. Under
+  1024 the left control is today's hamburger, in the header.
 - **Folding** by header width. Under 800: project name (also whenever the sidebar shows it). Under 740: inactive views' counts, Back's word; page actions become icon buttons in the same place and never vanish. Under 600: views become one menu, with counts. Labels fold to `sr-only`; notifications and panel toggle never fold.
 
 **Left sidebar.** As today: 280 (240 to 400), `mod+B`, remembered; a menu drawer under 1024.
@@ -35,7 +37,8 @@ length: WCAG 2 AAA allows 80 characters. Sizes are opinion unless marked **measu
 **Right panel.** One per page, one view at a time.
 
 - **Docked:** content narrows, no dimming. Its top row, level with the header, holds the view name (a menu of views) and the toggle.
-- **Size:** 360 default, 320 minimum, maximum 640 or half the room it shares with content. Content keeps at least 480, measured live; if it cannot, the sidebar steps aside while the panel is open, its saved state unchanged. Drag, arrows, Home/End; double-click resets.
+- **Size:** 360 default, 320 minimum, maximum 640 or half the room it shares with content. Content keeps at least 480, measured live; if it cannot, the sidebar steps aside while the panel is open: a separate flag that is never
+  saved or synced. `mod+B` then opens the sidebar and closes the panel. Drag, arrows, Home/End; double-click resets.
 - **Remembered:** open state and width, per person and page type (key holds the user id; this browser only). The last view too, except that a record starts at its main view.
 - **Shortcut:** `mod+Shift+B`, already used by the split screens and run PDF (**code**). Chrome uses it for the bookmarks bar; who wins is untested.
 - **Focus:** toggling leaves focus alone. Choosing a view focuses its heading. Closing with focus inside returns it to the toggle. Esc leaves a secondary view before the page's own Back.
@@ -55,7 +58,8 @@ length: WCAG 2 AAA allows 80 characters. Sizes are opinion unless marked **measu
 1. **Answers leave the rail** for an **answer bar** at the bottom of the content: answers left, last record's result right, both in fixed places whatever the panel does.
 2. **Home rows open panel views**, not in place (changes spec 3.1).
 
-**Views:** Criteria (main view of a record), Setup, Key terms (`W`), Keys (`?`), Removed (Duplicates). `L` opens Setup at the line. **Setup** stays in the header; the `?` button goes.
+**Views:** Criteria (main view of a record), Setup, Key terms (`W`), Keys (`?`), Removed (Duplicates). `L` opens Setup at the line. `Methods text` is a view too. **Setup** stays in the header; the `?` button goes. Counts in the header
+come from one hook keyed by the project id in the URL.
 
 **Blinding**
 
@@ -93,22 +97,26 @@ First visit: Criteria open on records from 800 up; closed elsewhere.
 
 | PR | Does | Deletes |
 |---|---|---|
-| 1 `shell_frame` | Header in content column, full-height sidebar, pinned toggles with their own slot | Topbar's toggle; split shell's use of the actions slot |
-| 2 in `dedup_screen` | `SidePanel` in `AppShell`, filled by portal so page state survives; Removed, Keys; updates `sidebar-and-panels.md`, `frontend-ux` | `DuplicatesWorkspace` |
-| 3 `title_screen` | Answer bar, Criteria, Setup | `ScreeningSettings` |
-| 4 `fulltext_screen` | Reasons in Criteria, wide PDF | `ScreeningWorkspace`, `AssignmentView`, `FullTextRecordView`, `ScreeningRecordPanel`, `CriteriaPanel`, `ShortcutsHelp`; the plan settles `FullTextDecisionPane`, `DecisionButtons`, `ConflictRulingForm`, `ScreeningRecordList`, `ScreeningRecordTable` |
+| 1 `shell_frame` | Header in content column, full-height sidebar, pinned toggles with their own slot. The sidebar takes its toggle as an optional prop that only `AppShell` passes; `RunWorkspaceShell`, `RunHeader` and their toggles stay as they are until PR 6. Page actions move left of the bell; toggles stay while the profile loads. `ShellSkeleton` and `PageSkeleton` follow the frame, the second without a header bar. Updates `Topbar.headerActions.test.tsx`, the split-shell tests, and the toggle, focus and folding rules in `sidebar-and-panels.md` and `frontend-ux` | Topbar's toggle; split shell's use of the actions slot |
+| 2 in `dedup_screen` | `SidePanel` in `AppShell`, filled by portal so page state survives; Removed, Keys (only what the page binds today); updates the panel and `Sheet` rules in the same two documents | `DuplicatesWorkspace` |
+| 3 `title_screen` | Answer bar, Criteria, Setup. Until PR 4 Full text keeps its split shell; its settings links go to the title and abstract home with Setup open | `ScreeningSettings` |
+| 4 `fulltext_screen` | Reasons in Criteria, wide PDF; removes props left without a caller, `RunSplitShell`'s `nested` first; `RecordStatusChip` and `ScreeningParts` stay | `ScreeningWorkspace`, `AssignmentView`, `FullTextRecordView`, `ScreeningRecordPanel`, `CriteriaPanel`, `ShortcutsHelp`; the plan settles `FullTextDecisionPane`, `DecisionButtons`, `ConflictRulingForm`, `ScreeningRecordList`, `ScreeningRecordTable` |
 | 5 template configuration | Inspector, version history as views | Docked/sheet fork, `TemplateVersionHistorySheet` |
-| 6 runs | Same header order; PDF width remembered. PDF stays in `RunSplitShell`: moving reloads it | `RunHeader`'s two toggles |
-| 7 width caps | Overview, Methods, PRISMA, audit, analysis, settings (calibration goes with `ai_match`, the article form with PR 8); Protocol with its session | `max-w-*` page wrappers |
+| 6 runs | Same header order; PDF width remembered. PDF stays in `RunSplitShell`: moving reloads it. `mod+Shift+B` moves out of `PanelToggle` before that goes | `RunHeader`'s two toggles |
+| 7 width caps | Overview, Methods, PRISMA, audit, analysis, settings (calibration goes with `ai_match`, the article form with PR 8); Protocol with its session. Dashboard: Active and Archived become header views, New project a page action, search and sort stay with the list | `max-w-*` page wrappers |
 | 8 Articles | Record, then external selections, as views; guard unsaved edits | `ArticlesSplitShell`, `ListDetailSplitShell`, `ExternalSelectionSheet` |
 
 Base: `ui/resizable-panel.tsx`. Fix first (**code**): unmounts content when closed, arrow keys ignore the side, saves only width, handle has no name. Also its click, Enter, Space and snap all collapse the panel, and it has no Home/End or
 double-click: on the right panel a click does nothing, double-click resets, and only the toggle
-closes. Copy `PaneResizer`'s live floor. Crossing 800 px must not remount content or lose focus. Until PR 8 a page has a split shell or `SidePanel`, never both: same shortcut.
+closes. Copy `PaneResizer`'s live floor. Keeping content mounted, no collapse by click or snap, the name and Home/End are options
+that `SidePanel` turns on: the sidebar relies on unmounting, and `resizable-panel.test.tsx` stays
+green. (`ui/resizable.tsx` exports the same name; it is not this file.) One new hook holds the
+800 px switch, with one content tree on both sides of it. Crossing 800 px must not remount content or lose focus. Until PR 8 a page has a split shell or `SidePanel`, never both: same shortcut.
 
 ## D. Acceptance checks
 
-At 1440x900, 1280x720, 820x1180, 390x844:
+At 1440x900, 1280x720, 820x1180, 390x844. Until PR 6, checks 1 and 2 cover `AppShell` routes; for
+run routes `shell_frame` proves that nothing changed. The left toggle is checked from 1024 up.
 
 1. No horizontal page scroll; one 48px header; no outer margin.
 2. Each toggle moves 0px between open and closed.
@@ -124,3 +132,7 @@ At 1440x900, 1280x720, 820x1180, 390x844:
 12. `mod+Shift+B` toggles once per press in Chrome, Safari, Firefox; otherwise no shortcut is shown.
 13. The resizer is named; its arrows follow the visual direction.
 14. Targets: 24px mouse, 44px on any coarse pointer.
+15. Focus goes where section A says after toggling, choosing a view and Esc; the last view returns.
+16. Header labels fold at 800, 740 and 600 without losing their accessible name.
+17. Every sidebar entry opens: `appShell.routes.test.tsx` and one E2E pass. PRs 5 to 8 repeat 1 to 5
+    and 11 on the screens they change.

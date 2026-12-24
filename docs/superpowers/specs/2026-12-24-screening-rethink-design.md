@@ -69,11 +69,16 @@ of records left. There is no second row of tabs. On the right: **Setup**, the be
 toggle. Header and right panel follow the layout standard, on every screen here.
 
 The home of each phase says how many are left, has one filled button, and then quiet rows
-written as sentences that open in the right panel: who decides; AI match (when it shows, and the line);
-key terms; all records; text for the Methods section. No set-up step stands before the button.
+written as sentences: who decides, AI match with its line, key terms and the text for the Methods
+section open in the right panel; all records opens its own full-width view. No set-up step stands before the button.
 Below, **Your last answers**: the last ten stored ones, without any AI result; on a first visit the
-criteria stand there. **Setup** opens the first three rows from any screen. Who cannot manage reads them without
+criteria stand there. **Setup** holds who decides, AI match and the line; key terms is its own view. Who cannot manage reads them without
 the controls.
+
+**Links.** `screeningTab` takes `title_abstract`, `full_text`, `duplicates`, `second_look` and
+`all_records`. Old links keep working: `settings` opens the home with Setup, `status=conflict` opens
+Second look, `status=to_screen` the home, `article` that record. The Overview links and their tests
+change in the same slice.
 
 ### 3.2 Reading screen, the same in both phases
 
@@ -130,6 +135,8 @@ shows the copies side by side with only the differing rows in focus: `S` Same re
 Different. The app keeps the most complete copy and never asks which. **Removed** lists each
 removal with its rule or person, and **Restore**. While a group waits, only the copy that
 would be kept is in the screening queue, so nobody reads a record twice; nothing is blocked.
+
+Only who can manage sees Duplicates, its count, Removed and Restore, as today **[call]**.
 
 ### 3.4 Who decides
 
@@ -229,6 +236,13 @@ owner's role included, all ended at "after".
 | AI reading | "AI has read 312 of 1,664", never blocks |
 | AI failed, or no key | One line with the reason and a link; screening goes on |
 | New records after finishing | "38 new records to screen"; PRISMA is marked incomplete |
+| A list or record did not load | One line and Retry; header and panel stay |
+| Record gone or not yours | Back to the list with one sentence |
+| Duplicates, Removed, Second look or All records empty | One sentence each |
+| PDF loading, or its text not readable | Said above the PDF; answers still work |
+| A panel view loading or failed | Inside the panel only |
+| No full-text step | The view says so, with a link to Setup for who can manage |
+| Viewer | Home without the filled button and last answers; Setup read-only |
 | Not a member, or gone | The app's existing no-access and not-found pages |
 | Cannot screen (viewer) | The list, read-only |
 
@@ -319,7 +333,13 @@ Each module owns its tables; others call its functions only.
   scored, with that reason.
 - **Views and the panel.** A sent result counts as seen, so a closed panel requests no AI result,
   Criteria is keyed by record and phase, and key-term suggestions are neither requested nor
-  counted beside an unanswered record.
+  counted beside an unanswered record. Findings are their own query, enabled only while Criteria is
+  open for that record and never prefetched; record and list reads carry no AI field.
+- **Kept from today:** the note (in the answer bar), batch PDF attach and the Missing PDF filter (full
+  text home), exports and row checks (All records), the full-text file notice (above the PDF), the
+  link to included reports (Nothing left). The rest of today's screening screens goes with the
+  slice that replaces it.
+- **Keys and `G`.** A letter that completes a `G` sequence never reaches a page key.
 - **Security.** New tables deny all through RLS, reached only by the API. Every id is bound to
   its project in the WHERE clause. Preview and header counts, lists, order,
   filters, scope, PRISMA, overview and AI results obey blinding.
@@ -365,16 +385,19 @@ wave. The rest run one after the other: they share the screening page, the Metho
 |---|---|---|
 | dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win |
 | shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
-| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
+| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
 | dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
 | entry | Trigger, backfill, automatic full text; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first |
-| title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; starting and stopping today's AI run stays reachable until `ai_match` replaces it |
+| title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; until `ai_match`, Calibration stays a manager view, where the AI run starts and stops, and the new screens keep showing today's suggestion under today's rules and sending its id; `G E`, `G R` on an open record store nothing; a viewer sees Setup read-only; single keys can be turned off |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
 | sorting | Classifier and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
 | key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record; a colleague's term is not served before both answered |
 | ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; with "after I answer" nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
+
+Each slice updates its own steps of `screening.ui.e2e.ts` in the same PR, and tests every state of
+3.6 it brings.
 
 ## 9. Risks
 
