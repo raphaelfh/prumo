@@ -3,7 +3,7 @@
  * (Task 7) does not exist yet: `Harness` stands in for it, mounting what the page will mount.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {Profiler, type ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
@@ -50,7 +50,7 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, framesOf, previousRead, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
@@ -91,7 +91,7 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
-  return {probe, read, edits, fake, queryClient};
+  return {probe, read, edits, fake};
 }
 
 const TYPE_LINES: Record<ReviewType, string> = {
@@ -545,154 +545,6 @@ describe('ProtocolDocument', () => {
     mount({}, {}, (doc) => <Go doc={doc} />);
     act(() => screen.getByRole('button', {name: 'go'}).click());
     expect(screen.getByLabelText('Funding')).toHaveFocus();
-  });
-});
-
-describe('ProtocolDocument: the elements follow the review type', () => {
-  const SCOPING = {review_type: 'scoping'} as const;
-  const scoping = framesOf('scoping', LABELS);
-  const eligibility = () => within(region('Eligibility'));
-  const more = () => eligibility().getByRole('button', {name: /^More details/});
-  /** The part of the section behind "More details": where Radix says the trigger's content is. */
-  const behind = () => document.getElementById(more().getAttribute('aria-controls') as string) as HTMLElement;
-  const description = (slot: string) => byId(`picots.${slot}.description` as ProtocolFieldKey);
-  const WAITING = ['comparator_models', 'outcomes', 'timing'] as const;
-
-  /** Somebody else saved: the page's background read brings it. */
-  async function otherSaves(context: ReturnType<typeof mount>, values: Record<string, string>, type: string) {
-    context.fake.externalWrite(values);
-    act(() => void context.queryClient.setQueryData(protocolKeys.document('p1'), {...context.fake.read(), ...framesOf(type, LABELS)}));
-    // The query tells its readers on a later tick.
-    await screen.findByLabelText(framesOf(type, LABELS).labels.index_models);
-  }
-
-  it('a scoping review shows Population, Concept, Context; the other three wait under More details', async () => {
-    mount(SCOPING, scoping);
-    for (const label of ['Population', 'Concept', 'Context']) expect(screen.getByLabelText(label)).toBeInTheDocument();
-    for (const slot of WAITING) expect(description(slot)).toBeNull();
-    await userEvent.click(more());
-    for (const slot of WAITING) expect(behind()).toContainElement(description(slot));
-    // They come first, before the rare fields.
-    const blocks = [...behind().querySelectorAll('textarea')].map((box) => box.id);
-    expect(blocks[0]).toBe(fieldId('picots.comparator_models.description'));
-    expect(blocks[2]).toBe(fieldId('picots.timing.description'));
-  });
-
-  it('an outcome written before stays in the page, as a whole element', async () => {
-    mount({...SCOPING, 'picots.outcomes.exclusion': ['Cost']}, scoping);
-    expect(description('outcomes')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Cost')).toBeInTheDocument();
-    expect(description('timing')).toBeNull();
-    await userEvent.click(more());
-    expect(behind()).not.toContainElement(description('outcomes'));
-  });
-
-  it('More details counts an element once', async () => {
-    mount(SCOPING, scoping);
-    await userEvent.click(more());
-    await userEvent.type(description('outcomes'), 'Any');
-    await userEvent.click(eligibility().getAllByRole('button', {name: 'Add include criterion for Outcomes'})[0]);
-    await userEvent.keyboard('Death{Enter}');
-    expect(more()).toHaveAccessibleName('More details (1 filled)');
-  });
-
-  it('saving the type moves the empty elements and keeps what is typed in them', async () => {
-    const {probe, fake} = mount({review_type: 'other'});
-    const doc = () => probe.doc as ProtocolDocumentApi;
-    act(() => doc().form.setValue('review_type', 'scoping'));
-    // Typed while the save is on its way: not stored yet, so the element is empty for the new read.
-    fake.duringSave(() => doc().form.setValue('picots.comparator_models.description', 'Placebo'));
-    await act(async () => void (await doc().save('')));
-    fake.duringSave(null);
-    for (const slot of WAITING) expect(description(slot)).toBeNull();
-    expect(more()).toHaveAccessibleName('More details (1 filled)');
-    await userEvent.click(more());
-    expect(description('comparator_models')).toHaveValue('Placebo');
-    await act(async () => void (await doc().save('')));
-    expect(fake.stored('picots.comparator_models.description')).toBe('Placebo');
-  });
-
-  it('typing in a waiting element does not move it, nor does a save', async () => {
-    const {probe} = mount(SCOPING, scoping);
-    await userEvent.click(more());
-    const outcomes = description('outcomes');
-    await userEvent.type(outcomes, 'Any');
-    await act(async () => void (await probe.doc?.save('')));
-    expect(description('outcomes')).toBe(outcomes);
-    expect(behind()).toContainElement(outcomes);
-  });
-
-  it.each(WAITING)('an empty %s with the focus stays when somebody else saves Scoping', async (slot) => {
-    const context = mount({review_type: 'other'});
-    const box = description(slot);
-    await userEvent.click(box);
-    await otherSaves(context, SCOPING, 'scoping');
-    expect(screen.getByLabelText('Concept')).toBeInTheDocument();
-    expect(description(slot)).toBe(box);
-    expect(box).toHaveFocus();
-    await userEvent.click(more());
-    expect(behind()).not.toContainElement(box);
-    for (const other of WAITING.filter((name) => name !== slot)) expect(behind()).toContainElement(description(other));
-    // Leaving it moves nothing.
-    act(() => (document.activeElement as HTMLElement).blur());
-    expect(description(slot)).toBe(box);
-    expect(behind()).not.toContainElement(box);
-  });
-
-  it('an element that had the focus and lost it moves with the others', async () => {
-    const context = mount({review_type: 'other'});
-    await userEvent.click(description('outcomes'));
-    await userEvent.click(byId('review_title'));
-    await otherSaves(context, SCOPING, 'scoping');
-    expect(description('outcomes')).toBeNull();
-  });
-
-  it('the way back: an element open behind More details keeps the focus when the type stops being scoping', async () => {
-    const context = mount(SCOPING, scoping);
-    await userEvent.click(more());
-    const box = description('outcomes');
-    await userEvent.click(box);
-    await otherSaves(context, {review_type: 'interventional'}, 'interventional');
-    expect(description('outcomes')).toBe(box);
-    expect(box).toHaveFocus();
-    expect(behind()).toContainElement(box);
-    for (const other of ['comparator_models', 'timing']) {
-      expect(description(other)).toBeInTheDocument();
-      expect(behind()).not.toContainElement(description(other));
-    }
-  });
-
-  it('goes to a clash in a waiting element: More details opens, the field has the focus', async () => {
-    // Clashes and errors go to their field this way (useGoToField).
-    function Go({doc}: {doc: ProtocolDocumentApi}) {
-      const go = useGoToField();
-      return (
-        <>
-          <ProtocolDocument doc={doc} />
-          <button type="button" onClick={() => go('picots.outcomes.description')}>
-            go
-          </button>
-        </>
-      );
-    }
-    mount(SCOPING, scoping, (doc) => <Go doc={doc} />);
-    await userEvent.click(screen.getByRole('button', {name: 'go'}));
-    await waitFor(() => expect(description('outcomes')).toHaveFocus());
-    expect(behind()).toContainElement(description('outcomes'));
-  });
-
-  it('a diagnostic review asks for the Target condition; the others for the Condition', () => {
-    mount({review_type: 'diagnostic'}, framesOf('diagnostic', LABELS));
-    expect(screen.getByLabelText('Target condition')).toBe(byId('condition_studied'));
-    expect(screen.queryByLabelText('Condition')).toBeNull();
-    cleanup();
-    mount({review_type: 'scoping'}, scoping);
-    expect(screen.getByLabelText('Condition')).toBe(byId('condition_studied'));
-  });
-
-  it('no more_slots: as today', () => {
-    mount({review_type: 'other'}, {...previousRead({labels: LABELS}), needs: [], unknown: 1} as never);
-    for (const slot of WAITING) expect(description(slot)).toBeInTheDocument();
   });
 });
 

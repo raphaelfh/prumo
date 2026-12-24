@@ -7,6 +7,7 @@ import {BoardDragContext, DragGrip, DropColumn} from '@/components/protocol/boar
 import {CriteriaPair, criterionId, removeButtonId, type CriterionAt} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {AiMark} from '@/components/protocol/FieldNotes';
+import {MoreDetails} from '@/components/protocol/MoreDetails';
 import {MoveMenu, moveButtonId, QUIET_FOCUS} from '@/components/protocol/MoveMenu';
 import {ProtocolViewTabs} from '@/components/protocol/ProtocolViewTabs';
 import {Button} from '@/components/ui/button';
@@ -15,7 +16,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {useTuckedColumns} from '@/hooks/protocol/useTuckedColumns';
 import {t} from '@/lib/copy';
-import {columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
+import {columnKeys, columnOf, CRITERIA_COLUMNS, type ColumnId, type CriteriaColumn, type CriterionMove} from '@/lib/protocol/criteria';
 import {fieldId, fieldLabel, ownerLabel, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {cn} from '@/lib/utils';
@@ -96,7 +97,7 @@ function Column({
 }: {
   doc: ProtocolDocumentApi;
   column: CriteriaColumn;
-  holds: Pick<ComponentProps<typeof DropColumn>, 'onFocus' | 'onBlur'>;
+  holds: Pick<ComponentProps<typeof DropColumn>, 'onFocus'>;
   row: (at: CriterionAt, field: (beforeRemove: ReactNode) => ReactNode) => ReactNode;
 }) {
   const headingId = useId();
@@ -130,6 +131,8 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
   const [open, setOpen] = useState(false);
   // Memoized by hand: a new list each render would redraw every column when the focus moves.
   const columns = useMemo(() => CRITERIA_COLUMNS.filter((column) => open || !tucked.has(column.id)), [open, tucked]);
+  // What the closed toggle counts: a column filled by another save stays behind it.
+  const behind = open ? [] : CRITERIA_COLUMNS.filter((column) => tucked.has(column.id)).map(columnKeys);
   const paneId = useId();
   const toggle = () => {
     if (open) retuck();
@@ -258,7 +261,7 @@ export function ProtocolBoard({doc}: {doc: ProtocolDocumentApi}) {
         {anyWaits && (
           <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={open} aria-controls={paneId} onClick={toggle}>
             <ChevronRight aria-hidden="true" strokeWidth={1.5} className={cn('h-4 w-4 transition-transform', open && 'rotate-90')} />
-            {t('protocolFrames', 'moreElements')}
+            <MoreDetails doc={doc} blocks={behind} />
           </Button>
         )}
         <ProtocolViewTabs />

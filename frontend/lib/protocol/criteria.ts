@@ -40,6 +40,13 @@ export const CRITERIA_COLUMNS: readonly CriteriaColumn[] = (() => {
   return [...columns.values()] as CriteriaColumn[];
 })();
 
+/** The fields of one column: its description, when it has one, and its two lists. */
+export const columnKeys = ({description, inclusion, exclusion}: CriteriaColumn): ProtocolFieldKey[] => [
+  ...(description ? [description] : []),
+  inclusion,
+  exclusion,
+];
+
 /** The column a description, Include or Exclude field belongs to. */
 export function columnOf(key: ProtocolFieldKey): CriteriaColumn | undefined {
   // General has no description: without the first test, no key would match it.
@@ -106,9 +113,9 @@ export function moveCriterion(
 /** The columns of `slots` that hold nothing in this document: no description, no include, no exclude. */
 export function emptyColumns(document: ProtocolDocument, slots: readonly SlotKey[]): ColumnId[] {
   return CRITERIA_COLUMNS.filter(
-    ({slot, description, inclusion, exclusion}) =>
-      slot &&
-      slots.includes(slot) &&
-      [description, inclusion, exclusion].every((key) => !key || contentCount(readValue(document, key)) === 0),
+    (column) =>
+      column.slot &&
+      slots.includes(column.slot) &&
+      columnKeys(column).every((key) => contentCount(readValue(document, key)) === 0),
   ).map((column) => column.id);
 }

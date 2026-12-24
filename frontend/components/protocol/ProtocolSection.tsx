@@ -4,6 +4,7 @@ import {useEffect, useId, useState} from 'react';
 import {AiContextPreview} from '@/components/protocol/AiContextPreview';
 import {CriteriaPair} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
+import {MoreDetails} from '@/components/protocol/MoreDetails';
 import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {ProtocolViewTabs} from '@/components/protocol/ProtocolViewTabs';
@@ -14,18 +15,16 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useTuckedColumns} from '@/hooks/protocol/useTuckedColumns';
 import {t} from '@/lib/copy';
-import {columnOf, type CriteriaColumn} from '@/lib/protocol/criteria';
+import {columnKeys, columnOf, type CriteriaColumn} from '@/lib/protocol/criteria';
 import {
   contentCount,
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
   readValue,
-  type FieldValue,
   type ProtocolFieldKey,
   type ProtocolRead,
   type ProtocolSectionId,
 } from '@/lib/protocol/fields';
-import {fillCopy} from '@/lib/protocol/fillCopy';
 
 const keysOf = (section: ProtocolSectionId) => PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section);
 const SWITCH_TO_AI: ProtocolFieldKey = 'picots_enabled';
@@ -58,21 +57,7 @@ function EligibilityIntro({doc}: {doc: ProtocolDocumentApi}) {
 const filledRare = (read: ProtocolRead, keys: ProtocolFieldKey[]): ProtocolFieldKey[] =>
   keys.filter((key) => PROTOCOL_FIELDS[key].rare && contentCount(readValue(read.document, key)) > 0);
 
-const keysIn = (block: Block): ProtocolFieldKey[] => {
-  if (block.kind === 'field') return [block.key];
-  const {description, inclusion, exclusion} = block.column;
-  return [...(description ? [description] : []), inclusion, exclusion];
-};
-
-/** "More details", and how many blocks behind it hold something: one filled while the page is open stays there. */
-function MoreDetails({doc, keys}: {doc: ProtocolDocumentApi; keys: ProtocolFieldKey[]}) {
-  const filled = useProtocolFact(doc, (edits, ledger) => {
-    const holds = (key: ProtocolFieldKey) =>
-      contentCount(key in edits ? (edits[key] as FieldValue) : readValue(ledger.read.document, key)) > 0;
-    return blocksOf(keys).filter((block) => keysIn(block).some(holds)).length;
-  });
-  return filled === 0 ? t('protocol', 'moreDetails') : fillCopy(t('protocol', 'moreDetailsFilled'), {n: filled});
-}
+const keysIn = (block: Block): ProtocolFieldKey[] => (block.kind === 'field' ? [block.key] : columnKeys(block.column));
 
 type Holds = ReturnType<typeof useTuckedColumns>['holds'];
 
@@ -118,7 +103,7 @@ export function ProtocolSection({
   // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
   // the page is open, a save included. It moves on the next visit.
   const [inPage] = useState(() => new Set(filledRare(read, keys)));
-  const {tucked, holds} = useTuckedColumns(read, () => read.document, (wasTucked) => wasTucked);
+  const {tucked, holds} = useTuckedColumns(read, () => doc.form.getValues(), (wasTucked) => wasTucked);
   const behind = (key: ProtocolFieldKey) => {
     const column = columnOf(key);
     return column ? tucked.has(column.id) : PROTOCOL_FIELDS[key].rare === true && !inPage.has(key);
@@ -161,7 +146,7 @@ export function ProtocolSection({
         <Collapsible open={open} onOpenChange={setOpen} className="space-y-6">
           <CollapsibleTrigger className={`group relative flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}>
             <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
-            <MoreDetails doc={doc} keys={hidden} />
+            <MoreDetails doc={doc} blocks={blocksOf(hidden).map(keysIn)} />
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-6">
             <Fields doc={doc} keys={hidden} holds={holds} />

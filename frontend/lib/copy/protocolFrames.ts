@@ -8,5 +8,4 @@ export const protocolFrames = {
     toRegister: '{{n}} to register',
     versionTypeConfirmed: 'The review type was confirmed: {{type}}. No text changed.',
     copiedScoping: 'Copied. PROSPERO does not accept scoping reviews: OSF does.',
-    moreElements: 'More details',
 } as const;

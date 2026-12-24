@@ -42,7 +42,7 @@ export const protocolFields = {
     typesAsk: 'Which study designs count?',
     designNotesLabel: 'Notes on study designs',
     designNotesAsk: 'What else defines an accepted design?',
-    reviewContextLabel: 'Context',
+    reviewContextLabel: 'Context and setting',
     reviewContextAsk: 'In which clinical or social context?',
     studyDateRestrictionsLabel: 'Study dates',
     studyDateRestrictionsAsk: 'Is there a limit on when studies were published?',
