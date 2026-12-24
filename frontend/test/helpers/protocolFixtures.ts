@@ -87,6 +87,7 @@ const emptyFlat = (): Flat => Object.fromEntries(keys.map((key) => [key, emptyOf
 const NEEDED: [string, ProtocolNeed['section'], number][] = [
   ['review_title', 'question', 1],
   ['protocol_metadata.review_question', 'question', 1],
+  ['review_type', 'question', 1],
   ['condition_studied', 'question', 1],
   ['review_rationale', 'question', 1],
   ['review_keywords', 'question', 3],
@@ -95,6 +96,7 @@ const NEEDED: [string, ProtocolNeed['section'], number][] = [
   ['picots.outcomes.description', 'eligibility', 1],
   ['study_design.types', 'eligibility', 1],
   ['protocol_metadata.databases', 'searches', 1],
+  ['search_strategy', 'searches', 1],
   ['protocol_metadata.screening_plan', 'methods', 1],
   ['protocol_metadata.data_extraction_plan', 'methods', 1],
   ['protocol_metadata.rob_plan', 'methods', 1],
@@ -114,12 +116,33 @@ function itemsOf(value: FieldValue): number {
   return 0;
 }
 
-const needsOf = (values: Flat): ProtocolNeed[] =>
-  NEEDED.map(([key, section, minimum]) => ({key, section, minimum, missing: itemsOf(values[key]) < minimum}));
+/** `_NOT_NEEDED_BY_TYPE`: what a review type does without. */
+const NOT_NEEDED: Record<string, string[]> = {
+  scoping: ['picots.outcomes.description', 'protocol_metadata.rob_plan'],
+};
+
+/** `protocol_needs`: the type is missing while nobody chose it, not by what is stored. */
+const needsOf = (values: Flat, typeChosen: boolean = values.review_type != null): ProtocolNeed[] =>
+  NEEDED.filter(([key]) => !NOT_NEEDED[String(values.review_type)]?.includes(key)).map(([key, section, minimum]) => ({
+    key,
+    section,
+    minimum,
+    missing: key === 'review_type' ? !typeChosen : itemsOf(values[key]) < minimum,
+  }));
 
 const LABELS = Object.fromEntries(SLOTS.map((slot) => [slot, slot.replaceAll('_', ' ')]));
 
-/** A complete, valid read: all 21 needs, `can_edit`, `base_version: 3`. */
+/** `waiting_slots` and the page's labels, as the read derives them from the saved type. */
+export const framesOf = (type: unknown, labels: Record<string, string> = LABELS): Pick<ProtocolRead, 'more_slots' | 'labels'> => ({
+  more_slots: type === 'scoping' ? ['comparator_models', 'outcomes', 'timing'] : [],
+  labels: {
+    ...labels,
+    ...(type === 'scoping' ? {index_models: 'Concept', setting_and_intended_use: 'Context'} : {}),
+    ...(type === 'diagnostic' ? {condition_studied: 'Target condition'} : {}),
+  },
+});
+
+/** A complete, valid read: all 23 needs, `can_edit`, `base_version: 3`. */
 export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
   const values = emptyFlat();
   return {
@@ -134,6 +157,8 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     preview: null,
     needs: needsOf(values),
     screening_began_at: null,
+    review_type_chosen: false,
+    more_slots: [],
     ...over,
   };
 }
@@ -141,7 +166,18 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
 /** The same read with these flat values laid over the empty document; needs follow. */
 export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {}): ProtocolRead {
   const flat = {...emptyFlat(), ...values};
-  return protocolRead({document: nest(flat), needs: needsOf(flat), ...over});
+  return protocolRead({document: nest(flat), needs: needsOf(flat), review_type_chosen: flat.review_type != null, ...over});
+}
+
+/** What the previous API answers: its 21 needs, and neither of the keys that announce the frames. */
+export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
+  const read: Partial<ProtocolRead> = protocolRead(over);
+  delete read.review_type_chosen;
+  delete read.more_slots;
+  const labels = {...read.labels};
+  delete labels.condition_studied;
+  const needs = (read.needs ?? []).filter((need) => need.key !== 'review_type' && need.key !== 'search_strategy');
+  return {...read, labels, needs} as ProtocolRead;
 }
 
 // ---- The fake server -------------------------------------------------------------------------
@@ -238,8 +274,10 @@ export interface RecordedRequest {
  * The stored protocol and its versions, answering the page's routes. `externalWrite` is a colleague
  * (or an agent) saving: it cuts a version. Every request is recorded with its parsed body.
  */
-export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
+export function createProtocolServer(initial: Flat = {}, projectId = 'p1', options: {chosen?: boolean} = {}) {
   let live: Flat = {...emptyFlat(), ...initial};
+  /** Somebody chose the stored type; `chosen: false` is a default nobody picked. */
+  let chosen = options.chosen ?? live.review_type != null;
   let latest = 3;
   /** The stored text was changed outside prumo (SQL): no version holds it yet. */
   let stale = false;
@@ -250,7 +288,14 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
   let midSave: (() => void) | null = null;
 
   const read = (): ProtocolRead =>
-    protocolRead({document: nest(live), needs: needsOf(live), version: latest, base_version: latest + (stale ? 1 : 0)});
+    protocolRead({
+      document: nest(live),
+      needs: needsOf(live, chosen),
+      review_type_chosen: chosen,
+      ...framesOf(live.review_type),
+      version: latest,
+      base_version: latest + (stale ? 1 : 0),
+    });
 
   /** `versioned_write`: an outside change is kept as its own version before the write that follows it. */
   const recordOutside = () => {
@@ -262,6 +307,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
 
   const cut = (values: Flat) => {
     recordOutside();
+    if ('review_type' in values && !same(values.review_type, live.review_type)) chosen = values.review_type != null;
     live = {...live, ...values};
     latest += 1;
     snapshots.set(latest, structuredClone(live));
@@ -310,6 +356,20 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       if (Object.keys(edits).length > 0) cut(edits);
       return HttpResponse.json({ok: true, data: read()});
     }),
+    // R9: record the type the person saw as chosen; nothing when it changed or was chosen meanwhile.
+    http.post(`${route}/review-type/confirm`, async ({request}) => {
+      const body = (await request.json()) as {review_type: string};
+      requests.push({method: 'POST', path: 'review-type/confirm', body});
+      if (fail === 'network') return HttpResponse.error();
+      midSave?.();
+      if (live.review_type === body.review_type && !chosen) {
+        recordOutside();
+        chosen = true;
+        latest += 1;
+        snapshots.set(latest, structuredClone(live));
+      }
+      return HttpResponse.json({ok: true, data: read()});
+    }),
     http.post(`${route}/versions/:number/restore`, async ({request, params}) => {
       const body = (await request.json()) as {base_version: number};
       requests.push({method: 'POST', path: `restore/${String(params.number)}`, body});
@@ -350,7 +410,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       });
       return release;
     },
-    /** Runs while the next save or restore is in flight: after the request arrived, before the server merges. */
+    /** Runs while the next save, confirm or restore is in flight: after the request arrived, before the server merges. */
     duringSave: (run: (() => void) | null) => {
       midSave = run;
     },

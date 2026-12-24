@@ -15,13 +15,13 @@ The migration is one transaction and holds its locks to the commit, so the index
 copy run under them: until then every read and write of ``article_sync_runs`` and
 ``article_sync_events`` waits (import polling, PRISMA and Methods included), and so does every
 write to ``projects`` and ``profiles``. ``lock_timeout`` bounds only its own wait: a lock it
-cannot get in 10 seconds fails the upgrade and leaves 0107 as it was.
+cannot get in 10 seconds fails the upgrade and leaves 0108 as it was.
 
 The downgrade loses the searches and the record ids. It first writes the file name and hash
 of the runs the new code wrote back into the JSON, where the old code looks for them.
 
-Revision ID: 0108_search_runs
-Revises: 0107_duplicate_rules
+Revision ID: 0109_search_runs
+Revises: 0108_review_type_scoping
 """
 
 import sqlalchemy as sa
@@ -30,8 +30,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from alembic import op
 
-revision = "0108_search_runs"
-down_revision = "0107_duplicate_rules"
+revision = "0109_search_runs"
+down_revision = "0108_review_type_scoping"
 branch_labels = None
 depends_on = None
 

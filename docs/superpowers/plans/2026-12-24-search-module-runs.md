@@ -73,29 +73,29 @@ Order: 1; then 2 and 3 (independent); 4 needs 2 and 3; 5 and 6 need 4; 7 needs 4
 ### Task 1: The migration, the model and the row security (U8, backend)
 
 **Files:**
-- Create: `backend/alembic/versions/0107_search_runs.py`, `backend/app/models/search_run.py`, `backend/tests/integration/test_search_run_schema.py`
+- Create: `backend/alembic/versions/0109_search_runs.py`, `backend/app/models/search_run.py`, `backend/tests/integration/test_search_run_schema.py`
 - Modify: `backend/app/models/__init__.py`, `backend/app/models/article_author.py`, `backend/app/repositories/article_repository.py` (`create_run`, `resumable_file_run`, `RUN_FILE_SHA256`), `backend/app/services/article_ris_import_service.py` (`_run_of`), `backend/app/infrastructure/privileges/manifest.json` (regenerated), `backend/tests/integration/test_migration_roundtrip.py`, `backend/tests/integration/test_article_ris_import.py` (its two assertions on `failure_summary["file"]` name and hash read the columns)
 
 **Interfaces:**
 - Consumes: precedents `0098_external_selections.py`, `models/external_selection.py`, `test_external_selection_schema.py` (constraints, `_attempt` probe with `regrant`), `0106_protocol_drafts.py` (`SET LOCAL lock_timeout = '10s'`), `test_0106_protocol_drafts_roundtrip`.
 - Produces: `class SearchRun(BaseModel)`; `ArticleSyncRun.search_run_id | file_name | file_sha256`; `ArticleSyncEvent.source_record_id`; `create_run(..., file_name: str | None = None, file_sha256: str | None = None)`; `RUN_FILE_SHA256` in `article_repository.py`, the ONE expression for a run's file hash: `func.coalesce(ArticleSyncRun.file_sha256, ArticleSyncRun.failure_summary["file"]["sha256"].astext)`. Tasks 3 and 4 import it; nothing compares `file_sha256` alone.
 
-- [ ] **Step 1: Take the revision number.** `cd "$WT" && git fetch origin dev && git ls-tree --name-only origin/dev backend/alembic/versions/ | sort | tail -3`. The new number is the last one plus 1 and `down_revision` is the last one. This plan writes `0107_search_runs` after `0106_protocol_drafts`; the screening branch holds an unmerged `0107_duplicate_rules`.
+- [ ] **Step 1: Take the revision number.** `cd "$WT" && git fetch origin dev && git ls-tree --name-only origin/dev backend/alembic/versions/ | sort | tail -3`. The new number is the last one plus 1 and `down_revision` is the last one. This slice writes `0109_search_runs` after `0108_review_type_scoping`.
   **Renumbering (the one named step, repeated just before the merge if `dev` moved):** merge `origin/dev`; rename the file; change `revision`, `down_revision` and the docstring; change `expected_head`, the name of the round-trip test and the revision it downgrades to; change the revision that the guard of Step 5 compares with (always the new `down_revision`); `uv run alembic heads` prints one head; run Step 5 again. Nothing else holds the number.
 - [ ] **Step 2: Write the failing tests.**
-  - `test_migration_roundtrip.py` (its own scratch database, never the shared one): `expected_head = "0107_search_runs"`; `test_0107_search_runs_roundtrip`: downgrade to 0106, insert every row below but the last, upgrade, assert, insert the last one, downgrade, assert, upgrade.
+  - `test_migration_roundtrip.py` (its own scratch database, never the shared one): `expected_head = "0109_search_runs"`; `test_0109_search_runs_roundtrip`: downgrade to 0108, insert every row below but the last, upgrade, assert, insert the last one, downgrade, assert, upgrade.
 
-| Row at 0106 | After the upgrade | After the downgrade |
+| Row at 0108 | After the upgrade | After the downgrade |
 |---|---|---|
 | `ris`, `completed`, `{"file": {"name": "a.ris", "sha256": S, "import_id": I}}` | `file_name = 'a.ris'`, `file_sha256 = S`, `failure_summary` unchanged, so the old code still finds the run | equal to the first shape |
 | `ris`, `running`, same shape, 500 of 1,000 events | the same; `import_id` still readable | equal |
 | `pubmed`, `failed`, `{"error_code": "NCBI_UNAVAILABLE"}` | unchanged, columns null | unchanged |
 | `zotero`, `{"truncated_at": 1000}`; `ris` with `failure_summary` null (before slice `ris`) | unchanged, columns null | unchanged |
-| written at 0107 by the new code: columns set, `{"file": {"import_id": I}}` | not applicable | `name` and `sha256` are back in the JSON |
+| written at 0109 by the new code: columns set, `{"file": {"import_id": I}}` | not applicable | `name` and `sha256` are back in the JSON |
 
   - `test_search_run_schema.py`: each CHECK below refuses one bad row and accepts one good row (`other` without a label, `embase` with a label, `embase` as `register`, `ictrp` as `database`, `other` with either kind, `pasted` without text, `withdrawn_at` alone, `corrections` as an object); a sync run that points to a search of ANOTHER project fails at commit, not at insert (deferred); deleting the project deletes both; a viewer SELECTs the row, a non-member reads 0 rows, `anon` is refused; for viewer, reviewer and manager INSERT, UPDATE and DELETE are refused, and still write nothing with `regrant=True`.
   - `test_article_ris_import.py`: `test_a_run_opened_by_the_old_code_is_still_found`: an unfinished run whose hash is only in `failure_summary["file"]["sha256"]` is continued by the same `import_id`, and by the same file with a new one, and its two columns are filled after that.
-- [ ] **Step 3: Run red.** `cd "$WT/backend" && uv run pytest tests/integration/test_migration_roundtrip.py -k "0107 or head" -q` → FAIL (`expected_head` not found).
+- [ ] **Step 3: Run red.** `cd "$WT/backend" && uv run pytest tests/integration/test_migration_roundtrip.py -k "0109 or head" -q` → FAIL (`expected_head` not found).
 - [ ] **Step 4: Implement.** `upgrade()` starts with `SET LOCAL lock_timeout = '10s'`. Table `public.search_runs`:
 
 | Column | Type | Null, default |
@@ -158,7 +158,7 @@ WHERE source = 'ris' AND file_sha256 IS NOT NULL AND failure_summary #>> '{file,
 ```bash
 cd "$WT/backend" && HEAD0=$(uv run alembic current 2>/dev/null | awk '{print $1}')
 # Not dev's head: a peer is using the database. Stop, do these steps on the private one, and say so.
-[ "$HEAD0" = "0106_protocol_drafts" ] || { echo "shared database is at $HEAD0"; exit 1; }
+[ "$HEAD0" = "0108_review_type_scoping" ] || { echo "shared database is at $HEAD0"; exit 1; }
 trap 'uv run alembic downgrade "$HEAD0"' EXIT
 uv run alembic upgrade head && uv run alembic check
 uv run python -m app.infrastructure.privileges regenerate

@@ -32,6 +32,7 @@ from app.schemas.protocol import (
 )
 from app.services.profile_names import profile_names
 from app.services.protocol_fields import changed_keys, document_of, field_values, snapshot_of
+from app.services.protocol_history import review_type_chosen
 
 T = TypeVar("T")
 
@@ -88,6 +89,29 @@ def _row(
     )
 
 
+async def _keep_the_state_before(
+    versions: ProtocolVersionRepository,
+    project_id: UUID,
+    latest: ProtocolVersion | None,
+    before: dict[str, Any],
+    counter_before: int,
+) -> int:
+    """Make the history end at ``before``, and return the number it ends at.
+
+    With no version yet, ``before`` is recorded as the starting point (``baseline``);
+    a change the latest version does not hold is recorded as ``external``.
+    """
+    if latest is None:
+        await versions.add(_row(project_id, 1, "baseline", before, [], counter_before))
+        return 1
+    outside = changed_keys(latest.snapshot, before)
+    if not outside:
+        return latest.number
+    number = latest.number + 1
+    await versions.add(_row(project_id, number, "external", before, outside, counter_before))
+    return number
+
+
 async def versioned_write(
     db: AsyncSession,
     project_id: UUID,
@@ -116,17 +140,7 @@ async def versioned_write(
         return result
     versions = ProtocolVersionRepository(db)
     latest = await versions.latest(project_id)
-    if latest is None:
-        number = 1
-        await versions.add(_row(project_id, number, "baseline", before, [], counter_before))
-    else:
-        number = latest.number
-        outside = changed_keys(latest.snapshot, before)
-        if outside:
-            number += 1
-            await versions.add(
-                _row(project_id, number, "external", before, outside, counter_before)
-            )
+    number = await _keep_the_state_before(versions, project_id, latest, before, counter_before)
     version = _row(project_id, number + 1, actor.origin, after, changed, project.protocol_revision)
     version.author_id = actor.user_id
     version.note = (note or "").strip() or None
@@ -135,6 +149,36 @@ async def versioned_write(
     version.restored_from = restored_from
     await versions.add(version)
     return result
+
+
+async def record_review_type(
+    db: AsyncSession, project_id: UUID, *, actor: VersionActor, seen: str
+) -> bool:
+    """Record the stored review type as chosen, text unchanged. False, and nothing recorded,
+    when the stored type is not ``seen`` or somebody chose it already.
+
+    Everything is read under the project row lock. The counter stays: the text the AI
+    gets is the same.
+    """
+    project = await ProjectRepository(db).lock_for_update(project_id)
+    if project is None:
+        return False
+    snapshot = snapshot_of(project)
+    versions = ProtocolVersionRepository(db)
+    latest = await versions.latest(project_id)
+    history = await versions.facts(project_id)
+    stale = changed_keys(latest.snapshot, snapshot) if latest else []
+    value = field_values(snapshot)["review_type"]
+    if value != seen or review_type_chosen(value, history=history, stale=stale):
+        return False
+    counter = project.protocol_revision
+    number = await _keep_the_state_before(versions, project_id, latest, snapshot, counter)
+    version = _row(project_id, number + 1, actor.origin, snapshot, ["review_type"], counter)
+    version.author_id = actor.user_id
+    version.agent_connection_id = actor.agent_connection_id
+    version.agent_name = actor.agent_name
+    await versions.add(version)
+    return True
 
 
 async def _reads(

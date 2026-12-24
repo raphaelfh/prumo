@@ -16,7 +16,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
-import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, previousRead, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 /** The top bar's slot, drawn the way the shell draws it. */
@@ -46,6 +46,20 @@ async function mount(read: ProtocolRead) {
     </QueryClientProvider>,
   );
   await screen.findByLabelText('Title');
+}
+
+/** A read with these needed fields open and every other needed field written. */
+function readOpen(open: (need: ProtocolRead['needs'][number]) => boolean): ProtocolRead {
+  const written = protocolReadWith({}).needs.filter((need) => !open(need)).map((need) => need.key as ProtocolFieldKey);
+  return protocolReadWith(Object.fromEntries(written.map((key) => [key, sampleValue(key)])));
+}
+const registrationOnly = () => readOpen((need) => need.section === 'registration');
+/** Five of the protocol and all of registration, registration listed first: the jump must skip it. */
+function fiveAndRegistration(): ProtocolRead {
+  const five = protocolReadWith({}).needs.slice(0, 5).map((need) => need.key);
+  const read = readOpen((need) => need.section === 'registration' || five.includes(need.key));
+  const registration = (need: ProtocolRead['needs'][number]) => need.section === 'registration';
+  return {...read, needs: [...read.needs.filter(registration), ...read.needs.filter((need) => !registration(need))]};
 }
 
 /** jsdom has no container queries: this stands for the width at which the bar hides the button. */
@@ -105,5 +119,28 @@ describe('ProtocolPage: the missing total on a small phone', () => {
     await openMenu();
     await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
     expect(screen.queryByRole('menuitem', {name: /left|Nothing missing/})).toBeNull();
+  });
+});
+
+describe.each([
+  ['this API', (read: ProtocolRead) => read],
+  ['the previous API', (read: ProtocolRead) => previousRead(read)],
+])('ProtocolPage: registration is not in the header, %s', (_name, answered) => {
+  it('says nothing is missing when only registration is open', async () => {
+    hideFolded();
+    await mount(answered(registrationOnly()));
+    expect(slot().getByText('Nothing missing')).toBeInTheDocument();
+    expect(slot().queryByRole('button', {name: /left|register/})).toBeNull();
+    await openMenu();
+    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    expect(screen.queryByRole('menuitem', {name: /left|register/})).toBeNull();
+  });
+
+  it('counts only the protocol, and jumps into it', async () => {
+    const read = answered(fiveAndRegistration());
+    const protocol = read.needs.filter((need) => need.missing && need.section !== 'registration');
+    await mount(read);
+    await userEvent.click(slot().getByRole('button', {name: `${protocol.length} left`}));
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId(protocol[0].key as ProtocolFieldKey)));
   });
 });

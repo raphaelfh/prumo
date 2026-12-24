@@ -50,6 +50,8 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
                 .replace('{{missing}}', String(protocol.needed_missing))
                 .replace('{{total}}', String(protocol.needed_total))}
         </Line>
+        {/* The previous API sends no `to_register`: no line, and the one above shows its numbers. */}
+        {protocol.to_register > 0 && <Line>{t('overview', 'toRegister').replace('{{n}}', String(protocol.to_register))}</Line>}
       </Card>
       <Card title={t('overview', 'cardReferences')}>
         <Line>{count('referencesTotal', references.total, 'referencesTotalOne')}</Line>

@@ -92,7 +92,11 @@ const openRow = async () => {
 };
 const saveButton = () => within(screen.getByTestId('slot')).queryByRole('button', {name: 'Save'});
 const rows = () => screen.queryAllByRole('textbox', {name: /^population: Include \d$/}).map((row) => (row as HTMLTextAreaElement).value);
-const chips = () => screen.queryAllByRole('listitem').map((chip) => chip.textContent);
+/** The keyword chips only: the list that follows the field the keywords are typed in. */
+const chips = () => {
+  const list = screen.getByRole('textbox', {name: 'Keywords'}).parentElement?.nextElementSibling as HTMLElement | null | undefined;
+  return list ? within(list).queryAllByRole('listitem').map((chip) => chip.textContent) : [];
+};
 
 /** The two places a list is typed into, with one stored item each. */
 const PLACES = [

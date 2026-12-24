@@ -41,6 +41,7 @@ import {overview} from './overview';
 import {analysis} from './analysis';
 import {reviewTypes} from './reviewTypes';
 import {search} from './search';
+import {protocolFrames} from './protocolFrames';
 
 export {
     common,
@@ -92,6 +93,7 @@ const copy = {
     analysis,
     reviewTypes,
     search,
+    protocolFrames,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

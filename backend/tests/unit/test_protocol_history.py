@@ -14,6 +14,7 @@ from app.services.protocol_history import (
     eligibility_changes_since,
     field_origins,
     protocol_is_empty,
+    review_type_chosen,
     was_chosen,
 )
 
@@ -193,3 +194,16 @@ _START = _v(1, "baseline", [])
 )
 def test_a_value_counts_as_chosen_only_when_something_says_so(key, value, history, stale, chosen):
     assert was_chosen(key, value, history=history, stale=stale) is chosen
+
+
+@pytest.mark.parametrize(
+    ("value", "history", "chosen"),
+    [
+        (None, [_START, _v(2, "edit", ["review_type"])], False),
+        ("scoping", [], True),
+        ("other", [_START, _v(2, "edit", ["review_type"])], True),
+        ("other", [], False),
+    ],
+)
+def test_a_review_type_is_chosen_only_when_there_is_one(value, history, chosen):
+    assert review_type_chosen(value, history=history, stale=()) is chosen

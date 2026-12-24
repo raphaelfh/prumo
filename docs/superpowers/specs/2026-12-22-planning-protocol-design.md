@@ -228,6 +228,9 @@ Nothing stored today loses its place. Rarely used fields sit behind "More
 details" at the end of each section when empty **[call]**. The "send to AI"
 switch and its preview stay, at the end of Eligibility.
 
+Since 2026-12-24 Similar reviews is always in view, and a scoping review keeps
+some elements behind "More details" ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.4 and 4.5).
+
 **Copy for PROSPERO** and **Export .md** stay.
 
 ### 6.5 What is missing
@@ -240,6 +243,9 @@ and outcomes slots, study designs (one or more) and the risk-of-bias plan
 **[call]**. The comparator is asked for, not needed. The
 Overview card uses the same list. Missing fields never block anything.
 
+Since 2026-12-24 what is needed depends on the review type, and what registration
+needs is counted apart ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.5 and 4.6).
+
 ### 6.6 The board
 
 Columns: Population, Index, Comparator, Outcomes, Timing, Setting, General (the
@@ -251,6 +257,9 @@ column has **Include** and **Exclude**.
 - A move never changes Include into Exclude or back.
 - Add, edit and remove work as in the document.
 - On a phone the columns scroll sideways.
+
+Since 2026-12-24 a scoping review's empty waiting columns sit behind a toggle
+([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.5).
 
 Population, Index, Comparator and Outcomes each have a quiet colour; Timing,
 Setting and General stay grey. The colour marks the label only, always with its

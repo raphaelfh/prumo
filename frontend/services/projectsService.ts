@@ -12,7 +12,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api/client';
 import {selectAllProjectArticles} from '@/services/articlesService';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
-import type {MemberRole, ProjectListItem} from '@/types/project';
+import type {MemberRole, ProjectListItem, ReviewType} from '@/types/project';
 import type {Article} from '@/types/article';
 import type {components} from '@/types/api/schema';
 
@@ -32,7 +32,12 @@ export interface CreateProjectResult {
  */
 export function createProject(name: string): Promise<ErrorResult<CreateProjectResult>> {
   return toResult(async () => {
-    const {data: projectId, error} = await supabase.rpc('create_project_with_member', {p_name: name});
+    const {data: projectId, error} = await supabase.rpc('create_project_with_member', {
+      p_name: name,
+      // A new project has no type until somebody chooses one. Leaving this out would store "other";
+      // the generated argument type has no null.
+      p_review_type: null as unknown as ReviewType,
+    });
     if (error) throw error;
     if (!projectId || typeof projectId !== 'string') {
       throw new Error('Project id not returned by server');

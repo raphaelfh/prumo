@@ -21,6 +21,7 @@ import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
   clashesOf,
+  confirmReviewType,
   fetchProtocol,
   fieldErrorsOf,
   isStale,
@@ -86,6 +87,8 @@ export interface ProtocolDocumentApi {
   backToStart(): void;
   /** `shownBase`: the `base_version` of the read the person saw when asking; the server refuses if anything is newer. */
   restore(number: number, shownBase: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
+  /** Records the saved review type as chosen. `changed`: somebody changed it meanwhile, and theirs shows. */
+  confirmType(): Promise<'confirmed' | 'changed' | 'failed' | 'busy'>;
 }
 
 /**
@@ -93,8 +96,8 @@ export interface ProtocolDocumentApi {
  * the ledger belong to one project and are never reused for another.
  *
  * The form holds the text; the ledger (changes on load, save, refusal and choice, never on a
- * keystroke) holds the read it stands on. One operation runs at a time: save, Keep mine, Load latest
- * and restore share one guard, set before the first await. While one runs no background read is
+ * keystroke) holds the read it stands on. One operation runs at a time: save, Keep mine, Load latest,
+ * restore and confirm share one guard, set before the first await. While one runs no background read is
  * taken; a newer one is taken when it ends, or when the edits become empty.
  */
 export function useProtocolDocument(projectId: string, initial: ProtocolRead): ProtocolDocumentApi {
@@ -151,7 +154,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const exclusive = async <T,>(
     busyAs: T,
     failedAs: T,
-    failure: 'saveFailed' | 'loadLatestFailed' | 'restoreFailed',
+    failure: 'saveFailed' | 'loadLatestFailed' | 'restoreFailed' | 'confirmFailed',
     operation: () => Promise<T>,
   ): Promise<T> => {
     if (busy.current) return busyAs;
@@ -299,6 +302,24 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       return 'failed';
     });
 
+  const confirmType = () =>
+    exclusive<'confirmed' | 'changed' | 'failed' | 'busy'>('busy', 'failed', 'confirmFailed', async () => {
+      // The saved type, never the typed one: it is what the person saw beside the button.
+      const seen = latest.current.read.document.review_type;
+      const result = seen ? await forThisAccount(confirmReviewType(projectId, seen)) : null;
+      if (!result?.ok) {
+        toast.error(t('protocolFields', 'confirmFailed'));
+        return 'failed';
+      }
+      await land(result.data, {});
+      if (result.data.document.review_type !== seen) {
+        toast.info(t('protocolFrames', 'typeChanged'));
+        return 'changed';
+      }
+      toast.success(t('protocolFrames', 'confirmed'));
+      return 'confirmed';
+    });
+
   const discard = () => {
     if (busy.current) return;
     setNote('');
@@ -356,5 +377,6 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     startByHand,
     backToStart,
     restore,
+    confirmType,
   };
 }

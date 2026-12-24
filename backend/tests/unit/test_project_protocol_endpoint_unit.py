@@ -23,6 +23,7 @@ from app.schemas.protocol import (
     ProtocolRefusalCode,
     ProtocolRestore,
     ProtocolSave,
+    ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
     ProtocolVersionRead,
@@ -39,6 +40,7 @@ _detail_handler = pp.read_protocol_version.__wrapped__
 _restore_handler = pp.restore_protocol_version.__wrapped__
 _facts_handler = pp.read_protocol_facts.__wrapped__
 _criteria_handler = pp.set_protocol_criteria.__wrapped__
+_confirm_handler = pp.confirm_protocol_review_type.__wrapped__
 
 _FACTS = facts_of({}, version=None, revision=1, history=[])
 
@@ -56,6 +58,8 @@ def _page(can_edit: bool) -> ProtocolRead:
         preview=None,
         needs=[],
         screening_began_at=None,
+        review_type_chosen=False,
+        more_slots=[],
     )
 
 
@@ -90,6 +94,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         ),
         detail=AsyncMock(return_value=_DETAIL),
         restore=AsyncMock(return_value=_page(True)),
+        confirm=AsyncMock(return_value=_page(True)),
         facts=AsyncMock(return_value=_FACTS),
         set_criteria=AsyncMock(return_value=_FACTS),
         db=SimpleNamespace(commit=AsyncMock()),
@@ -102,6 +107,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "save_protocol", ns.save)
     monkeypatch.setattr(pp, "protocol_facts", ns.facts)
     monkeypatch.setattr(pp, "set_criteria", ns.set_criteria)
+    monkeypatch.setattr(pp, "confirm_review_type", ns.confirm)
     return ns
 
 
@@ -287,3 +293,21 @@ async def test_refused_criteria_are_not_committed(collaborators: SimpleNamespace
 
     assert raised.value is refusal
     collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_confirm_passes_the_manager_and_the_type_and_commits_once(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id, user = uuid4(), uuid4()
+    body = ProtocolTypeConfirm(review_type="diagnostic")
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t11"))
+
+    response = await _confirm_handler(project_id, body, request, collaborators.db, user)
+
+    collaborators.confirm.assert_awaited_once_with(
+        collaborators.db, project_id, user_id=user, seen="diagnostic"
+    )
+    collaborators.db.commit.assert_awaited_once()
+    assert response.data == _page(True)
+    assert response.trace_id == "t11"

@@ -73,7 +73,7 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
         id,
         icon,
         label: t('protocol', title),
-        status: <SectionStatus left={left[id]} />,
+        status: <SectionStatus left={left[id]} toRegister={id === 'registration'} />,
       }))}
       activeId={current}
       onSelect={select}

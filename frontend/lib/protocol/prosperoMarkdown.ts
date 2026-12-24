@@ -8,9 +8,10 @@ import {
   STAGE_STATES,
   type ProtocolDocument,
   type ProtocolFieldKey,
+  type SlotKey,
 } from '@/lib/protocol/fields';
 import {t} from '@/lib/copy';
-import {CRITERIA_COLUMNS} from '@/lib/protocol/criteria';
+import {CRITERIA_COLUMNS, emptyColumns} from '@/lib/protocol/criteria';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 const NOT_SPECIFIED = '_Not specified_';
@@ -38,7 +39,13 @@ function bodyText(text: string): string {
 
 const cell = (text: string): string => oneLine(text).replaceAll('|', '\\|');
 
-export function prosperoMarkdown(document: ProtocolDocument, labels: Record<string, string>, projectName: string): string {
+export function prosperoMarkdown(
+  document: ProtocolDocument,
+  labels: Record<string, string>,
+  projectName: string,
+  /** The elements the review type leaves waiting: a scoping review writes only those that hold something. */
+  waiting: readonly SlotKey[] = [],
+): string {
   const text = (key: ProtocolFieldKey): string => (readValue(document, key) as string) ?? '';
   const list = (key: ProtocolFieldKey): string[] => (readValue(document, key) as string[]).map(oneLine).filter(Boolean);
   const line = (label: string, value: string): string => `**${label}:** ${oneLine(value) || NOT_SPECIFIED}`;
@@ -55,10 +62,12 @@ export function prosperoMarkdown(document: ProtocolDocument, labels: Record<stri
     return cell(copy ? t('protocol', copy) : state);
   };
 
+  const scoping = type === 'scoping';
+  const leftOut = scoping ? emptyColumns(document, waiting) : [];
   const picots = CRITERIA_COLUMNS.flatMap((column) => {
     const {slot} = column;
     // The general criteria have their own heading below.
-    if (!slot || !column.description) return [];
+    if (!slot || !column.description || leftOut.includes(column.id)) return [];
     const description = bodyText(text(column.description));
     const include = list(column.inclusion);
     const exclude = list(column.exclusion);
@@ -76,14 +85,16 @@ export function prosperoMarkdown(document: ProtocolDocument, labels: Record<stri
   const sections = [
     `# ${title}`,
     '',
-    '> Formatted for PROSPERO 2025/2026 (`https://www.crd.york.ac.uk/PROSPERO/`).',
+    scoping
+      ? "> PROSPERO does not accept scoping reviews. OSF Registries (`https://osf.io/registries`) does. The fields below are in PROSPERO's order."
+      : '> Formatted for PROSPERO 2025/2026 (`https://www.crd.york.ac.uk/PROSPERO/`).',
     '',
     '## 1. Overview / Background',
     line('Review title', title),
     line('Original language title', text('protocol_metadata.original_language_title')),
     line('Type of review', typeLabel),
     line('Living systematic review', readValue(document, 'protocol_metadata.is_living_review') ? 'Yes' : 'No'),
-    line('Condition studied', text('condition_studied')),
+    line(labels.condition_studied ?? 'Condition studied', text('condition_studied')),
     '',
     block('Review question', 'protocol_metadata.review_question'),
     '',
