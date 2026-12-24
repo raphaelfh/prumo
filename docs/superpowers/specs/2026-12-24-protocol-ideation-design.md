@@ -307,16 +307,18 @@ empty lists and nulls, never an error; an unknown version, or `final` with no
 mark, is not found. `?version=final` arrives with slice `final`. The schema says
 which stored field feeds each fact.
 
-`set_criteria(db, project_id, include[], exclude[], …)` and its route
+`set_criteria(db, project_id, criteria, *, user_id)`, where `criteria` is the
+validated body of include and exclude lists, and its route
 (`POST …/protocol/criteria`, manager guard) write general criteria through
 `versioned_write` and return fresh facts. It is refused when the protocol already
 has criteria. The screening module calls it; it gets no page of its own here.
 
 A fitness check, `scripts/fitness/check_protocol_boundary.py`, fails when backend
 code outside the named protocol modules reads the protocol columns of `projects`.
-The present readers (screening, setup readiness, project read, prompt context,
-reporting) start on a list with reasons that can only shrink; the screening
-session removes its own. `project_overview_service.py` moves in this slice. The
+The raw snapshot of a project counts as such a read. The present readers
+(screening, setup readiness, project read, prompt context) start on a list with
+reasons that can only shrink; the screening session removes its own.
+`project_overview_service.py` moves in this slice. The
 frontend's project lists read the name and the type directly today; they are
 outside this check.
 
