@@ -24,16 +24,12 @@ def check_duplicates_task(self: Task[Any, Any], project_id: str) -> None:
         from app.worker._session import worker_session
 
         async with worker_session() as db:
-            service = DuplicateCheckService(db)
             try:
-                return await service.run(UUID(project_id))
+                return await DuplicateCheckService(db).run(UUID(project_id))
             except Exception:
                 logger.exception(
                     "duplicate_check.failed", project_id=project_id, task_id=self.request.id
                 )
-            await db.rollback()
-            await service.fail(UUID(project_id))
-            await db.commit()
             return False
 
     if run_task(run):

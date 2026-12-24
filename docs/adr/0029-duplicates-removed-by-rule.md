@@ -56,7 +56,7 @@ A record of the first two kinds is also the one kept. A copy goes only when it m
 
 ### How to undo
 
-A manager opens **Duplicates**, then **Resolved**. A rule's removal reads "Removed by rule", and **Undo** brings the record back. Undo writes a `cleared` verdict in the manager's name; no row is edited or deleted. The pair waits again, and no rule removes it after that. An enrolment the check added to the kept record stays.
+A manager opens **Duplicates**, then **Resolved**. A rule's removal reads "Removed by rule", and **Undo** brings the record back. Undo writes a `cleared` verdict in the manager's name; no row is edited or deleted. The pair waits again, against the record that stands for the other one if that was merged since, and no rule removes it after that. An enrolment the check added to the kept record stays.
 
 ### Rule versions
 
@@ -69,7 +69,8 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Bad: what only the removed copy had, a PDF for one, is not moved to the kept record.
 - Bad: PubMed import stores only the first publication type, so a congress abstract typed otherwise first is not seen as one.
 - Bad: a record typed by hand is compared at the next check, not when it is saved.
-- Bad: an extraction run or instance created while a check is applying its removals is not serialised with it. An answer, an external selection and a study link are.
+- Bad: an extraction run or instance created after a check has taken the project lock waits for the check, then lands on the record even if the check just removed it. One created before that, committed or not, is seen, and its record is kept. An answer, an external selection and a study link are safe both ways.
+- Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
 ## More Information

@@ -495,9 +495,9 @@ async def test_a_failed_check_reads_failed_and_can_be_asked_again(
     project_id = await make_project(db)
     service = DuplicateCheckService(db)
     await service.request(project_id)
-    await _set_row(db, project_id, status="running", started_at=func.clock_timestamp())
+    await _set_row(db, project_id, status="running", started_at=NEW)
 
-    await service.fail(project_id)
+    await service.fail(project_id, NEW)
 
     assert (await service.read(project_id)).status == "failed"
     assert await service.request(project_id) is True
@@ -703,3 +703,24 @@ async def test_a_check_that_breaks_reads_failed_and_removes_nothing(
             count = select(func.count()).where(ArticleDuplicateVerdict.project_id == project_id)
             assert (await s.execute(count)).scalar_one() == 0
     kick.assert_not_called()
+
+
+async def test_a_run_that_breaks_after_it_was_replaced_leaves_the_newer_one_running(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
+    later = datetime.now(UTC) + timedelta(seconds=30)
+    async with throwaway_project(session_factory) as project_id:
+        await _committed_twins(session_factory, project_id)
+
+        async def replaced_then_broken(self: DuplicateCheckService, pid: UUID) -> list[FoundPair]:
+            await _set_row(self.db, pid, requested_at=later, started_at=later)
+            await self.db.commit()
+            raise RuntimeError("the older run broke")
+
+        monkeypatch.setattr(DuplicateCheckService, "_find", replaced_then_broken)
+        await _run_task(project_id)
+
+        async with session_factory() as s:
+            row = await _row(s, project_id)
+            assert (row.status, row.started_at) == ("running", later)

@@ -5,7 +5,8 @@ To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it a
 ``run`` compares every record with no lock held, then applies under the project row lock: every
 writer of a verdict takes that row for update, and an answer, an external selection and a study
 link take it for share, so what is read again there is what stands when the removals commit.
-Each of them takes the project row before any other row lock.
+Each of them takes the project row before any other row lock. The insert of an extraction run or
+instance holds the project row for key share, by its foreign key, so one in flight is waited for.
 """
 
 from __future__ import annotations
@@ -122,10 +123,20 @@ class DuplicateCheckService:
         """Check the project and commit. True: requested again while running, kick once more.
 
         Ends at once when nothing was requested since the last start, or the project is gone.
+        A run that breaks undoes what it wrote, reads failed, and raises.
         """
         started_at = await self._start(project_id)
         if started_at is None:
             return False
+        try:
+            return await self._check(project_id, started_at)
+        except Exception:
+            await self.db.rollback()
+            await self.fail(project_id, started_at)
+            await self.db.commit()
+            raise
+
+    async def _check(self, project_id: UUID, started_at: datetime) -> bool:
         pairs = await self._find(project_id)
         if await ProjectRepository(self.db).lock_for_update(project_id) is None:
             return False
@@ -138,10 +149,10 @@ class DuplicateCheckService:
         await self.db.commit()
         return again
 
-    async def fail(self, project_id: UUID) -> None:
-        """Mark a running check failed; flush only. The verdicts it wrote were rolled back."""
+    async def fail(self, project_id: UUID, started_at: datetime) -> None:
+        """Mark the run that started then failed, unless a later one replaced it; flush only."""
         check = await self.repo.check(project_id=project_id, for_update=True)
-        if check is not None and check.status == "running":
+        if check is not None and check.status == "running" and _is_run(check, started_at):
             check.status = "failed"
             await self.db.flush()
 
@@ -187,6 +198,7 @@ class DuplicateCheckService:
 
     async def _apply(self, project_id: UUID, pairs: Iterable[FoundPair]) -> None:
         """Remove what a rule may and store what waits. The caller holds the project lock."""
+        await self.repo.lock_articles(project_id=project_id)
         decided = await self._plan(project_id, pairs)
         await enroll_kept(
             self.db,

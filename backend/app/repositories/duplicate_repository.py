@@ -198,6 +198,20 @@ class DuplicateRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
+    async def lock_articles(self, *, project_id: UUID) -> None:
+        """Hold every project article's key, in id order, to the end of the transaction.
+
+        A deletion takes its articles in the same order and only then reaches the rows that
+        point at them, so whoever writes such rows and holds the keys first cannot deadlock
+        with it. A record deleted meanwhile is gone from every later read.
+        """
+        await self.db.execute(
+            select(Article.id)
+            .where(Article.project_id == project_id)
+            .order_by(Article.id)
+            .with_for_update(read=True, key_share=True)
+        )
+
     async def article_sources(
         self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
     ) -> list[CandidateSource]:
@@ -298,9 +312,10 @@ class DuplicateRepository:
         await self.db.flush()
 
     async def stored_pairs(self, *, project_id: UUID) -> list[ArticleDuplicatePair]:
-        """The pairs the last check left waiting, both articles in the project, in list order.
+        """The pairs the last check left waiting, both articles in the project.
 
-        A ruling written since deletes none of them: the reader filters.
+        A ruling written since deletes none of them: the reader passes them through
+        ``duplicate_rules.waiting_pairs``.
         """
         pair = ArticleDuplicatePair
         copy, kept = aliased(Article), aliased(Article)
@@ -313,7 +328,6 @@ class DuplicateRepository:
                 copy.project_id == project_id,
                 kept.project_id == project_id,
             )
-            .order_by(pair.certain.desc(), pair.score.desc(), pair.article_id, pair.kept_article_id)
         )
         return list((await self.db.execute(stmt)).scalars())
 
@@ -325,7 +339,7 @@ class DuplicateRepository:
     async def replace_waiting(
         self, *, project_id: UUID, pairs: Sequence[ArticleDuplicatePair]
     ) -> None:
-        """The project's waiting pairs become ``pairs``."""
+        """The project's waiting pairs become ``pairs``. The caller holds ``lock_articles``."""
         await self.db.execute(
             delete(ArticleDuplicatePair).where(ArticleDuplicatePair.project_id == project_id)
         )

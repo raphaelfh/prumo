@@ -10,13 +10,15 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import Delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article import Article
+from app.models.article_duplicate import ArticleDuplicatePair
+from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
@@ -27,10 +29,12 @@ from app.schemas.external_selection import ExternalSelectionResult, ExternalSele
 from app.schemas.screening import ScreeningConfigUpdate, ScreeningDecisionCreate
 from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
 from app.services import external_selection_service, study_service
+from app.services.article_delete_service import delete_project_articles
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import FoundPair
 from app.services.duplicate_service import DuplicateService
+from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import Outcome
@@ -40,6 +44,7 @@ from app.services.screening_review_service import (
     assignment_states,
 )
 from app.services.screening_settings import reviewer_count_of
+from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
     add_member,
@@ -784,6 +789,181 @@ async def test_an_overlap_flag_on_a_record_the_check_just_removed_is_refused(
         assert saw_waiter == [True]
         assert checked is None
         assert isinstance(answer, ArticleNotFoundError)
+
+
+# --- extraction racing the check ---------------------------------------------------
+
+
+@pytest.mark.parametrize("work", ["run", "instance"])
+async def test_a_record_whose_extraction_is_in_flight_before_the_check_has_the_lock_is_kept(
+    session_factory: Factory, work: str
+) -> None:
+    """No lock is asked for by name: the foreign key to ``projects`` holds the project row
+    for key share until the commit, and the check's lock for update waits for it."""
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        async with session_factory() as s:
+            factory = TemplateFactory(s, project_id, MANAGER)
+            template = await factory.create()
+            section = await factory.add_study_section(template, name="study")
+            await s.commit()
+
+        async def write(db: AsyncSession) -> None:
+            if work == "run":
+                await RunLifecycleService(db).create_run(
+                    project_id=project_id,
+                    article_id=copy,
+                    project_template_id=template,
+                    user_id=MANAGER,
+                )
+                return
+            db.add(
+                ExtractionInstance(
+                    project_id=project_id,
+                    article_id=copy,
+                    template_id=template,
+                    entity_type_id=section,
+                    label="Study",
+                    created_by=MANAGER,
+                )
+            )
+            await db.flush()
+
+        written = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def person() -> None:
+            async with session_factory() as s1:
+                await write(s1)
+                written.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await written.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+# --- an article deleted while the check applies --------------------------------------
+
+
+@contextlib.asynccontextmanager
+async def _waiting_pair(factory: Factory) -> AsyncIterator[tuple[UUID, UUID, UUID]]:
+    """(project, one record, the other) of a pair a first check left waiting, a second asked."""
+    async with throwaway_project(factory) as project_id:
+        async with factory() as s:
+            title = "Machine learning for sepsis prediction in adults"
+            pair = [await make_screening_article(s, project_id, title=title) for _ in range(2)]
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        await _check_duplicates(factory, project_id)
+        async with factory() as s:
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        yield project_id, pair[0], pair[1]
+
+
+async def _delete_article(factory: Factory, project_id: UUID, article_id: UUID) -> None:
+    async with factory() as s:
+        await delete_project_articles(s, project_id=project_id, article_ids=[article_id])
+        await s.commit()
+
+
+async def _pairs_and_status(factory: Factory, project_id: UUID) -> tuple[int, str]:
+    async with factory() as s:
+        count = select(func.count()).where(ArticleDuplicatePair.project_id == project_id)
+        pairs = int((await s.execute(count)).scalar_one())
+        return pairs, (await DuplicateCheckService(s).read(project_id)).status
+
+
+async def test_deleting_an_article_while_the_check_replaces_its_pairs_is_no_deadlock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The deletion starts right after the check took the pair rows away: it must already be
+    waiting for the article, not hold it while it waits for the pair."""
+    async with _waiting_pair(session_factory) as (project_id, article, _):
+        deletions: list[asyncio.Task[None]] = []
+        saw_waiter: list[bool] = []
+
+        async with session_factory() as checking:
+            execute = checking.execute
+
+            async def execute_then_delete(statement: Any, *args: Any, **kwargs: Any) -> Any:
+                result = await execute(statement, *args, **kwargs)
+                if isinstance(statement, Delete) and not deletions:
+                    deletions.append(
+                        asyncio.create_task(_delete_article(session_factory, project_id, article))
+                    )
+                    saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                return result
+
+            monkeypatch.setattr(checking, "execute", execute_then_delete)
+            async with asyncio.timeout(20):
+                results = await asyncio.gather(
+                    DuplicateCheckService(checking).run(project_id), return_exceptions=True
+                )
+                results += await asyncio.gather(*deletions, return_exceptions=True)
+
+        assert saw_waiter == [True]
+        assert results == [False, None]
+        assert await _pairs_and_status(session_factory, project_id) == (0, "done")
+
+
+async def test_a_check_that_waits_for_a_deletion_plans_without_the_article(
+    session_factory: Factory,
+) -> None:
+    async with _waiting_pair(session_factory) as (project_id, article, _):
+        saw_waiter: list[bool] = []
+        async with session_factory() as deleting:
+            await delete_project_articles(deleting, project_id=project_id, article_ids=[article])
+            check = asyncio.create_task(_check_duplicates(session_factory, project_id))
+            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+            await deleting.commit()
+        async with asyncio.timeout(20):
+            await check
+
+        assert saw_waiter == [True]
+        assert await _pairs_and_status(session_factory, project_id) == (0, "done")
+
+
+async def test_a_deletion_of_several_articles_locks_them_in_id_order(
+    session_factory: Factory,
+) -> None:
+    """The order the check takes them in: parked on the lowest, it holds no other."""
+    async with throwaway_project(session_factory) as project_id:
+        async with session_factory() as s:
+            low, *rest = sorted(uuid4() for _ in range(5))
+            for article_id in (*reversed(rest), low):
+                await make_screening_article(s, project_id, id=article_id)
+            await s.commit()
+
+        async def delete_all() -> None:
+            async with session_factory() as s:
+                await delete_project_articles(
+                    s, project_id=project_id, article_ids=[*reversed(rest), low]
+                )
+                await s.commit()
+
+        async with session_factory() as holding:
+            one = select(Article.id).where(Article.id == low)
+            await holding.execute(one.with_for_update(read=True, key_share=True))
+            deletion = asyncio.create_task(delete_all())
+            saw_waiter = await _wait_for_a_lock_waiter(session_factory)
+            others = select(Article.id).where(Article.id.in_(rest))
+            free = await holding.execute(
+                others.with_for_update(read=True, key_share=True, skip_locked=True)
+            )
+            assert set(free.scalars()) == set(rest)
+            await holding.commit()
+        async with asyncio.timeout(20):
+            await deletion
+        assert saw_waiter
 
 
 async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Factory) -> None:
