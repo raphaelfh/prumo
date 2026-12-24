@@ -144,6 +144,8 @@ async def test_confirm_keeps_an_outside_change_first(db_session: AsyncSession) -
         (3, "external", ["review_title"]),
         (4, "edit", ["review_type"]),
     ]
+    external = await owned_protocol_version(db_session, project_id=pid, number=3)
+    assert external.author_id is None
     assert data["version"] == 4
     assert data["document"]["review_title"] == "B"
 
@@ -266,6 +268,29 @@ async def test_who_may_not_confirm(role: str, db_session: AsyncSession) -> None:
 
     assert response.status_code == 403, response.text
     assert await _versions(db_session, pid) == []
+
+
+@pytest.mark.asyncio
+async def test_an_outsider_cannot_tell_a_project_from_a_missing_one(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+
+    async def answer(target: UUID) -> tuple[int, str, str]:
+        response = await _call(
+            db_session,
+            "POST",
+            _CONFIRM.format(pid=target),
+            profile=SEED.outsider_profile,
+            json={"review_type": "interventional"},
+        )
+        error = response.json()["error"]
+        return response.status_code, error["code"], error["message"]
+
+    there = await answer(pid)
+
+    assert there[0] == 403
+    assert await answer(uuid4()) == there
 
 
 @pytest.mark.asyncio
