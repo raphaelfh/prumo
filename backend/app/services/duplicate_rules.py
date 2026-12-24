@@ -440,6 +440,34 @@ def _next_removals(
     return removals
 
 
+def waiting_pairs(
+    by_id: dict[UUID, CandidateSource],
+    pairs: Iterable[FoundPair],
+    *,
+    removed_into: dict[UUID, UUID],
+    closed: set[frozenset[UUID]],
+) -> list[FoundPair]:
+    """The pairs that wait for a person, each between the records that stand for its two today.
+
+    A pair is left out when it, or the one it stands for, is in ``closed``, or when its records
+    became one. Two that come to the same records are one, with the best finding.
+    """
+    waiting: dict[frozenset[UUID], FoundPair] = {}
+    for pair in pairs:
+        if _ends(pair) in closed:
+            continue
+        a, b = (_live(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
+        if a is None or b is None or a == b or a not in by_id or b not in by_id:
+            continue
+        found = _found(by_id[a], by_id[b], pair.finding)
+        ends = _ends(found)
+        if ends in closed:
+            continue
+        if ends not in waiting or _order(found) < _order(waiting[ends]):
+            waiting[ends] = found
+    return sorted(waiting.values(), key=_order)
+
+
 def plan(
     sources: Sequence[CandidateSource],
     pairs: Sequence[FoundPair],
@@ -459,23 +487,12 @@ def plan(
     """
     by_id = {source.article_id: source for source in sources}
     into = dict(removed_into)
-    still_open = [pair for pair in pairs if _ends(pair) not in closed]
 
-    certain = [pair for pair in still_open if pair.finding.certain]
+    certain = [pair for pair in pairs if pair.finding.certain and _ends(pair) not in closed]
     removals: list[FoundPair] = []
     while step := _next_removals(by_id, certain, into, apart):
         removals.extend(step)
         into.update((pair.article_id, pair.kept_article_id) for pair in step)
 
-    waiting: dict[frozenset[UUID], FoundPair] = {}
-    for pair in still_open:
-        a, b = (_live(end, into) for end in (pair.article_id, pair.kept_article_id))
-        if a is None or b is None or a == b or a not in by_id or b not in by_id:
-            continue
-        found = _found(by_id[a], by_id[b], pair.finding)
-        ends = _ends(found)
-        if ends in closed:
-            continue
-        if ends not in waiting or _order(found) < _order(waiting[ends]):
-            waiting[ends] = found
-    return Plan(sorted(removals, key=_order), sorted(waiting.values(), key=_order))
+    waiting = waiting_pairs(by_id, pairs, removed_into=into, closed=closed)
+    return Plan(sorted(removals, key=_order), waiting)
