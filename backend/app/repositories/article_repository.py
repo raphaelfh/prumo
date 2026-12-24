@@ -5,7 +5,7 @@ Article and file persistence layer.
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -51,16 +51,28 @@ def _is_blank(value: Any) -> bool:
     return False
 
 
+@dataclass(frozen=True, slots=True)
+class StoredArticle:
+    """An article of the project, and what tells whether a row is the same record."""
+
+    id: UUID
+    title: str
+    pmid: str | None
+    doi: str | None  # as ``doi_match_key`` gives it
+
+
 @dataclass(slots=True)
 class IdentityIndex:
     """A batch's view of ``get_by_canonical_identity``: PMID, then DOI, then URL.
 
-    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article.
+    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article. ``articles``
+    are the stored ones the keys lead to.
     """
 
     by_pmid: dict[str, UUID]
     by_doi: dict[str, UUID]
     by_url: dict[str, UUID]
+    articles: list[StoredArticle] = field(default_factory=list)
 
     def find(self, *, pmid: str | None, doi: str | None, url_landing: str | None) -> UUID | None:
         for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
@@ -191,7 +203,7 @@ class ArticleRepository(BaseRepository[Article]):
         """The project's articles matching any of the keys, read in one statement."""
         doi_key = doi_match_key(Article.doi)
         rows = await self.db.execute(
-            select(Article.id, Article.pmid, doi_key, Article.url_landing)
+            select(Article.id, Article.title, Article.pmid, doi_key, Article.url_landing)
             .where(Article.project_id == project_id)
             .where(
                 or_(
@@ -203,7 +215,8 @@ class ArticleRepository(BaseRepository[Article]):
             .order_by(Article.created_at.asc(), Article.id.asc())
         )
         index = IdentityIndex({}, {}, {})
-        for article_id, pmid, doi, url in rows.tuples():
+        for article_id, title, pmid, doi, url in rows.tuples():
+            index.articles.append(StoredArticle(article_id, title, pmid, doi))
             index.add(article_id, pmid=pmid, doi=doi, url_landing=url)
         return index
 

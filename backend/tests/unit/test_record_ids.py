@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.repositories.article_repository import StoredArticle
 from app.repositories.record_id_repository import HeldId
 from app.schemas.article_import import RisArticleRecord
 from app.services.search.record_ids import SeenRecords, ids_to_look_up, record_id, title_key
@@ -33,8 +34,12 @@ def _held(article_id: UUID, record_id: str = "L1", **fields: Any) -> HeldId:
     return HeldId(record_id=record_id, article_id=article_id, **values)
 
 
-def _seen(*held: HeldId, in_run: list[tuple[str, UUID | None, int]] | None = None) -> SeenRecords:
-    return SeenRecords(by_position={}, held=held, in_run=in_run or [])
+def _seen(
+    *held: HeldId,
+    in_run: list[tuple[str, UUID | None, int]] | None = None,
+    matched: list[StoredArticle] | None = None,
+) -> SeenRecords:
+    return SeenRecords(by_position={}, held=held, in_run=in_run or [], matched=matched or [])
 
 
 @pytest.mark.parametrize(
@@ -147,10 +152,10 @@ def test_an_equal_identifier_wins_over_an_equal_title() -> None:
 
 
 def test_the_position_answers_first() -> None:
-    at_position = uuid4()
-    seen = SeenRecords(by_position={3: at_position}, held=[_held(ARTICLE)], in_run=[])
+    there = StoredArticle(uuid4(), "Edited", None, None)
+    seen = SeenRecords(by_position={3: there}, held=[_held(ARTICLE)], in_run=[], matched=[])
 
-    assert seen.find(3, _record(), "L1") == at_position
+    assert seen.find(3, _record(), "L1") == there.id
     assert seen.find(4, _record(), "L1") == ARTICLE
 
 
@@ -238,3 +243,49 @@ def test_equal_fingerprints_are_told_apart_by_their_order_in_the_file() -> None:
     assert seen.find(4, record, base) == second
     assert seen.store(4, record, base, second) == (f"{base}#2", False)
     assert seen.find(5, record, base) is None
+
+
+def test_a_fingerprint_skips_what_the_run_holds_further_on() -> None:
+    record = _record("Editorial")
+    base = record_id(record, "ris")
+    first, second = uuid4(), uuid4()
+    # Another file brought two; this run wrote position 5 before position 2.
+    seen = _seen(
+        _held(first, base, article_title="Editorial"),
+        _held(second, f"{base}#2", article_title="Editorial"),
+        in_run=[(base, first, 5)],
+    )
+
+    assert f"{base}#2" in ids_to_look_up([(2, record, base)], [(base, first, 5)])
+    assert seen.find(2, record, base) == second
+    assert seen.store(2, record, base, second) == (f"{base}#2", False)
+    # Between the two, both ids are taken: one below it, one above.
+    assert seen.find(3, record, base) is None
+    assert seen.store(3, record, base, uuid4()) == (f"{base}#3", False)
+
+
+@pytest.mark.parametrize("by_position", [True, False])
+def test_a_matched_article_is_held_with_its_own_identity(by_position: bool) -> None:
+    own = StoredArticle(ARTICLE, "Its own title", "5", "10.1/own")
+    seen = SeenRecords(
+        by_position={0: own} if by_position else {},
+        held=[],
+        in_run=[],
+        matched=[] if by_position else [own],
+    )
+    seen.store(0, _record("A study", doi="10.1/row"), "L1", ARTICLE)
+
+    # The row's title came with the id, but another PMID or DOI contradicts the article's.
+    assert seen.find(1, _record("A study"), "L1") == ARTICLE
+    assert seen.find(1, _record("Its own title"), "L1") == ARTICLE
+    assert seen.find(1, _record("A study", pmid="6"), "L1") is None
+    assert seen.find(1, _record("A study", doi="10.1/row"), "L1") is None
+    assert seen.find(1, _record("Other", doi="10.1/own"), "L1") == ARTICLE
+
+
+def test_a_new_article_is_held_with_the_rows_identity() -> None:
+    seen = _seen()
+    seen.store(0, _record("A study", pmid="5"), "L1", ARTICLE)
+
+    assert seen.find(1, _record("A study", pmid="6"), "L1") is None
+    assert seen.find(1, _record("Other", pmid="5"), "L1") == ARTICLE

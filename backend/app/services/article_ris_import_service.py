@@ -43,6 +43,7 @@ from app.repositories.article_repository import (
     ArticleSyncEventRepository,
     ArticleSyncRunRepository,
     IdentityIndex,
+    StoredArticle,
 )
 from app.repositories.record_id_repository import RecordIdRepository
 from app.schemas.article_import import (
@@ -336,7 +337,7 @@ class ArticleRisImportService:
 
     async def _known(self, run: ArticleSyncRun, rows: Sequence[_Row]) -> _Known:
         """Four reads, whatever the size of the batch."""
-        by_position: dict[int, UUID] = {}
+        by_position: dict[int, StoredArticle] = {}
         if run.file_sha256 is not None:
             by_position = await self._record_ids.articles_by_position(
                 project_id=run.project_id,
@@ -362,4 +363,7 @@ class ArticleRisImportService:
             dois={doi for _, doi, _ in keys if doi},
             urls={url for _, _, url in keys if url},
         )
-        return _Known(SeenRecords(by_position=by_position, held=held, in_run=in_run), index)
+        seen = SeenRecords(
+            by_position=by_position, held=held, in_run=in_run, matched=index.articles
+        )
+        return _Known(seen, index)

@@ -210,6 +210,49 @@ async def test_two_editorials_in_one_file_are_two_articles(
         assert len(matched) == 3
 
 
+async def test_batches_out_of_order_lose_no_editorial(session_factory: Factory) -> None:
+    editorial = ris_record("Editorial")
+    async with throwaway_project(session_factory) as pid:
+        for sha, created in ((SHA, 4), (OTHER_SHA, 0)):
+            start = ris_batch([ris_record("First")], total=4, sha=sha)
+            answers = [await send_batch(session_factory, pid, start)]
+            for first in (3, 1, 2):
+                later = ris_batch([editorial], first=first, run_id=answers[0].sync_run_id)
+                answers.append(await send_batch(session_factory, pid, later))
+
+            assert sum(a.created for a in answers) == created
+            assert await count_rows(session_factory, Article, pid) == 4
+            ids = await _ids(session_factory, pid, answers[0].sync_run_id)
+            assert len(set(ids)) == 4
+            matched = {
+                e.article_id
+                for e in await ris_events(session_factory, pid)
+                if e.sync_run_id == answers[0].sync_run_id
+            }
+            assert len(matched) == 4
+
+
+@pytest.mark.parametrize("stored", [{"pmid": "5"}, {"doi": "10.1/own"}])
+async def test_a_row_is_compared_with_the_article_not_with_the_row_that_matched_it(
+    session_factory: Factory, stored: dict[str, str]
+) -> None:
+    url = "https://example.org/a"
+    async with throwaway_project(session_factory) as pid:
+        async with session_factory() as session:
+            session.add(Article(project_id=pid, title="Own", url_landing=url, **stored))
+            await session.commit()
+        contradicts = {"pmid": "6"} if "pmid" in stored else {"doi": "10.1/other"}
+
+        [answer] = await _import_file(
+            session_factory,
+            pid,
+            [_embase("L1", url_landing=url), _embase("L1", **contradicts)],
+        )
+
+        assert (answer.created, answer.skipped) == (1, 1)
+        assert await _ids(session_factory, pid, answer.sync_run_id) == ["L1", "L1#2"]
+
+
 async def test_a_deleted_editorial_comes_back_under_its_own_id(session_factory: Factory) -> None:
     records = [ris_record("Editorial") for _ in range(3)]
     base = record_id(records[0], "ris")

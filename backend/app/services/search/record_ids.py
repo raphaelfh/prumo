@@ -25,6 +25,7 @@ from itertools import chain, count
 from urllib.parse import unquote
 from uuid import UUID
 
+from app.repositories.article_repository import StoredArticle
 from app.repositories.record_id_repository import FINGERPRINT, MAX_HOLDERS, HeldId, nth_id
 from app.schemas.article_import import RisArticleRecord
 from app.services.article_source_normalization import normalize_doi, normalize_url
@@ -152,13 +153,13 @@ def _family(held_id: str) -> str:
     return held_id.split("#", 1)[0]
 
 
-def _fingerprint_positions(in_run: Iterable[InRun]) -> defaultdict[str, set[int]]:
-    """Where the run has each fingerprint."""
-    positions: defaultdict[str, set[int]] = defaultdict(set)
+def _fingerprints(in_run: Iterable[InRun]) -> defaultdict[str, dict[int, str]]:
+    """The numbered ids the run has of each fingerprint, by position in the file."""
+    found: defaultdict[str, dict[int, str]] = defaultdict(dict)
     for held_id, _, position in in_run:
         if held_id.startswith(FINGERPRINT):
-            positions[_family(held_id)].add(position)
-    return positions
+            found[_family(held_id)][position] = held_id
+    return found
 
 
 def ids_to_look_up(
@@ -169,7 +170,7 @@ def ids_to_look_up(
     The strong bases with every id that can replace them, and every numbered fingerprint
     a row of the batch can come to have.
     """
-    positions = _fingerprint_positions(in_run)
+    fingerprints = _fingerprints(in_run)
     start = min((position for position, _, _ in rows), default=0)
     ids: set[str] = set()
     weak: Counter[str] = Counter()
@@ -181,8 +182,9 @@ def ids_to_look_up(
         ids.add(strong)
         ids.update(nth_id(overflow, n) for n in range(1, MAX_HOLDERS + 1))
     for base, times in weak.items():
-        before = sum(position < start for position in positions[base])
-        ids.update(nth_id(base, n) for n in range(before + 1, len(positions[base]) + times + 1))
+        in_file = fingerprints[base]
+        before = sum(position < start for position in in_file)
+        ids.update(nth_id(base, n) for n in range(before + 1, len(in_file) + times + 1))
     return ids
 
 
@@ -190,37 +192,50 @@ class SeenRecords:
     """The records the project already has, for one batch, kept up to date as it is written.
 
     ``by_position`` comes from earlier imports of the same file, ``held`` from the ids in
-    the batch's source, ``in_run`` from the batch's own run.
+    the batch's source, ``in_run`` from the batch's own run. ``matched`` are the stored
+    articles a row may be matched to by its PMID, DOI or URL.
     """
 
     def __init__(
         self,
         *,
-        by_position: Mapping[int, UUID],
+        by_position: Mapping[int, StoredArticle],
         held: Iterable[HeldId],
         in_run: Sequence[InRun],
+        matched: Iterable[StoredArticle],
     ) -> None:
         self._by_position = by_position
         self._in_run = {(held_id, article_id) for held_id, article_id, _ in in_run}
-        self._fingerprints = _fingerprint_positions(in_run)
+        self._fingerprints = _fingerprints(in_run)
+        self._articles = {article.id: article for article in chain(by_position.values(), matched)}
         self._held: defaultdict[str, list[HeldId]] = defaultdict(list)
         for one in held:
             self._add(one)
 
     def _add(self, held: HeldId) -> None:
         """A strong id is looked up by its family, a fingerprint exactly as it is."""
+        self._articles.setdefault(
+            held.article_id,
+            StoredArticle(held.article_id, held.article_title, held.pmid, held.doi),
+        )
         weak = held.record_id.startswith(FINGERPRINT)
         self._held[held.record_id if weak else _family(held.record_id)].append(held)
 
     def _numbered(self, position: int, fingerprint: str) -> str:
-        """Equal fingerprints are told apart by their order in the file."""
-        lower = sum(other < position for other in self._fingerprints[fingerprint])
-        return nth_id(fingerprint, lower + 1)
+        """Equal fingerprints are told apart by their order in the file.
+
+        Each is another record of it, so an id the run has at another position is passed
+        over: batches written out of order would else match two rows to one article.
+        """
+        others = {at: one for at, one in self._fingerprints[fingerprint].items() if at != position}
+        taken = set(others.values())
+        lower = sum(at < position for at in others)
+        return next(one for n in count(lower + 1) if (one := nth_id(fingerprint, n)) not in taken)
 
     def find(self, position: int, record: RisArticleRecord, base: str) -> UUID | None:
         """The article that is this record: by its place in the same file, then by its id."""
         if position in self._by_position:
-            return self._by_position[position]
+            return self._by_position[position].id
         if base.startswith(FINGERPRINT):
             candidates = self._held.get(self._numbered(position, base), [])
         else:
@@ -240,14 +255,23 @@ class SeenRecords:
         """
         if base.startswith(FINGERPRINT):
             new_id = self._numbered(position, base)
-            self._fingerprints[base].add(position)
+            self._fingerprints[base][position] = new_id
         else:
             new_id = self._strong_id(record, base, article_id)
         repeated = (new_id, article_id) in self._in_run
         self._in_run.add((new_id, article_id))
         pmid, doi, _ = identity(record)
+        # An article that no read brought is the one just made from this row.
+        article = self._articles.get(article_id, StoredArticle(article_id, record.title, pmid, doi))
         self._add(
-            HeldId(new_id, article_id, title_key(record.title), record.title, pmid=pmid, doi=doi)
+            HeldId(
+                new_id,
+                article_id,
+                title_key(record.title),
+                article.title,
+                pmid=article.pmid,
+                doi=article.doi,
+            )
         )
         return new_id, repeated
 

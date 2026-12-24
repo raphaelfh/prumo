@@ -49,9 +49,9 @@ class SearchRun(BaseModel):
     searched_on: Mapped[date] = mapped_column(Date, nullable=False)
     query_origin: Mapped[str] = mapped_column(Text, nullable=False)
     reported_count: Mapped[int | None] = mapped_column(Integer)
-    source_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    strategy_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    found_ids: Mapped[list[str] | None] = mapped_column(JSONB)
+    source_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    strategy_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    found_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     corrections: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=sql_text("'[]'::jsonb")
     )

@@ -18,7 +18,7 @@ from sqlalchemy.sql.expression import CollectionAggregate
 from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import RUN_FILE_SHA256, doi_match_key
+from app.repositories.article_repository import RUN_FILE_SHA256, StoredArticle, doi_match_key
 
 #: Starts an id made here from the row's own text, where the source gave none.
 FINGERPRINT = "fp:"
@@ -67,13 +67,13 @@ class RecordIdRepository:
         except_run: UUID,
         first: int,
         last: int,
-    ) -> dict[int, UUID]:
+    ) -> dict[int, StoredArticle]:
         """What the project's other imports of this very file have at ``first`` to ``last``.
 
         The same file is the same bytes and the same number of records; the first import wins.
         """
         rows = await self.db.execute(
-            select(_POSITION, Article.id)
+            select(_POSITION, Article.id, Article.title, Article.pmid, doi_match_key(Article.doi))
             .select_from(ArticleSyncRun)
             .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
             .join(Article, Article.id == ArticleSyncEvent.article_id)
@@ -87,9 +87,9 @@ class RecordIdRepository:
             )
             .order_by(ArticleSyncEvent.processed_at, ArticleSyncEvent.id)
         )
-        found: dict[int, UUID] = {}
-        for position, article_id in rows.tuples():
-            found.setdefault(position, article_id)
+        found: dict[int, StoredArticle] = {}
+        for position, *article in rows.tuples():
+            found.setdefault(position, StoredArticle(*article))
         return found
 
     async def held(

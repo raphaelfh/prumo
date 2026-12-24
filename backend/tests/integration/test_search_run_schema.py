@@ -108,6 +108,15 @@ async def test_each_check_refuses_a_bad_row_and_accepts_a_good_one(
     assert (await _search(db_session, project_id, **good)).id is not None
 
 
+async def test_a_document_that_is_none_is_stored_as_null(db_session: AsyncSession) -> None:
+    documents = ("source_detail", "strategy_snapshot", "found_ids")
+    project_id = await make_project(db_session)
+    search = await _search(db_session, project_id, **dict.fromkeys(documents))
+
+    query = text(f"SELECT num_nulls({', '.join(documents)}) FROM {_TABLE} WHERE id = :id")
+    assert await db_session.scalar(query, {"id": search.id}) == 3
+
+
 async def test_a_run_cannot_point_to_the_search_of_another_project(
     session_factory: Factory,
 ) -> None:
