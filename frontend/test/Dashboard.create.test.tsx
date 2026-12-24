@@ -28,6 +28,8 @@ import {toast} from 'sonner';
 
 import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
+import {SidebarHeader} from '@/components/layout/SidebarHeader';
+import {layout} from '@/lib/copy/layout';
 import Dashboard from '@/pages/Dashboard';
 import {createProject} from '@/services/projectsService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
@@ -38,13 +40,13 @@ function Where() {
   return <div data-testid="where">{`${location.pathname}${location.search}`}</div>;
 }
 
-function renderHub() {
+function renderHub({withSidebar = false} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const tree = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/']}>
         <Routes>
-          <Route path="/" element={<><Dashboard/><Where/></>}/>
+          <Route path="/" element={<>{withSidebar && <SidebarHeader/>}<Dashboard/><Where/></>}/>
           <Route path="/projects/:projectId" element={<Where/>}/>
         </Routes>
       </MemoryRouter>
@@ -126,6 +128,48 @@ describe('creating a project from the hub', () => {
     expect(toast.error).toHaveBeenCalled();
     await user.click(newButton());
     expect(await screen.findByRole('textbox', {name: protocolStart.label})).toHaveValue('Fresh review');
+  });
+
+  it('with records, closed with Escape while creating; it fails; opened again: the name is there', async () => {
+    let finish = (_result: Awaited<ReturnType<typeof createProject>>): void => undefined;
+    vi.mocked(createProject).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    renderHub();
+    await user.click(newButton());
+    await press(user, newProject.records);
+    await user.keyboard('My records{Enter}');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await act(async () => finish({ok: false, error: new Error('rpc failed')}));
+    await user.click(newButton());
+    await press(user, newProject.records);
+
+    expect(screen.getByRole('textbox', {name: newProject.nameLabel})).toHaveValue('My records');
+  });
+
+  it('while the hub creates, the sidebar dialog says so, is read-only and sends nothing', async () => {
+    let finish = (_result: Awaited<ReturnType<typeof createProject>>): void => undefined;
+    vi.mocked(createProject).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    renderHub({withSidebar: true});
+    await typeIdea(user);
+    await press(user, protocolStart.draft);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(screen.getAllByRole('button').find((b) => b.getAttribute('aria-keyshortcuts') === 'G S')!);
+    await user.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    await screen.findByRole('dialog');
+
+    expect(screen.getByRole('status')).toHaveTextContent(newProject.creating);
+    expect(idea()).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', {name: protocolStart.draft})).toBeDisabled();
+    await user.type(idea(), ' more');
+    expect(idea()).toHaveValue('Fresh review');
+    expect(createProject).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ok: false, error: new Error('rpc failed')}));
+    expect(idea()).not.toHaveAttribute('readonly');
   });
 
   it.each(['isLoading', 'isError'] as const)('a list read that is %s keeps the dialog and its text', async (state) => {

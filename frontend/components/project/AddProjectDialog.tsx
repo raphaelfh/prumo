@@ -1,7 +1,7 @@
 /**
  * New project: it asks what you want to find out, and offers a draft, the empty document, or (for
- * people who already have records) a name alone. The idea is held in the start-text store under
- * `NEW_PROJECT`, so closing the dialog by any way keeps it.
+ * people who already have records) a name alone. The idea and the name are held in the start-text
+ * store, under `NEW_PROJECT` and `NEW_PROJECT_NAME`, so closing the dialog by any way keeps them.
  *
  * The content mounts with each opening, so it always starts at the idea.
  */
@@ -20,9 +20,10 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {Creation, NewProject} from '@/hooks/useCreateProject';
 import {t} from '@/lib/copy';
+import {withoutInvisible} from '@/lib/projectName';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {keepStartText, NEW_PROJECT, startTextOf, useStartText} from '@/stores/protocolStartText';
+import {keepStartText, NEW_PROJECT, NEW_PROJECT_NAME, startTextOf, useStartText} from '@/stores/protocolStartText';
 
 interface AddProjectDialogProps {
   open: boolean;
@@ -95,22 +96,33 @@ function CreatingLine({isCreating}: {isCreating: boolean}) {
   );
 }
 
+/** The field shows the held text: it empties when another account takes over the tab. */
+function useHeldText<Name extends 'question' | 'name'>(
+  key: string,
+  getValues: (name: Name) => string,
+  setValue: (name: Name, value: string, options: {shouldValidate: boolean}) => void,
+  name: Name,
+) {
+  const held = useStartText(key);
+  useEffect(() => {
+    const shown = getValues(name);
+    if (held !== shown && (held || shown.trim())) setValue(name, held, {shouldValidate: held !== ''});
+  }, [held]);
+}
+
 function IdeaStep({create, isCreating, takeFocus, onRecords}: StepProps & {takeFocus: boolean; onRecords: () => void}) {
   const form = useForm<StartQuestion>({
     resolver: zodResolver(startQuestionSchema),
     defaultValues: {question: startTextOf(NEW_PROJECT)},
   });
   const question = useWatch({control: form.control, name: 'question'});
-  // The box shows the held text: it empties when another account takes over the tab.
-  const held = useStartText(NEW_PROJECT);
-  useEffect(() => {
-    const shown = form.getValues('question');
-    if (held !== shown && (held || shown.trim())) form.setValue('question', held, {shouldValidate: held !== ''});
-  }, [held]);
+  useHeldText(NEW_PROJECT, form.getValues, form.setValue, 'question');
   const length = question.trim().length;
   const error = length > DRAFT_LIMIT ? overLimit('draftLimit', question.length) : form.formState.errors.question?.message;
 
   const run = async (how: 'draft' | 'hand') => {
+    // The pressed button turns off and would drop the focus; the read-only field holds it.
+    form.setFocus('question');
     if ((await create({how})) === 'failed') form.setFocus('question');
   };
 
@@ -175,14 +187,16 @@ const nameSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(3, {error: () => t('newProject', 'nameTooShort')})
+    .refine((name) => withoutInvisible(name).trim().length >= 3, {error: () => t('newProject', 'nameTooShort')})
     .max(100, {error: (issue) => fillCopy(t('newProject', 'nameTooLong'), {n: String(issue.input).length})}),
 });
 type NameForm = z.infer<typeof nameSchema>;
 
 function RecordsStep({create, isCreating, onBack}: StepProps & {onBack: () => void}) {
-  const form = useForm<NameForm>({resolver: zodResolver(nameSchema), defaultValues: {name: ''}});
+  const form = useForm<NameForm>({resolver: zodResolver(nameSchema), defaultValues: {name: startTextOf(NEW_PROJECT_NAME)}});
+  useHeldText(NEW_PROJECT_NAME, form.getValues, form.setValue, 'name');
   const submit = async ({name}: NameForm) => {
+    form.setFocus('name');
     if ((await create({how: 'records', name})) === 'failed') form.setFocus('name');
   };
 
@@ -197,8 +211,7 @@ function RecordsStep({create, isCreating, onBack}: StepProps & {onBack: () => vo
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
-            // Enter still submits while the button is off.
-            if (!isCreating) void form.handleSubmit(submit)();
+            void form.handleSubmit(submit)();
           }}
         >
           <DialogBody>
@@ -209,7 +222,16 @@ function RecordsStep({create, isCreating, onBack}: StepProps & {onBack: () => vo
                 <FormItem>
                   <FormLabel>{t('newProject', 'nameLabel')}</FormLabel>
                   <FormControl>
-                    <Input {...field} autoFocus readOnly={isCreating} placeholder={t('newProject', 'namePlaceholder')} />
+                    <Input
+                      {...field}
+                      autoFocus
+                      readOnly={isCreating}
+                      placeholder={t('newProject', 'namePlaceholder')}
+                      onChange={(event) => {
+                        field.onChange(event);
+                        keepStartText(NEW_PROJECT_NAME, event.target.value);
+                      }}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

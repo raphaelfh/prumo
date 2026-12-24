@@ -14,7 +14,7 @@ import type {Creation, NewProject} from '@/hooks/useCreateProject';
 import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {clearAllStartText, keepStartText, NEW_PROJECT, startTextOf} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, NEW_PROJECT, NEW_PROJECT_NAME, startTextOf} from '@/stores/protocolStartText';
 
 const onCreate = vi.fn<(request: NewProject) => Promise<Creation>>();
 /** What the hook does from outside: it closes the dialog when the project exists. */
@@ -280,6 +280,66 @@ describe('with records', () => {
   });
 });
 
+describe('the typed name is kept', () => {
+  const typeName = async () => {
+    const user = await open();
+    await user.click(records());
+    await user.keyboard('My records');
+    return user;
+  };
+
+  it('through Back and forward again', async () => {
+    const user = await typeName();
+
+    await user.click(button('Back'));
+    await user.click(records());
+
+    expect(nameField()).toHaveValue('My records');
+  });
+
+  it('through Escape and a new opening, which starts at the idea', async () => {
+    const user = await typeName();
+
+    await user.keyboard('{Escape}');
+    await gone();
+    await reopen(user);
+    expect(idea()).toHaveValue('');
+    await user.click(records());
+
+    expect(nameField()).toHaveValue('My records');
+  });
+
+  it('and it is asked about on closing the tab, until the field is emptied', async () => {
+    const user = await typeName();
+    expect(closingAsks()).toBe(true);
+
+    await user.clear(nameField());
+
+    expect(closingAsks()).toBe(false);
+  });
+
+  it('but not for the next account: the open field empties and the next key keeps only itself', async () => {
+    const user = await typeName();
+
+    act(() => clearAllStartText());
+    await waitFor(() => expect(nameField()).toHaveValue(''));
+    await user.type(nameField(), 'x');
+
+    expect(startTextOf(NEW_PROJECT_NAME)).toBe('x');
+  });
+
+  it('a name of only invisible characters is too short', async () => {
+    const user = await open();
+    await user.click(records());
+    paste(nameField(), '\u200B\u2060\u00AD\uFEFF\u202E');
+
+    await user.click(button(newProject.create));
+
+    expect(await screen.findByText(newProject.nameTooShort)).toBeInTheDocument();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe('creating', () => {
   const start = async (step: string) => {
     const release = held();
@@ -305,9 +365,22 @@ describe('creating', () => {
     expect(button('Close')).toBeEnabled();
   });
 
+  it.each(['idea', 'records'])('%s: the focus is on the field, not on a button that turned off', async (step) => {
+    const {field} = await start(step);
+
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+
+  it('Enter in the name while creating sends nothing more', async () => {
+    const {user, field} = await start('records');
+
+    await user.type(field, '{Enter}');
+
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['idea', 'records'])('%s: a failure leaves the dialog, the text and the focus', async (step) => {
     const {field, release} = await start(step);
-    expect(field).not.toHaveFocus();
 
     await release('failed');
 

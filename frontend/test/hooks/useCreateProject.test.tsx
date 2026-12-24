@@ -18,7 +18,7 @@ import {useCreateProject} from '@/hooks/useCreateProject';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {createProject} from '@/services/projectsService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {clearAllStartText, keepStartText, NEW_PROJECT, startTextOf, takeArrival} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, NEW_PROJECT, NEW_PROJECT_NAME, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
 const IDEA = 'Do statins help?';
 const CREATED = {ok: true, data: {projectId: 'new-1'}} as const;
@@ -32,7 +32,7 @@ function mount() {
     </QueryClientProvider>
   );
   const onCreated = vi.fn();
-  const {result} = renderHook(
+  const {result, unmount} = renderHook(
     () => {
       const location = useLocation();
       return {...useCreateProject(onCreated), address: `${location.pathname}${location.search}`};
@@ -46,7 +46,7 @@ function mount() {
     });
     return creation;
   };
-  return {result, create, invalidate, onCreated};
+  return {result, create, invalidate, onCreated, unmount};
 }
 
 function held<T>() {
@@ -215,6 +215,95 @@ describe('creating a project', () => {
     expect(onCreated).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     if (when === 'before the answer') expect(toast.success).not.toHaveBeenCalled();
+    expect(result.current.isCreating).toBe(false);
+  });
+
+  it.each([{how: 'draft'}, {how: 'hand'}, {how: 'records', name: 'My records'}] as const)(
+    '$how: a success drops the typed name, a failure keeps it',
+    async (request) => {
+      vi.mocked(createProject).mockResolvedValueOnce({ok: false, error: new Error('rpc failed')});
+      keepStartText(NEW_PROJECT, IDEA);
+      keepStartText(NEW_PROJECT_NAME, 'My records');
+      const {create} = mount();
+
+      await create(request);
+      expect(startTextOf(NEW_PROJECT_NAME)).toBe('My records');
+      await create(request);
+
+      expect(startTextOf(NEW_PROJECT_NAME)).toBe('');
+    },
+  );
+});
+
+describe('one creation at a time, whoever asks', () => {
+  it('another instance says it is creating, and sends nothing', async () => {
+    const answer = held<typeof CREATED>();
+    vi.mocked(createProject).mockReturnValue(answer.promise);
+    const one = mount();
+    const other = mount();
+    let first: Promise<string> | undefined;
+    await act(async () => {
+      first = one.result.current.create({how: 'hand'});
+    });
+
+    expect(other.result.current.isCreating).toBe(true);
+    expect(await other.create({how: 'draft'})).toBe('failed');
+    expect(createProject).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer.release(CREATED);
+      await first;
+    });
+    expect(other.result.current.isCreating).toBe(false);
+  });
+
+  it('is released although the instance that started it is gone', async () => {
+    const answer = held<typeof CREATED>();
+    vi.mocked(createProject).mockReturnValue(answer.promise);
+    const one = mount();
+    let first: Promise<string> | undefined;
+    await act(async () => {
+      first = one.result.current.create({how: 'hand'});
+    });
+    one.unmount();
+    const other = mount();
+    expect(other.result.current.isCreating).toBe(true);
+
+    await act(async () => {
+      answer.release(CREATED);
+      await first;
+    });
+
+    expect(other.result.current.isCreating).toBe(false);
+  });
+
+  it('does not hold the next account, and a late answer does not release theirs', async () => {
+    const mine = held<typeof CREATED>();
+    const theirs = held<typeof CREATED>();
+    vi.mocked(createProject).mockReturnValueOnce(mine.promise).mockReturnValueOnce(theirs.promise);
+    const {result} = mount();
+    let first: Promise<string> | undefined;
+    let second: Promise<string> | undefined;
+    await act(async () => {
+      first = result.current.create({how: 'hand'});
+    });
+
+    act(() => clearAllStartText());
+    expect(result.current.isCreating).toBe(false);
+    await act(async () => {
+      second = result.current.create({how: 'hand'});
+    });
+    await act(async () => {
+      mine.release(CREATED);
+      await first;
+    });
+
+    expect(createProject).toHaveBeenCalledTimes(2);
+    expect(result.current.isCreating).toBe(true);
+    await act(async () => {
+      theirs.release(CREATED);
+      await second;
+    });
     expect(result.current.isCreating).toBe(false);
   });
 });

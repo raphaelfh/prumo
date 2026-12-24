@@ -5,7 +5,6 @@
  * text where it is.
  */
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
-import {useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
@@ -17,12 +16,15 @@ import {createProject} from '@/services/projectsService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {
   AccountChanged,
+  claimCreation,
   clearStartText,
   forThisAccount,
   keepStartText,
   NEW_PROJECT,
+  NEW_PROJECT_NAME,
   setArrival,
   startTextOf,
+  useCreating,
 } from '@/stores/protocolStartText';
 
 /** What was chosen in the dialog. The idea itself is read from the start-text store. */
@@ -53,6 +55,7 @@ async function createAndOpen(request: NewProject, {userId, queryClient, navigate
   const {projectId} = result.data;
   keepStartText(projectId, startTextOf(NEW_PROJECT));
   clearStartText(NEW_PROJECT);
+  clearStartText(NEW_PROJECT_NAME);
   onCreated?.();
   if (request.how === 'records') {
     navigate(`/projects/${projectId}`);
@@ -73,18 +76,16 @@ export function useCreateProject(onCreated?: () => void): {create: (request: New
   const {user} = useAuth();
   const queryClient = useQueryClient();
   const navigate = useGuardedNavigate();
-  const [isCreating, setIsCreating] = useState(false);
-  // Held until the landing: the state above is too late for a second press in the same frame.
-  const creating = useRef(false);
+  const isCreating = useCreating();
 
   const create = async (request: NewProject): Promise<Creation> => {
     if (!user?.id) {
       toast.error(t('pages', 'dashboardAuthRequired'));
       return 'failed';
     }
-    if (creating.current) return 'failed';
-    creating.current = true;
-    setIsCreating(true);
+    // Held until the landing.
+    const release = claimCreation();
+    if (!release) return 'failed';
     const creation = await createAndOpen(request, {userId: user.id, queryClient, navigate, onCreated}).catch(
       (error: unknown): Creation => {
         // The next account hears nothing of it.
@@ -92,8 +93,7 @@ export function useCreateProject(onCreated?: () => void): {create: (request: New
         return 'failed';
       },
     );
-    creating.current = false;
-    setIsCreating(false);
+    release();
     return creation;
   };
 

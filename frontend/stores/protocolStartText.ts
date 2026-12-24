@@ -90,6 +90,8 @@ export async function forThisAccount<T>(answer: Promise<T>): Promise<T> {
 
 /** Where the text of a project that does not exist yet is held. */
 export const NEW_PROJECT = 'new-project';
+/** And the name typed for one that already has records. */
+export const NEW_PROJECT_NAME = 'new-project-name';
 
 /** What the Protocol page does with the held text when it opens. */
 type Arrival = 'draft' | 'hand';
@@ -101,6 +103,8 @@ interface StartTextState {
   returned: Record<string, {draftId: string; text: string}>;
   /** The requests by project id, each kept until the server names a draft it made. */
   sent: Record<string, SentText[]>;
+  /** A project is being made. One at a time, whichever entry asked: they share the typed text. */
+  creating: boolean;
   /** What the page of one project does when it next opens. */
   arrival: {projectId: string; how: Arrival} | null;
   set: (projectId: string, text: string) => void;
@@ -124,6 +128,7 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     returned: {},
     sent: {},
     arrival: null,
+    creating: false,
     set: (projectId, text) => {
       forget(projectId);
       if (text.trim() === '') drop(projectId);
@@ -150,8 +155,22 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null, creating: false});
 };
+
+/**
+ * Claims the one creation under way: its release, or null while another holds it. A new account
+ * starts free, and the previous one's late release does nothing.
+ */
+export function claimCreation(): (() => void) | null {
+  if (useStartTextStore.getState().creating) return null;
+  useStartTextStore.setState({creating: true});
+  const claimed = account;
+  return () => {
+    if (account === claimed) useStartTextStore.setState({creating: false});
+  };
+}
+export const useCreating = (): boolean => useStartTextStore((state) => state.creating);
 
 /** Noted once, by whoever opens the page; one note at a time. A draft needs a text to send. */
 export function setArrival(projectId: string, how: Arrival): void {

@@ -438,10 +438,16 @@ describe('leave guard: a new project from the sidebar', () => {
     await waitFor(() => expect(switcher()).toHaveFocus());
   });
 
-  it('text left in the closed dialog is asked about when signing out, not when moving', async () => {
+  it.each(['idea', 'name'])('an %s left in the closed dialog is asked about when signing out, not when moving', async (left) => {
     const [signOut] = SIGN_OUTS; // from the user menu: the page it started on is left
     await mount('overview', 'nothing');
-    await newFromSidebar();
+    if (left === 'idea') await newFromSidebar();
+    else {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+      await userEvent.click(await screen.findByRole('button', {name: newProject.records}));
+      await userEvent.type(screen.getByRole('textbox', {name: newProject.nameLabel}), 'My records');
+    }
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
