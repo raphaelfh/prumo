@@ -32,12 +32,14 @@ import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {protocolFields} from './protocolFields';
 import {protocolStart} from './protocolStart';
+import {newProject} from './newProject';
 import {protocolBoard} from './protocolBoard';
 import {external} from './external';
 import {reporting} from './reporting';
 import {studies} from './studies';
 import {overview} from './overview';
 import {analysis} from './analysis';
+import {reviewTypes} from './reviewTypes';
 
 export {
     common,
@@ -80,12 +82,14 @@ const copy = {
     protocol,
     protocolFields,
     protocolStart,
+    newProject,
     protocolBoard,
     external,
     reporting,
     studies,
     overview,
     analysis,
+    reviewTypes,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

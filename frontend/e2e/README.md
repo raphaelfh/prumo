@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-24 · Owner: @raphaelfh
 
 # Frontend E2E Suite
 
@@ -18,7 +18,7 @@ This directory contains robust end-to-end coverage for the app's active flows.
 
 ## File Structure
 
-- `_fixtures/`: reusable helpers (`auth`, `api`, `env`, `fixture-ids`, `supabase-admin`, `ensure-fixtures`, `registry`, HITL and screening seeders).
+- `_fixtures/`: reusable helpers (`auth`, `api`, `env`, `fixture-ids`, `supabase-admin`, `ensure-fixtures`, `registry`, `new-project`, HITL and screening seeders).
 - `flows/`: local deterministic scenarios.
 
 ## Environment Variables

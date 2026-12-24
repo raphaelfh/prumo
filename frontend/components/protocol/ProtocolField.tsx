@@ -136,11 +136,18 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
       );
     case 'reviewType':
     case 'status': {
-      const options: (readonly [string, string])[] =
+      // Only a review type has a line under its name; a status says enough by itself.
+      const options: (readonly [string, string, string?])[] =
         spec.control === 'reviewType'
-          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [type, REVIEW_TYPES[type].label])
+          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [
+              type,
+              REVIEW_TYPES[type].label,
+              t('reviewTypes', REVIEW_TYPES[type].line),
+            ])
           : REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
       const current = typeof value === 'string' ? value : '';
+      const line = options.find(([option]) => option === current)?.[2];
+      const hintId = line ? `${id}-hint` : undefined;
       return (
         <div className="space-y-1.5">
           {head}
@@ -150,13 +157,14 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
               size="sm"
               className={`relative ${COARSE_HIT}`}
               aria-invalid={common['aria-invalid']}
-              aria-describedby={common['aria-describedby']}
+              aria-describedby={[common['aria-describedby'], hintId].filter(Boolean).join(' ') || undefined}
             >
               <SelectValue placeholder={ask} />
             </SelectTrigger>
-            <SelectContent>
-              {options.map(([option, name]) => (
-                <SelectItem key={option} value={option}>
+            {/* Never wider than the room there is: a line wraps on a phone. */}
+            <SelectContent className="max-w-[var(--radix-select-content-available-width)]">
+              {options.map(([option, name, hint]) => (
+                <SelectItem key={option} value={option} hint={hint}>
                   {name}
                 </SelectItem>
               ))}
@@ -165,6 +173,11 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
               )}
             </SelectContent>
           </Select>
+          {hintId && (
+            <p id={hintId} className="text-[13px] text-muted-foreground">
+              {line}
+            </p>
+          )}
           <FieldError id={id} message={error} />
         </div>
       );

@@ -8,6 +8,7 @@
  */
 
 import type {Database, Json} from '@/integrations/supabase/types';
+import type {reviewTypes} from '@/lib/copy/reviewTypes';
 
 /** Review type (Supabase enum). */
 export type ReviewType = Database['public']['Enums']['review_type'];
@@ -15,36 +16,14 @@ export type ReviewType = Database['public']['Enums']['review_type'];
 /** Project member role (Supabase enum). */
 export type MemberRole = Database['public']['Enums']['project_member_role'];
 
-/** Metadata per review type for UI labels and descriptions. */
-export const REVIEW_TYPES: Record<
-    ReviewType,
-    { label: string; description: string; badge?: string }
-> = {
-    interventional: {
-        label: 'Interventions',
-        description: 'Review of intervention effectiveness (classic PICO)',
-    },
-    predictive_model: {
-        label: 'Predictive Models',
-        description: 'Review of predictive and prognostic models (PICOTS)',
-        badge: 'PICOTS',
-    },
-    diagnostic: {
-        label: 'Diagnostic Tests',
-        description: 'Review of diagnostic test accuracy',
-    },
-    prognostic: {
-        label: 'Prognostic Factors',
-        description: 'Review of factors associated with prognosis',
-    },
-    qualitative: {
-        label: 'Qualitative Studies',
-        description: 'Synthesis of qualitative evidence',
-    },
-    other: {
-        label: 'Other',
-        description: 'Other types of systematic review',
-    },
+/** Each review type's name, and the copy key of the line that says what it is for. */
+export const REVIEW_TYPES: Record<ReviewType, {label: string; line: keyof typeof reviewTypes}> = {
+    interventional: {label: 'Interventions', line: 'lineInterventional'},
+    predictive_model: {label: 'Predictive Models', line: 'linePredictive'},
+    diagnostic: {label: 'Diagnostic Tests', line: 'lineDiagnostic'},
+    prognostic: {label: 'Prognostic Factors', line: 'linePrognostic'},
+    qualitative: {label: 'Qualitative Studies', line: 'lineQualitative'},
+    other: {label: 'Other', line: 'lineOther'},
 };
 
 /** Metadata per member role for labels and Badge variant. */

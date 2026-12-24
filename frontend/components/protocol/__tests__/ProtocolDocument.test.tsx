@@ -52,6 +52,7 @@ import {
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 const ALL_KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const LABELS = {
@@ -92,6 +93,15 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
   return {probe, read, edits};
 }
+
+const TYPE_LINES: Record<ReviewType, string> = {
+  interventional: 'Whether a treatment or another action works, and how safe it is.',
+  predictive_model: 'How well a model tells what will happen to a person.',
+  diagnostic: 'How well a test finds a condition that is there now.',
+  prognostic: 'Which factors go together with how people with a condition do later.',
+  qualitative: 'What people say about their experiences, views and reasons.',
+  other: 'None of these, or not decided yet.',
+};
 
 const region = (name: string) => screen.getByRole('region', {name});
 const byId = (key: ProtocolFieldKey) => document.getElementById(fieldId(key)) as HTMLElement;
@@ -166,6 +176,54 @@ describe('ProtocolDocument', () => {
   it('an unknown stored status is still shown', () => {
     mount({'protocol_metadata.review_status': 'paused by the team'});
     expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('paused by the team');
+  });
+
+  it.each(Object.keys(REVIEW_TYPES) as ReviewType[])('%s: its line is under the field, in the list, and in neither name', async (type) => {
+    mount({review_type: type});
+    const {label} = REVIEW_TYPES[type];
+    const field = byId('review_type');
+    expect(field.textContent).toBe(label);
+    expect(field).toHaveAccessibleDescription(TYPE_LINES[type]);
+    expect(screen.getByText(TYPE_LINES[type])).toBeInTheDocument();
+    await userEvent.click(field);
+    const option = await screen.findByRole('option', {name: label});
+    expect(option).toHaveAccessibleDescription(TYPE_LINES[type]);
+    expect(within(option).getByText(TYPE_LINES[type])).toBeInTheDocument();
+  });
+
+  it('a type drafted by the AI is described by the mark and by its line', () => {
+    mount({review_type: 'diagnostic'}, {ai_fields: ['review_type']});
+    const field = byId('review_type');
+    expect(field).toHaveAccessibleDescription(`AI draft ${TYPE_LINES.diagnostic}`);
+  });
+
+  it('choosing another type changes the line at once', async () => {
+    mount({review_type: 'diagnostic'});
+    await userEvent.click(byId('review_type'));
+    await userEvent.click(await screen.findByRole('option', {name: 'Interventions'}));
+    expect(byId('review_type')).toHaveAccessibleDescription(TYPE_LINES.interventional);
+    expect(screen.queryByText(TYPE_LINES.diagnostic)).toBeNull();
+  });
+
+  it.each(['', 'a type from elsewhere'])('no line for the stored type "%s"', (stored) => {
+    mount({review_type: stored});
+    expect(document.getElementById(`${fieldId('review_type')}-hint`)).toBeNull();
+    expect(byId('review_type')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('the status field has no line, under it or in its list', async () => {
+    mount({'protocol_metadata.review_status': 'ongoing'});
+    const status = byId('protocol_metadata.review_status');
+    expect(document.getElementById(`${status.id}-hint`)).toBeNull();
+    expect(status).not.toHaveAttribute('aria-describedby');
+    await userEvent.click(status);
+    for (const option of await screen.findAllByRole('option')) expect(option).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('a reader sees the line too', () => {
+    mount({review_type: 'qualitative'}, {can_edit: false});
+    expect(byId('review_type')).toBeDisabled();
+    expect(byId('review_type')).toHaveAccessibleDescription(TYPE_LINES.qualitative);
   });
 
   it('criteria are added, edited in place and removed', async () => {

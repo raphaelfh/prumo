@@ -109,25 +109,43 @@ SelectLabel.displayName = SelectPrimitive.Label.displayName;
 
 const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Item
-    ref={ref}
-    className={cn(
-      "relative flex w-full select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground",
-      className,
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
+    /** A line under the name. It describes the option; the name and the closed field stay the bare label. */
+    hint?: string;
+  }
+>(({ className, children, hint, ...props }, ref) => {
+  const hintId = React.useId();
+  const text = <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>;
+  return (
+    <SelectPrimitive.Item
+      ref={ref}
+      aria-describedby={hint ? hintId : undefined}
+      className={cn(
+        "relative flex w-full select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {/* Beside the name: with a line under it, the middle of the option is not the name. */}
+      <span className={cn("absolute left-2 flex h-3.5 w-3.5 items-center justify-center", hint && "top-[9px]")}>
+        <SelectPrimitive.ItemIndicator>
+          <Check className="h-4 w-4" />
+        </SelectPrimitive.ItemIndicator>
+      </span>
 
-    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-  </SelectPrimitive.Item>
-));
+      {hint ? (
+        <span className="flex min-w-0 flex-col">
+          {text}
+          <span id={hintId} className="text-xs text-muted-foreground">
+            {hint}
+          </span>
+        </span>
+      ) : (
+        text
+      )}
+    </SelectPrimitive.Item>
+  );
+});
 SelectItem.displayName = SelectPrimitive.Item.displayName;
 
 const SelectSeparator = React.forwardRef<

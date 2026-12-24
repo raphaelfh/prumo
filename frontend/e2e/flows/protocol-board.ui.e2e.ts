@@ -8,13 +8,14 @@
  * Runs in `local-ui`.
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
 import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { arrowDownTo } from "../_fixtures/keyboard";
-import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { adminInsert } from "../_fixtures/supabase-admin";
 
 /** The default review type's name for the outcomes element. */
 const OUTCOMES = "Outcome(s)";
@@ -22,30 +23,7 @@ const QUESTION = "In adults with heart failure, do machine-learning models predi
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const EXCLUSION_NOTICE = "Decisions already made keep the reason as it was worded.";
 
-/** What this test made, removed after it whatever way it ended (tests of one worker run in turn). */
-const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
-
-test.afterEach(async () => {
-  for (const context of made.windows) await context.close().catch(() => undefined);
-  for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
-  // A case that failed between "Create Project" and the address changing knows the name only.
-  for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
-  made.windows.clear();
-  made.ids.clear();
-  made.names.clear();
-});
-
-async function createProject(page: Page, label: string): Promise<string> {
-  const name = `E2E board ${label} ${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-  made.names.add(name);
-  await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(name);
-  await page.getByRole("button", { name: "Create Project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1];
-  made.ids.add(projectId);
-  return projectId;
-}
+test.afterEach(removeMade);
 
 const boardUrl = (projectId: string) => `/projects/${projectId}?tab=protocol&protocolTab=board`;
 const documentUrl = (projectId: string) => `/projects/${projectId}?tab=protocol`;
@@ -88,7 +66,7 @@ async function savedProtocol(
   label: string,
   criteria: [side: "include" | "exclude", owner: string, text: string][] = [],
 ): Promise<string> {
-  const projectId = await createProject(page, label);
+  const projectId = await createProject(page, uniqueName(`board ${label}`));
   await page.goto(documentUrl(projectId));
   // A cold dev server compiles the project route on its first visit.
   await page.getByLabel("Your question or idea").fill(QUESTION, { timeout: 30_000 });

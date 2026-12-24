@@ -5,7 +5,7 @@ import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {ClashSides} from '@/components/protocol/ChangeList';
-import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
@@ -25,6 +25,7 @@ import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocol
 import {t} from '@/lib/copy';
 import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
 import {clearStartText, useStartText} from '@/stores/protocolStartText';

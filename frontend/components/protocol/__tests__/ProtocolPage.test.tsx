@@ -221,7 +221,9 @@ describe('ProtocolPage: the start box', () => {
     await userEvent.paste('x'.repeat(4001));
     expect(await screen.findByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
     expect(box).toHaveValue('x'.repeat(4001));
-    expect(screen.getByRole('button', {name: 'Fill it in myself'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(startTextOf('p1')).toHaveLength(4001);
   });
 });
 

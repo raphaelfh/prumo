@@ -9,9 +9,6 @@ import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftSe
 /** What one draft reads; the server's own bound. */
 export const DRAFT_LIMIT = 60_000;
 
-/** The review question's own limit. */
-export const QUESTION_LIMIT = 4000;
-
 /** Why no draft can start now, as the state read says it. */
 type EngineBlock = Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>;
 
