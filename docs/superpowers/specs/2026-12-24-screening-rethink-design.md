@@ -235,6 +235,10 @@ owner's role included, all ended at "after".
 | Waiting for a colleague | "You are done. Ana has 210 left." |
 | AI reading | "AI has read 312 of 1,664", never blocks |
 | AI failed, or no key | One line with the reason and a link; screening goes on |
+| The open record was removed or moved | Said once; the next one loads |
+| Someone else took the last place on the record | Said once; the next one loads |
+| The duplicate check failed | One line and Retry |
+| The choice was changed by someone else | The new one is shown; nothing is saved over it |
 | New records after finishing | "38 new records to screen"; PRISMA is marked incomplete |
 | A list or record did not load | One line and Retry; header and panel stay |
 | Record gone or not yours | Back to the list with one sentence |
@@ -250,48 +254,65 @@ owner's role included, all ended at "after".
 
 1. **Entry.** A database trigger gives every article a title/abstract assignment when it is
    created or moved to a project (the browser also writes articles directly); the migration
-   does it for existing ones. "Enroll" and "Send to full text" go.
+   does it for existing ones. The function is SECURITY DEFINER with a fixed search_path and no
+   EXECUTE for client roles; it fires after insert or update of `project_id` and does nothing on
+   conflict, so an article moved back finds its old answers. The starting order is
+   `md5(assignment id)` alone. "Enroll" and "Send to full text" go.
 2. **Screening has begun** when the project has a policy row or an answer, no longer when an
    assignment exists. Every reader of the old meaning changes with it: scope, PRISMA,
-   overview, protocol page and versions, external selection. PRISMA "screened" counts
-   answered records; the rest are "not yet screened". An article selected elsewhere stays out
+   overview, protocol page and versions, the Methods eligibility sentence, external selection. It
+   began at the earlier of the first policy row and the first answer. PRISMA "screened" counts
+   answered records and gains `not_yet_screened`: identified = duplicates removed + other removed
+   + selected elsewhere + screened + not yet screened. The external box counts active selections
+   with no answer. An article selected elsewhere stays out
    of the queue by its selection, not by a missing assignment.
 3. **Starting in a project that already has extraction or quality data** warns once with the
-   count and offers to mark those articles as already selected, so none leaves the scope.
+   count and offers to mark those articles as already selected, so none leaves the scope. The server refuses
+   with the count until the request carries the confirmation.
 4. **Outcome of a completed set of answers.** Exclude from everybody: excluded. Include or
    Maybe from everybody: kept (with a full-text step), else included if nobody said Maybe,
-   else Second look. Exclude against Include or Maybe: Second look. A final answer wins.
+   else Second look. Exclude against Include or Maybe: Second look. At full text, two exclusions
+   with different reasons: Second look; not retrieved from everybody: not retrieved; not
+   retrieved against any other answer: Second look. A final answer wins.
 5. **Decided stays decided.** A record is decided when its answers satisfy any choice in force
    since its newest answer. Nothing is stamped or stored, and switching one, two, one and back
    changes no decided record.
 6. **Full text.** A record kept at title/abstract gets its full-text assignment in the same
-   transaction. It is live while that outcome stands. An empty assignment blocks nothing; a
-   full-text answer closes title/abstract for that record. Turning the step on does the same
+   transaction. It is live while that outcome stands: one function returns the live full-text
+   assignments, and the queue, PDF matching, the missing-PDF count, PRISMA, scope and the AI all
+   use it. An empty assignment blocks nothing (the
+   guards test for an answer, not for an assignment); a full-text answer closes title/abstract for that record. Turning the step on does the same
    for all kept records; turning it off is refused after the first full-text answer.
 7. **Included set.** With a full-text step, included there and kept at title/abstract; without,
    included at title/abstract. One function, as today.
 8. **Undo** appends `withdrawn` for the person's newest answer in that phase; the one before it,
-   if any, counts again. With two people, the colleague's answer and the outcome stay hidden
+   if any, counts again. The row names the decision it withdraws and counts nowhere as an answer;
+   arbitrations do not accept the value. Once a final answer exists there is no undo: a new final
+   answer is recorded instead. With two people, the colleague's answer and the outcome stay hidden
    from the person until they answer another record or five minutes pass; from then on a change
-   goes through Second look. Until then every count, list, scope and report treats the record,
-   for that person, as waiting for the colleague. A person working alone can also open any
+   goes through Second look. Until then the record is waiting, for everyone, in
+   every count, list, scope and report. A person working alone can also open any
    record and change it, until a full-text answer exists.
 9. **AI match.** Second look lists a record when the outcome is excluded, nobody who excluded it
    had seen that phase's result, and the findings hold no Not met inclusion and no Met
    exclusion. At full text the reverse holds too. The AI never changes an outcome.
 10. **Leaving or entering the included set** by any bulk action (choice, full-text step,
     duplicate) lists the articles with extraction or quality data and asks to confirm. Data stays.
+    A person's Same on a copy with full-text answers or extraction data asks the same, in place
+    of today's refusal.
 11. **Certain duplicates** (rule set v1): same PMID; or same DOI, title similarity of at least
     0.90, years within one, no conflict of first author or first page; or same normalised
     title, year, first author, journal, volume and first page with no conflicting identifier.
     **Possible:** same DOI with another title; same title with another DOI; title similarity of
     at least 0.85 with the same first author and years within one, or at least 0.95 alone.
     **Never paired:** a correction, erratum or retraction with its article. A preprint or a
-    conference abstract is its own record **[call]**. The numbers are starting values, held by
-    a golden set of pairs in the tests.
+    conference abstract is its own record **[call]**. Title similarity is `pg_trgm`
+    `similarity` on the normalised title. Candidates come only from shared PMID, shared DOI, equal
+    normalised title, or the trigram index within the project, never from comparing all pairs. The
+    numbers are starting values, held by a golden set of pairs in the tests.
 12. **A rule never** touches a pair a person ruled on, a copy with an answer or extraction
     work, or a conference-like record. In a group every removed copy must match the kept one
-    directly. Restore writes "different". When a person says Same and both copies were
+    directly. Restore writes `distinct`, Undo writes `cleared`. When a person says Same and both copies were
     answered differently, the kept copy goes to Second look.
 13. **PRISMA and Methods** come from the rows, and every slice carries its own part: removals by
     rule and by person count as "duplicate records removed"; "excluded by automation tools"
@@ -305,30 +326,41 @@ Each module owns its tables; others call its functions only.
 
 | Module | Interface | Owns |
 |---|---|---|
-| Duplicates | `check(project, article_ids)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones) |
+| Duplicates | `check(project, article_ids)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones), new `article_duplicate_checks` (per project: running, done or failed, rule version, when) |
 | Who decides | `current`, `preview(change)`, `set(change, expected_policy_id)` | new `screening_policies` (append-only: project, phase, decides, ai_match, match_shows, line (empty: suggested), set_by, created_at) |
 | Decisions | `decide`, `undo`, `resolve`, `articles_with_activity`; `assignment_states` stays the only derivation | `screening_assignments`, `screening_decisions` (+ `withdrawn`, reason id, protocol version), `screening_arbitrations` |
 | Order | `order_for(project, person)` | new `screening_orders` (one row per person) |
-| Screening AI | `start(phase, consent)`, `result_for(person, record)` (the only reader; stores the view), `differences`, `methods_counts` | `screening_ai_runs`, `screening_ai_suggestions` (+ `match`, findings per criterion id; its shape check no longer asks for a suggestion and a confidence), new `screening_ai_views` (person, assignment, when) |
+| Screening AI | `start(phase, consent)`, `result_for(person, record)` (the only reader; stores the view), `differences`, `methods_counts` | `screening_ai_runs`, `screening_ai_suggestions` (+ `match`, findings per criterion id; its shape check no longer asks for a suggestion and a confidence; `outcome` also takes `no_pdf`, `unreadable`, `too_long`), new `screening_ai_views` (person, assignment, suggestion, when), new `screening_ai_consents` (project, phase, who, model, key owner, limit, when, ended) |
+| AI only | `start_check`, `accept`, `decide_batch` | new `screening_ai_checks` (project, phase, sampled assignments, accepted by, when), new `screening_ai_decisions` (assignment, suggestion, decision, when) |
 | Key terms | `terms(project)`, `add`, `suggest`, `use`, `dismiss` | new `screening_terms` (person or AI terms and dismissals; protocol terms are read, not stored) |
 | Scope (consumers) | `resolve_scope`, same signature | nothing |
 
+- **How `check` runs.** `check(db, project_id, article_ids)` records the request; a Celery task does the
+  work after commit. An article typed by hand in the browser is checked at the next import or
+  opening of Screening.
+- **The seen mark** is derived from `screening_ai_views`. The check that ties
+  `ai_visible_at_decision` to `ai_suggestion_id` goes; both columns stay as history. An import after
+  consent queues a new run under it; reading stops if that person leaves or the limit is reached.
+- **New tables** state their cascade on project, article and assignment deletion; a pair read
+  requires both articles in the project.
 - **Existing settings.** The two count keys in `projects.settings.screening` become policy rows
   (1 to one person; 2 or 3 to two people; no full-text count to no full-text step) and go; the
   AI-visibility keys go with the `ai_match` slice. Projects that never used screening get no row.
-- **Contracts (agreed with the sessions, provisional).** Protocol: `protocol_facts` for criteria
-  and `set_criteria`; a decision stores the reason's id, text and protocol version, and counts
-  group by the text. Search: every received record becomes an article unless it is the same
+  Migrated rows take the project's first `enrolled_at` when there is one, and `set_by` is nullable.
+- **Contracts.** Protocol (on `dev`, raphaelfh/prumo#1153): `protocol_facts` for criteria and
+  `set_criteria`, whose caller passes the gates; a decision stores the reason's id, text and
+  protocol version (nullable, read under the project lock), and counts group by the text. The slice
+  that moves the AI reads to the facts deletes their two lines in `check_protocol_boundary.baseline`. Search: every received record becomes an article unless it is the same
   source id from the same source; they record it on the import run (`article_sync_runs` and
   `article_sync_events`, linked to their `search_runs`) and call `check`. They switch only
   after `check` is on `dev`; until then a file import still skips known PMIDs and DOIs, as today.
 - **No criteria yet.** One line above the button, "No criteria yet. Add them to underline words
-  and get an AI match", opens the include/exclude box (or the protocol page until
-  `set_criteria` exists). The server accepts seven usual full-text reasons when the protocol
-  has none; otherwise the reasons are the criteria. The AI match needs at least one criterion. The
+  and get an AI match", opens the include/exclude box, for who can manage, only while there are
+  none. When the protocol has none the server accepts seven usual full-text reasons: wrong
+  population, intervention or exposure, comparator, outcome, study design, publication type, other; otherwise the reasons are the criteria. The AI match needs at least one criterion. The
   stored `confidence` of an old AI answer is not a match and is never shown as one.
 - **What the AI is given.** Results are current while the hash of exactly what was sent (already
-  in the stored snapshot) stays the same, not while the criteria hash does. At full text it gets
+  in the stored snapshot) stays the same with the same model and prompt version, not while the criteria hash does. At full text it gets
   the parsed pages, with a token limit of its own sized for papers; a paper over it is Not
   scored, with that reason.
 - **Views and the panel.** A sent result counts as seen, so a closed panel requests no AI result,
@@ -344,7 +376,8 @@ Each module owns its tables; others call its functions only.
   its project in the WHERE clause. Preview and header counts, lists, order,
   filters, scope, PRISMA, overview and AI results obey blinding.
   Abstracts are untrusted: one record per AI call, no tools, closed output, rendered as text.
-- **Races.** Answering takes the project row for share, setting a choice for update; removing a
+- **Races.** Answering takes the project row for share, setting a choice, or writing
+  the first policy row, for update; removing a
   duplicate locks both assignments and rechecks answers.
 - **Deleted with the slice that replaces them:** enroll and send endpoints and buttons, reviewer
   counts and their lock, `calibration/`, the AI-visibility switch and endpoint,
@@ -383,18 +416,21 @@ wave. The rest run one after the other: they share the screening page, the Metho
 
 | Slice | Delivers | Accepted when |
 |---|---|---|
-| dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win |
+| dedup_engine | Rules, `check`, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win; a correction, erratum or retraction is never paired; only the copy that would be kept is queued |
 | shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
-| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions read the same (fixture) |
-| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E) |
-| entry | Trigger, backfill, automatic full text; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first |
+| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions (one include, one exclude, one reviewer) read the same (fixture); the hold ends after another answer or five minutes; two undos in a row work; Calibration reads the policy until `ai_match` removes it |
+| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E); Same on copies answered differently goes to Second look |
+| entry | Trigger, backfill, automatic full text, the seven usual reasons on the server, the Overview's actions and counts; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first; a browser insert and a project move each leave exactly one assignment; turning full text off is refused after an answer |
 | title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; until `ai_match`, Calibration stays a manager view, where the AI run starts and stops, and the new screens keep showing today's suggestion under today's rules and sending its id; `G E`, `G R` on an open record store nothing; a viewer sees Setup read-only; single keys can be turned off |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
-| sorting | Classifier and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
+| sorting | Classifier (named in the plan, its dependency declared) and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
 | key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record; a colleague's term is not served before both answered |
 | ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; with "after I answer" nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
+
+Every migration keeps the 12 assignments and 2 decisions, up and down, and leaves no new table
+readable by `anon` or `authenticated`. `policy` and `entry` also update the screening seed.
 
 Each slice updates its own steps of `screening.ui.e2e.ts` in the same PR, and tests every state of
 3.6 it brings.
