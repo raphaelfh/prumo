@@ -129,6 +129,20 @@ async def test_notes_and_the_rest_of_the_protocol_stay(db_session: AsyncSession)
     assert versions[-1]["changed_fields"] == ["eligibility_criteria.inclusion"]
 
 
+@pytest.mark.asyncio
+async def test_what_is_stored_beside_the_criteria_stays(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    beside = {"legacy": {"a": 1}, "notes": "Ask Ana"}
+    await _set_json_column(db_session, pid, "eligibility_criteria", beside)
+
+    response = await _post(db_session, pid, {"include": ["Adults"]})
+
+    assert response.status_code == 200, response.text
+    stored = await _column(db_session, pid, "eligibility_criteria")
+    assert stored["inclusion"] == ["Adults"]
+    assert {key: stored.get(key) for key in beside} == beside
+
+
 _HAS = [
     ("eligibility_criteria", {"inclusion": ["Adults"]}),
     ("eligibility_criteria", {"exclusion": ["Animals"]}),
@@ -183,6 +197,8 @@ async def test_other_text_is_no_criterion(
     response = await _post(db_session, pid, {"include": ["Adults"]})
 
     assert response.status_code == 200, response.text
+    if column == "eligibility_criteria" and "notes" in value:
+        assert (await _column(db_session, pid, column))["notes"] == value["notes"]
 
 
 @pytest.mark.asyncio
