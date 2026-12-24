@@ -1,7 +1,7 @@
 /**
  * DuplicatesWorkspace — the pair list + compare panel (spec §8.4): list-level
  * states, status views and counts, the URL selection (`?article=`, `?kept=`),
- * Merge / Not duplicates / Skip / Undo, "Accept N exact", refusals, the busy
+ * Merge / Not duplicates / Skip / Undo, refusals, the busy
  * guard, the line of the duplicate check and the j/k/Enter/Esc keys. Real English copy; MSW for the API.
  */
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
@@ -427,58 +427,13 @@ describe('DuplicatesWorkspace — verdicts', () => {
     await waitFor(() => expect(bodies).toEqual([[{article_id: 'r5', kept_article_id: 'k5', verdict: 'cleared'}]]));
   });
 
-  it('Accept N exact asks with min(N, 500) and posts the acceptable pairs', async () => {
-    const a = side('A', 'Alpha original');
-    const b = side('B', 'Alpha copy one');
-    const c = side('C', 'Alpha copy two');
-    const worked = pair(side('W', 'Worked copy', {has_review_work: true}), side('V', 'Worked'), 'exact', 'pmid');
-    serveDuplicates({
-      check: CHECK,
-      open: [pair(b, a, 'exact', 'pmid'), pair(c, a, 'exact', 'pmid'), pair(c, b, 'exact', 'pmid'), worked],
-      resolved: [],
-    });
-    const bodies = captureVerdicts(() => ok({written: 2, enrolled_kept: 0}));
-    const user = userEvent.setup();
-    renderWorkspace();
-    await user.click(await screen.findByRole('button', {name: 'Accept 2 exact'}));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('Merge 2 exact duplicates?')).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        'Each keeps the suggested record. Pairs where the record to remove has review work are left out.',
-      ),
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', {name: 'Accept 2 exact'}));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Merged 2'));
-    expect(bodies).toEqual([
-      [
-        {article_id: 'B', kept_article_id: 'A', verdict: 'duplicate'},
-        {article_id: 'C', kept_article_id: 'A', verdict: 'duplicate'},
-      ],
-    ]);
-  });
-
-  it('words one acceptable exact pair in the singular', async () => {
-    serveDuplicates();
-    const user = userEvent.setup();
-    renderWorkspace();
-    await user.click(await screen.findByRole('button', {name: 'Accept 1 exact'}));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('Merge 1 exact duplicate?')).toBeInTheDocument();
-  });
-
-  it('hides Accept exact in the Resolved view', async () => {
-    serveDuplicates();
-    renderWorkspace('&status=resolved');
-    await pairRow(/^Metformin/);
-    expect(screen.queryByRole('button', {name: /^Accept \d+ exact$/})).toBeNull();
-  });
-
-  it('hides Accept exact when no exact pair is acceptable', async () => {
-    serveDuplicates({check: CHECK, open: [SAME_TITLE], resolved: []});
-    renderWorkspace();
-    await pairRow(/^Statin cohort/);
-    expect(screen.queryByRole('button', {name: /^Accept \d+ exact$/})).toBeNull();
+  it('offers no action on several pairs at once: each exact pair left waits for a person', async () => {
+    const other = pair(side('r6', 'Warfarin copy'), side('k6', 'Warfarin trial'), 'exact', 'doi_title');
+    serveDuplicates({check: CHECK, open: [EXACT, other], resolved: []});
+    renderWorkspace('&status=exact');
+    await pairRow(/^Warfarin copy/);
+    const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(names).toEqual(['Aspirin trial copyAspirin trial', 'Warfarin copyWarfarin trial']);
   });
 
   it('a refused verdict toasts the mapped copy and refetches', async () => {
@@ -516,26 +471,6 @@ describe('DuplicatesWorkspace — verdicts', () => {
     // Give a stray request time to land before asserting none did.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(bodies).toHaveLength(2);
-  });
-
-  it('a refused Accept N exact batch toasts the mapped copy and refetches', async () => {
-    const a = side('A', 'Alpha original');
-    const b = side('B', 'Alpha copy one');
-    const current = serveDuplicates({check: CHECK, open: [pair(b, a, 'exact', 'pmid')], resolved: []});
-    const bodies = captureVerdicts(() => fail(409, 'DUPLICATE_HAS_REVIEW_WORK'));
-    const user = userEvent.setup();
-    renderWorkspace();
-    await user.click(await screen.findByRole('button', {name: 'Accept 1 exact'}));
-    const dialog = await screen.findByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', {name: 'Accept 1 exact'}));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'This record already has full-text or extraction work, so keep it instead.',
-      ),
-    );
-    expect(bodies).toEqual([[{article_id: 'B', kept_article_id: 'A', verdict: 'duplicate'}]]);
-    await waitFor(() => expect(current.gets).toBeGreaterThanOrEqual(2));
-    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('buttons are busy and keys ignored while a verdict is in flight', async () => {

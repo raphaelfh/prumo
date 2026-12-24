@@ -51,7 +51,6 @@ function renderList(cursorKey: string | null) {
       activeKey={null}
       cursorKey={cursorKey}
       onOpenPair={() => {}}
-      toolbarActions={null}
       checkLine={null}
     />,
   );

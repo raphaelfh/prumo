@@ -22,11 +22,6 @@ export const duplicates = {
   noResolvedPairs: 'No resolved pairs',
   merged: 'Merged',
   markedDistinct: 'Marked not duplicates',
-  mergedMany: 'Merged {{n}}',
-  acceptExact: 'Accept {{n}} exact',
-  acceptExactTitle: 'Merge {{n}} exact duplicates?',
-  acceptExactTitleOne: 'Merge 1 exact duplicate?',
-  acceptExactBody: 'Each keeps the suggested record. Pairs where the record to remove has review work are left out.',
 
   // The project's duplicate check
   checking: 'Checking {{n}} records for duplicates.',

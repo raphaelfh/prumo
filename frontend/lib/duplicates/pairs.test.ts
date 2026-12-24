@@ -5,7 +5,6 @@ import {
   findSelectedPair,
   pairKey,
   pairsInView,
-  selectAcceptableExact,
   viewCounts,
 } from '@/lib/duplicates/pairs';
 import type {DuplicatePair, DuplicatesRead} from '@/services/duplicatesService';
@@ -97,43 +96,6 @@ describe('findSelectedPair', () => {
     expect(findSelectedPair(data, 'y', null)).toBe(data.resolved[0]);
     expect(findSelectedPair(data, 'zzz', null)).toBeNull();
     expect(findSelectedPair(data, null, null)).toBeNull();
-  });
-});
-
-describe('selectAcceptableExact', () => {
-  it('skips a pair whose keeper is removed earlier', () => {
-    const open = [pair('b', 'a'), pair('c', 'a'), pair('c', 'b')];
-    // AB kept A, AC kept A, BC kept B: the BC keeper B was removed by AB.
-    expect(selectAcceptableExact(open).map(pairKey)).toEqual(['b~a', 'c~a']);
-  });
-
-  it('skips a chain link', () => {
-    const open = [pair('b', 'a'), pair('c', 'b')];
-    expect(selectAcceptableExact(open).map(pairKey)).toEqual(['b~a']);
-  });
-
-  it('skips a pair whose removed side was already removed', () => {
-    const open = [pair('b', 'a'), pair('b', 'c')];
-    expect(selectAcceptableExact(open).map(pairKey)).toEqual(['b~a']);
-  });
-
-  it('skips a pair that removes an article an earlier pair kept', () => {
-    const open = [pair('c', 'b'), pair('b', 'a')];
-    expect(selectAcceptableExact(open).map(pairKey)).toEqual(['c~b']);
-  });
-
-  it('skips a removed side with review work', () => {
-    const open = [pair('b', 'a', {}, {has_review_work: true}), pair('d', 'c')];
-    expect(selectAcceptableExact(open).map(pairKey)).toEqual(['d~c']);
-  });
-
-  it('ignores non-exact pairs', () => {
-    expect(selectAcceptableExact([pair('b', 'a', {tier: 'possible'})])).toEqual([]);
-  });
-
-  it('caps at 500', () => {
-    const open = Array.from({length: 600}, (_, i) => pair(`r${i}`, `k${i}`));
-    expect(selectAcceptableExact(open)).toHaveLength(500);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The duplicate pair list (spec §8.4): the status views with their counts, the
- * caller's toolbar actions and duplicate-check line, and one row per pair (removed title, the kept title
+ * caller's duplicate-check line, and one row per pair (removed title, the kept title
  * as a muted second line, the match chip, both sources, the year). A dense
  * table from `sm` up, a `ListRowCard` per pair below it. Selection (the open
  * pair) tints the row or card; the keyboard cursor draws a ring only, on both.
@@ -74,7 +74,6 @@ interface DuplicatePairListProps {
   activeKey: string | null;
   cursorKey: string | null;
   onOpenPair: (pair: DuplicatePair) => void;
-  toolbarActions: ReactNode;
   checkLine: ReactNode;
 }
 
@@ -86,7 +85,6 @@ export function DuplicatePairList({
   activeKey,
   cursorKey,
   onOpenPair,
-  toolbarActions,
   checkLine,
 }: DuplicatePairListProps) {
   const isNarrow = useIsNarrow();
@@ -173,30 +171,27 @@ export function DuplicatePairList({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <div
-          role="tablist"
-          aria-label={t('duplicates', 'tabDuplicates')}
-          className="flex max-w-full items-center gap-1 overflow-x-auto py-1"
-        >
-          {DUPLICATE_STATUS_VIEWS.map((candidate) => {
-            const active = candidate === view;
-            return (
-              <button
-                key={candidate}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onViewChange(candidate)}
-                className={cn(PILL, !active && counts[candidate] === 0 && 'text-muted-foreground/60')}
-              >
-                <span>{t('duplicates', VIEW_LABEL[candidate])}</span>{' '}
-                <span className="tabular-nums opacity-70">{counts[candidate]}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">{toolbarActions}</div>
+      <div
+        role="tablist"
+        aria-label={t('duplicates', 'tabDuplicates')}
+        className="flex max-w-full shrink-0 items-center gap-1 overflow-x-auto py-1"
+      >
+        {DUPLICATE_STATUS_VIEWS.map((candidate) => {
+          const active = candidate === view;
+          return (
+            <button
+              key={candidate}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onViewChange(candidate)}
+              className={cn(PILL, !active && counts[candidate] === 0 && 'text-muted-foreground/60')}
+            >
+              <span>{t('duplicates', VIEW_LABEL[candidate])}</span>{' '}
+              <span className="tabular-nums opacity-70">{counts[candidate]}</span>
+            </button>
+          );
+        })}
       </div>
 
       {checkLine}
