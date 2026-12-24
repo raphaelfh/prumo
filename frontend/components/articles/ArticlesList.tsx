@@ -38,6 +38,7 @@ import {ArticlesExportDialog} from "./ArticlesExportDialog";
 import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
 import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticlesCardList} from "./ArticlesCardList";
+import {ARTICLE_COLUMN_CLASS} from './articleColumnClasses';
 import {ArticlesTableRows} from "./ArticlesTableRow";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useImportSelect} from "@/hooks/articles/useImportSelect";
@@ -118,10 +119,12 @@ const INITIAL_ARTICLES_FILTER_VALUES: FilterValues = {
     sync_state: [],
 };
 
+const DEFAULT_SORT = {field: 'publication_year', direction: 'desc'} as const;
+
 const VISIBLE_COLUMNS_KEY = "articles-list-visible-columns-v3";
 const COLUMN_WIDTHS_KEY = "articles-list-column-widths-v3";
 
-/** Data column configuration for header (DRY). id = key in columnWidths. breakpoint = from which Tailwind breakpoint the column is visible (sm = always in table, md/lg = hidden until that breakpoint). */
+/** Data column configuration for header (DRY). id = key in columnWidths. Its width class is in `ARTICLE_COLUMN_CLASS`. */
 const TABLE_COLUMNS: Array<{
     id: string;
     label: string;
@@ -129,23 +132,19 @@ const TABLE_COLUMNS: Array<{
     filterKey?: string;
     visibleKey?: string;
     flexible?: boolean;
-    /** When to show column in table: sm (default), md, lg */
-    breakpoint?: 'sm' | 'md' | 'lg';
 }> = [
-    {id: 'title', label: 'Title', sortField: 'title', filterKey: 'title', flexible: true, breakpoint: 'sm'},
+    {id: 'title', label: 'Title', sortField: 'title', filterKey: 'title', flexible: true},
     {
         id: 'pdf',
         label: 'PDF',
         sortField: 'has_main_file',
         filterKey: 'has_main_file',
         visibleKey: 'pdf',
-        breakpoint: 'sm'
     },
     {
         id: 'source',
         label: 'Source',
         visibleKey: 'source',
-        breakpoint: 'sm'
     },
     {
         id: 'authors',
@@ -153,7 +152,6 @@ const TABLE_COLUMNS: Array<{
         sortField: 'authors',
         filterKey: 'authors',
         visibleKey: 'authors',
-        breakpoint: 'md'
     },
     {
         id: 'journal',
@@ -161,7 +159,6 @@ const TABLE_COLUMNS: Array<{
         sortField: 'journal_title',
         filterKey: 'journal_title',
         visibleKey: 'journal',
-        breakpoint: 'lg'
     },
     {
         id: 'year',
@@ -169,17 +166,15 @@ const TABLE_COLUMNS: Array<{
         sortField: 'publication_year',
         filterKey: 'publication_year',
         visibleKey: 'year',
-        breakpoint: 'md'
     },
-    {id: 'screening', label: t('screening', 'columnScreening'), visibleKey: 'screening', breakpoint: 'md'},
-    {id: 'keywords', label: 'Keywords', filterKey: 'keywords', visibleKey: 'keywords', breakpoint: 'lg'},
-    {id: 'doi', label: 'DOI', visibleKey: 'doi', breakpoint: 'lg'},
-    {id: 'abstract', label: 'Abstract', visibleKey: 'abstract', breakpoint: 'lg'},
+    {id: 'screening', label: t('screening', 'columnScreening'), visibleKey: 'screening'},
+    {id: 'keywords', label: 'Keywords', filterKey: 'keywords', visibleKey: 'keywords'},
+    {id: 'doi', label: 'DOI', visibleKey: 'doi'},
+    {id: 'abstract', label: 'Abstract', visibleKey: 'abstract'},
     ...ARTICLES_DATA_COLUMN_DEFS.map((d) => ({
         id: d.id,
         label: d.label,
         visibleKey: d.id,
-        breakpoint: 'lg' as const,
     })),
 ];
 
@@ -300,8 +295,13 @@ export function ArticlesList({
     const pdfStatusFailed = articles.length > 0 && loadedMainFiles !== null && loadedMainFiles.ids === null;
 
     // State for sort and filters
-  const [sortField, setSortField] = useState<SortField>('publication_year');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [chosenSort, setSort] = useState<{field: SortField; direction: SortDirection}>(DEFAULT_SORT);
+    // Sorting by PDF needs a known PDF status: without it, the default sort applies.
+    const pdfSortUnavailable = mainFileIds === null;
+    const {field: sortField, direction: sortDirection} =
+        chosenSort.field === 'has_main_file' && pdfSortUnavailable ? DEFAULT_SORT : chosenSort;
+    const toggleSortDirection = () =>
+        setSort({field: sortField, direction: sortDirection === 'asc' ? 'desc' : 'asc'});
     const [chosenFilterValues, setFilterValues] = useState<FilterValues>(INITIAL_ARTICLES_FILTER_VALUES);
     // The PDF filter needs a known PDF status: without it, it is disabled and set aside.
     const filterValues = mainFileIds ? chosenFilterValues : {...chosenFilterValues, has_main_file: []};
@@ -358,12 +358,8 @@ export function ArticlesList({
     };
 
   const handleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
+    if (sortField === field) toggleSortDirection();
+    else setSort({field, direction: 'asc'});
   };
 
     // Clear single filter field (for chip clear)
@@ -509,9 +505,6 @@ export function ArticlesList({
   };
 
     const hasActiveListFilters = activeFiltersList.length > 0 || !!searchTerm.trim();
-    /** CSS class for responsive column visibility (sm = always, md/lg = hidden until that breakpoint). */
-    const colVisibilityClass = (breakpoint?: 'sm' | 'md' | 'lg') =>
-        !breakpoint || breakpoint === 'sm' ? '' : breakpoint === 'md' ? 'hidden md:table-cell' : 'hidden lg:table-cell';
     useListKeyboardShortcuts({
         searchInputRef,
         setFilterPopoverOpen,
@@ -563,7 +556,7 @@ export function ArticlesList({
                               ).map((col) => (
                                   <TableHead
                                       key={col.id}
-                                      className={`relative h-8 text-xs font-medium text-muted-foreground group/head ${TABLE_CELL_CLASS} ${colVisibilityClass(col.breakpoint)}`}
+                                      className={`relative h-8 text-xs font-medium text-muted-foreground group/head ${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS[col.id] ?? ''}`}
                                       style={getColumnStyle(col.id)}
                                   >
                                       {col.sortField != null ? (
@@ -571,6 +564,7 @@ export function ArticlesList({
                                               label={col.label}
                                               direction={sortField === col.sortField ? sortDirection : null}
                                               onSort={() => handleSort(col.sortField!)}
+                                              disabled={col.sortField === 'has_main_file' && pdfSortUnavailable}
                                               containerClassName="flex items-center gap-1 pr-4 min-w-0"
                                               labelClassName="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
                                               iconClassName={sortField === col.sortField ? 'h-3 w-3 text-foreground shrink-0' : 'h-3 w-3 text-muted-foreground opacity-50 shrink-0'}
@@ -641,13 +635,13 @@ export function ArticlesList({
                                 {value: 'authors', label: 'Authors'},
                                 {value: 'journal_title', label: 'Journal'},
                                 {value: 'publication_year', label: 'Year'},
-                                {value: 'has_main_file', label: 'PDF'},
+                                {value: 'has_main_file', label: 'PDF', disabled: pdfSortUnavailable},
                                 {value: 'created_at', label: 'Created'},
                             ]}
                             sortField={sortField}
                             sortDirection={sortDirection}
-                            onSortFieldChange={(v) => setSortField(v as SortField)}
-                            onSortDirectionChange={() => setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                            onSortFieldChange={(v) => setSort({field: v as SortField, direction: sortDirection})}
+                            onSortDirectionChange={toggleSortDirection}
                             orderLabel={t('articles', 'listOrdering')}
                             columns={[
                                 {key: 'title', label: 'Title', disabled: true},

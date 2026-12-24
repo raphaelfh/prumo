@@ -62,7 +62,11 @@ const FIELD_NAME_KEY = {
 function fieldNames(fields: string[]): string {
     const parsed = fields.filter((field) => field !== 'ris_fields');
     return (parsed.length > 0 ? parsed : fields)
-        .map((field) => t('articles', FIELD_NAME_KEY[field as keyof typeof FIELD_NAME_KEY]))
+        .map((field) => {
+            const key = (FIELD_NAME_KEY as Partial<Record<string, (typeof FIELD_NAME_KEY)[keyof typeof FIELD_NAME_KEY]>>)[field];
+            // A field this client does not know yet keeps the server's name.
+            return key ? t('articles', key) : field;
+        })
         .join(', ');
 }
 

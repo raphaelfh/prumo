@@ -20,15 +20,13 @@ import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {fetchArticlePdfSignedUrl} from "@/services/articlesService";
 import type {Article} from "@/types/article";
+import {ARTICLE_COLUMN_CLASS} from "./articleColumnClasses";
 import {ArticleRowMenu, type ArticleRowActions} from "./ArticleRowMenu";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
 
 // Pixel heights the window estimates with; a row is measured once mounted.
 const ROW_HEIGHT = 37;
 const HEADER_HEIGHT = 48;
-// The breakpoint a column shows from, as in the header (`TABLE_COLUMNS`).
-const FROM_MD = 'hidden md:table-cell';
-const FROM_LG = 'hidden lg:table-cell';
 
 interface ArticlesTableRowsProps {
     articles: Article[];
@@ -188,7 +186,7 @@ function ArticlesTableRow({
 
             {/* Source */}
             {visibleColumns.source === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_MD}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.source}`}
                            style={getColumnStyle('source')}>
                     <div className="flex items-center gap-1">
                         <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
@@ -206,7 +204,7 @@ function ArticlesTableRow({
             {/* Authors */}
             {visibleColumns.authors === true && (
                 <TableCell
-                    className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground font-medium ${FROM_MD}`}
+                    className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground font-medium ${ARTICLE_COLUMN_CLASS.authors}`}
                     style={getColumnStyle('authors')}>
                     <Tooltip>
                             <TooltipTrigger asChild>
@@ -231,7 +229,7 @@ function ArticlesTableRow({
             {/* Journal */}
             {visibleColumns.journal === true && (
                 <TableCell
-                    className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground italic ${FROM_LG}`}
+                    className={`${TABLE_CELL_CLASS} text-[13px] text-muted-foreground italic ${ARTICLE_COLUMN_CLASS.journal}`}
                     style={getColumnStyle('journal')}>
                     <span className="line-clamp-2 leading-tight" title={article.journal_title ?? ''}>
                         {article.journal_title || "\u2013"}
@@ -241,7 +239,7 @@ function ArticlesTableRow({
 
             {/* Year */}
             {visibleColumns.year === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_MD}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.year}`}
                            style={getColumnStyle('year')}>
                     {article.publication_year ? (
                         <span
@@ -255,7 +253,7 @@ function ArticlesTableRow({
             )}
 
             {visibleColumns.screening === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_MD}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.screening}`}
                            style={getColumnStyle('screening')}>
                     <ArticleScreeningChip projectId={projectId} articleId={article.id}/>
                 </TableCell>
@@ -263,7 +261,7 @@ function ArticlesTableRow({
 
             {/* Keywords */}
             {visibleColumns.keywords === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_LG}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.keywords}`}
                            style={getColumnStyle('keywords')}>
                     {article.keywords && article.keywords.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
@@ -288,7 +286,7 @@ function ArticlesTableRow({
 
             {/* DOI */}
             {visibleColumns.doi === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_LG}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.doi}`}
                            style={getColumnStyle('doi')}>
                     {article.doi ? (
                             <Tooltip>
@@ -320,7 +318,7 @@ function ArticlesTableRow({
 
             {/* Abstract */}
             {visibleColumns.abstract === true && (
-                <TableCell className={`${TABLE_CELL_CLASS} ${FROM_LG}`}
+                <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.abstract}`}
                            style={getColumnStyle('abstract')}>
                     <div
                         className="text-[12px] text-muted-foreground/80 line-clamp-2 leading-tight">
@@ -333,7 +331,7 @@ function ArticlesTableRow({
                 visibleColumns[id] === true ? (
                     <TableCell
                         key={id}
-                        className={`${TABLE_CELL_CLASS} ${FROM_LG}`}
+                        className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS[id]}`}
                         style={getColumnStyle(id)}
                     >
                         <span

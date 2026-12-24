@@ -8,6 +8,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {t} from "@/lib/copy";
 
 /** What a row of the Articles list can do; each handler takes the article's id. */
 export interface ArticleRowActions {
@@ -37,7 +38,7 @@ export function ArticleRowMenu({articleId, actions, trigger}: ArticleRowMenuProp
                     className="text-xs"
                 >
                     <FileText className="mr-2 h-3.5 w-3.5"/>
-                    Ver Detalhes
+                    {t('articles', 'listViewDetails')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     onClick={(e) => {
@@ -47,7 +48,7 @@ export function ArticleRowMenu({articleId, actions, trigger}: ArticleRowMenuProp
                     className="text-xs"
                 >
                     <Upload className="mr-2 h-3.5 w-3.5"/>
-                    Attach file
+                    {t('articles', 'listAttachFile')}
                 </DropdownMenuItem>
                 {actions.canDelete && (
                     <>
@@ -60,7 +61,7 @@ export function ArticleRowMenu({articleId, actions, trigger}: ArticleRowMenuProp
                             className="text-xs text-destructive focus:text-destructive"
                         >
                             <Trash2 className="mr-2 h-3.5 w-3.5"/>
-                            Delete
+                            {t('articles', 'listDelete')}
                         </DropdownMenuItem>
                     </>
                 )}

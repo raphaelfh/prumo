@@ -315,3 +315,65 @@ describe("ArticlesList PDF status", () => {
         expect(rowCheckboxes()).toHaveLength(2);
     });
 });
+
+describe("ArticlesList sort by PDF without a known PDF status", () => {
+    const failed = {ok: false, error: {message: "boom"}} as Awaited<ReturnType<typeof fetchArticleIdsWithMainFile>>;
+    const dated = () => makeArticles(3).map((a, i) => ({...a, publication_year: 2000 + i}));
+    const titles = () => rowCheckboxes().map((box) => box.getAttribute("aria-label"));
+    const newestFirst = [2, 1, 0].map((i) => `Select ${name(i)}`);
+
+    it.each([["loading", new Promise<never>(() => {})], ["failed", Promise.resolve(failed)]])(
+        "is disabled in the header and the sort popover while %s", async (_state, read) => {
+            vi.mocked(fetchArticleIdsWithMainFile).mockReturnValue(read);
+            const user = userEvent.setup();
+            renderList(dated());
+            await act(async () => {});
+            expect(screen.getByRole("button", {name: "Sort by PDF"})).toBeDisabled();
+            expect(screen.getByRole("button", {name: "Sort by Title"})).toBeEnabled();
+
+            await user.click(screen.getByRole("button", {name: "Display options"}));
+            await user.click(await screen.findByRole("combobox"));
+            expect(await screen.findByRole("option", {name: "PDF"})).toHaveAttribute("aria-disabled", "true");
+        });
+
+    it("falls back to the default sort while an active PDF sort cannot apply", async () => {
+        vi.mocked(fetchArticleIdsWithMainFile).mockResolvedValueOnce({ok: true, data: ["a1"]});
+        const user = userEvent.setup();
+        const articles = dated();
+        const view = renderList(articles);
+        await screen.findByRole("button", {name: "PDF"});
+        // Ascending: the article with a PDF goes last.
+        await user.click(screen.getByRole("button", {name: "Sort by PDF"}));
+        expect(titles()[2]).toBe(`Select ${name(1)}`);
+
+        vi.mocked(fetchArticleIdsWithMainFile).mockResolvedValueOnce(failed);
+        view.rerender(list([...articles]));
+        await screen.findByText("PDF status could not be loaded");
+
+        expect(titles()).toEqual(newestFirst);
+        await user.click(screen.getByRole("button", {name: "Display options"}));
+        expect(await screen.findByRole("combobox")).toHaveTextContent("Year");
+        // The direction toggle flips what is on screen.
+        await user.click(screen.getByRole("button", {name: "Toggle sort direction"}));
+        expect(titles()).toEqual([...newestFirst].reverse());
+    });
+});
+
+describe("ArticlesList delete limit", () => {
+    const message = "You can delete at most 10,000 articles at a time. Select fewer.";
+
+    it.each([[10_000, false], [10_001, true]])("with %i selected, over the limit: %s", async (count, over) => {
+        renderList(makeArticles(count));
+        fireEvent.click(await screen.findByRole("checkbox", {name: "Select all"}));
+        fireEvent.click(screen.getByRole("button", {name: "Delete"}));
+        const dialog = await screen.findByRole("alertdialog");
+        const action = within(dialog).getByRole("button", {name: new RegExp(`Delete ${count} article`)});
+
+        expect(within(dialog).queryByText(message) !== null).toBe(over);
+        expect(action.hasAttribute("disabled")).toBe(over);
+        if (over) {
+            fireEvent.click(action);
+            expect(deleteArticles).not.toHaveBeenCalled();
+        }
+    });
+});

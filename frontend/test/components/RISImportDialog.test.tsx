@@ -555,6 +555,7 @@ describe('RISImportDialog after the browser check', () => {
     [['abstract', 'ris_fields'], 'abstract'],
     [['ris_fields'], 'raw RIS fields'],
     [['url_landing'], 'link'],
+    [['field_new_on_server', 'abstract'], 'field_new_on_server, abstract'],
   ])('names %j for a person', async (fields, named) => {
     expect(await refuseFor(fields)).toBe(`Line 1: Study 1 (too long, not imported: ${named})`);
   });
