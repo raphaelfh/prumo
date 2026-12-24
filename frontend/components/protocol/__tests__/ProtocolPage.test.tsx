@@ -613,7 +613,7 @@ describe('ProtocolPage: the outline', () => {
     mount();
     await title();
     const outline = within(screen.getByRole('navigation', {name: 'Protocol outline'}));
-    expect(outline.getByRole('button', {name: /^Research question/}).textContent).toBe('Research question, 5 left');
+    expect(outline.getByRole('button', {name: /^Research question/}).textContent).toBe('Research question, 6 left');
   });
 });
 

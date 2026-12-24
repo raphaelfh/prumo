@@ -17,7 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from app.schemas.project_protocol import EligibilityCriteria, ProtocolMetadata, StudyDesign
 
 ReviewTypeValue = Literal[
-    "interventional", "predictive_model", "diagnostic", "prognostic", "qualitative", "other"
+    "interventional",
+    "predictive_model",
+    "diagnostic",
+    "prognostic",
+    "qualitative",
+    "other",
+    "scoping",
 ]
 _NOT_NULL_COLUMNS = (
     "name",

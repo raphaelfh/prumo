@@ -1325,6 +1325,59 @@ async def test_0056_makes_provenance_server_only(migration_session: AsyncSession
     ).scalar() is False, "authenticated must NOT be able to INSERT a forged provenance either"
 
 
+_0108_PROFILE = "01080000-0000-4000-8000-00000000000a"
+_0108_PROJECT = "01080000-0000-4000-8000-00000000000b"
+_0108_FIXTURE_STATEMENTS = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_0108_PROFILE}', 'scoping-0108@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_0108_PROFILE}', 'scoping-0108@integration-test.prumo.local', 'Scoping 0108')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active, review_type) VALUES "
+    f"('{_0108_PROJECT}', 'Scoping 0108 Project', '{_0108_PROFILE}', true, 'scoping')",
+)
+_0108_CLEANUP_STATEMENTS = (
+    f"DELETE FROM public.projects WHERE id = '{_0108_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_0108_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_0108_PROFILE}'",
+)
+_REVIEW_TYPES = text("SELECT enum_range(NULL::public.review_type)::text[]")
+_0108_PROJECT_TYPE = text(
+    f"SELECT review_type::text FROM public.projects WHERE id = '{_0108_PROJECT}'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0108_review_type_scoping_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """``0108_review_type_scoping`` adds an enum value, which Postgres cannot drop:
+    the downgrade leaves the value and the rows using it, and the re-upgrade passes."""
+    at_head = (await migration_session.execute(_REVIEW_TYPES)).scalar_one()
+    assert at_head[-1] == "scoping"
+    for statement in _0108_FIXTURE_STATEMENTS:
+        await migration_session.execute(text(statement))
+    await migration_session.commit()
+
+    try:
+        _run_alembic("downgrade", "0107_duplicate_rules", database_url=migration_db_url)
+        try:
+            assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+            assert (await migration_session.execute(_0108_PROJECT_TYPE)).scalar_one() == "scoping"
+        finally:
+            await migration_session.rollback()
+            _run_alembic("upgrade", "head", database_url=migration_db_url)
+
+        assert (await migration_session.execute(_REVIEW_TYPES)).scalar_one() == at_head
+        assert at_head.count("scoping") == 1
+    finally:
+        # The scratch database is shared by the whole session.
+        await migration_session.rollback()
+        for statement in _0108_CLEANUP_STATEMENTS:
+            await migration_session.execute(text(statement))
+        await migration_session.commit()
+
+
 @pytest.mark.asyncio
 async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     """Pin the head revision id. If a future migration is added without
@@ -1333,7 +1386,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0106_protocol_drafts"
+    expected_head = "0108_review_type_scoping"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3442,3 +3495,106 @@ async def test_0106_protocol_drafts_roundtrip(
     finally:
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await state() == head
+
+
+# --- 0107: duplicate rules ----------------------------------------------------
+_R107_PROFILE = "01070000-0000-4000-8000-00000000000a"
+_R107_PROJECT = "01070000-0000-4000-8000-000000000001"
+_R107_ARTICLES = tuple(f"01070000-0000-4000-8000-0000000000a{n}" for n in (1, 2, 3))
+_R107_ASSIGNMENT = "01070000-0000-4000-8000-0000000000b1"
+_R107_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R107_PROFILE}', 'dedup-0107@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R107_PROFILE}', 'dedup-0107@integration-test.prumo.local', 'Dedup 0107')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R107_PROJECT}', 'Dedup 0107', '{_R107_PROFILE}', true)",
+    *(
+        "INSERT INTO public.articles (id, project_id, title) VALUES "
+        f"('{article}', '{_R107_PROJECT}', 'Record {article[-2:]}')"
+        for article in _R107_ARTICLES
+    ),
+    "INSERT INTO public.screening_assignments (id, project_id, article_id, phase) VALUES "
+    f"('{_R107_ASSIGNMENT}', '{_R107_PROJECT}', '{_R107_ARTICLES[0]}', 'title_abstract')",
+    "INSERT INTO public.screening_decisions (assignment_id, reviewer_id, decision) VALUES "
+    f"('{_R107_ASSIGNMENT}', '{_R107_PROFILE}', 'include')",
+    "INSERT INTO public.article_duplicate_verdicts "
+    "(project_id, article_id, kept_article_id, verdict, basis, decided_by) VALUES "
+    f"('{_R107_PROJECT}', '{_R107_ARTICLES[1]}', '{_R107_ARTICLES[0]}', 'duplicate', 'title', "
+    f"'{_R107_PROFILE}')",
+)
+_R107_RULE_ROW = text(
+    "INSERT INTO public.article_duplicate_verdicts (project_id, article_id, kept_article_id, "
+    "verdict, basis, decided_by, rule, rule_version, score) "
+    f"VALUES ('{_R107_PROJECT}', '{_R107_ARTICLES[2]}', '{_R107_ARTICLES[0]}', 'duplicate', "
+    "'pmid', CAST(:decided_by AS uuid), CAST(:rule AS text), 1, 1.0)"
+)
+# (assignments, decisions, person verdicts, all verdicts)
+_R107_COUNTS = text(
+    "SELECT "
+    "(SELECT count(*) FROM public.screening_assignments WHERE project_id = :pid), "
+    "(SELECT count(*) FROM public.screening_decisions d "
+    " JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :pid), "
+    "(SELECT count(*) FROM public.article_duplicate_verdicts "
+    " WHERE project_id = :pid AND decided_by IS NOT NULL), "
+    "(SELECT count(*) FROM public.article_duplicate_verdicts WHERE project_id = :pid)"
+)
+_R107_STATE = text(
+    "SELECT "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'article_duplicate_verdicts' "
+    " AND column_name IN ('rule', 'rule_version', 'score')), "
+    "(SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'article_duplicate_verdicts' AND column_name = 'decided_by'), "
+    "(SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
+    " AND c.relname IN ('article_duplicate_pairs', 'article_duplicate_checks') "
+    " AND c.relrowsecurity), "
+    "(SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'deny_all' "
+    " AND tablename IN ('article_duplicate_pairs', 'article_duplicate_checks')), "
+    "(SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' "
+    " AND table_name IN ('article_duplicate_pairs', 'article_duplicate_checks') "
+    " AND grantee IN ('anon', 'authenticated'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0107_duplicate_rules_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head a verdict has one author, a person or a rule, and the two new tables are
+    closed to client roles; the downgrade to 0106 deletes the rule rows only (the
+    assignment, its decision and the person's verdict stay) and restores ``decided_by``."""
+    session = migration_session
+    params = {"pid": _R107_PROJECT}
+    head = (3, "YES", 2, 2, 0)
+
+    async def one(statement: object) -> tuple[object, ...]:
+        row = tuple((await session.execute(statement, params)).one())
+        await session.rollback()
+        return row
+
+    for stmt in _R107_SEED:
+        await session.execute(text(stmt))
+    await session.commit()
+    assert await one(_R107_STATE) == head
+
+    for author in (
+        {"decided_by": _R107_PROFILE, "rule": "pmid"},
+        {"decided_by": None, "rule": None},
+    ):
+        with pytest.raises(IntegrityError, match="ck_article_duplicate_verdicts_one_author"):
+            await session.execute(_R107_RULE_ROW, author)
+        await session.rollback()
+    await session.execute(_R107_RULE_ROW, {"decided_by": None, "rule": "pmid"})
+    await session.commit()
+    assert await one(_R107_COUNTS) == (1, 1, 1, 2)
+
+    try:
+        _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+        assert await one(_R107_STATE) == (0, "NO", 0, 0, 0)
+        assert await one(_R107_COUNTS) == (1, 1, 1, 1)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await one(_R107_STATE) == head
+    assert await one(_R107_COUNTS) == (1, 1, 1, 1)

@@ -19,8 +19,8 @@ from app.services.project_ai_context import (
     protocol_exclusion_reasons,
     protocol_inclusion_criteria,
 )
-from app.services.protocol_facts_service import criterion_id, facts_of, protocol_counts
-from app.services.protocol_fields import SNAPSHOT_COLUMNS
+from app.services.protocol_facts_service import counts_of, criterion_id, facts_of
+from app.services.protocol_fields import SNAPSHOT_COLUMNS, snapshot_of
 
 _SEPSIS = "1-f664f4dceaea7761"  # include, "Adults with sepsis"
 _ANIMALS = "1-fdaa6cc9a2272b35"  # exclude, "Animal studies"
@@ -360,7 +360,7 @@ def test_the_overview_counts_what_screening_lists(picots: Any, eligibility: Any)
         protocol_revision=1, picots_config_ai_review=picots, eligibility_criteria=eligibility
     )
 
-    counts = protocol_counts(project)
+    counts = counts_of(snapshot_of(project), revision=1, history=(), stale=())
 
     assert (counts.inclusion_criteria, counts.exclusion_reasons) == (
         len(protocol_inclusion_criteria(picots, eligibility)),

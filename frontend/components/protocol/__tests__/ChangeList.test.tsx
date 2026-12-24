@@ -34,6 +34,12 @@ describe('ChangeList', () => {
     }
   });
 
+  it('names the condition as the review type does', () => {
+    render(<ChangeList changes={[{key: 'condition_studied', before: '', after: 'Stroke'}]} labels={{condition_studied: 'Target condition'}} />);
+    expect(screen.getByText('Target condition')).toBeInTheDocument();
+    expect(screen.queryByText('Condition')).toBeNull();
+  });
+
   it('says "Kept as it is" for a chosen field that reads the same, empty or not', () => {
     render1({key: 'review_title', before: '', after: ''}, {key: 'review_keywords', before: [], after: []});
     expect(screen.getAllByText('Kept as it is')).toHaveLength(2);

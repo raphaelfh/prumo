@@ -11,7 +11,7 @@ export const protocolFields = {
     reviewQuestionLabel: 'Review question',
     reviewQuestionAsk: 'What do you want to find out?',
     reviewTypeLabel: 'Review type',
-    reviewTypeAsk: 'What kind of review is it?',
+    reviewTypeAsk: 'Choose the review type',
     conditionStudiedLabel: 'Condition',
     conditionStudiedAsk: 'Which condition or topic is it about?',
     reviewRationaleLabel: 'Rationale',
@@ -42,7 +42,7 @@ export const protocolFields = {
     typesAsk: 'Which study designs count?',
     designNotesLabel: 'Notes on study designs',
     designNotesAsk: 'What else defines an accepted design?',
-    reviewContextLabel: 'Context',
+    reviewContextLabel: 'Context and setting',
     reviewContextAsk: 'In which clinical or social context?',
     studyDateRestrictionsLabel: 'Study dates',
     studyDateRestrictionsAsk: 'Is there a limit on when studies were published?',
@@ -125,6 +125,7 @@ export const protocolFields = {
     saveFailed: 'Could not save the protocol',
     loadLatestFailed: 'Could not load the latest text. Your edits are kept.',
     restoreFailed: 'Could not restore this version',
+    confirmFailed: 'Could not confirm the review type. Try again.',
     restoreReloadFailed: 'The protocol changed and could not be reloaded',
 } as const;
 

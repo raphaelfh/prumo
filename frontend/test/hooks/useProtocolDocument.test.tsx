@@ -11,7 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
-vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
 import {toast} from 'sonner';
 
@@ -501,6 +501,18 @@ describe('useProtocolDocument', () => {
     expect(h.result.current.doc.ledger.started).toBe(true);
     expect(h.result.current.doc.form.getValues('protocol_metadata.review_question')).toBe('Does X work?');
     expect(h.result.current.dirty).toBe(true);
+  });
+
+  it.each([
+    ['confirmed', () => {}],
+    ['changed', (h: ReturnType<typeof setup>) => h.fake.externalWrite({review_type: 'diagnostic'})],
+    ['failed', (h: ReturnType<typeof setup>) => h.fake.failSaves('network')],
+  ])('confirmType answers %s', async (expected, before) => {
+    const h = setup({review_type: 'interventional'}, {chosen: false});
+    before(h);
+    await act(async () => {
+      expect(await h.result.current.doc.confirmType()).toBe(expected);
+    });
   });
 
   it('discard drops the edits and the choices', async () => {

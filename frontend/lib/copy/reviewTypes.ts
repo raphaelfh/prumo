@@ -5,5 +5,6 @@ export const reviewTypes = {
     lineDiagnostic: 'How well a test finds a condition that is there now.',
     linePrognostic: 'Which factors go together with how people with a condition do later.',
     lineQualitative: 'What people say about their experiences, views and reasons.',
+    lineScoping: 'A map of what has been studied, before a narrower question.',
     lineOther: 'None of these, or not decided yet.',
 } as const;

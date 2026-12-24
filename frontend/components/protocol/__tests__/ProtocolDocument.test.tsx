@@ -91,7 +91,7 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
-  return {probe, read, edits};
+  return {probe, read, edits, fake};
 }
 
 const TYPE_LINES: Record<ReviewType, string> = {
@@ -100,6 +100,7 @@ const TYPE_LINES: Record<ReviewType, string> = {
   diagnostic: 'How well a test finds a condition that is there now.',
   prognostic: 'Which factors go together with how people with a condition do later.',
   qualitative: 'What people say about their experiences, views and reasons.',
+  scoping: 'A map of what has been studied, before a narrower question.',
   other: 'None of these, or not decided yet.',
 };
 
@@ -201,7 +202,9 @@ describe('ProtocolDocument', () => {
     mount({review_type: 'diagnostic'});
     await userEvent.click(byId('review_type'));
     await userEvent.click(await screen.findByRole('option', {name: 'Interventions'}));
-    expect(byId('review_type')).toHaveAccessibleDescription(TYPE_LINES.interventional);
+    expect(byId('review_type')).toHaveAccessibleDescription(
+      `${TYPE_LINES.interventional} The elements and what is left follow the new type once you save.`,
+    );
     expect(screen.queryByText(TYPE_LINES.diagnostic)).toBeNull();
   });
 
@@ -403,6 +406,7 @@ describe('ProtocolDocument', () => {
       condition_studied: 'C',
       review_rationale: 'R',
       review_keywords: ['a', 'b', 'c'],
+      review_type: 'diagnostic',
     });
     const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('Done');
@@ -411,6 +415,22 @@ describe('ProtocolDocument', () => {
     expect(within(rail).getByRole('button', {name: /Methods/})).toHaveTextContent('3 left');
     fireEvent.change(screen.getByLabelText('Title'), {target: {value: ''}});
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('1 left');
+  });
+
+  it('the outline counts registration apart: to register, then Done', () => {
+    mount();
+    const registration = () =>
+      within(screen.getByRole('navigation', {name: 'Protocol outline'})).getByRole('button', {name: /^Registration/});
+    expect(registration().textContent).toBe('Registration, 7 to register');
+    fireEvent.change(screen.getByLabelText('Contact name'), {target: {value: 'Ana Souza'}});
+    expect(registration().textContent).toBe('Registration, 6 to register');
+  });
+
+  it('a registration with nothing open says Done', () => {
+    const keys = protocolReadWith({}).needs.filter((need) => need.section === 'registration').map((need) => need.key as ProtocolFieldKey);
+    mount(Object.fromEntries(keys.map((key) => [key, sampleValue(key)])));
+    const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
+    expect(within(rail).getByRole('button', {name: /^Registration/}).textContent).toBe('Registration, Done');
   });
 
   it('an outline item scrolls to its heading and focuses it', async () => {

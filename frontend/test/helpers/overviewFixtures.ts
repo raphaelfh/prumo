@@ -16,7 +16,7 @@ export function overviewFixture(over: Partial<ProjectOverviewRead> = {}): Projec
     can_manage: true,
     can_review: true,
     can_arbitrate: true,
-    protocol: {inclusion_criteria: 2, exclusion_reasons: 2, needed_missing: 3, needed_total: 21},
+    protocol: {inclusion_criteria: 2, exclusion_reasons: 2, needed_missing: 3, needed_total: 16, to_register: 7},
     references: {total: 40, removed_duplicates: 4},
     screening: {
       configured: true,

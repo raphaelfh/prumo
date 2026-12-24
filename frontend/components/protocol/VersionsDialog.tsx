@@ -19,6 +19,7 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {versionEntries} from '@/lib/protocol/versionGroups';
 import {cn} from '@/lib/utils';
 import type {ProtocolVersionDetail} from '@/services/protocolService';
+import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** Fields named in a row before "and n more". */
 const FIELDS_SHOWN = 3;
@@ -179,11 +180,21 @@ const Retry = ({onRetry, children}: {onRetry: () => void; children: string}) => 
 
 const isNotFound = (error: Error | null): boolean => error instanceof ApiError && error.status === 404;
 
+/** A confirmed type leaves the text as it was, and is its version's only changed field. */
+function noTextOf(detail: ProtocolVersionDetail): string {
+  const changed = detail.version.changed_fields;
+  if (changed.length !== 1 || changed[0] !== 'review_type') return t('protocol', 'versionNoText');
+  const type = String(readValue(detail.document, 'review_type') ?? '');
+  return fillCopy(t('protocolFrames', 'versionTypeConfirmed'), {type: REVIEW_TYPES[type as ReviewType]?.label ?? type});
+}
+
 /** What the chosen version changed; for the first one, the protocol as it was stored. */
 function Changes({detail, labels}: {detail: ProtocolVersionDetail; labels: Record<string, string>}) {
   if (detail.version.number === 1) return <p className="text-[13px] text-muted-foreground">{t('protocol', 'versionFirst')}</p>;
   const changes = detail.changes.filter((change) => isFieldKey(change.key)) as FieldChange[];
-  if (changes.length === 0) return <p className="text-[13px] text-muted-foreground">{t('protocol', 'versionNoText')}</p>;
+  if (changes.length === 0) {
+    return <p className="text-[13px] text-muted-foreground">{noTextOf(detail)}</p>;
+  }
   return <ChangeList changes={changes} labels={labels} label={t('protocol', 'versionChangesLabel')} />;
 }
 

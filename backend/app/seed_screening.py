@@ -4,7 +4,8 @@ Local only: it refuses any database that is not on this machine, and it is
 never called from ``app.seed``, which runs on every production boot
 (the ``backend/Dockerfile`` ``CMD``). It creates no auth users: it seats
 existing local profiles. It grows per slice: S2 duplicate pairs (#15/#16 an
-open exact PMID pair, #17/#18 a merged DOI pair with #18 removed); S3 full-text
+open exact PMID pair that a new check would remove, #17/#18 a merged DOI pair with
+#18 removed); S3 full-text
 records, one with a PDF uploaded to the local ``articles`` bucket.
 
 The project is rebuilt, not duplicated: a second run deletes the first.
@@ -20,7 +21,7 @@ from typing import Any
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,12 +31,17 @@ from app.core.deps import AsyncSessionLocal, get_supabase_client
 from app.core.error_handler import NotFoundError
 from app.core.factories import create_storage_adapter
 from app.models.article import Article, ArticleFile
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.project import Project, ProjectMember
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.models.user import Profile
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.services.duplicate_rules import RULE_VERSION
 from app.services.project_delete_service import delete_project_row
 from app.services.screening_config_service import ScreeningConfigService
 
@@ -200,15 +206,34 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
     ]
     db.add_all(duplicates)
     await db.flush()
-    db.add(
-        ArticleDuplicateVerdict(
-            project_id=PROJECT_ID,
-            article_id=duplicates[3].id,
-            kept_article_id=duplicates[2].id,
-            verdict="duplicate",
-            basis="doi",
-            decided_by=manager_id,
-        )
+    db.add_all(
+        [
+            ArticleDuplicateVerdict(
+                project_id=PROJECT_ID,
+                article_id=duplicates[3].id,
+                kept_article_id=duplicates[2].id,
+                verdict="duplicate",
+                basis="doi",
+                decided_by=manager_id,
+            ),
+            ArticleDuplicatePair(
+                project_id=PROJECT_ID,
+                article_id=duplicates[1].id,
+                kept_article_id=duplicates[0].id,
+                certain=True,
+                label="pmid",
+                score=0.75,
+            ),
+            # Already checked: opening Screening must not send the open pair to the rules.
+            ArticleDuplicateCheck(
+                project_id=PROJECT_ID,
+                status="done",
+                requested_at=func.clock_timestamp(),
+                started_at=func.clock_timestamp(),
+                finished_at=func.clock_timestamp(),
+                rule_version=RULE_VERSION,
+            ),
+        ]
     )
     await db.flush()
     screening = ScreeningRepository(db)
