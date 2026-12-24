@@ -1383,6 +1383,26 @@ export interface paths {
         patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Protocol Criteria
+         * @description Write the first general criteria; refused once the protocol has any.
+         */
+        post: operations["set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/draft": {
         parameters: {
             query?: never;
@@ -8610,6 +8630,16 @@ export interface components {
             key: string;
         };
         /**
+         * ProtocolCriteriaWrite
+         * @description The first general criteria of a protocol, bounded as the protocol page bounds them.
+         */
+        ProtocolCriteriaWrite: {
+            /** Exclude */
+            exclude?: string[];
+            /** Include */
+            include?: string[];
+        };
+        /**
          * ProtocolCriterion
          * @description One criterion. The id survives a move, a change of case and a change of spacing.
          */
@@ -15401,6 +15431,53 @@ export interface operations {
                 };
             };
             /** @description Unknown or invalid field, a repeated or unknown keep, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolCriteriaWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolFacts_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No criterion, too many or too long, an unknown key, or a NUL character */
             422: {
                 headers: {
                     [name: string]: unknown;

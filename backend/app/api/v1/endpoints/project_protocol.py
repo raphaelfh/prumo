@@ -1,6 +1,6 @@
-"""The protocol page, read and saved, and its facts: auth and envelope only, the rest in services.
+"""The protocol page and its facts: auth and envelope only, the rest in services.
 
-Members of any role read it; a manager saves it. Both guards answer 403 for an
+Members of any role read it; a manager writes it. Both guards answer 403 for an
 outsider AND for a project that does not exist, so the routes are no existence oracle.
 """
 
@@ -25,8 +25,8 @@ from app.schemas.protocol import (
     ProtocolVersionDetail,
     ProtocolVersionPage,
 )
-from app.schemas.protocol_facts import ProtocolFacts
-from app.services.protocol_facts_service import protocol_facts
+from app.schemas.protocol_facts import ProtocolCriteriaWrite, ProtocolFacts
+from app.services.protocol_facts_service import protocol_facts, set_criteria
 from app.services.protocol_page_service import read_protocol, restore_version, save_protocol
 from app.services.protocol_version_service import list_versions, version_detail
 from app.utils.rate_limiter import limiter
@@ -122,6 +122,35 @@ async def read_protocol_facts(
 ) -> ApiResponse[ProtocolFacts]:
     """What the protocol says, live or at one saved version."""
     facts = await protocol_facts(db, project_id, at=version)
+    return ApiResponse.success(facts, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/protocol/criteria",
+    response_model=ApiResponse[ProtocolFacts],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a manager of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA)"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "No criterion, too many or too long, an unknown key, or a NUL character"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def set_protocol_criteria(
+    project_id: UUID,
+    body: ProtocolCriteriaWrite,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolFacts]:
+    """Write the first general criteria; refused once the protocol has any."""
+    facts = await set_criteria(db, project_id, body, user_id=manager)
+    await db.commit()
     return ApiResponse.success(facts, trace_id=getattr(request.state, "trace_id", None))
 
 

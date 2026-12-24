@@ -1,4 +1,7 @@
-"""The protocol as facts: what the rest of prumo reads instead of the stored columns."""
+"""The protocol as facts: what the rest of prumo reads instead of the stored columns.
+
+``set_criteria`` is the one write: the first general criteria, for another module.
+"""
 
 from __future__ import annotations
 
@@ -8,11 +11,15 @@ from hashlib import sha256
 from typing import Any, Literal, get_args
 from uuid import UUID
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
+from app.schemas.common import ApiErrorCode
 from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol_facts import (
+    ProtocolCriteriaWrite,
     ProtocolCriterion,
     ProtocolElement,
     ProtocolFacts,
@@ -20,10 +27,15 @@ from app.schemas.protocol_facts import (
     ProtocolSearchDates,
 )
 from app.services.project_ai_context import labels_for
-from app.services.protocol_fields import document_of
+from app.services.project_protocol import write_project_columns
+from app.services.protocol_fields import canonical_value, document_of, merged_columns
 from app.services.protocol_history import was_chosen
 from app.services.protocol_page_service import live_state
-from app.services.protocol_version_service import owned_protocol_version
+from app.services.protocol_version_service import (
+    VersionActor,
+    owned_protocol_version,
+    versioned_write,
+)
 
 #: Other modules store criterion ids: any change to the normalisation or to the
 #: hash of an id or of ``criteria_hash`` needs a new number here.
@@ -153,3 +165,44 @@ async def protocol_facts(
         # What was chosen later was not chosen then.
         history=[version for version in history if version.number <= at],
     )
+
+
+def _has_criteria() -> AppError:
+    return AppError(
+        code=ApiErrorCode.PROTOCOL_HAS_CRITERIA,
+        message="The protocol already has criteria.",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+async def set_criteria(
+    db: AsyncSession, project_id: UUID, criteria: ProtocolCriteriaWrite, *, user_id: UUID
+) -> ProtocolFacts:
+    """Write the first general criteria, as one version; refused once the protocol has any.
+
+    No role is checked here: the caller has passed the manager gate, and commits.
+    """
+
+    async def write() -> None:
+        # Read and refuse here, under the project row lock: before it, two calls would both pass.
+        state = await live_state(db, project_id)
+        current = facts_of(
+            state.snapshot,
+            version=None,
+            revision=state.project.protocol_revision,
+            history=state.history,
+        )
+        if current.has_criteria:
+            raise _has_criteria()
+        sent = {
+            "eligibility_criteria.inclusion": criteria.include,
+            "eligibility_criteria.exclusion": criteria.exclude,
+        }
+        cleaned = {key: canonical_value(key, items) for key, items in sent.items()}
+        edits = {key: items for key, items in cleaned.items() if items}
+        await write_project_columns(
+            db, state.project, columns=merged_columns(state.snapshot, edits)
+        )
+
+    await versioned_write(db, project_id, actor=VersionActor(user_id=user_id), write=write)
+    return await protocol_facts(db, project_id)

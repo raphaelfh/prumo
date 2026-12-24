@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 
 from app.api.v1.endpoints import project_protocol as pp
+from app.core.error_handler import AppError
 from app.schemas.protocol import (
     ProtocolClash,
     ProtocolDocument,
@@ -26,6 +27,7 @@ from app.schemas.protocol import (
     ProtocolVersionPage,
     ProtocolVersionRead,
 )
+from app.schemas.protocol_facts import ProtocolCriteriaWrite
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
 
@@ -36,6 +38,7 @@ _list_handler = pp.list_protocol_versions.__wrapped__
 _detail_handler = pp.read_protocol_version.__wrapped__
 _restore_handler = pp.restore_protocol_version.__wrapped__
 _facts_handler = pp.read_protocol_facts.__wrapped__
+_criteria_handler = pp.set_protocol_criteria.__wrapped__
 
 _FACTS = facts_of({}, version=None, revision=1, history=[])
 
@@ -88,6 +91,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         detail=AsyncMock(return_value=_DETAIL),
         restore=AsyncMock(return_value=_page(True)),
         facts=AsyncMock(return_value=_FACTS),
+        set_criteria=AsyncMock(return_value=_FACTS),
         db=SimpleNamespace(commit=AsyncMock()),
     )
     monkeypatch.setattr(pp, "list_versions", ns.versions)
@@ -97,6 +101,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "read_protocol", ns.read)
     monkeypatch.setattr(pp, "save_protocol", ns.save)
     monkeypatch.setattr(pp, "protocol_facts", ns.facts)
+    monkeypatch.setattr(pp, "set_criteria", ns.set_criteria)
     return ns
 
 
@@ -248,4 +253,37 @@ async def test_the_facts_pass_the_version_and_do_not_commit(
     collaborators.facts.assert_awaited_once_with(collaborators.db, project_id, at=version)
     assert response.data == _FACTS
     assert response.trace_id == "t8"
+    collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_criteria_pass_the_caller_and_commit_once(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id, user = uuid4(), uuid4()
+    body = ProtocolCriteriaWrite(include=["Adults"])
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t9"))
+
+    response = await _criteria_handler(project_id, body, request, collaborators.db, user)
+
+    collaborators.set_criteria.assert_awaited_once_with(
+        collaborators.db, project_id, body, user_id=user
+    )
+    collaborators.db.commit.assert_awaited_once()
+    assert response.data == _FACTS
+    assert response.trace_id == "t9"
+
+
+@pytest.mark.asyncio
+async def test_refused_criteria_are_not_committed(collaborators: SimpleNamespace) -> None:
+    refusal = AppError(code="PROTOCOL_HAS_CRITERIA", message="x", status_code=409)
+    collaborators.set_criteria.side_effect = refusal
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t10"))
+
+    with pytest.raises(AppError) as raised:
+        await _criteria_handler(
+            uuid4(), ProtocolCriteriaWrite(include=["A"]), request, collaborators.db, uuid4()
+        )
+
+    assert raised.value is refusal
     collaborators.db.commit.assert_not_awaited()

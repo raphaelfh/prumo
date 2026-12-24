@@ -14322,6 +14322,34 @@
         "title": "ProtocolClash",
         "type": "object"
       },
+      "ProtocolCriteriaWrite": {
+        "additionalProperties": false,
+        "description": "The first general criteria of a protocol, bounded as the protocol page bounds them.",
+        "properties": {
+          "exclude": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Include",
+            "type": "array"
+          }
+        },
+        "title": "ProtocolCriteriaWrite",
+        "type": "object"
+      },
       "ProtocolCriterion": {
         "description": "One criterion. The id survives a move, a change of case and a change of spacing.",
         "properties": {
@@ -27075,6 +27103,64 @@
           }
         ],
         "summary": "Save Project Protocol",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/criteria": {
+      "post": {
+        "description": "Write the first general criteria; refused once the protocol has any.",
+        "operationId": "set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolCriteriaWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolFacts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "description": "Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA)"
+          },
+          "422": {
+            "description": "No criterion, too many or too long, an unknown key, or a NUL character"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Set Protocol Criteria",
         "tags": [
           "projects"
         ]

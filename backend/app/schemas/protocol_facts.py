@@ -2,13 +2,18 @@
 
 Each description names the field that feeds the fact, by its path in ``ProtocolDocument``.
 A text nobody wrote is null, a list nobody filled is empty.
+
+``ProtocolCriteriaWrite`` is the one write another module has: the first general criteria.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any
 
-from app.schemas.project_protocol import PicotsSlotKey
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.project_protocol import CriteriaList, PicotsSlotKey
+from app.utils.nul import refuse_nul
 
 
 class _Fact(BaseModel):
@@ -98,3 +103,23 @@ class ProtocolFacts(_Fact):
     has_criteria: bool = Field(
         description="Whether any element or the general criteria hold a criterion."
     )
+
+
+class ProtocolCriteriaWrite(BaseModel):
+    """The first general criteria of a protocol, bounded as the protocol page bounds them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include: CriteriaList = Field(default_factory=list)
+    exclude: CriteriaList = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_nul(cls, data: Any) -> Any:
+        return refuse_nul(data)
+
+    @model_validator(mode="after")
+    def _at_least_one(self) -> ProtocolCriteriaWrite:
+        if not any(item.strip() for item in (*self.include, *self.exclude)):
+            raise ValueError("Send at least one criterion.")
+        return self

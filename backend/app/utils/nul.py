@@ -1,4 +1,4 @@
-"""Where a NUL character sits in a value, for the writers that refuse it."""
+"""Where a NUL character sits in a value, and the refusal of the writers that take none."""
 
 from __future__ import annotations
 
@@ -26,3 +26,12 @@ def nul_path(value: Any, path: tuple[str | int, ...] = ()) -> tuple[str | int, .
             if found is not None:
                 return found
     return None
+
+
+def refuse_nul(data: Any) -> Any:
+    """``data``, or a ``ValueError`` that names where its first U+0000 sits."""
+    found = nul_path(data)
+    if found is not None:
+        where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
+        raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
+    return data
