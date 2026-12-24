@@ -2,7 +2,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import type {ReactNode} from 'react';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, useNavigate} from 'react-router';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -13,6 +13,7 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
   createProject: vi.fn(),
 }));
 
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {confirmLeave} from '@/hooks/useLeaveGuard';
 import {useCreateProject} from '@/hooks/useCreateProject';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
@@ -28,14 +29,18 @@ function mount() {
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const wrapper = ({children}: {children: ReactNode}) => (
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/']}>{children}</MemoryRouter>
+      <MemoryRouter initialEntries={['/']}>
+        {children}
+        <LeaveGuardDialog />
+      </MemoryRouter>
     </QueryClientProvider>
   );
   const onCreated = vi.fn();
   const {result, unmount} = renderHook(
     () => {
       const location = useLocation();
-      return {...useCreateProject(onCreated), address: `${location.pathname}${location.search}`};
+      const navigate = useNavigate();
+      return {...useCreateProject(onCreated), navigate, address: `${location.pathname}${location.search}`};
     },
     {wrapper},
   );
@@ -113,6 +118,31 @@ describe('creating a project', () => {
     expect(startTextOf(NEW_PROJECT)).toBe('');
     expect(takeArrival('new-1', 'draft')).toBe(false);
     expect(takeArrival('new-1', 'hand')).toBe(false);
+  });
+
+  it('left before the answer: the project is made and keeps the text, and it answers "created" without going there', async () => {
+    keepStartText(NEW_PROJECT, IDEA);
+    const answer = held<typeof CREATED>();
+    vi.mocked(createProject).mockReturnValue(answer.promise);
+    const {result, invalidate, onCreated} = mount();
+    let creation: Promise<string> | undefined;
+    await act(async () => {
+      creation = result.current.create({how: 'draft'});
+    });
+    await act(async () => result.current.navigate('/settings'));
+    let outcome: string | undefined;
+    await act(async () => {
+      answer.release(CREATED);
+      outcome = await creation;
+    });
+
+    expect(outcome).toBe('created');
+    expect(result.current.address).toBe('/settings');
+    expect(takeArrival('new-1', 'draft')).toBe(false);
+    expect(startTextOf('new-1')).toBe(IDEA);
+    expect(toast.success).toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({queryKey: projectsListKey('u1')});
+    expect(onCreated).toHaveBeenCalled();
   });
 
   it('a second call before the landing creates nothing', async () => {

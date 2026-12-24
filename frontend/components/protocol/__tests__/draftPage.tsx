@@ -1,7 +1,7 @@
 /** The protocol body and its notices over the real hooks, the fake protocol server and the fake draft routes. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {StrictMode, useState} from 'react';
+import {StrictMode, useState, type ReactNode} from 'react';
 import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -48,6 +48,7 @@ export function mountDraft({
   prepare,
   strict = false,
   cachedState = false,
+  beside,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
@@ -57,6 +58,8 @@ export function mountDraft({
   strict?: boolean;
   /** The draft's state is already in the cache: the box mounts with it read. */
   cachedState?: boolean;
+  /** What the shell shows beside the page. */
+  beside?: ReactNode;
 } = {}) {
   const page = createProtocolServer(values);
   server.use(...page.handlers);
@@ -69,6 +72,7 @@ export function mountDraft({
   const tree = (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
+        {beside}
         <Body initial={initial} />
         <LeaveGuardDialog />
       </MemoryRouter>

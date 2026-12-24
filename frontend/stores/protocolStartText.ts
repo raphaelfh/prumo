@@ -105,6 +105,8 @@ interface StartTextState {
   sent: Record<string, SentText[]>;
   /** A project is being made. One at a time, whichever entry asked: they share the typed text. */
   creating: boolean;
+  /** The person has gone elsewhere since the press that claimed it. */
+  left: boolean;
   /** What the page of one project does when it next opens. */
   arrival: {projectId: string; how: Arrival} | null;
   set: (projectId: string, text: string) => void;
@@ -129,6 +131,7 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     sent: {},
     arrival: null,
     creating: false,
+    left: false,
     set: (projectId, text) => {
       forget(projectId);
       if (text.trim() === '') drop(projectId);
@@ -155,7 +158,7 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null, creating: false});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null, creating: false, left: false});
 };
 
 /**
@@ -164,13 +167,16 @@ export const clearAllStartText = (): void => {
  */
 export function claimCreation(): (() => void) | null {
   if (useStartTextStore.getState().creating) return null;
-  useStartTextStore.setState({creating: true});
+  useStartTextStore.setState({creating: true, left: false});
   const claimed = account;
   return () => {
     if (account === claimed) useStartTextStore.setState({creating: false});
   };
 }
 export const useCreating = (): boolean => useStartTextStore((state) => state.creating);
+/** The address changed, or Back or Forward was pressed: the press under way no longer takes anybody anywhere. */
+export const leaveCreation = (): void => useStartTextStore.setState({left: true});
+export const creationLeft = (): boolean => useStartTextStore.getState().left;
 
 /** Noted once, by whoever opens the page; one note at a time. A draft needs a text to send. */
 export function setArrival(projectId: string, how: Arrival): void {

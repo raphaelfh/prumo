@@ -41,6 +41,8 @@ export function AddProjectDialog({open, onOpenChange, onCreate, isCreating = fal
   const create = async (request: NewProject): Promise<Creation> => {
     const creation = await onCreate(request);
     pageTakesFocus.current = creation === 'protocolOpened';
+    // Closed meanwhile: the opener lets go, so that the page can put the focus on what it says.
+    if (pageTakesFocus.current && document.activeElement === opener.current) opener.current?.blur();
     return creation;
   };
 

@@ -19,7 +19,7 @@ import {
 import {confirmLeave, forgetExit} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {forgetArrival, useAnyStartText} from '@/stores/protocolStartText';
+import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';
 import {t} from '@/lib/copy';
 
 /** What the waiting exit would lose, in words; null when it would lose nothing. */
@@ -44,6 +44,9 @@ export const LeaveGuardDialog: React.FC = () => {
 
   // The page the question was asked on is gone (start-box text has no page of its own to say so).
   useEffect(() => forgetExit, [pathname, activeSection]);
+  // A project still being created stops being where the person is headed. Another writing of the
+  // same section is not leaving it.
+  useEffect(() => leaveCreation(), [pathname, activeSection]);
 
   // What the Protocol page was asked to do on arrival lasts while its project's protocol is on screen.
   useEffect(() => {
@@ -52,7 +55,10 @@ export const LeaveGuardDialog: React.FC = () => {
   }, [location, projectId, activeSection]);
   // Back while a page's code still loads puts the same address back: nothing above sees it.
   useEffect(() => {
-    const forget = () => forgetArrival();
+    const forget = () => {
+      forgetArrival();
+      leaveCreation();
+    };
     window.addEventListener('popstate', forget);
     return () => window.removeEventListener('popstate', forget);
   }, []);

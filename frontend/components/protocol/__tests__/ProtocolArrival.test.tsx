@@ -1,5 +1,6 @@
 /** Opening the page with something noted: draft the held text by itself, or open it to be filled in by hand. */
-import {act, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -8,6 +9,17 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/hooks/useProjectsList', () => ({
+  useProjectsList: () => ({projects: [], loading: false, isError: false, retry: vi.fn(), switchProject: vi.fn()}),
+}));
+vi.mock('@/services/projectsService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/projectsService')>()),
+  createProject: vi.fn(),
+}));
+
+import {SidebarHeader} from '@/components/layout/SidebarHeader';
+import {layout} from '@/lib/copy/layout';
+import {createProject} from '@/services/projectsService';
 
 import {clearAllStartText, keepStartText, setArrival, startTextOf, takeArrival, useDismissedDrafts} from '@/stores/protocolStartText';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -214,4 +226,29 @@ describe('arriving to fill it in by hand', () => {
     mountDraft();
     expect(await box()).toHaveValue('');
   });
+});
+
+it('created from the sidebar, the dialog closed with Escape, then refused: the reason takes the focus', async () => {
+  let finish = (_result: Awaited<ReturnType<typeof createProject>>): void => undefined;
+  vi.mocked(createProject).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  const user = userEvent.setup();
+  const {fake} = mountDraft({path: '/projects/p1?tab=overview', state: LIMITED, beside: <SidebarHeader />});
+  fake.post = {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'};
+  await box();
+  // The new project's page is not on screen until the landing.
+  const toggleBody = screen.getByRole('button', {name: 'toggle body'});
+  fireEvent.click(toggleBody);
+  const switcher = screen.getAllByRole('button').find((button) => button.getAttribute('aria-keyshortcuts') === 'G S')!;
+  await user.click(switcher);
+  await user.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+  await user.type(await screen.findByRole('textbox', {name: 'Your question or idea'}), TEXT);
+  await user.click(draftButton());
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(switcher).toHaveFocus());
+
+  await act(async () => finish({ok: true, data: {projectId: 'p1'}}));
+  fireEvent.click(toggleBody);
+
+  await waitFor(() => expect(fake.posts).toHaveLength(1));
+  await waitFor(() => expect(screen.getByText(/^You have used today's AI drafts\./)).toHaveFocus());
 });
