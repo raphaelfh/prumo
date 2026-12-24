@@ -186,7 +186,8 @@ async def test_a_resent_first_batch_makes_one_search(
             search=_search(),
         )
 
-        assert again == first
+        # Under a new import id the search was there before it.
+        assert again == first.model_copy(update={"search_existed": not same_import})
         assert await count_rows(session_factory, SearchRun, pid) == 1
 
 

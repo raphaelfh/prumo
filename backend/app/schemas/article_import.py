@@ -177,3 +177,7 @@ class RisImportResult(BaseModel):
     search: SearchRunRef | None = Field(
         default=None, description="The search the import belongs to; not always the one it named."
     )
+    search_existed: bool = Field(
+        default=False,
+        description="True when ``search`` was there before this import; false when this import made it, or there is none.",
+    )

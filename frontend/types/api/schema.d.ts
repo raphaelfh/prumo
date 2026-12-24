@@ -10339,6 +10339,12 @@ export interface components {
             failed: components["schemas"]["RisImportFailure"][];
             /** @description The search the import belongs to; not always the one it named. */
             search?: components["schemas"]["SearchRunRef"] | null;
+            /**
+             * Search Existed
+             * @description True when ``search`` was there before this import; false when this import made it, or there is none.
+             * @default false
+             */
+            search_existed: boolean;
             /** Skipped */
             skipped: number;
             /**

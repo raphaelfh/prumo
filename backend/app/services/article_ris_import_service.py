@@ -73,6 +73,9 @@ from app.services.search.runs import owned_search_run, search_for_file
 logger = get_logger(__name__)
 
 _SOURCE = "ris"
+#: In ``failure_summary``: the ``import_id`` that made the run's search, while that import is
+#: the one going on in the run.
+_MADE_BY = "search_made_by"
 _NOT_DUMPED = {"title", "pmid", "doi", "url_landing", "url_pdf", "ris_fields"}
 
 
@@ -190,11 +193,11 @@ def _fill_file_columns(run: ArticleSyncRun) -> None:
 
 
 def _result(
-    sync_run_id: UUID, events: dict[int, ArticleSyncEvent], search: SearchRun | None
+    run: ArticleSyncRun, events: dict[int, ArticleSyncEvent], search: SearchRun | None
 ) -> RisImportResult:
     statuses = [event.status for event in events.values()]
     return RisImportResult(
-        sync_run_id=sync_run_id,
+        sync_run_id=run.id,
         created=statuses.count("inserted"),
         skipped=statuses.count("skipped") + statuses.count("duplicate_in_request"),
         failed=[
@@ -212,6 +215,7 @@ def _result(
         search=None
         if search is None
         else SearchRunRef.model_validate(search, from_attributes=True),
+        search_existed=search is not None and _MADE_BY not in (run.failure_summary or {}),
     )
 
 
@@ -233,7 +237,7 @@ class ArticleRisImportService:
         if last >= run.total_received:
             raise ValidationError("The batch goes past the end of the file", field="first_index")
 
-        search = await self._search_of(run, requester_id, body)
+        search, summary = await self._search_of(run, requester_id, body)
         source, label = _SOURCE, ""
         if search is not None:
             source, label = search.source, search.source_label or ""
@@ -280,8 +284,9 @@ class ArticleRisImportService:
                 "failed": counts.get("failed", 0),
             },
             "completed" if sum(counts.values()) >= run.total_received else "running",
+            failure_summary=summary,
         )
-        result = _result(run.id, events, search)
+        result = _result(run, events, search)
         await self.db.commit()
         return result
 
@@ -330,19 +335,29 @@ class ArticleRisImportService:
 
     async def _search_of(
         self, run: ArticleSyncRun, requester_id: UUID, body: RisImportRequest
-    ) -> SearchRun | None:
-        """The run's search. Only the batch that names the file can give it one."""
+    ) -> tuple[SearchRun | None, dict[str, object] | None]:
+        """The run's search. Only the batch that names the file can give it one.
+
+        With it, from that batch, the run's summary to store: it notes whether its import
+        made the search, for the answer to it and to the later batches.
+        """
         if body.file is not None:
-            return await search_for_file(
+            search, made = await search_for_file(
                 self.db,
                 project_id=run.project_id,
                 user_id=requester_id,
                 run=run,
                 requested=body.search,
             )
+            summary = dict(run.failure_summary or {})
+            if made:
+                summary[_MADE_BY] = str(body.file.import_id)
+            elif summary.get(_MADE_BY) != str(body.file.import_id):
+                summary.pop(_MADE_BY, None)
+            return search, summary
         if run.search_run_id is None:
-            return None
-        return await owned_search_run(self.db, run.project_id, run.search_run_id)
+            return None, None
+        return await owned_search_run(self.db, run.project_id, run.search_run_id), None
 
     async def _write(self, batch: _Batch) -> list[RowOutcome]:
         """One outcome per row to write; the new articles are flushed, not committed."""

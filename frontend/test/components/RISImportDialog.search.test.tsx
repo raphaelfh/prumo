@@ -73,18 +73,28 @@ function holdSeen(held: Seen, next: Seen) {
 }
 
 /** Answers every batch with this search, except the first ones, which fail with these statuses. */
-function serveImport(search: SearchRef | null = null, ...failures: number[]) {
+function answerImport(search: SearchRef | null, existed: boolean, failures: number[]) {
   const bodies: Body[] = [];
   server.use(
     http.post(URL, async ({request}) => {
       bodies.push((await request.json()) as Body);
       const failure = failures[bodies.length - 1];
       if (failure) return serverError(failure);
-      return HttpResponse.json({ok: true, data: {sync_run_id: 'r1', created: 1, skipped: 0, failed: [], search}});
+      return HttpResponse.json({
+        ok: true,
+        data: {sync_run_id: 'r1', created: 1, skipped: 0, failed: [], search, search_existed: existed},
+      });
     }),
   );
   return bodies;
 }
+
+/** The import joins this search, or without one there is none. */
+const serveImport = (search: SearchRef | null = null, ...failures: number[]) =>
+  answerImport(search, search !== null, failures);
+
+/** The import makes this search. */
+const serveNewSearch = (search: SearchRef, ...failures: number[]) => answerImport(search, false, failures);
 
 function setup() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -277,7 +287,7 @@ describe('RISImportDialog and a file the project has', () => {
     expect(screen.getByText(JOINED_TEXT)).toBeInTheDocument();
   });
 
-  it('does not say it when the answer has the source and the date that were sent', async () => {
+  it('says nothing when the search joined is what was sent and no text was written', async () => {
     serveImport(IN_EMBASE);
     setup();
     await pick(EMBASE_FILE);
@@ -286,6 +296,32 @@ describe('RISImportDialog and a file the project has', () => {
     await runImport();
 
     expect(screen.queryByText(/already belongs to a search/)).toBeNull();
+    expect(screen.queryByText(new RegExp(TEXT_NOT_SAVED))).toBeNull();
+  });
+
+  it('says that a written text was not saved, though the source and the date match', async () => {
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    setDate(IN_EMBASE.searched_on);
+    await userEvent.type(screen.getByLabelText('Search text (optional)'), 'pain');
+
+    await runImport();
+
+    expect(screen.getByText(`${JOINED_TEXT} ${TEXT_NOT_SAVED}`)).toBeInTheDocument();
+  });
+
+  it.each(['', 'pain'])('says nothing of a search this import made (text "%s")', async (text) => {
+    serveNewSearch(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    setDate(IN_EMBASE.searched_on);
+    if (text) await userEvent.type(screen.getByLabelText('Search text (optional)'), text);
+
+    await runImport();
+
+    expect(screen.queryByText(/already belongs to a search/)).toBeNull();
+    expect(screen.queryByText(new RegExp(TEXT_NOT_SAVED))).toBeNull();
   });
 
   it.each([500, 404])('a failed check never blocks the import (%i)', async (status) => {
@@ -351,6 +387,22 @@ describe('RISImportDialog and a file the project has', () => {
 });
 
 describe('RISImportDialog going on with a search', () => {
+  it.each([
+    ['made', serveNewSearch, 0],
+    ['joined', serveImport, 1],
+  ])('after Continue, a search that was %s is told as such', async (_, serve, told) => {
+    serve(IN_EMBASE, 500);
+    setup();
+    await pick(EMBASE_FILE);
+    setDate(IN_EMBASE.searched_on);
+    await userEvent.type(screen.getByLabelText('Search text (optional)'), 'pain');
+    await userEvent.click(importButton());
+    await userEvent.click(await screen.findByRole('button', {name: 'Continue'}));
+    await screen.findByText('1 imported');
+
+    expect(screen.queryAllByText(`${JOINED_TEXT} ${TEXT_NOT_SAVED}`)).toHaveLength(told);
+  });
+
   it('Continue sends the search of the first press, also after the dialog was closed', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const bodies = serveImport(null, 500);

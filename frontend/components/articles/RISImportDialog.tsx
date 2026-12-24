@@ -97,7 +97,7 @@ const fill = (template: string, values: Record<string, string | number>) =>
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-/** Whether the import ended up in a search of the source and the date it named. */
+/** Whether the search kept has the source and the date that were sent. */
 const isSameSearch = (sent: ImportSearch | null, joined: NonNullable<RisImportProgress['search']>) =>
     sent?.source === joined.source &&
     (sent.source_label ?? null) === joined.source_label &&
@@ -273,7 +273,10 @@ export function RISImportDialog({
     const refused = summary?.refused ?? [];
     const joined = summary?.search;
     const sentSearch = started?.draft ? toImportSearch(started.draft) : null;
-    const joinedAnother = joined && started?.draft && !isSameSearch(sentSearch, joined);
+    // Said of a search that was there already, when it did not take all that was sent.
+    const toldJoined =
+        summary?.searchExisted && joined && started?.draft &&
+        (!isSameSearch(sentSearch, joined) || sentSearch?.query_text);
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
             line: f.line,
@@ -395,7 +398,7 @@ export function RISImportDialog({
                         <div className="space-y-2 text-[13px] text-foreground">
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
                             {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
-                            {joinedAnother && (
+                            {toldJoined && (
                                 <p>
                                     {fill(t('search', 'fileJoined'), {
                                         source: searchSourceLabel(joined.source, joined.source_label),

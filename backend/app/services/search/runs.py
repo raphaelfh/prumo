@@ -6,9 +6,10 @@ file gives it to the file's earlier runs too. A withdrawn search is never joined
 
 Lock order: the project's import lock (``PUBMED_IMPORT_LOCK``), the import's own run, the
 search row, the file's other runs, the articles' keys, their events. The callers take the
-first two (a correction imports nothing and has no run). Every writer of a search row, of a file's runs or of a strong record id holds the
-import lock, so past it they never meet; a deletion of articles does not take it, and locks
-the articles before their events too. Nothing here commits.
+first two (a correction imports nothing and has no run). Every writer of a search row, of a
+file's runs or of a strong record id holds the import lock, so past it they never meet; a
+deletion of articles does not take it, and locks the articles before their events too.
+Nothing here commits.
 """
 
 from __future__ import annotations
@@ -126,8 +127,10 @@ async def search_for_file(
     user_id: UUID,
     run: ArticleSyncRun,
     requested: ImportSearch | None,
-) -> SearchRun | None:
+) -> tuple[SearchRun | None, bool]:
     """The search of the file ``run`` imports, given to every run of the file without one.
+
+    With it, whether this call made it.
 
     The run's own; else the live one of an earlier run of the file, whatever ``requested``
     names; else the requested one. An ``id`` is checked even when it is not used. The run's own
@@ -143,14 +146,16 @@ async def search_for_file(
             is_own=requested.id == run.search_run_id,
         )
     if run.search_run_id is not None:
-        return await owned_search_run(db, project_id, run.search_run_id)
+        return await owned_search_run(db, project_id, run.search_run_id), False
     sha256 = run.file_sha256
     if sha256 is None:
         raise ValueError("The run of a file has its hash")
     search = await _search_of_file(db, project_id, sha256, for_update=True) or asked
+    made = False
     if search is None:
         if requested is None:
-            return None
+            return None, False
+        made = requested.id is None
         search = await search_for_import(
             db, project_id=project_id, user_id=user_id, requested=requested
         )
@@ -180,7 +185,7 @@ async def search_for_file(
         source=search.source,
         label=search.source_label,
     )
-    return search
+    return search, made
 
 
 async def relabel_runs(

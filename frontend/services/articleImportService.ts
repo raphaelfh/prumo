@@ -65,6 +65,8 @@ export interface RisImportProgress {
   refused: RisRefusedRow[];
   /** The search the run ended up in: not always the one it named. */
   search: SearchRunRef | null;
+  /** That search was there before this import: the import joined it. */
+  searchExisted: boolean;
 }
 
 export interface RisImportOutcome {
@@ -137,6 +139,7 @@ export async function importRisFile(
           skipped: 0,
           refused: tooLarge.map(tooLargeRow),
           search: null,
+          searchExisted: false,
         };
 
   for (const {firstIndex, records} of batches.slice(progress.batchesDone)) {
@@ -177,6 +180,7 @@ export async function importRisFile(
       skipped: progress.skipped + skipped,
       refused: [...progress.refused, ...refused].sort((a, b) => a.line - b.line),
       search: result.data.search ?? null,
+      searchExisted: result.data.search_existed,
     };
     onProgress(progress);
   }

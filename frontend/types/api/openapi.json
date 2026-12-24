@@ -17713,6 +17713,12 @@
             ],
             "description": "The search the import belongs to; not always the one it named."
           },
+          "search_existed": {
+            "default": false,
+            "description": "True when ``search`` was there before this import; false when this import made it, or there is none.",
+            "title": "Search Existed",
+            "type": "boolean"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
