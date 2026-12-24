@@ -212,6 +212,7 @@ _FILLED: dict[str, Any] = {
     "subgroups": "Age",
     "reporting_bias": "Funnel plot",
     "certainty": "GRADE",
+    "planned_ai_use": "Screening, checked by two people",
     "start_date": "2026-01-01",
     "completion_date": "2026-12-01",
     "review_stage": {

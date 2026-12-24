@@ -160,6 +160,7 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   'protocol_metadata.subgroups': field('methods', 'prose', 'subgroupsLabel', 'subgroupsAsk', rare),
   'protocol_metadata.reporting_bias': field('methods', 'prose', 'reportingBiasLabel', 'reportingBiasAsk', rare),
   'protocol_metadata.certainty': field('methods', 'prose', 'certaintyLabel', 'certaintyAsk', rare),
+  'protocol_metadata.planned_ai_use': field('methods', 'prose', 'plannedAiUseLabel', 'plannedAiUseAsk'),
 
   'protocol_metadata.start_date': field('registration', 'date', 'startDateLabel', 'startDateAsk'),
   'protocol_metadata.completion_date': field('registration', 'date', 'completionDateLabel', 'completionDateAsk'),

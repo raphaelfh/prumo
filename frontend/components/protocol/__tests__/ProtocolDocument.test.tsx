@@ -5,6 +5,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
 import {Profiler, type ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
@@ -50,7 +51,7 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
@@ -91,7 +92,7 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
-  return {probe, read, edits, fake};
+  return {probe, read, edits, fake, queryClient};
 }
 
 const TYPE_LINES: Record<ReviewType, string> = {
@@ -545,6 +546,70 @@ describe('ProtocolDocument', () => {
     mount({}, {}, (doc) => <Go doc={doc} />);
     act(() => screen.getByRole('button', {name: 'go'}).click());
     expect(screen.getByLabelText('Funding')).toHaveFocus();
+  });
+});
+
+describe('the planned use of AI', () => {
+  const LABEL = 'Planned use of AI';
+  const methods = () => within(region('Methods'));
+  const save = (probe: Probe) =>
+    act(async () => {
+      await (probe.doc as ProtocolDocumentApi).save('');
+    });
+
+  it('asks for the planned use of AI at the end of Methods, in view while empty', () => {
+    mount();
+    const field = methods().getByLabelText(LABEL);
+    expect(field).toHaveAttribute('placeholder', 'Which steps will use AI, with which tool, and who checks it?');
+    const boxes = methods().getAllByRole('textbox');
+    expect(boxes[boxes.length - 1]).toBe(field);
+    // in view: the rare fields of Methods are still behind More details
+    expect(methods().queryByLabelText('Certainty of evidence')).toBeNull();
+  });
+
+  it('saves it: the request carries that leaf alone', async () => {
+    const {probe, fake} = mount();
+    fireEvent.change(methods().getByLabelText(LABEL), {target: {value: 'Screening, checked by two people.'}});
+    await save(probe);
+    expect(fake.saves().map((body) => body.fields)).toEqual([
+      {protocol_metadata: {planned_ai_use: 'Screening, checked by two people.'}},
+    ]);
+    expect(fake.stored('protocol_metadata.planned_ai_use')).toBe('Screening, checked by two people.');
+  });
+
+  it('an API that does not know it: no field, and a save of another field works', async () => {
+    const {probe} = mount({}, {document: readBeforeTexts().document});
+    const sent: unknown[] = [];
+    const after = readBeforeTexts(protocolReadWith({'protocol_metadata.funding': 'CNPq'}, {labels: LABELS, version: 4, base_version: 4}));
+    server.use(
+      http.patch('*/api/v1/projects/p1/protocol', async ({request}) => {
+        sent.push(((await request.json()) as {fields: unknown}).fields);
+        return HttpResponse.json({ok: true, data: after});
+      }),
+    );
+    expect(methods().getByLabelText('Risk of bias')).toBeInTheDocument();
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    await userEvent.click(methods().getByRole('button', {name: 'More details'}));
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Funding'), {target: {value: 'CNPq'}});
+    await save(probe);
+    expect(sent).toEqual([{protocol_metadata: {funding: 'CNPq'}}]);
+    expect((probe.doc as ProtocolDocumentApi).ledger.read.base_version).toBe(4);
+    expect(screen.getByLabelText('Funding')).toHaveValue('CNPq');
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+  });
+
+  it('it appears when a newer read brings it', async () => {
+    const {probe, queryClient} = mount({}, {document: readBeforeTexts().document});
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    act(() => {
+      queryClient.setQueryData(
+        protocolKeys.document('p1'),
+        protocolReadWith({'protocol_metadata.planned_ai_use': 'Screening'}, {labels: LABELS, version: 4, base_version: 4}),
+      );
+    });
+    expect(await methods().findByLabelText(LABEL)).toHaveValue('Screening');
+    expect(editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), (probe.doc as ProtocolDocumentApi).ledger.read)).toEqual({});
   });
 });
 

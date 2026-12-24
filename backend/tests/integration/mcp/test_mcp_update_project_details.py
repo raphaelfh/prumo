@@ -587,3 +587,29 @@ async def test_the_tool_says_what_leaving_a_key_out_means(mcp_client, pat_primar
     description = tools["update_project_details"].description
     assert "a key left out is kept" in description
     assert "not_started clears one" in description
+
+
+async def test_planned_ai_use_survives_a_write_that_leaves_it_out(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+):
+    async def write(metadata: dict[str, str]) -> dict:
+        expected = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+        return structured(
+            await call_tool(
+                mcp_client,
+                pat_primary_rw,
+                "update_project_details",
+                {
+                    "project_id": str(P),
+                    "fields": {"protocol_metadata": metadata},
+                    "expected": {"protocol_metadata": expected},
+                },
+            )
+        )
+
+    await write({"planned_ai_use": "Screening"})
+    body = await write({"funding": "X"})
+
+    assert body["after"]["protocol_metadata"]["planned_ai_use"] == "Screening"
+    stored = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+    assert (stored["planned_ai_use"], stored["funding"]) == ("Screening", "X")

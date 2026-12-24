@@ -80,6 +80,11 @@ async def test_a_new_project_reads_as_empty(db_session: AsyncSession) -> None:
     assert data["can_edit"] is True
     assert data["revision"] == 1
     assert data["document"]["review_title"] == ""
+    column = await db_session.execute(
+        text("SELECT protocol_metadata FROM public.projects WHERE id = :pid"), {"pid": str(pid)}
+    )
+    assert column.scalar_one() == {}
+    assert data["document"]["protocol_metadata"]["planned_ai_use"] == ""
 
 
 @pytest.mark.asyncio

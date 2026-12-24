@@ -9222,6 +9222,11 @@ export interface components {
              */
             other_registration_details: string;
             /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
+            /**
              * Publication Plans
              * @default
              */
@@ -9305,7 +9310,7 @@ export interface components {
         };
         /**
          * ProtocolMetadataRead
-         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         * @description ``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.
          */
         ProtocolMetadataRead: {
             /**
@@ -9400,6 +9405,11 @@ export interface components {
              * @default
              */
             other_registration_details: string;
+            /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
             /**
              * Publication Plans
              * @default
