@@ -21,6 +21,7 @@ from app.schemas.common import ApiResponse
 from app.services.article_ris_import_service import ArticleRisImportService
 from app.utils.rate_limiter import limiter
 from app.utils.request_body import capped_route
+from app.worker.tasks.duplicate_tasks import request_check_after_import
 
 router = APIRouter(route_class=capped_route(MAX_RIS_BODY_BYTES))
 
@@ -56,4 +57,6 @@ async def import_ris_articles(
     if not await is_project_reviewer(db, project_id, user_sub):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Reviewer role required")
     result = await ArticleRisImportService(db).import_batch(project_id, user_sub, body)
+    if result.created > 0:
+        await request_check_after_import(db, project_id)
     return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))

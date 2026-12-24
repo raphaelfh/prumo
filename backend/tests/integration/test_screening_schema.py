@@ -10,6 +10,7 @@ article-sync tables while members keep reading them.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -18,7 +19,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
@@ -26,6 +31,7 @@ from tests.integration.helpers.batch_fixtures import make_article
 
 SCREENING = ["screening_assignments", "screening_decisions", "screening_arbitrations"]
 SYNC = ["article_sync_runs", "article_sync_events"]
+DEDUP = ["article_duplicate_pairs", "article_duplicate_checks"]
 
 
 async def _privilege(db: AsyncSession, role: str, table: str, privilege: str) -> bool:
@@ -394,7 +400,9 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
                     "AND c.conrelid IN ('public.screening_assignments'::regclass, "
                     "'public.screening_decisions'::regclass, "
                     "'public.screening_arbitrations'::regclass, "
-                    "'public.article_duplicate_verdicts'::regclass) "
+                    "'public.article_duplicate_verdicts'::regclass, "
+                    "'public.article_duplicate_pairs'::regclass, "
+                    "'public.article_duplicate_checks'::regclass) "
                     "AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid "
                     "AND (string_to_array(i.indkey::text, ' ')::int2[])"
                     "[1:cardinality(c.conkey)] = c.conkey)"
@@ -468,3 +476,140 @@ async def test_project_delete_cascades_verdicts(db_session: AsyncSession) -> Non
     assert await _count_for(db_session, "article_duplicate_verdicts", "id", row.id) == 1
     await delete_project_row(db_session, SEED.primary_project)
     assert await _count_for(db_session, "article_duplicate_verdicts", "id", row.id) == 0
+
+
+# --- Duplicate rules (migration 0107) ------------------------------------------
+
+
+def _rule_verdict(removed: UUID, kept: UUID, **values: Any) -> ArticleDuplicateVerdict:
+    fields: dict[str, Any] = {
+        "verdict": "duplicate",
+        "basis": "pmid",
+        "rule": "pmid",
+        "rule_version": 1,
+        "score": 1.0,
+    }
+    return ArticleDuplicateVerdict(
+        project_id=SEED.primary_project,
+        article_id=removed,
+        kept_article_id=kept,
+        **{**fields, **values},
+    )
+
+
+async def _two_articles(db: AsyncSession) -> tuple[UUID, UUID]:
+    first = await make_article(db, SEED.primary_project, title="first record")
+    second = await make_article(db, SEED.primary_project, title="second record")
+    return first, second
+
+
+async def test_a_rule_is_the_author_of_a_verdict(db_session: AsyncSession) -> None:
+    row = _rule_verdict(*await _two_articles(db_session))
+    db_session.add(row)
+    await db_session.flush()
+    await db_session.refresh(row)
+    assert (row.decided_by, row.rule, row.rule_version, row.score) == (None, "pmid", 1, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"decided_by": SEED.primary_profile}, "one_author"),
+        ({"rule": None}, "one_author"),
+        ({"verdict": "distinct"}, "rule_shape"),
+        ({"rule_version": None}, "rule_shape"),
+        ({"score": None}, "rule_shape"),
+        ({"rule": "doi_only"}, "rule_value"),
+    ],
+    ids=["both", "neither", "not_duplicate", "no_version", "no_score", "unknown_rule"],
+)
+async def test_rule_verdict_checks(
+    db_session: AsyncSession, values: dict[str, Any], constraint: str
+) -> None:
+    pair = await _two_articles(db_session)
+    with pytest.raises(IntegrityError, match=f"ck_article_duplicate_verdicts_{constraint}"):
+        async with db_session.begin_nested():
+            db_session.add(_rule_verdict(*pair, **values))
+            await db_session.flush()
+
+
+@pytest.mark.parametrize("table", DEDUP)
+async def test_duplicate_engine_tables_are_deny_all(db_session: AsyncSession, table: str) -> None:
+    policy = (
+        await db_session.execute(
+            text(
+                "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
+                "AND tablename = :table AND policyname = 'deny_all'"
+            ),
+            {"table": table},
+        )
+    ).scalar_one()
+    assert policy == 1
+    for role in ("authenticated", "anon"):
+        for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+            assert not await _privilege(db_session, role, table, privilege)
+
+
+def _pair(article_id: UUID, kept: UUID, **values: Any) -> ArticleDuplicatePair:
+    fields: dict[str, Any] = {"certain": False, "label": "similar_title", "score": 0.9}
+    return ArticleDuplicatePair(
+        project_id=SEED.primary_project,
+        article_id=article_id,
+        kept_article_id=kept,
+        **{**fields, **values},
+    )
+
+
+async def test_a_waiting_pair_is_stored_once_in_either_order(db_session: AsyncSession) -> None:
+    first, second = await _two_articles(db_session)
+    db_session.add(_pair(first, second))
+    await db_session.flush()
+    with pytest.raises(IntegrityError, match="uq_article_duplicate_pairs_pair"):
+        async with db_session.begin_nested():
+            db_session.add(_pair(second, first))
+            await db_session.flush()
+
+
+async def test_waiting_pair_checks(db_session: AsyncSession) -> None:
+    first, second = await _two_articles(db_session)
+    bad = {"label": _pair(first, second, label="isbn"), "not_self": _pair(first, first)}
+    for constraint, row in bad.items():
+        with pytest.raises(IntegrityError, match=f"ck_article_duplicate_pairs_{constraint}"):
+            async with db_session.begin_nested():
+                db_session.add(row)
+                await db_session.flush()
+
+
+async def test_one_check_row_per_project_with_a_known_status(db_session: AsyncSession) -> None:
+    now = datetime.now(UTC)
+    with pytest.raises(IntegrityError, match="ck_article_duplicate_checks_status"):
+        async with db_session.begin_nested():
+            db_session.add(
+                ArticleDuplicateCheck(
+                    project_id=SEED.primary_project, status="never", requested_at=now
+                )
+            )
+            await db_session.flush()
+
+
+async def test_deleting_a_record_or_project_drops_its_waiting_pairs_and_check(
+    db_session: AsyncSession,
+) -> None:
+    first, second = await _two_articles(db_session)
+    row = _pair(first, second)
+    db_session.add(row)
+    db_session.add(
+        ArticleDuplicateCheck(
+            project_id=SEED.primary_project, status="done", requested_at=datetime.now(UTC)
+        )
+    )
+    await db_session.flush()
+    await db_session.execute(
+        text("DELETE FROM public.articles WHERE id = :id"), {"id": str(second)}
+    )
+    assert await _count_for(db_session, "article_duplicate_pairs", "id", row.id) == 0
+    await delete_project_row(db_session, SEED.primary_project)
+    assert (
+        await _count_for(db_session, "article_duplicate_checks", "project_id", SEED.primary_project)
+        == 0
+    )

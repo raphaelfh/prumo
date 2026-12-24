@@ -31,11 +31,13 @@ vi.mock('@/services/articleScopeService', async () => (await import('@/test/help
 
 type ConfigRead = components['schemas']['ScreeningConfigRead'];
 type Row = components['schemas']['ScreeningRecordRow'];
+type DuplicatesRead = components['schemas']['DuplicatesRead'];
 
 const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
 const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
+const CHECK_URL = '*/api/v1/projects/:projectId/duplicates/check';
 const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
 const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
 
@@ -88,6 +90,10 @@ const ROW: Row = {
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 const fail = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
+function duplicates(check: Partial<DuplicatesRead['check']> = {}): DuplicatesRead {
+  return {check: {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 2, outdated: false, ...check}, open: [], resolved: []};
+}
 
 function serveConfig(read: ConfigRead) {
   server.use(http.get(CONFIG_URL, () => ok(read)));
@@ -142,6 +148,8 @@ beforeEach(() => {
   vi.mocked(toast).mockClear();
   vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
+  // A manager's tab reads the duplicate check whatever the sub-view.
+  server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
 });
 
 describe('ScreeningTab', () => {
@@ -197,7 +205,7 @@ describe('ScreeningTab', () => {
 
   it("never bounces a manager's duplicates deep link", async () => {
     serveConfig(config({...MANAGER, reviewer_count: null}));
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})));
+    server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
     renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
     await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
     expect(screen.queryByText('Screening is not set up')).toBeNull();
@@ -206,7 +214,7 @@ describe('ScreeningTab', () => {
 
   it('renders the Duplicates sub-view for a manager', async () => {
     serveConfig(config({...MANAGER, reviewer_count: null}));
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})));
+    server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
     renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
     expect(await screen.findByText('No open pairs')).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Open 0'})).toHaveAttribute('aria-selected', 'true');
@@ -235,7 +243,7 @@ describe('ScreeningTab', () => {
   it('drops article, kept and status when the sub-view changes', async () => {
     serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
     serveRecords();
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})));
+    server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract&article=art1&kept=art2&status=all');
     await screen.findByText('Deep learning for sepsis');
     expect(params().get('article')).toBe('art1');
@@ -354,6 +362,70 @@ describe('ScreeningTab', () => {
     await waitFor(() => expect(params().has('assignment')).toBe(false));
     expect(params().has('article')).toBe(false);
     expect(assignmentReads).toBe(0);
+  });
+
+  describe('the duplicate check', () => {
+    function serveCheck(first: DuplicatesRead['check']['status']) {
+      const calls = {reads: 0, posts: 0, records: 0};
+      const state = {status: first};
+      server.use(
+        http.get(DUPLICATES_URL, () => {
+          calls.reads += 1;
+          return ok(duplicates({status: state.status, finished_at: state.status === 'done' ? '2026-10-02T10:00:00Z' : null}));
+        }),
+        http.post(CHECK_URL, () => {
+          calls.posts += 1;
+          return HttpResponse.json({ok: true, data: duplicates({status: 'pending', finished_at: null}).check}, {status: 202});
+        }),
+        http.get(RECORDS_URL, () => {
+          calls.records += 1;
+          return ok({exclusion_reasons: [], inclusion_criteria: [], phase: 'title_abstract', removed_duplicate_ids: [], reviewer_count: 2, rows: [ROW]});
+        }),
+      );
+      return {calls, state};
+    }
+
+    it("a manager's opening asks for the first check once, whatever the sub-view, and the queue follows it", async () => {
+      serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
+      const {calls, state} = serveCheck('never');
+      renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
+      await waitFor(() => expect(calls.posts).toBe(1));
+      // The worker was quicker than the refetch: the check already reads done.
+      state.status = 'done';
+      await waitFor(() => expect(calls.records).toBeGreaterThan(1));
+      expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
+      expect(calls.posts).toBe(1);
+    });
+
+    it('a member neither reads the duplicates nor asks for a check', async () => {
+      serveConfig(config({reviewer_count: 2, enrolled: 1}));
+      const {calls} = serveCheck('never');
+      renderTab();
+      expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(calls.reads).toBe(0);
+      expect(calls.posts).toBe(0);
+    });
+
+    it('Retry on the Duplicates view asks again, and a refusal is said', async () => {
+      serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
+      serveCheck('failed');
+      let posts = 0;
+      server.use(
+        http.post(CHECK_URL, () => {
+          posts += 1;
+          return fail(500, 'INTERNAL_ERROR');
+        }),
+      );
+      const user = userEvent.setup();
+      renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
+      const retry = await screen.findByRole('button', {name: 'Retry'});
+      expect(posts).toBe(0);
+      await user.click(retry);
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Try again.'));
+      expect(posts).toBe(1);
+      expect(await screen.findByText('The duplicate check did not finish.')).toBeInTheDocument();
+    });
   });
 
   describe('full text', () => {

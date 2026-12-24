@@ -16,6 +16,7 @@ from app.models.project import Project
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.models.user import Profile
 from app.seed_screening import _ARTICLES, build, resolve_profiles
+from app.services.duplicate_service import DuplicateService
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import add_member
@@ -72,6 +73,21 @@ async def test_seed_builds_a_conflict_the_manager_can_rule(db_session: AsyncSess
     (waiting,) = [row for row in ft_by_r1.values() if row["status"] == "waiting"]
     assert waiting["my_exclusion_reason"] == "Wrong outcome"
     assert await _enrolled_full_text(db_session, manager, project_id) == 3
+
+
+async def test_seed_leaves_an_open_exact_pair_and_a_merged_one(db_session: AsyncSession) -> None:
+    manager = SEED.primary_profile
+    scratch = await make_project(db_session)
+    r1 = await add_member(db_session, scratch, "reviewer")
+    r2 = await add_member(db_session, scratch, "reviewer")
+    project_id = await build(db_session, manager_id=manager, reviewer_ids=(r1, r2))
+
+    read = await DuplicateService(db_session).read(project_id)
+
+    assert [(p.tier, p.match_label) for p in read.open] == [("exact", "pmid")]
+    assert [(p.verdict, p.rule) for p in read.resolved] == [("duplicate", None)]
+    # A check already done, at today's rules: opening Screening asks for none.
+    assert (read.check.status, read.check.outdated) == ("done", False)
 
 
 async def _enrolled_full_text(db: AsyncSession, user: UUID, project_id: UUID) -> int:

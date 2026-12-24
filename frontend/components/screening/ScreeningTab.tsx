@@ -12,7 +12,8 @@
  * workspace of the phase. `?assignment=` is stripped by the workspace.
  * Duplicates does not read the screening config, so it renders before the
  * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
- * with no screening set up has nothing to pre-screen. Changing sub-view drops the selection and status filter
+ * with no screening set up has nothing to pre-screen. A manager's tab also watches
+ * the project's duplicate check (`useDuplicateCheck`). Changing sub-view drops the selection and status filter
  * (`article`, `kept`, `status`): they belong to the view that wrote them.
  */
 import {useEffect, useState} from 'react';
@@ -20,6 +21,7 @@ import {useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
+import {useDuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
 import {isReadOnly} from '@/lib/screening/records';
@@ -101,6 +103,8 @@ function NotSetUp({
 
 export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string; onOpenPubmedImport: () => void}) {
   const query = useScreeningConfig(projectId);
+  // Here, not in the Duplicates view: a check moves the queue whatever the sub-view.
+  const checkRequest = useDuplicateCheck(projectId, query.data?.can_manage === true);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get(TAB_PARAM);
   const redirectTo = query.isSuccess ? requiredTab(query.data, tabParam) : null;
@@ -165,7 +169,7 @@ export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string
   if (tab === 'settings' && config.can_manage) {
     return <ScreeningSettings projectId={projectId} config={config} />;
   }
-  if (tab === 'duplicates') return <DuplicatesWorkspace projectId={projectId} />;
+  if (tab === 'duplicates') return <DuplicatesWorkspace projectId={projectId} checkRequest={checkRequest} />;
   if (config.reviewer_count === null) {
     return (
       <NotSetUp
