@@ -10,6 +10,8 @@ reads. Nothing below depends on a pending, conflict or peer decision.
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -36,16 +38,27 @@ from app.services.screening_settings import reviewer_count_of
 MATCHED_AT_IMPORT = "matched_at_import"
 
 
-async def _verdict_bases(db: AsyncSession, project_id: UUID) -> dict[str, int]:
-    """Basis of each removed article's current ``duplicate`` verdict, counted per basis.
+@dataclass(frozen=True)
+class _Removals:
+    """The removed articles, counted from the verdict that removed each."""
+
+    by_basis: dict[str, int]
+    by_rule: int
+    by_person: int
+    rule_version: int | None
+
+
+async def _removals(db: AsyncSession, project_id: UUID) -> _Removals:
+    """Basis and author of each removed article's current ``duplicate`` verdict, counted.
 
     "Current" is ``current_duplicate_verdict`` (the row-level half of the removal
     predicate): a later duplicate row that a still later verdict supersedes never
     names the basis. An article with several current verdicts counts once, by its latest.
+    ``rule_version`` is the newest among the rule's.
     """
     verdict = aliased(ArticleDuplicateVerdict)
     latest = (
-        select(verdict.basis.label("basis"))
+        select(verdict.basis, verdict.rule_version)
         .join(Article, Article.id == verdict.article_id)
         .where(
             verdict.project_id == project_id,
@@ -56,8 +69,23 @@ async def _verdict_bases(db: AsyncSession, project_id: UUID) -> dict[str, int]:
         .order_by(verdict.article_id, verdict.created_at.desc(), verdict.id.desc())
         .subquery()
     )
-    stmt = select(latest.c.basis, func.count()).group_by(latest.c.basis).order_by(latest.c.basis)
-    return dict((await db.execute(stmt)).tuples().all())
+    # A rule's row always has a version and a person's never (CHECKs one_author, rule_shape).
+    stmt = select(latest.c.basis, latest.c.rule_version, func.count()).group_by(
+        latest.c.basis, latest.c.rule_version
+    )
+    rows = (await db.execute(stmt)).tuples().all()
+    by_basis: Counter[str] = Counter()
+    by_version: Counter[int | None] = Counter()
+    for basis, version, count in rows:
+        by_basis[basis] += count
+        by_version[version] += count
+    by_person = by_version.pop(None, 0)
+    return _Removals(
+        by_basis=dict(by_basis),
+        by_rule=by_version.total(),
+        by_person=by_person,
+        rule_version=max((v for v in by_version if v is not None), default=None),
+    )
 
 
 def dedup_bases(by_basis: dict[str, int], duplicates_removed: int) -> list[MethodsDedupBasis]:
@@ -111,9 +139,13 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
     project = await ProjectRepository(db).get_by_id(project_id)
     settings = project.settings if project else None
+    removals = await _removals(db, project_id)
     return MethodsFactsRead(
         sources=counts.identified,
-        dedup_bases=dedup_bases(await _verdict_bases(db, project_id), counts.duplicates_removed),
+        dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
+        duplicates_by_rule=removals.by_rule,
+        duplicates_by_person=removals.by_person,
+        duplicate_rule_version=removals.rule_version,
         title_abstract_reviewers=reviewer_count_of(settings, TITLE_ABSTRACT),
         full_text_reviewers=reviewer_count_of(settings, FULL_TEXT),
         arbitrators=await _arbitrators(db, project_id),

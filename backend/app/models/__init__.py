@@ -21,7 +21,11 @@ from app.models.article_author import (
     ArticleSyncEvent,
     ArticleSyncRun,
 )
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.base import Base, BaseModel, TimestampMixin, UUIDMixin
 from app.models.external_selection import ExternalSelection
 from app.models.extraction import (
@@ -122,6 +126,8 @@ __all__ = [
     "UUIDMixin",
     "AgentAction",
     "AiUsageLedger",
+    "ArticleDuplicateCheck",
+    "ArticleDuplicatePair",
     "ArticleDuplicateVerdict",
     "ExternalSelection",
     "ProtocolDraft",

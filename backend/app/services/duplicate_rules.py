@@ -1,0 +1,498 @@
+"""Duplicate rules (spec 3.3, R11 and R12): which records are copies, and what a check may remove.
+
+Pure: no I/O. ``classify`` judges two records, ``find_pairs`` finds every pair that
+``classify`` accepts without comparing all pairs, and ``plan`` decides what a rule removes
+now and what waits for a person. Any change to what they answer raises ``RULE_VERSION``.
+
+PubMed stores only the first PublicationType in ``article_type``, so a congress abstract
+typed otherwise first escapes the conference veto.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import unicodedata
+from collections import Counter, defaultdict
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from dataclasses import dataclass
+from itertools import combinations
+from uuid import UUID
+
+from app.repositories.duplicate_repository import CandidateSource
+from app.schemas.duplicates import DuplicateBasis, MatchLabel
+
+RULE_VERSION = 1
+
+BASIS: dict[MatchLabel, DuplicateBasis] = {
+    "pmid": "pmid",
+    "doi_title": "doi",
+    "doi_only": "doi",
+    "title": "title",
+    "similar_title": "title",
+}
+_LABEL_RANK = {label: rank for rank, label in enumerate(BASIS)}
+
+_MIN_TITLE_LENGTH = 20
+_DOI_TITLE_SIMILARITY = 0.90
+# Whole percentages: the join counts trigrams with them, free of rounding.
+_ALONE_PERCENT = 95
+_SAME_AUTHOR_PERCENT = 85
+
+_CONFERENCE_WORDS = ("congress", "conference", "meeting", "protocol")
+_CONFERENCE_RIS_TAGS = frozenset({"CONF", "CPAPER", "ABST"})
+_NOTICE_TYPES = frozenset(
+    {
+        "published erratum",
+        "erratum",
+        "correction",
+        "corrigendum",
+        "retraction of publication",
+        "retraction notice",
+        "expression of concern",
+    }
+)
+# Punctuation at either end is passed over: "Erratum.", "[Erratum to: ...]".
+_NOTICE_TITLE = re.compile(
+    r"[\W_]*(erratum|corrigendum|((author|publisher) )?correction|retraction( note| notice)?"
+    r"|expression of concern)(:| to\b| for\b|[\W_]*$)"
+)
+_PREPRINT_DOI_PREFIXES = frozenset(
+    {
+        "10.1101",
+        "10.64898",
+        "10.21203",
+        "10.48550",
+        "10.2139",
+        "10.20944",
+        "10.31234",
+        "10.31219",
+        "10.36227",
+    }
+)
+_WORD = re.compile(r"\w+")
+_HYPHEN_OR_DASH = re.compile(r"[-\u2010-\u2015\u2212]")
+
+
+@dataclass(frozen=True)
+class Finding:
+    certain: bool
+    label: MatchLabel
+    score: float
+    """Title similarity, 0 to 1."""
+
+
+@dataclass(frozen=True)
+class FoundPair:
+    article_id: UUID
+    """The copy."""
+    kept_article_id: UUID
+    """``suggest_kept`` of the two."""
+    finding: Finding
+
+
+@dataclass(frozen=True)
+class Plan:
+    removals: list[FoundPair]
+    """Certain, and safe to remove now."""
+    waiting: list[FoundPair]
+    """A person decides."""
+
+
+def normalize_title(title: str | None) -> str:
+    """Case-folded alphanumerics only: punctuation, spaces and case never split a pair."""
+    return "".join(c for c in (title or "").casefold() if c.isalnum())
+
+
+def is_conference_like(source: CandidateSource) -> bool:
+    """A conference or protocol record: no rule is ever certain about it."""
+    if source.zotero_item_type == "conferencePaper":
+        return True
+    if source.article_type is None:
+        return False
+    folded = source.article_type.casefold()
+    return (
+        any(word in folded for word in _CONFERENCE_WORDS)
+        or source.article_type.strip().upper() in _CONFERENCE_RIS_TAGS
+    )
+
+
+def _is_preprint(source: CandidateSource) -> bool:
+    if "preprint" in (source.article_type or "").casefold():
+        return True
+    return (source.doi_key or "").partition("/")[0] in _PREPRINT_DOI_PREFIXES
+
+
+def _is_notice(source: CandidateSource) -> bool:
+    """A correction or retraction notice; ``Retracted: ...`` is the article itself."""
+    if (source.article_type or "").strip().casefold() in _NOTICE_TYPES:
+        return True
+    return _NOTICE_TITLE.match(source.title.casefold()) is not None
+
+
+def _without_marks(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def _trigrams(text: str) -> frozenset[str]:
+    """The trigram set ``pg_trgm`` builds, accents removed."""
+    grams: set[str] = set()
+    for word in _WORD.findall(_without_marks(text.casefold()).casefold()):
+        padded = f"  {word} "
+        # Interned: thousands of titles share the same few thousand trigrams.
+        grams.update(sys.intern(padded[i : i + 3]) for i in range(len(padded) - 2))
+    return frozenset(grams)
+
+
+def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
+    """The share of common trigrams, 0 to 1. Empty against anything is 0."""
+    shared = len(a & b)
+    return shared / (len(a) + len(b) - shared) if shared else 0.0
+
+
+def _first_author(authors: Sequence[str]) -> frozenset[str]:
+    """Name tokens of the first author, initials left out; empty when unknown."""
+    if not authors:
+        return frozenset()
+    return frozenset(
+        token.casefold()
+        for token in _WORD.findall(_without_marks(authors[0]))
+        if len(token) > 1 and not (token.isupper() and len(token) <= 3)
+    )
+
+
+def _folded(text: str | None) -> str:
+    return (text or "").strip().casefold()
+
+
+@dataclass(frozen=True)
+class _Record:
+    """A source with everything ``_classify`` compares, computed once. Empty means unknown."""
+
+    source: CandidateSource
+    title: str
+    grams: frozenset[str]
+    first_author: frozenset[str]
+    journal: str
+    volume: str
+    first_page: str
+    notice: bool
+    preprint: bool
+    conference: bool
+
+
+def _record(source: CandidateSource) -> _Record:
+    return _Record(
+        source=source,
+        title=normalize_title(source.title),
+        grams=_trigrams(source.title),
+        first_author=_first_author(source.authors),
+        journal=normalize_title(source.journal_title),
+        volume=_folded(source.volume),
+        first_page=_folded(_HYPHEN_OR_DASH.split(source.pages or "", maxsplit=1)[0]),
+        notice=_is_notice(source),
+        preprint=_is_preprint(source),
+        conference=is_conference_like(source),
+    )
+
+
+def _same(a: Hashable, b: Hashable) -> bool:
+    """Both known and equal (``None`` and the empty string are unknown)."""
+    return bool(a) and a == b
+
+
+def _conflict(a: Hashable, b: Hashable) -> bool:
+    """Both known and different."""
+    return bool(a) and bool(b) and a != b
+
+
+def _doi_finding(a: _Record, b: _Record, score: float, *, years_fit: bool) -> Finding:
+    author_conflict = (
+        bool(a.first_author) and bool(b.first_author) and a.first_author.isdisjoint(b.first_author)
+    )
+    certain = (
+        score >= _DOI_TITLE_SIMILARITY
+        and years_fit
+        and not author_conflict
+        and not _conflict(a.first_page, b.first_page)
+    )
+    return Finding(certain, "doi_title" if certain else "doi_only", score)
+
+
+def _title_finding(a: _Record, b: _Record, score: float) -> Finding | None:
+    x, y = a.source, b.source
+    if min(len(a.title), len(b.title)) < _MIN_TITLE_LENGTH:
+        return None
+    year_a, year_b = x.publication_year, y.publication_year
+    years_known = year_a is not None and year_b is not None
+    years_close = year_a is not None and year_b is not None and abs(year_a - year_b) <= 1
+    same_author = not a.first_author.isdisjoint(b.first_author)
+    if a.title == b.title and (years_close or not years_known):
+        certain = (
+            _same(year_a, year_b)
+            and same_author
+            and _same(a.journal, b.journal)
+            and _same(a.volume, b.volume)
+            and _same(a.first_page, b.first_page)
+            and not _conflict(x.pmid, y.pmid)
+            and not _conflict(x.doi_key, y.doi_key)
+        )
+        return Finding(certain, "title", score)
+    if score >= _ALONE_PERCENT / 100 or (
+        score >= _SAME_AUTHOR_PERCENT / 100 and same_author and years_close
+    ):
+        return Finding(False, "similar_title", score)
+    return None
+
+
+def _classify(a: _Record, b: _Record) -> Finding | None:
+    if a.notice != b.notice:
+        return None
+    x, y = a.source, b.source
+    same_pmid, same_doi = _same(x.pmid, y.pmid), _same(x.doi_key, y.doi_key)
+    mixed = a.preprint != b.preprint or a.conference != b.conference
+    if mixed and not (same_pmid or same_doi):
+        return None
+
+    score = _jaccard(a.grams, b.grams)
+    finding: Finding | None
+    if same_pmid:
+        finding = Finding(True, "pmid", score)
+    elif same_doi:
+        year_a, year_b = x.publication_year, y.publication_year
+        years_fit = year_a is None or year_b is None or abs(year_a - year_b) <= 1
+        finding = _doi_finding(a, b, score, years_fit=years_fit)
+    else:
+        finding = _title_finding(a, b, score)
+    if finding is not None and (mixed or a.conference):
+        return Finding(False, finding.label, finding.score)
+    return finding
+
+
+def classify(a: CandidateSource, b: CandidateSource) -> Finding | None:
+    """How sure the rules are that two records are one, or ``None`` when they never pair."""
+    return _classify(_record(a), _record(b))
+
+
+def _keep_rank(source: CandidateSource) -> tuple[bool, bool, bool, bool, object, UUID]:
+    """Lower ranks first: protected → PDF → abstract → identifier → oldest (then id)."""
+    has_identifier = source.pmid is not None or source.doi_key is not None
+    return (
+        not source.protected,
+        not source.has_pdf,
+        not source.has_abstract,
+        not has_identifier,
+        source.created_at,
+        source.article_id,
+    )
+
+
+def suggest_kept(a: CandidateSource, b: CandidateSource) -> UUID:
+    """The one keep order."""
+    return min(a, b, key=_keep_rank).article_id
+
+
+def _found(a: CandidateSource, b: CandidateSource, finding: Finding) -> FoundPair:
+    kept = suggest_kept(a, b)
+    copy = b.article_id if kept == a.article_id else a.article_id
+    return FoundPair(copy, kept, finding)
+
+
+def _order(pair: FoundPair) -> tuple[bool, float, UUID, UUID, int]:
+    """Certain first, then the most similar, then ids; the label settles two findings that tie."""
+    finding = pair.finding
+    return (
+        not finding.certain,
+        -finding.score,
+        pair.article_id,
+        pair.kept_article_id,
+        _LABEL_RANK[finding.label],
+    )
+
+
+def _grouped(
+    records: Iterable[_Record], keys: Callable[[_Record], Iterable[Hashable]]
+) -> list[list[_Record]]:
+    """The records that share a key, one list per key held by two or more."""
+    groups: defaultdict[Hashable, list[_Record]] = defaultdict(list)
+    for record in records:
+        for key in keys(record):
+            groups[key].append(record)
+    return [members for members in groups.values() if len(members) > 1]
+
+
+def _exact_keys(record: _Record) -> Iterable[Hashable]:
+    if record.source.pmid:
+        yield "pmid", record.source.pmid
+    if record.source.doi_key:
+        yield "doi", record.source.doi_key
+    if len(record.title) >= _MIN_TITLE_LENGTH:
+        yield "title", record.title
+
+
+def _similar(
+    records: Iterable[_Record], rarest_first: dict[UUID, list[str]], percent: int
+) -> Iterable[tuple[_Record, _Record]]:
+    """Every pair of records at or above ``percent`` title similarity.
+
+    Two sets that similar share at least ``ceil(percent * n)`` trigrams, n being the size of
+    either, so each one's first ``n - ceil(percent * n) + 1`` rarest hold a common one.
+    """
+    index: defaultdict[str, list[_Record]] = defaultdict(list)
+    for record in sorted(records, key=lambda r: len(r.grams)):
+        size = len(record.grams)
+        needed = -(-percent * size // 100)
+        prefix = rarest_first[record.source.article_id][: size - needed + 1]
+        # Shortest first: every indexed record is at most as long as this one.
+        candidates = {
+            other.source.article_id: other
+            for gram in prefix
+            for other in index[gram]
+            if len(other.grams) >= needed
+        }
+        for other in candidates.values():
+            shared = len(record.grams & other.grams)
+            if shared * 100 >= percent * (size + len(other.grams) - shared):
+                yield record, other
+        for gram in prefix:
+            index[gram].append(record)
+
+
+def find_pairs(sources: Sequence[CandidateSource]) -> list[FoundPair]:
+    """Every pair of ``sources`` that ``classify`` accepts: certain first, then by score, then ids."""
+    records = [_record(source) for source in sources]
+    titled = [r for r in records if len(r.title) >= _MIN_TITLE_LENGTH and r.grams]
+    frequency = Counter(gram for record in titled for gram in record.grams)
+    rarest_first = {
+        r.source.article_id: sorted(r.grams, key=lambda gram: (frequency[gram], gram))
+        for r in titled
+    }
+
+    def candidates() -> Iterable[tuple[_Record, _Record]]:
+        for members in _grouped(records, _exact_keys):
+            yield from combinations(members, 2)
+        yield from _similar(titled, rarest_first, _ALONE_PERCENT)
+        for block in _grouped(titled, lambda r: r.first_author):
+            yield from _similar(block, rarest_first, _SAME_AUTHOR_PERCENT)
+
+    seen: set[frozenset[UUID]] = set()
+    pairs: list[FoundPair] = []
+    for a, b in candidates():
+        key = frozenset({a.source.article_id, b.source.article_id})
+        if key in seen:
+            continue
+        seen.add(key)
+        finding = _classify(a, b)
+        if finding is not None:
+            pairs.append(_found(a.source, b.source, finding))
+    return sorted(pairs, key=_order)
+
+
+def _live(article_id: UUID, removed_into: dict[UUID, UUID]) -> UUID | None:
+    """The record that stands for this one today; ``None`` when the keepers form a circle."""
+    passed: set[UUID] = set()
+    while article_id in removed_into:
+        if article_id in passed:
+            return None
+        passed.add(article_id)
+        article_id = removed_into[article_id]
+    return article_id
+
+
+def _ends(pair: FoundPair) -> frozenset[UUID]:
+    return frozenset({pair.article_id, pair.kept_article_id})
+
+
+def _certain_groups(pairs: Iterable[FoundPair]) -> list[set[UUID]]:
+    """The records joined, directly or through others, by certain pairs."""
+    group_of: dict[UUID, set[UUID]] = {}
+    for pair in pairs:
+        ends = _ends(pair)
+        merged = set(ends).union(*(group_of.get(end, ()) for end in ends))
+        for member in merged:
+            group_of[member] = merged
+    return list({id(group): group for group in group_of.values()}.values())
+
+
+def _next_removals(
+    by_id: dict[UUID, CandidateSource],
+    certain: Iterable[FoundPair],
+    into: dict[UUID, UUID],
+    apart: set[frozenset[UUID]],
+) -> list[FoundPair]:
+    """The copies that go into the best record of their group, as the project stands in ``into``."""
+    # A ruling on a copy that is already removed speaks for the record it was removed into.
+    kept_apart = [
+        ends
+        for ends in (frozenset(_live(end, into) for end in ruled) for ruled in apart)
+        if len(ends) == 2
+    ]
+    live = {_ends(pair): pair for pair in certain if not any(e in into for e in _ends(pair))}
+    removals: list[FoundPair] = []
+    for group in _certain_groups(live.values()):
+        if any(ends <= group for ends in kept_apart):
+            continue
+        kept = min((by_id[member] for member in group), key=_keep_rank).article_id
+        for member in group - {kept}:
+            pair = live.get(frozenset({member, kept}))
+            if pair is not None and not by_id[member].protected:
+                removals.append(_found(by_id[member], by_id[kept], pair.finding))
+    return removals
+
+
+def waiting_pairs(
+    by_id: dict[UUID, CandidateSource],
+    pairs: Iterable[FoundPair],
+    *,
+    removed_into: dict[UUID, UUID],
+    closed: set[frozenset[UUID]],
+) -> list[FoundPair]:
+    """The pairs that wait for a person, each between the records that stand for its two today.
+
+    A pair is left out when it, or the one it stands for, is in ``closed``, or when its records
+    became one. Two that come to the same records are one, with the best finding.
+    """
+    waiting: dict[frozenset[UUID], FoundPair] = {}
+    for pair in pairs:
+        if _ends(pair) in closed:
+            continue
+        a, b = (_live(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
+        if a is None or b is None or a == b or a not in by_id or b not in by_id:
+            continue
+        found = _found(by_id[a], by_id[b], pair.finding)
+        ends = _ends(found)
+        if ends in closed:
+            continue
+        if ends not in waiting or _order(found) < _order(waiting[ends]):
+            waiting[ends] = found
+    return sorted(waiting.values(), key=_order)
+
+
+def plan(
+    sources: Sequence[CandidateSource],
+    pairs: Sequence[FoundPair],
+    *,
+    removed_into: dict[UUID, UUID],
+    closed: set[frozenset[UUID]],
+    apart: set[frozenset[UUID]],
+) -> Plan:
+    """What a rule removes now, and what waits for a person.
+
+    ``sources`` are all the project's records, removed ones included; ``removed_into`` maps
+    each removed record to its keeper; ``closed`` are the pairs whose latest verdict is
+    duplicate or distinct; ``apart`` those on which a person ever wrote distinct or cleared.
+
+    Taking the copies out of a group can leave a smaller certain group behind, so this goes on
+    until nothing more may go: the next check of the same records then removes nothing.
+    """
+    by_id = {source.article_id: source for source in sources}
+    into = dict(removed_into)
+
+    certain = [pair for pair in pairs if pair.finding.certain and _ends(pair) not in closed]
+    removals: list[FoundPair] = []
+    while step := _next_removals(by_id, certain, into, apart):
+        removals.extend(step)
+        into.update((pair.article_id, pair.kept_article_id) for pair in step)
+
+    waiting = waiting_pairs(by_id, pairs, removed_into=into, closed=closed)
+    return Plan(sorted(removals, key=_order), waiting)

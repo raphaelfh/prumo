@@ -1334,7 +1334,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0107_search_runs"
+    expected_head = "0108_search_runs"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3445,43 +3445,147 @@ async def test_0106_protocol_drafts_roundtrip(
     assert await state() == head
 
 
-_R107_PROFILE = "01070000-0000-4000-8000-000000000001"
-_R107_PROJECT = "01070000-0000-4000-8000-000000000002"
-_R107_SHA = "c" * 64
-_R107_IMPORT = "01070000-0000-4000-8000-000000000003"
-_R107_FILE = {"file": {"name": "a.ris", "sha256": _R107_SHA, "import_id": _R107_IMPORT}}
+# --- 0107: duplicate rules ----------------------------------------------------
+_R107_PROFILE = "01070000-0000-4000-8000-00000000000a"
+_R107_PROJECT = "01070000-0000-4000-8000-000000000001"
+_R107_ARTICLES = tuple(f"01070000-0000-4000-8000-0000000000a{n}" for n in (1, 2, 3))
+_R107_ASSIGNMENT = "01070000-0000-4000-8000-0000000000b1"
 _R107_SEED = (
     "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
-    f"('{_R107_PROFILE}', 'search-0107@integration-test.prumo.local', "
+    f"('{_R107_PROFILE}', 'dedup-0107@integration-test.prumo.local', "
     "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
     "INSERT INTO public.profiles (id, email, full_name) VALUES "
-    f"('{_R107_PROFILE}', 'search-0107@integration-test.prumo.local', 'Search 0107')",
+    f"('{_R107_PROFILE}', 'dedup-0107@integration-test.prumo.local', 'Dedup 0107')",
     "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
-    f"('{_R107_PROJECT}', 'Search 0107', '{_R107_PROFILE}', true)",
+    f"('{_R107_PROJECT}', 'Dedup 0107', '{_R107_PROFILE}', true)",
+    *(
+        "INSERT INTO public.articles (id, project_id, title) VALUES "
+        f"('{article}', '{_R107_PROJECT}', 'Record {article[-2:]}')"
+        for article in _R107_ARTICLES
+    ),
+    "INSERT INTO public.screening_assignments (id, project_id, article_id, phase) VALUES "
+    f"('{_R107_ASSIGNMENT}', '{_R107_PROJECT}', '{_R107_ARTICLES[0]}', 'title_abstract')",
+    "INSERT INTO public.screening_decisions (assignment_id, reviewer_id, decision) VALUES "
+    f"('{_R107_ASSIGNMENT}', '{_R107_PROFILE}', 'include')",
+    "INSERT INTO public.article_duplicate_verdicts "
+    "(project_id, article_id, kept_article_id, verdict, basis, decided_by) VALUES "
+    f"('{_R107_PROJECT}', '{_R107_ARTICLES[1]}', '{_R107_ARTICLES[0]}', 'duplicate', 'title', "
+    f"'{_R107_PROFILE}')",
 )
-# label -> (source, status, total_received, failure_summary), all written at 0106.
-_R107_OLD: dict[str, tuple[str, str, int, dict[str, object] | None]] = {
-    "completed": ("ris", "completed", 1, _R107_FILE),
-    "running": ("ris", "running", 1000, _R107_FILE),
+_R107_RULE_ROW = text(
+    "INSERT INTO public.article_duplicate_verdicts (project_id, article_id, kept_article_id, "
+    "verdict, basis, decided_by, rule, rule_version, score) "
+    f"VALUES ('{_R107_PROJECT}', '{_R107_ARTICLES[2]}', '{_R107_ARTICLES[0]}', 'duplicate', "
+    "'pmid', CAST(:decided_by AS uuid), CAST(:rule AS text), 1, 1.0)"
+)
+# (assignments, decisions, person verdicts, all verdicts)
+_R107_COUNTS = text(
+    "SELECT "
+    "(SELECT count(*) FROM public.screening_assignments WHERE project_id = :pid), "
+    "(SELECT count(*) FROM public.screening_decisions d "
+    " JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :pid), "
+    "(SELECT count(*) FROM public.article_duplicate_verdicts "
+    " WHERE project_id = :pid AND decided_by IS NOT NULL), "
+    "(SELECT count(*) FROM public.article_duplicate_verdicts WHERE project_id = :pid)"
+)
+_R107_STATE = text(
+    "SELECT "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'article_duplicate_verdicts' "
+    " AND column_name IN ('rule', 'rule_version', 'score')), "
+    "(SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'article_duplicate_verdicts' AND column_name = 'decided_by'), "
+    "(SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace "
+    " AND c.relname IN ('article_duplicate_pairs', 'article_duplicate_checks') "
+    " AND c.relrowsecurity), "
+    "(SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'deny_all' "
+    " AND tablename IN ('article_duplicate_pairs', 'article_duplicate_checks')), "
+    "(SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' "
+    " AND table_name IN ('article_duplicate_pairs', 'article_duplicate_checks') "
+    " AND grantee IN ('anon', 'authenticated'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0107_duplicate_rules_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """At head a verdict has one author, a person or a rule, and the two new tables are
+    closed to client roles; the downgrade to 0106 deletes the rule rows only (the
+    assignment, its decision and the person's verdict stay) and restores ``decided_by``."""
+    session = migration_session
+    params = {"pid": _R107_PROJECT}
+    head = (3, "YES", 2, 2, 0)
+
+    async def one(statement: object) -> tuple[object, ...]:
+        row = tuple((await session.execute(statement, params)).one())
+        await session.rollback()
+        return row
+
+    for stmt in _R107_SEED:
+        await session.execute(text(stmt))
+    await session.commit()
+    assert await one(_R107_STATE) == head
+
+    for author in (
+        {"decided_by": _R107_PROFILE, "rule": "pmid"},
+        {"decided_by": None, "rule": None},
+    ):
+        with pytest.raises(IntegrityError, match="ck_article_duplicate_verdicts_one_author"):
+            await session.execute(_R107_RULE_ROW, author)
+        await session.rollback()
+    await session.execute(_R107_RULE_ROW, {"decided_by": None, "rule": "pmid"})
+    await session.commit()
+    assert await one(_R107_COUNTS) == (1, 1, 1, 2)
+
+    try:
+        _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+        assert await one(_R107_STATE) == (0, "NO", 0, 0, 0)
+        assert await one(_R107_COUNTS) == (1, 1, 1, 1)
+    finally:
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await one(_R107_STATE) == head
+    assert await one(_R107_COUNTS) == (1, 1, 1, 1)
+
+
+# --- 0108: search runs --------------------------------------------------------
+_R108_PROFILE = "01080000-0000-4000-8000-000000000001"
+_R108_PROJECT = "01080000-0000-4000-8000-000000000002"
+_R108_SHA = "c" * 64
+_R108_IMPORT = "01080000-0000-4000-8000-000000000003"
+_R108_FILE = {"file": {"name": "a.ris", "sha256": _R108_SHA, "import_id": _R108_IMPORT}}
+_R108_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R108_PROFILE}', 'search-0108@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R108_PROFILE}', 'search-0108@integration-test.prumo.local', 'Search 0108')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R108_PROJECT}', 'Search 0108', '{_R108_PROFILE}', true)",
+)
+# label -> (source, status, total_received, failure_summary), all written at 0107.
+_R108_OLD: dict[str, tuple[str, str, int, dict[str, object] | None]] = {
+    "completed": ("ris", "completed", 1, _R108_FILE),
+    "running": ("ris", "running", 1000, _R108_FILE),
     "pubmed": ("pubmed", "failed", 0, {"error_code": "NCBI_UNAVAILABLE"}),
     "zotero": ("zotero", "completed", 0, {"truncated_at": 1000}),
     "bare": ("ris", "completed", 3, None),
 }
-_R107_COPIED = ("completed", "running")
-_R107_RUN = text(
+_R108_COPIED = ("completed", "running")
+_R108_RUN = text(
     "INSERT INTO public.article_sync_runs "
     "(id, project_id, requested_by_user_id, started_at, status, source, total_received, "
     "persisted, updated, skipped, failed, removed_at_source, reactivated, failure_summary) "
     "VALUES (gen_random_uuid(), :pid, :uid, now(), :status, :source, :total, "
     "0, 0, 0, 0, 0, 0, CAST(:summary AS jsonb)) RETURNING id"
 )
-_R107_EVENTS = text(
+_R108_EVENTS = text(
     "INSERT INTO public.article_sync_events "
     "(id, project_id, sync_run_id, status, processed_at, event_payload) "
     "SELECT gen_random_uuid(), :pid, :run, 'inserted', now(), "
     "jsonb_build_object('position', n) FROM generate_series(0, 499) AS n"
 )
-_R107_STATE = text(
+_R108_STATE = text(
     "SELECT to_regclass('public.search_runs') IS NOT NULL, "
     "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
     " AND ((table_name = 'article_sync_runs' "
@@ -3494,7 +3598,7 @@ _R107_STATE = text(
 
 
 @pytest.mark.asyncio
-async def test_0107_search_runs_roundtrip(
+async def test_0108_search_runs_roundtrip(
     migration_db_url: str, migration_session: AsyncSession
 ) -> None:
     """The upgrade copies a RIS run's file name and hash into columns and keeps the JSON keys
@@ -3504,7 +3608,7 @@ async def test_0107_search_runs_roundtrip(
     ids: dict[str, UUID] = {}
 
     async def schema() -> tuple[object, ...]:
-        row = tuple((await session.execute(_R107_STATE)).one())
+        row = tuple((await session.execute(_R108_STATE)).one())
         await session.rollback()
         return row
 
@@ -3512,7 +3616,7 @@ async def test_0107_search_runs_roundtrip(
         query = text(
             "SELECT id, failure_summary FROM public.article_sync_runs WHERE project_id = :p"
         )
-        rows = dict((await session.execute(query, {"p": _R107_PROJECT})).all())
+        rows = dict((await session.execute(query, {"p": _R108_PROJECT})).all())
         await session.rollback()
         return {label: rows[run_id] for label, run_id in ids.items()}
 
@@ -3520,17 +3624,17 @@ async def test_0107_search_runs_roundtrip(
         query = text(
             "SELECT id, file_name, file_sha256 FROM public.article_sync_runs WHERE project_id = :p"
         )
-        rows = {r[0]: (r[1], r[2]) for r in await session.execute(query, {"p": _R107_PROJECT})}
+        rows = {r[0]: (r[1], r[2]) for r in await session.execute(query, {"p": _R108_PROJECT})}
         await session.rollback()
         return {label: rows[run_id] for label, run_id in ids.items()}
 
     async def add(label: str, source: str, status: str, total: int, summary: object) -> None:
         ids[label] = (
             await session.execute(
-                _R107_RUN,
+                _R108_RUN,
                 {
-                    "pid": _R107_PROJECT,
-                    "uid": _R107_PROFILE,
+                    "pid": _R108_PROJECT,
+                    "uid": _R108_PROFILE,
                     "source": source,
                     "status": status,
                     "total": total,
@@ -3539,45 +3643,45 @@ async def test_0107_search_runs_roundtrip(
             )
         ).scalar_one()
 
-    old = {label: row[3] for label, row in _R107_OLD.items()}
+    old = {label: row[3] for label, row in _R108_OLD.items()}
     head = (True, 4, 3)
     assert await schema() == head
     try:
-        _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+        _run_alembic("downgrade", "0107_duplicate_rules", database_url=migration_db_url)
         assert await schema() == (False, 0, 0)
-        for stmt in _R107_SEED:
+        for stmt in _R108_SEED:
             await session.execute(text(stmt))
-        for label, row in _R107_OLD.items():
+        for label, row in _R108_OLD.items():
             await add(label, *row)
-        await session.execute(_R107_EVENTS, {"pid": _R107_PROJECT, "run": ids["running"]})
+        await session.execute(_R108_EVENTS, {"pid": _R108_PROJECT, "run": ids["running"]})
         await session.commit()
 
         _run_alembic("upgrade", "head", database_url=migration_db_url)
         assert await schema() == head
         assert await summaries() == old
         assert await columns() == {
-            label: ("a.ris", _R107_SHA) if label in _R107_COPIED else (None, None)
-            for label in _R107_OLD
+            label: ("a.ris", _R108_SHA) if label in _R108_COPIED else (None, None)
+            for label in _R108_OLD
         }
         # What the new code writes: the columns, and only the import id in the JSON.
-        await add("new", "ris", "completed", 1, {"file": {"import_id": _R107_IMPORT}})
+        await add("new", "ris", "completed", 1, {"file": {"import_id": _R108_IMPORT}})
         await session.execute(
             text(
                 "UPDATE public.article_sync_runs SET file_name = 'a.ris', file_sha256 = :s "
                 "WHERE id = :i"
             ),
-            {"s": _R107_SHA, "i": ids["new"]},
+            {"s": _R108_SHA, "i": ids["new"]},
         )
         await session.commit()
 
-        _run_alembic("downgrade", "0106_protocol_drafts", database_url=migration_db_url)
+        _run_alembic("downgrade", "0107_duplicate_rules", database_url=migration_db_url)
         assert await schema() == (False, 0, 0)
-        assert await summaries() == {**old, "new": _R107_FILE}
+        assert await summaries() == {**old, "new": _R108_FILE}
     finally:
         await session.rollback()
         _run_alembic("upgrade", "head", database_url=migration_db_url)
         await session.execute(
-            text("DELETE FROM public.projects WHERE id = :p"), {"p": _R107_PROJECT}
+            text("DELETE FROM public.projects WHERE id = :p"), {"p": _R108_PROJECT}
         )
         await session.commit()
     assert await schema() == head

@@ -36,7 +36,7 @@ from app.repositories.record_id_repository import (
 )
 from app.schemas.article_import import RisArticleRecord
 from app.services.article_source_normalization import normalize_doi, normalize_url
-from app.services.duplicate_candidates import normalize_title
+from app.services.duplicate_rules import normalize_title
 
 _MAX_LENGTH = 200
 _HOST = re.compile(r"^(?:https?://)?(?:[^/?#@]*@)?([^/?#:]+)", re.IGNORECASE)

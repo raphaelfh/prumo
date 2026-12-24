@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMemberRole
+from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_rules import RULE_VERSION
 from app.services.reporting_methods_service import _arbitrators
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
@@ -116,6 +118,80 @@ async def test_dedup_basis_is_the_current_verdict_not_a_superseded_later_one(
     facts = body["data"]
     assert facts["counts"]["duplicates_removed"] == 1
     assert facts["dedup_bases"] == [{"basis": "manual", "count": 1}]
+
+
+def _authors(facts: dict) -> tuple[int, int, int | None]:
+    return (
+        facts["duplicates_by_rule"],
+        facts["duplicates_by_person"],
+        facts["duplicate_rule_version"],
+    )
+
+
+async def _rule(
+    db: AsyncSession, project_id: UUID, copy: UUID, kept: UUID, verdict: str, **author: object
+) -> None:
+    db.add(
+        ArticleDuplicateVerdict(
+            project_id=project_id,
+            article_id=copy,
+            kept_article_id=kept,
+            verdict=verdict,
+            basis="pmid",
+            **(author or {"decided_by": MANAGER}),
+        )
+    )
+    await db.flush()
+
+
+async def test_removals_are_told_apart_by_author_and_count_once_in_prisma(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    kept, copy, third = [
+        await make_screening_article(db, project_id, title=title, pmid=pmid)
+        for title, pmid in (("Kept", "77"), ("Copy", "77"), ("Third", None))
+    ]
+    _, before = await _facts(db, project_id)
+    assert _authors(before["data"]) == (0, 0, None)
+
+    service = DuplicateCheckService(db)
+    for _ in range(2):
+        await service.request(project_id)
+        await db.commit()
+        await service.run(project_id)
+    _, body = await _facts(db, project_id)
+    assert _authors(body["data"]) == (1, 0, RULE_VERSION)
+    assert body["data"]["counts"]["duplicates_removed"] == 1
+    assert body["data"]["dedup_bases"] == [{"basis": "pmid", "count": 1}]
+
+    await _rule(db, project_id, third, kept, "duplicate")
+    _, body = await _facts(db, project_id)
+    assert _authors(body["data"]) == (1, 1, RULE_VERSION)
+    assert body["data"]["counts"]["duplicates_removed"] == 2
+
+    await _rule(db, project_id, copy, kept, "cleared")
+    _, body = await _facts(db, project_id)
+    assert _authors(body["data"]) == (0, 1, None)
+    assert body["data"]["counts"]["duplicates_removed"] == 1
+
+
+async def test_a_record_ruled_twice_counts_once_and_the_newest_rule_version_is_named(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c, d = [await make_screening_article(db, project_id) for _ in range(4)]
+    await _rule(db, project_id, c, a, "duplicate", rule="pmid", rule_version=2, score=1.0)
+    await _rule(db, project_id, b, a, "duplicate", rule="pmid", rule_version=1, score=1.0)
+    await _rule(db, project_id, d, a, "duplicate", rule="pmid", rule_version=3, score=1.0)
+    await _rule(db, project_id, d, b, "duplicate")
+
+    _, body = await _facts(db, project_id)
+
+    assert _authors(body["data"]) == (2, 1, 2)
+    assert body["data"]["counts"]["duplicates_removed"] == 3
 
 
 async def test_arbitrators_match_the_sql_function(db_session: AsyncSession) -> None:

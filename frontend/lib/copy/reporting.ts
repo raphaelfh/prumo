@@ -87,6 +87,10 @@ export const reporting = {
   mSearchedRange: 'searched {{from}} to {{to}}',
   mDedup: 'Deduplication: {{n}} duplicates were removed ({{bases}}).',
   mDedupOne: 'Deduplication: 1 duplicate was removed ({{bases}}).',
+  mDedupByRule:
+    '{{n}} duplicate records were removed automatically by matching rules (version {{v}}) and {{m}} by a person.',
+  mDedupByRuleOne:
+    '1 duplicate record was removed automatically by matching rules (version {{v}}) and {{m}} by a person.',
   mDedupNone: 'Deduplication: no duplicates were removed.',
   mDedupUnrecorded: 'Deduplication: not recorded.',
   mBasis: '{{basis}}: {{n}}',

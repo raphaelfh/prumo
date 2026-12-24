@@ -992,6 +992,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/duplicates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Duplicate Check
+         * @description Ask for a duplicate check of the whole project; joins one that is already on its way.
+         */
+        post: operations["post_duplicate_check_api_v1_projects__project_id__duplicates_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/duplicates/verdicts": {
         parameters: {
             query?: never;
@@ -3468,6 +3488,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[DuplicateCheckRead] */
+        ApiResponse_DuplicateCheckRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[DuplicateVerdictsResult] */
         ApiResponse_DuplicateVerdictsResult_: {
             /** @description Response data */
@@ -5838,13 +5875,39 @@ export interface components {
             size: number;
         };
         /**
+         * DuplicateCheckRead
+         * @description The state of the project's latest duplicate check.
+         */
+        DuplicateCheckRead: {
+            /**
+             * Finished At
+             * @description When a check last finished.
+             */
+            finished_at: string | null;
+            /**
+             * Outdated
+             * @description The last check used another version of the rules.
+             */
+            outdated: boolean;
+            /**
+             * Records
+             * @description Records in the project, removed duplicates included.
+             */
+            records: number;
+            /**
+             * Status
+             * @description `failed` also when a check has been pending or running for over 30 minutes.
+             */
+            status: "never" | ("pending" | "running" | "done" | "failed");
+        };
+        /**
          * DuplicatePair
-         * @description A candidate pair (open) or a ruled one (resolved).
+         * @description A pair that waits for a person (open) or a ruled one (resolved).
          *
          *     ``kept_article_id`` is the keep order's suggestion for an open pair and the
-         *     recorded keeper for a resolved one. ``tier`` and ``match_label`` are
-         *     recomputed from today's metadata; a resolved pair that no longer matches
-         *     carries ``None``.
+         *     recorded keeper for a resolved one. ``tier`` and ``match_label`` are what the
+         *     last check found for an open pair, and what the rules say of today's metadata
+         *     for a resolved one; a resolved pair that no longer matches carries ``None``.
          */
         DuplicatePair: {
             /**
@@ -5868,10 +5931,15 @@ export interface components {
              */
             kept_article_id: string;
             /** Match Label */
-            match_label: ("pmid" | "doi_title" | "title" | "doi_only") | null;
+            match_label: ("pmid" | "doi_title" | "title" | "doi_only" | "similar_title") | null;
             removed: components["schemas"]["DuplicateSide"];
+            /**
+             * Rule
+             * @description The matching rule that removed the record; null when a person ruled.
+             */
+            rule?: ("pmid" | "doi_title" | "title") | null;
             /** Tier */
-            tier: ("exact" | "likely" | "possible") | null;
+            tier: ("exact" | "possible") | null;
             /** Verdict */
             verdict?: ("duplicate" | "distinct") | null;
         };
@@ -5956,9 +6024,11 @@ export interface components {
         };
         /**
          * DuplicatesRead
-         * @description Open pairs (tier, then kept title) and resolved pairs (newest first).
+         * @description The latest check, open pairs (certain first, then most similar) and resolved pairs
+         *     (newest first).
          */
         DuplicatesRead: {
+            check: components["schemas"]["DuplicateCheckRead"];
             /** Open */
             open: components["schemas"]["DuplicatePair"][];
             /** Resolved */
@@ -7425,7 +7495,7 @@ export interface components {
         MethodsDedupBasis: {
             /**
              * Basis
-             * @description How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
+             * @description How a duplicate was matched: a verdict's basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
              */
             basis: string;
             /** Count */
@@ -7462,6 +7532,21 @@ export interface components {
              * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
              */
             dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /**
+             * Duplicate Rule Version
+             * @description The newest rule version among `duplicates_by_rule`; null when there is none.
+             */
+            duplicate_rule_version: number | null;
+            /**
+             * Duplicates By Person
+             * @description Removed duplicates whose current verdict a person wrote.
+             */
+            duplicates_by_person: number;
+            /**
+             * Duplicates By Rule
+             * @description Removed duplicates whose current verdict a matching rule wrote.
+             */
+            duplicates_by_rule: number;
             /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
@@ -14775,6 +14860,44 @@ export interface operations {
                 };
             };
             /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_duplicate_check_api_v1_projects__project_id__duplicates_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateCheckRead_"];
+                };
+            };
+            /** @description Only project managers check for duplicates */
             403: {
                 headers: {
                     [name: string]: unknown;

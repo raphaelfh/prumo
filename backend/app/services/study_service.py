@@ -27,6 +27,7 @@ from app.core.integrity import violates_constraint
 from app.models.article import Article
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.in_use_predicates import LIVE_REPORT_LINK
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.study import (
@@ -69,7 +70,7 @@ def _study_where(project_id: UUID, study_id: UUID | None = None) -> ColumnElemen
 
 def _live_report_where(project_id: UUID) -> ColumnElement[bool]:
     """THE live-link predicate: the project's links that have not been reversed."""
-    return and_(StudyReport.project_id == project_id, StudyReport.removed_at.is_(None))
+    return and_(StudyReport.project_id == project_id, LIVE_REPORT_LINK)
 
 
 async def _linked_article_ids(
@@ -88,8 +89,10 @@ async def _live_review_articles(
 
     A removed duplicate is not part of the live review (Ruling 2); linking or flagging one
     would meet a hidden row as an untraceable 409, so it answers the same 404 as a missing
-    article.
+    article. The project row is held ``FOR SHARE`` from here to the commit, so none of
+    them is removed meanwhile; a caller takes no other row lock before.
     """
+    await ProjectRepository(db).settings_for_share(project_id)
     article_ids = await owned_articles(db, project_id=project_id, article_ids=list(requested))
     hidden = (
         await db.execute(

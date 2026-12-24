@@ -201,6 +201,16 @@
       ],
       "public": []
     },
+    "article_duplicate_checks": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "article_duplicate_pairs": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "article_duplicate_verdicts": {
       "anon": [],
       "authenticated": [],

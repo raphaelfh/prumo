@@ -12,13 +12,13 @@ because the old container still reads them until the new one is healthy; a later
 removes them (spec 8.4).
 
 The sync tables are closed to writes while the indexes build. The migration is one
-transaction: a lock it cannot get in 10 seconds fails the upgrade and leaves 0106 as it was.
+transaction: a lock it cannot get in 10 seconds fails the upgrade and leaves 0107 as it was.
 
 The downgrade loses the searches and the record ids. It first writes the file name and hash
 of the runs the new code wrote back into the JSON, where the old code looks for them.
 
-Revision ID: 0107_search_runs
-Revises: 0106_protocol_drafts
+Revision ID: 0108_search_runs
+Revises: 0107_duplicate_rules
 """
 
 import sqlalchemy as sa
@@ -27,8 +27,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from alembic import op
 
-revision = "0107_search_runs"
-down_revision = "0106_protocol_drafts"
+revision = "0108_search_runs"
+down_revision = "0107_duplicate_rules"
 branch_labels = None
 depends_on = None
 

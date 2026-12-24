@@ -52,8 +52,9 @@ class ProjectRepository(BaseRepository[Project]):
     async def settings_for_share(self, project_id: UUID) -> dict[str, Any] | None:
         """``projects.settings`` under ``FOR SHARE``, held to the end of the transaction.
 
-        A writer that must not run under a concurrent settings change (a
-        screening decision) reads here: ``lock_for_update`` waits for it.
+        A writer that must not run under a concurrent settings change or
+        duplicate removal (a screening decision, an external selection, a study
+        link) reads here first: ``lock_for_update`` waits for it.
         """
         return (
             await self.db.execute(

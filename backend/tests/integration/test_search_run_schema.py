@@ -1,4 +1,4 @@
-"""search_runs (migration 0107): constraints, the same-project link, cascade, RLS and privileges."""
+"""search_runs (migration 0108): constraints, the same-project link, cascade, RLS and privileges."""
 
 from __future__ import annotations
 

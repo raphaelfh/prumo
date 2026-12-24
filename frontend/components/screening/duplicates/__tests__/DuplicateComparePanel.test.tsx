@@ -134,6 +134,15 @@ describe('DuplicateComparePanel', () => {
     expect(h.onUndo).toHaveBeenCalled();
   });
 
+  it('names the rule, not a person, on a record a rule removed', () => {
+    setup(
+      pair({}, {}, {verdict: 'duplicate', rule: 'pmid', decided_by_name: null, created_at: '2026-10-01T10:00:00Z'}),
+    );
+    expect(screen.getByText(/^Removed by rule · /)).toBeInTheDocument();
+    expect(screen.queryByText(/Merged by/)).toBeNull();
+    expect(screen.getByRole('button', {name: 'Undo'})).toBeEnabled();
+  });
+
   it('busy disables every button', () => {
     setup(pair(), true);
     for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
