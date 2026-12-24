@@ -1,0 +1,58 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {act, renderHook} from '@testing-library/react';
+import {toast} from 'sonner';
+import {useZoteroImport} from '@/hooks/useZoteroImport';
+import {importZoteroCollection} from '@/services/zoteroImportService';
+import type {ImportOptions} from '@/types/zotero';
+
+vi.mock('@/services/zoteroImportService', () => ({
+    zoteroService: {cancelImport: vi.fn()},
+    listZoteroCollections: vi.fn(),
+    importZoteroCollection: vi.fn(),
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn()}}));
+
+async function importWith(truncatedAt?: number, success = true) {
+    vi.mocked(importZoteroCollection).mockResolvedValue({
+        ok: true,
+        data: {
+            success,
+            stats: {imported: 1000, updated: 0, skipped: 0, errors: 0},
+            errors: [],
+            duration: 1,
+            truncatedAt,
+        },
+    });
+    const {result} = renderHook(() => useZoteroImport());
+    await act(() => result.current.startImport('p1', 'c1', {} as ImportOptions));
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('useZoteroImport toast', () => {
+    it('warns about a cut in place of announcing success', async () => {
+        await importWith(1000);
+
+        expect(toast.warning).toHaveBeenCalledWith(
+            expect.stringContaining('Only the first 1,000 items were read.'),
+        );
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('tells the cut of a run that also failed', async () => {
+        await importWith(1000, false);
+
+        expect(toast.warning).toHaveBeenCalledWith(
+            expect.stringContaining('Only the first 1,000 items were read.'),
+        );
+        expect(toast.error).toHaveBeenCalledTimes(1);
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('announces success for a whole collection', async () => {
+        await importWith();
+
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.warning).not.toHaveBeenCalled();
+    });
+});

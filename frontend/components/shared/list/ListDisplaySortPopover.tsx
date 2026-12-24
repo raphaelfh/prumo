@@ -9,6 +9,7 @@ import {t} from '@/lib/copy';
 interface SortOption {
     value: string;
     label: string;
+    disabled?: boolean;
 }
 
 interface DisplayColumnOption {
@@ -77,7 +78,7 @@ export function ListDisplaySortPopover({
                                 </SelectTrigger>
                                 <SelectContent>
                                     {sortOptions.map((opt) => (
-                                        <SelectItem key={opt.value} value={opt.value}>
+                                        <SelectItem key={opt.value} value={opt.value} disabled={opt.disabled}>
                                             {opt.label}
                                         </SelectItem>
                                     ))}

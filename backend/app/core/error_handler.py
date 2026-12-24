@@ -234,6 +234,10 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     )
 
 
+# Of one 422: a body can hold a fault per item, and each one is answered and logged.
+MAX_LISTED_ERRORS = 50
+
+
 async def request_validation_error_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -244,7 +248,8 @@ async def request_validation_error_handler(
     client can only say "Unknown error" and the server keeps no trace.
     That mute shape is how the template-publish double-stringify outage
     went undiagnosed. The envelope's ``message`` names the first offending
-    location; the full per-field list survives in ``details.errors``.
+    location; the per-field list survives in ``details.errors``, up to its first
+    ``MAX_LISTED_ERRORS``.
 
     ``input`` is dropped from every error, and that is load-bearing rather
     than tidiness: for a ``missing``-type error Pydantic sets ``input`` to
@@ -258,9 +263,10 @@ async def request_validation_error_handler(
     trace_id = getattr(request.state, "trace_id", None)
     # jsonable_encoder because ``loc`` can carry non-str parts, and the
     # values must survive json.dumps below.
+    found = exc.errors()
     errors = [
         jsonable_encoder({"type": err.get("type"), "loc": err.get("loc"), "msg": err.get("msg")})
-        for err in exc.errors()
+        for err in found[:MAX_LISTED_ERRORS]
     ]
 
     logger.warning(
@@ -273,8 +279,8 @@ async def request_validation_error_handler(
     first = errors[0] if errors else {}
     loc = ".".join(str(part) for part in first.get("loc", [])) or "request"
     message = f"{loc}: {first.get('msg', 'Invalid request')}"
-    if len(errors) > 1:
-        message += f" (+{len(errors) - 1} more)"
+    if len(found) > 1:
+        message += f" (+{len(found) - 1} more)"
 
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

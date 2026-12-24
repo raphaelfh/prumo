@@ -326,6 +326,28 @@ class TestZoteroServiceAPI:
         assert url.endswith("/users/12345/collections/COL123/items")
         assert kwargs["params"]["itemType"] == "-attachment"
 
+    @pytest.mark.asyncio
+    async def test_fetch_items_reads_in_a_stable_order(self, zotero_service, mock_repo):
+        """Offset paging needs an order that an edit does not reshuffle."""
+        mock_integration = MagicMock()
+        mock_integration.zotero_user_id = "12345"
+        mock_integration.encrypted_api_key = zotero_service._encrypt("api-key")
+        mock_integration.library_type = "user"
+        mock_repo.get_by_user = AsyncMock(return_value=mock_integration)
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.is_success = True
+            mock_response.json.return_value = []
+            mock_response.headers = {"Total-Results": "0"}
+            get_mock = AsyncMock(return_value=mock_response)
+            mock_client.return_value.__aenter__.return_value.get = get_mock
+
+            await zotero_service.fetch_items(collection_key="COL123")
+
+        params = get_mock.call_args[1]["params"]
+        assert (params["sort"], params["direction"]) == ("dateAdded", "asc")
+
 
 class TestZoteroServiceDownload:
     """Attachment download tests."""
