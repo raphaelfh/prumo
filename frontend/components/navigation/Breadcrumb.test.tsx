@@ -181,7 +181,7 @@ describe('AppBreadcrumb: what folds', () => {
         const nav = renderAt('/projects/p1?tab=extraction', RESOLVED, {collapsed: true});
         expect(crumb(nav, 'Data extraction')).toHaveClass('min-w-0');
         expect(crumb(nav, 'Data extraction').className).not.toContain('shrink-0');
-        expect(crumb(nav, 'Alpha')).toHaveClass('min-w-0', 'shrink-[999]');
+        expect(crumb(nav, 'Alpha')).toHaveClass('min-w-0', 'shrink-[99999]');
         cleanup();
         const plain = renderAt('/projects/p1?tab=articles', RESOLVED, {collapsed: true});
         expect(crumb(plain, 'Articles')).toHaveClass('min-w-0', '@[50rem]/headerbar:shrink-0');

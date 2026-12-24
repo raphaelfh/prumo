@@ -152,9 +152,10 @@ export const AppBreadcrumb: React.FC = () => {
           <span className="sr-only">{t('layout', 'loadingProjects')}</span>
         </>
       ) : (
-        // The root gives way first: the section is what the bar is for.
+        // The root gives way first: the section is what the bar is for. The factor is that large
+        // because a section squeezed by a tenth of a pixel is already cut to an ellipsis.
         <Crumb
-          className={cn('min-w-0 shrink-[999]', besideSection && fold.text)}
+          className={cn('min-w-0 shrink-[99999]', besideSection && fold.text)}
           textClassName="text-header-title font-medium text-foreground"
           text={root.text}
         />

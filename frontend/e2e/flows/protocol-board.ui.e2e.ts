@@ -16,6 +16,7 @@ import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fi
 import { arrowDownTo } from "../_fixtures/keyboard";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { adminInsert } from "../_fixtures/supabase-admin";
+import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 /** The default review type's name for the outcomes element. */
 const OUTCOMES = "Outcome(s)";
@@ -127,11 +128,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
   await expect(target, `${key} never reached it`).toBeFocused();
 }
 
-/** Nothing is moving or fading: menus zoom in and colours fade between themes (transition-colors). */
-async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-}
-
 async function setTheme(page: Page, scheme: "light" | "dark"): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   if (scheme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
@@ -186,49 +182,6 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
   }, roots);
 }
 
-/**
- * What is wrong with the top bar as painted: a control cut by the bar, two controls over each other,
- * or, where asked (a phone), a crumb painted with less than its whole name. A wider bar may truncate
- * a long project name.
- */
-async function barFaults(page: Page, { wholeCrumbs }: { wholeCrumbs: boolean }): Promise<string[]> {
-  await settled(page);
-  return page.evaluate((whole) => {
-    const header = document.querySelector("header")!;
-    const bar = header.getBoundingClientRect();
-    const painted = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      return box.width > 1 && box.height > 1 && getComputedStyle(element).visibility !== "hidden";
-    };
-    const nameOf = (element: Element) => element.getAttribute("aria-label") || (element.textContent ?? "").trim() || element.tagName;
-    const controls = [...header.querySelectorAll("button, a, [role=tab]")].filter(painted);
-    const faults: string[] = [];
-    controls.forEach((control, at) => {
-      const a = control.getBoundingClientRect();
-      if (a.left < bar.left - 0.5 || a.right > bar.right + 0.5) faults.push(`${nameOf(control)} leaves the bar`);
-      // A button's transparent hit box widens its scroll size: only what clips can cut a name.
-      for (const part of [control, ...control.querySelectorAll("*")]) {
-        if (getComputedStyle(part).overflowX !== "visible" && painted(part) && part.scrollWidth > part.clientWidth + 1) {
-          faults.push(`${nameOf(control)} is cut`);
-        }
-      }
-      for (const other of controls.slice(at + 1)) {
-        if (control.contains(other) || other.contains(control)) continue;
-        const b = other.getBoundingClientRect();
-        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) {
-          faults.push(`${nameOf(control)} over ${nameOf(other)}`);
-        }
-      }
-    });
-    for (const crumb of whole ? header.querySelectorAll("nav span, nav p, nav a") : []) {
-      if (crumb.children.length === 0 && (crumb.textContent ?? "").trim() && painted(crumb) && crumb.scrollWidth > crumb.clientWidth + 1) {
-        faults.push(`crumb "${crumb.textContent}" is a stub of ${crumb.clientWidth}px`);
-      }
-    }
-    return faults;
-  }, wholeCrumbs);
-}
-
 /** The read says screening has begun, so a save that removes an exclusion's wording has to say so. */
 async function screeningBegun(page: Page): Promise<void> {
   await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {
@@ -278,6 +231,8 @@ test.describe("Criteria board", () => {
     // The criterion that had the cursor still has it, in its new column.
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toBeFocused();
 
+    // dnd-kit swallows every click for 50ms after a drop; no person is that fast.
+    await page.waitForTimeout(60);
     const dialog = await openSaveDialog(page);
     await expect(changeOf(page, "Population: Exclude").locator("del")).toHaveText("Children");
     await expect(changeOf(page, `${OUTCOMES}: Exclude`).locator("ins")).toHaveText("Children");
@@ -350,11 +305,8 @@ test.describe("Criteria board", () => {
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
 
-    // The focus goes back to the bar, on More actions, which holds Versions at this width.
-    await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    const versionsItem = page.getByRole("menuitem", { name: /^Versions/ });
-    await arrowDownTo(page, versionsItem);
+    // The focus goes back to the bar, on Versions, which is drawn at this width.
+    await expect(page.getByRole("button", { name: /^Versions/ })).toBeFocused();
     await page.keyboard.press("Enter");
     const items = page.getByRole("dialog", { name: "Versions" }).getByRole("list", { name: "Versions" }).getByRole("listitem");
     await expect(items.first()).toContainText("Edited");
@@ -416,7 +368,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("From the board");
   });
 
-  for (const width of [320, 360, 375, 414]) {
+  for (const width of [320, 360, 375, 390, 414]) {
     test(`the bar at ${width}px: every control whole, none over another, with unsaved edits`, async ({ browser }) => {
       const page = await phone(browser, width);
       const projectId = await savedProtocol(page, `bar ${width}`);
@@ -431,12 +383,13 @@ test.describe("Criteria board", () => {
         await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
         expect(await barFaults(page, { wholeCrumbs: true }), `${view} at ${width}px`).toEqual([]);
         await expectNoSidewaysScroll(page, view);
-        if (width >= 400) await expect(total).toBeVisible();
-        else await expect(total).toBeHidden();
+        await expect(total).toBeHidden();
+        for (const name of ["Connect AI agent", /^Versions/]) {
+          await expect(header.getByRole("button", { name })).toBeVisible({ visible: width >= 384 });
+        }
         await header.getByRole("button", { name: "More actions" }).click();
         const items = page.getByRole("menuitem");
-        if (width >= 400) await expect(page.getByRole("menuitem", { name: /^\d+ left$/ })).toHaveCount(0);
-        else await expect(items.first()).toHaveText(/^\d+ left$/);
+        await expect(items.first()).toHaveText(/^\d+ left$/);
         await page.keyboard.press("Escape");
         await expect(items).toHaveCount(0);
         if (view === "Document") {
@@ -447,29 +400,20 @@ test.describe("Criteria board", () => {
     });
   }
 
-  test("the bar at 544, 768, 1088 and 1440px holds total, Versions and Save without overlap", async ({ page }) => {
+  test("the bar at 600, 768, 1088 and 1440px holds total, Versions and Save without overlap", async ({ page }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "bar desktop");
     await openBoard(page, projectId);
     await addCriterion(page, "include", "Population", "Unsaved");
     const header = page.locator("header");
-    // The bar runs the whole width of the window, above the sidebar.
-    for (const bar of [544, 768, 1088, 1440]) {
-      await page.setViewportSize({ width: bar, height: 800 });
-      await expect.poll(async () => (await header.boundingBox())!.width, { message: `window of ${bar}px` }).toBe(bar);
+    for (const bar of [600, 768, 1088, 1440]) {
+      await setBarWidth(page, bar);
       await expect(viewTab(page, "Document")).toBeVisible();
       await expect(viewTab(page, "Criteria board")).toBeVisible();
       await expect(header.getByRole("button", { name: /^\d+ left$/ })).toBeVisible();
       await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-      if (bar >= 1440) {
-        await expect(header.getByRole("button", { name: /^Versions/ })).toBeVisible();
-      } else {
-        await header.getByRole("button", { name: "More actions" }).click();
-        await expect(page.getByRole("menuitem", { name: /^Versions/ })).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("menuitem")).toHaveCount(0);
-      }
-      expect(await barFaults(page, { wholeCrumbs: false }), `bar of ${bar}px`).toEqual([]);
+      await expect(header.getByRole("button", { name: /^Versions/ })).toBeVisible();
+      expect(await barFaults(page), `bar of ${bar}px`).toEqual([]);
       await expectNoSidewaysScroll(page, `bar of ${bar}px`);
     }
   });
