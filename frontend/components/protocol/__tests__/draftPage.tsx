@@ -8,6 +8,8 @@ import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
 import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
 import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
+import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {serveDraft} from '@/test/helpers/protocolDraft';
@@ -19,6 +21,8 @@ function Body({initial}: {initial: ProtocolRead}) {
   const doc = useProtocolDocument('p1', initial);
   const location = useLocation();
   const navigation = useNavigationType();
+  // As ProtocolPage does: unsaved edits of the document are guarded.
+  useLeaveGuard(useProtocolFact(doc, isDirty), () => true);
   // The Board slice's two views of one page: another `protocolTab`, the box mounted again.
   const [shown, setShown] = useState(true);
   const tab = new URLSearchParams(location.search).get('protocolTab') ?? 'document';
@@ -42,6 +46,7 @@ export function mountDraft({
   path = '/projects/p1?tab=protocol',
   prepare,
   strict = false,
+  cachedState = false,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
@@ -49,6 +54,8 @@ export function mountDraft({
   path?: string;
   prepare?: (fake: ReturnType<typeof serveDraft>) => void;
   strict?: boolean;
+  /** The draft's state is already in the cache: the box mounts with it read. */
+  cachedState?: boolean;
 } = {}) {
   const page = createProtocolServer(values);
   server.use(...page.handlers);
@@ -57,6 +64,7 @@ export function mountDraft({
   const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), initial);
+  if (cachedState) queryClient.setQueryData(protocolKeys.draft('p1'), fake.state);
   const tree = (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>

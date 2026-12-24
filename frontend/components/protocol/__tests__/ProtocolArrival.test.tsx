@@ -10,6 +10,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {clearAllStartText, keepStartText, setArrival, startTextOf, takeArrival, useDismissedDrafts} from '@/stores/protocolStartText';
+import {protocolKeys} from '@/lib/query-keys/protocol';
 import {draftState, type PostAnswer} from '@/test/helpers/protocolDraft';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
 
@@ -81,7 +82,8 @@ describe('arriving to draft', () => {
 
   it.each(['effects run twice', 'the page left and opened again'])('%s: one request', async (how) => {
     arrive('draft', TEXT);
-    const first = mountDraft({strict: how === 'effects run twice'});
+    // With the state read already in the cache, the take runs at mount, where StrictMode runs effects twice.
+    const first = mountDraft(how === 'effects run twice' ? {strict: true, cachedState: true} : {});
     await waitFor(() => expect(first.fake.posts).toHaveLength(1));
     await pause();
     expect(first.fake.posts).toHaveLength(1);
@@ -152,6 +154,21 @@ describe('arriving to draft', () => {
   });
 });
 
+it('a read that fills the protocol before the first state read answers: the note is forgotten', async () => {
+  const {hold, release} = held();
+  arrive('draft', TEXT);
+  const {fake, queryClient} = mountDraft({prepare: (f) => (f.hold = hold)});
+  await box();
+  // The server's protocol is not empty: the page reads it, and the box gives way.
+  await act(() => queryClient.refetchQueries({queryKey: protocolKeys.document('p1')}));
+  await question();
+  await release();
+  await pause();
+  expect(takeArrival('p1', 'draft')).toBe(false);
+  expect(fake.posts).toHaveLength(0);
+  expect(startTextOf('p1')).toBe(TEXT);
+});
+
 describe('arriving to fill it in by hand', () => {
   it('opens the document with the text as an unsaved review question, focused, and asks no AI', async () => {
     arrive('hand', TEXT);
@@ -160,6 +177,7 @@ describe('arriving to fill it in by hand', () => {
     expect(field).toHaveValue(TEXT);
     await waitFor(() => expect(field).toHaveFocus());
     expect(startTextOf('p1')).toBe('');
+    expect(closingAsks()).toBe(true);
     await pause();
     expect(fake.posts).toHaveLength(0);
   });

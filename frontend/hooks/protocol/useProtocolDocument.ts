@@ -326,6 +326,11 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     start(text);
   };
 
+  // Something is written now: a note still waiting for the first draft read has nothing to start.
+  useEffect(() => {
+    if (!ledger.read.is_empty) forgetArrival();
+  }, [ledger.read.is_empty]);
+
   // Arrived to fill it in by hand. After `useForm`: react-hook-form finishes mounting in effects of
   // its own, which must run first.
   useEffect(() => {
