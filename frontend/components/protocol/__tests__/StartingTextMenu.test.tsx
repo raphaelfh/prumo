@@ -192,7 +192,7 @@ describe('StartingTextMenu', () => {
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(field('review_type'));
-    await userEvent.click(await screen.findByRole('option', {name: /^Diagnostic Tests/}));
+    await userEvent.click(await screen.findByRole('option', {name: /^Diagnostic tests/}));
     menu = await open('Risk of bias');
     expect(items(menu)).toEqual(['QUADAS-3', 'QUADAS-2']);
   });

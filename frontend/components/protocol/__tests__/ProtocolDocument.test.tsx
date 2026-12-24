@@ -128,7 +128,7 @@ describe('ProtocolDocument', () => {
       expect(el).toHaveAttribute('aria-checked', String(value));
       await userEvent.click(el);
     } else if (control === 'reviewType' || control === 'status') {
-      expect(el).toHaveTextContent(control === 'reviewType' ? 'Diagnostic Tests' : 'Ongoing');
+      expect(el).toHaveTextContent(control === 'reviewType' ? 'Diagnostic tests' : 'Ongoing');
       await userEvent.click(el);
       await userEvent.click(await screen.findByRole('option', {name: control === 'reviewType' ? 'Interventions' : 'Discontinued'}));
     } else if (control === 'stage') {
