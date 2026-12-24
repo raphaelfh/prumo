@@ -39,6 +39,7 @@ import {reporting} from './reporting';
 import {studies} from './studies';
 import {overview} from './overview';
 import {analysis} from './analysis';
+import {reviewTypes} from './reviewTypes';
 
 export {
     common,
@@ -88,6 +89,7 @@ const copy = {
     studies,
     overview,
     analysis,
+    reviewTypes,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;
