@@ -20,9 +20,12 @@ import {
   type RisEncoding,
 } from '@/lib/risParser';
 import {planRisBatches} from '@/lib/risBatches';
+import type {ImportSearch} from '@/lib/search/sources';
 
 type RisImportResult = components['schemas']['RisImportResult'];
 type RisImportFailure = components['schemas']['RisImportFailure'];
+type RisFileSeen = components['schemas']['RisFileSeen'];
+type SearchRunRef = components['schemas']['SearchRunRef'];
 type RisImportRequest = components['schemas']['RisImportRequest'];
 
 const BATCH_TIMEOUT_MS = 120_000;
@@ -60,6 +63,8 @@ export interface RisImportProgress {
   created: number;
   skipped: number;
   refused: RisRefusedRow[];
+  /** The search the run ended up in: not always the one it named. */
+  search: SearchRunRef | null;
 }
 
 export interface RisImportOutcome {
@@ -88,6 +93,14 @@ export function readRisFile(file: File): Promise<ErrorResult<RisFile>> {
   }, 'articleImportService.readRisFile');
 }
 
+/** When the project last imported the file with this hash, and the search it would join. */
+export function checkRisFile(projectId: string, sha256: string): Promise<ErrorResult<RisFileSeen>> {
+  return toResult(
+    () => apiClient<RisFileSeen>(`/api/v1/projects/${projectId}/articles/import/ris/seen?sha256=${sha256}`),
+    'articleImportService.checkRisFile',
+  );
+}
+
 const tooLargeRow = (record: ParsedRisRecord): RisRefusedRow => ({
   line: record.line,
   title: Array.from(mapRisRecordToArticle(record).title).slice(0, MAX_TITLE_LENGTH).join(''),
@@ -98,12 +111,14 @@ const tooLargeRow = (record: ParsedRisRecord): RisRefusedRow => ({
 /**
  * Sends a file's records batch by batch, stopping at the first one that fails.
  * `from` is the progress of an earlier call: when it is of this file, the batches
- * already answered are not sent again. Never rejects.
+ * already answered are not sent again. `search` names the search that found the
+ * records: it goes with the file, until the server has answered with a run. Never rejects.
  */
 export async function importRisFile(
   projectId: string,
   file: RisFile,
   from: RisImportProgress | null,
+  search: ImportSearch | null,
   onProgress: (progress: RisImportProgress) => void,
 ): Promise<RisImportOutcome> {
   const {batches, sent, tooLarge} = planRisBatches(file.records);
@@ -121,6 +136,7 @@ export async function importRisFile(
           created: 0,
           skipped: 0,
           refused: tooLarge.map(tooLargeRow),
+          search: null,
         };
 
   for (const {firstIndex, records} of batches.slice(progress.batchesDone)) {
@@ -136,6 +152,7 @@ export async function importRisFile(
               total_records: progress.total,
               import_id: progress.importId,
             },
+            ...(search && {search}),
           }),
     };
     const result = await toResult(
@@ -159,6 +176,7 @@ export async function importRisFile(
       created: progress.created + created,
       skipped: progress.skipped + skipped,
       refused: [...progress.refused, ...refused].sort((a, b) => a.line - b.line),
+      search: result.data.search ?? null,
     };
     onProgress(progress);
   }

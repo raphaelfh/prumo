@@ -1,5 +1,6 @@
 /**
- * RIS import dialog: parses the file in the browser, previews the records,
+ * RIS import dialog: parses the file in the browser, previews the records, asks
+ * which search found them (unless the project has the file under one already),
  * sends them in batches to the typed import endpoint and shows what happened
  * (progress, created, already in the project, refused records, unread lines),
  * with a way to go on after a failed batch and on to Screening.
@@ -21,7 +22,20 @@ import {Progress} from '@/components/ui/progress';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
 import {mapRisRecordToArticle} from '@/lib/risParser';
+import {FileSeenNotice} from '@/components/search/FileSeenNotice';
+import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {useImportRis} from '@/hooks/articles/useImportRis';
+import {useRisFileSeen} from '@/hooks/articles/useRisFileSeen';
+import {guessSource} from '@/lib/search/guessSource';
+import {
+    emptySearchDraft,
+    isSearchDraftReady,
+    searchDraftProblem,
+    searchSourceLabel,
+    toImportSearch,
+    type ImportSearch,
+    type SearchDraft,
+} from '@/lib/search/sources';
 import {readRisFile, type RisFile, type RisImportProgress} from '@/services/articleImportService';
 import {cn} from '@/lib/utils';
 import {ApiError} from '@/integrations/api/client';
@@ -82,6 +96,10 @@ const fill = (template: string, values: Record<string, string | number>) =>
 
 const count = (n: number) => n.toLocaleString('en-US');
 
+/** Whether the import ended up in a search of the source it named. */
+const isSameSource = (sent: ImportSearch | null, joined: NonNullable<RisImportProgress['search']>) =>
+    sent?.source === joined.source && (sent.source_label ?? null) === joined.source_label;
+
 function CappedList({rows}: {rows: string[]}) {
     return (
         <div className="max-h-60 min-w-0 overflow-y-auto break-words rounded-md border border-border/40 p-3">
@@ -122,6 +140,9 @@ export function RISImportDialog({
     const importing = importFile.isPending;
     const [error, setError] = useState<string | null>(null);
     const [dragOver, setDragOver] = useState(false);
+    const [draft, setDraft] = useState<SearchDraft>(() => emptySearchDraft());
+    // The draft the last import was started with; null when its file already had a search.
+    const [sent, setSent] = useState<{sha256: string; draft: SearchDraft | null} | null>(null);
 
     // A file dropped beside the dialog must not make the browser open it. The
     // dialog's own handlers run first and have already taken theirs.
@@ -146,6 +167,16 @@ export function RISImportDialog({
     const stopped = outcome?.error ? outcome : null;
     const finished = outcome !== undefined && !outcome.error;
 
+    const seen = useRisFileSeen(projectId, risFile && records.length > 0 ? risFile.sha256 : null);
+    // Once the import has started, a new answer of the check is about that import.
+    const started = sent !== null && sent.sha256 === risFile?.sha256 ? sent : null;
+    const hasSearch = started ? started.draft === null : Boolean(seen?.search);
+    const asksSearch = records.length > 0 && !finished && !hasSearch;
+    // A stopped import keeps its search, which may be saved: only one that the server
+    // refused from the start can be corrected.
+    const searchLocked = importing || (stopped !== null && !(stopped.progress.syncRunId === null && wasRefused(stopped.error)));
+    const searchProblem = asksSearch ? searchDraftProblem(draft) : null;
+
     const reset = () => {
         readToken.current += 1;
         setRisFile(null);
@@ -154,10 +185,14 @@ export function RISImportDialog({
         setError(null);
         setDragOver(false);
         // A stopped run is kept, so its file can go on; a finished one starts over.
-        if (importFile.data && !importFile.data.error) importFile.reset();
+        if (importFile.data && !importFile.data.error) {
+            importFile.reset();
+            setSent(null);
+        }
     };
 
     const loadFile = async (file: File) => {
+        const kept = importFile.data?.error ? sent : null;
         reset();
         const token = readToken.current;
         setFileName(file.name);
@@ -170,6 +205,8 @@ export function RISImportDialog({
         } else {
             // A file with no record is kept too: it shows the lines that could not be read.
             setRisFile(read.data);
+            const keptDraft = kept?.sha256 === read.data.sha256 ? kept.draft : null;
+            setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records)));
             if (read.data.records.length === 0) setError(t('articles', 'risNoRecords'));
         }
     };
@@ -201,7 +238,9 @@ export function RISImportDialog({
 
     const runImport = (from: RisImportProgress | null) => {
         if (!risFile) return;
-        importFile.mutate({file: risFile, from}, {
+        const search = hasSearch ? null : toImportSearch(draft);
+        setSent({sha256: risFile.sha256, draft: hasSearch ? null : draft});
+        importFile.mutate({file: risFile, from, search}, {
             onSuccess: (o) => {
                 if (o.progress.created > 0) onImportComplete?.();
             },
@@ -225,6 +264,8 @@ export function RISImportDialog({
     const running = importing && progress?.sha256 === risFile?.sha256 ? progress : null;
     const summary = outcome?.progress ?? running;
     const refused = summary?.refused ?? [];
+    const joined = summary?.search;
+    const joinedAnother = joined && started?.draft && !isSameSource(toImportSearch(started.draft), joined);
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
             line: f.line,
@@ -321,6 +362,8 @@ export function RISImportDialog({
                         </p>
                     )}
 
+                    {!started && <FileSeenNotice seen={seen}/>}
+
                     {alert && (
                         <p className="text-sm text-destructive" role="alert">
                             {alert}
@@ -344,6 +387,13 @@ export function RISImportDialog({
                         <div className="space-y-2 text-[13px] text-foreground">
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
                             {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
+                            {joinedAnother && (
+                                <p>
+                                    {fill(t('search', 'fileJoined'), {
+                                        source: searchSourceLabel(joined.source, joined.source_label),
+                                    })}
+                                </p>
+                            )}
                             {refused.length > 0 && (
                                 <>
                                     <p>{fill(t('articles', 'risResultFailed'), {n: count(refused.length)})}</p>
@@ -358,6 +408,10 @@ export function RISImportDialog({
                                 </Button>
                             )}
                         </div>
+                    )}
+
+                    {asksSearch && (
+                        <ImportSearchFields value={draft} onChange={setDraft} disabled={searchLocked}/>
                     )}
 
                     {unreadRows.length > 0 && (
@@ -396,7 +450,8 @@ export function RISImportDialog({
                             <Button
                                 size="sm"
                                 onClick={() => runImport(stopped?.progress ?? null)}
-                                disabled={records.length === 0 || importing}
+                                disabled={records.length === 0 || importing || (asksSearch && !isSearchDraftReady(draft))}
+                                aria-describedby={searchProblem ? 'ris-search-problem' : undefined}
                             >
                                 {importing ? (
                                     <>
@@ -409,6 +464,14 @@ export function RISImportDialog({
                                     `${t('articles', 'risImportCount')} ${count(records.length)} article(s)`
                                 )}
                             </Button>
+                            {searchProblem && (
+                                <p
+                                    id="ris-search-problem"
+                                    className="text-[13px] text-muted-foreground sm:order-first sm:mr-auto sm:self-center"
+                                >
+                                    {searchProblem}
+                                </p>
+                            )}
                         </>
                     )}
                 </DialogFooter>

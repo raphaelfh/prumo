@@ -1,0 +1,303 @@
+/** The RIS dialog and the search of a file: where it came from, and a file the project already has. */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+
+import {RISImportDialog} from '@/components/articles/RISImportDialog';
+import {server} from '@/test/mocks/server';
+import type {components} from '@/types/api/schema';
+
+type Body = components['schemas']['RisImportRequest'];
+type Seen = components['schemas']['RisFileSeen'];
+type SearchRef = components['schemas']['SearchRunRef'];
+
+const URL = '*/api/v1/projects/:projectId/articles/import/ris';
+const EMBASE_FILE = 'TY  - JOUR\nTI  - Study 1\nUR  - https://www.embase.com/search/results?id=L1\nER  - \n';
+const PLAIN_FILE = 'TY  - JOUR\nTI  - Study 1\nER  - \n';
+const NOT_SEEN: Seen = {imported_at: null, file_name: null, search: null};
+const IN_EMBASE: SearchRef = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-12-01'};
+const SEEN: Seen = {imported_at: '2026-12-12T12:00:00Z', file_name: 'refs.ris', search: IN_EMBASE};
+const SEEN_TEXT = /^This file was imported on Dec 12, 2026\. Importing it again adds only records/;
+const JOINED_TEXT = 'This file already belongs to a search in Embase. Its records stay there.';
+
+const serverError = (status: number) =>
+  HttpResponse.json({ok: false, error: {code: 'X', message: 'Refused.'}}, {status});
+
+/** Answers the check of the file with each value in turn, the last one again and again. */
+function serveSeen(...answers: Array<Seen | number>) {
+  const hashes: Array<string | null> = [];
+  server.use(
+    http.get(`${URL}/seen`, ({request}) => {
+      const answer = answers[Math.min(hashes.length, answers.length - 1)];
+      hashes.push(new globalThis.URL(request.url).searchParams.get('sha256'));
+      return typeof answer === 'number' ? serverError(answer) : HttpResponse.json({ok: true, data: answer});
+    }),
+  );
+  return hashes;
+}
+
+/** Answers every batch with this search, except the first ones, which fail with these statuses. */
+function serveImport(search: SearchRef | null = null, ...failures: number[]) {
+  const bodies: Body[] = [];
+  server.use(
+    http.post(URL, async ({request}) => {
+      bodies.push((await request.json()) as Body);
+      const failure = failures[bodies.length - 1];
+      if (failure) return serverError(failure);
+      return HttpResponse.json({ok: true, data: {sync_run_id: 'r1', created: 1, skipped: 0, failed: [], search}});
+    }),
+  );
+  return bodies;
+}
+
+function setup() {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const dialog = (open: boolean) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1"/>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(dialog(true));
+  return {setOpen: (open: boolean) => view.rerender(dialog(open))};
+}
+
+async function pick(text: string) {
+  await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([text], 'refs.ris'));
+  await screen.findByText(/record\(s\) found/);
+}
+const source = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+const noSource = () => screen.queryByRole('combobox', {name: 'Where the records came from'});
+async function choose(name: string) {
+  await userEvent.click(source());
+  await userEvent.click(await screen.findByRole('option', {name}));
+}
+const importButton = () => screen.getByRole('button', {name: /^Import 1/});
+const runImport = async () => {
+  await userEvent.click(importButton());
+  await screen.findByText('1 imported');
+};
+
+beforeEach(() => {
+  serveSeen(NOT_SEEN);
+});
+
+describe('RISImportDialog and the search of a file', () => {
+  it('a guessed source can be changed', async () => {
+    const bodies = serveImport();
+    setup();
+    await pick(EMBASE_FILE);
+    expect(source()).toHaveTextContent('Embase');
+
+    await choose('Scopus');
+    await runImport();
+
+    expect(bodies[0].search).toEqual({source: 'scopus', searched_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
+  });
+
+  it('without a source the body has no search key', async () => {
+    const bodies = serveImport();
+    setup();
+    await pick(PLAIN_FILE);
+    expect(source()).toHaveTextContent('Several databases / not recorded');
+
+    await runImport();
+
+    expect(bodies[0]).not.toHaveProperty('search');
+    expect(noSource()).toBeNull();
+  });
+
+  it('other needs a name', async () => {
+    const bodies = serveImport();
+    setup();
+    await pick(PLAIN_FILE);
+
+    await choose('Other');
+    expect(importButton()).toBeDisabled();
+    expect(importButton().parentElement).toHaveTextContent('Write the name of the source.');
+
+    await userEvent.type(screen.getByLabelText('Name of the source'), 'PsycINFO');
+    expect(screen.queryByText('Write the name of the source.')).toBeNull();
+    await runImport();
+    expect(bodies[0].search).toMatchObject({source: 'other', source_label: 'PsycINFO', kind: 'database'});
+  });
+
+  it('a search needs a date', async () => {
+    setup();
+    await pick(EMBASE_FILE);
+
+    await userEvent.clear(screen.getByLabelText('Date of the search'));
+
+    expect(importButton()).toBeDisabled();
+    expect(screen.getByText('Pick the date of the search.')).toBeInTheDocument();
+  });
+
+  it('each file starts its own draft', async () => {
+    setup();
+    await pick(EMBASE_FILE);
+    await choose('Scopus');
+
+    await pick(PLAIN_FILE);
+    expect(source()).toHaveTextContent('Several databases / not recorded');
+  });
+});
+
+describe('RISImportDialog and a file the project has', () => {
+  it('a known file is announced with its date', async () => {
+    const hashes = serveSeen({...SEEN, search: null});
+    setup();
+    await pick(PLAIN_FILE);
+
+    expect(await screen.findByText(SEEN_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(/Its records stay under/)).toBeNull();
+    expect(hashes).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
+  });
+
+  it('a known file with a search keeps it', async () => {
+    serveSeen(SEEN);
+    const bodies = serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+
+    expect(await screen.findByText(/Its records stay under Embase\./)).toBeInTheDocument();
+    expect(noSource()).toBeNull();
+    await runImport();
+
+    expect(bodies[0]).not.toHaveProperty('search');
+    // It was said before the import.
+    expect(screen.queryByText(JOINED_TEXT)).toBeNull();
+  });
+
+  it('a known file without a live search shows the fields', async () => {
+    serveSeen({...SEEN, search: null});
+    const bodies = serveImport();
+    setup();
+    await pick(EMBASE_FILE);
+    await screen.findByText(SEEN_TEXT);
+
+    expect(source()).toHaveTextContent('Embase');
+    await runImport();
+    expect(bodies[0].search).toMatchObject({source: 'embase'});
+  });
+
+  it('the result says which search the file joined', async () => {
+    serveSeen(500);
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    await choose('Scopus');
+
+    await runImport();
+
+    expect(screen.getByText(JOINED_TEXT)).toBeInTheDocument();
+  });
+
+  it('says it too when no source was named', async () => {
+    serveSeen(500);
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(PLAIN_FILE);
+
+    await runImport();
+
+    expect(screen.getByText(JOINED_TEXT)).toBeInTheDocument();
+  });
+
+  it('compares the name of an other source', async () => {
+    serveImport({...IN_EMBASE, source: 'other', source_label: 'CINAHL'});
+    setup();
+    await pick(PLAIN_FILE);
+    await choose('Other');
+    await userEvent.type(screen.getByLabelText('Name of the source'), 'PsycINFO');
+
+    await runImport();
+
+    expect(screen.getByText(/already belongs to a search in CINAHL\./)).toBeInTheDocument();
+  });
+
+  it('does not say it when the answer has the source that was sent', async () => {
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+
+    await runImport();
+
+    expect(screen.queryByText(/already belongs to a search/)).toBeNull();
+  });
+
+  it.each([500, 404])('a failed check never blocks the import (%i)', async (status) => {
+    const hashes = serveSeen(status);
+    serveImport();
+    setup();
+    await pick(EMBASE_FILE);
+    await waitFor(() => expect(hashes).toHaveLength(1));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    await runImport();
+    expect(screen.queryByText(/This file was imported on/)).toBeNull();
+  });
+
+  it('the notice does not show for the import just made', async () => {
+    const hashes = serveSeen(NOT_SEEN, SEEN);
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    await waitFor(() => expect(hashes).toHaveLength(1));
+
+    await runImport();
+    await waitFor(() => expect(hashes).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/This file was imported on/)).toBeNull();
+
+    await pick(EMBASE_FILE);
+    expect(await screen.findByText(SEEN_TEXT)).toBeInTheDocument();
+  });
+});
+
+describe('RISImportDialog going on with a search', () => {
+  it('Continue sends the search of the first press, also after the dialog was closed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const bodies = serveImport(null, 500);
+    const {setOpen} = setup();
+    await pick(EMBASE_FILE);
+    await choose('Scopus');
+    await userEvent.type(screen.getByLabelText('Search text (optional)'), 'pain');
+    await userEvent.click(importButton());
+    await screen.findByRole('button', {name: 'Continue'});
+    // The lost answer may have named the search already.
+    expect(source()).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    setOpen(false);
+    setOpen(true);
+    await pick(EMBASE_FILE);
+    expect(source()).toHaveTextContent('Scopus');
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    await screen.findByText('1 imported');
+
+    expect(bodies[1].search).toEqual(bodies[0].search);
+    expect(bodies[1].search).toMatchObject({source: 'scopus', query_text: 'pain'});
+  });
+
+  it('a search the server refused can be corrected', async () => {
+    const bodies = serveImport(null, 422);
+    setup();
+    await pick(EMBASE_FILE);
+    await userEvent.click(importButton());
+    await screen.findByRole('button', {name: 'Continue'});
+
+    await choose('Scopus');
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    await screen.findByText('1 imported');
+
+    expect(bodies[1].search).toMatchObject({source: 'scopus'});
+  });
+});

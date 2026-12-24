@@ -8,7 +8,7 @@ vi.mock('@/integrations/api/client', async (importOriginal) => ({
 
 import {ApiError} from '@/integrations/api/client';
 import type {ParsedRisRecord} from '@/lib/risParser';
-import {importRisFile, readRisFile, type RisFile} from '@/services/articleImportService';
+import {checkRisFile, importRisFile, readRisFile, type RisFile} from '@/services/articleImportService';
 
 beforeEach(() => {
   apiClientMock.mockReset();
@@ -39,7 +39,7 @@ describe('importRisFile', () => {
       .mockResolvedValueOnce(answer(200));
     const done: number[] = [];
 
-    const running = importRisFile('p1', risFile(1200), null, (p) => done.push(p.done));
+    const running = importRisFile('p1', risFile(1200), null, null, (p) => done.push(p.done));
     await Promise.resolve();
     expect(apiClientMock).toHaveBeenCalledTimes(1);
     answerFirst(answer(500));
@@ -67,7 +67,7 @@ describe('importRisFile', () => {
   it('cuts the file name to 255 code points', async () => {
     apiClientMock.mockResolvedValueOnce(answer(1));
 
-    await importRisFile('p1', risFile(1, {name: '\u{1F4C4}'.repeat(300)}), null, () => {});
+    await importRisFile('p1', risFile(1, {name: '\u{1F4C4}'.repeat(300)}), null, null, () => {});
 
     expect(bodyOf(0).file.name).toBe('\u{1F4C4}'.repeat(255));
   });
@@ -76,7 +76,7 @@ describe('importRisFile', () => {
     const failure = new ApiError('TIMEOUT', 'Request expired', 408);
     apiClientMock.mockResolvedValueOnce(answer(500)).mockRejectedValueOnce(failure);
 
-    const first = await importRisFile('p1', risFile(1200), null, () => {});
+    const first = await importRisFile('p1', risFile(1200), null, null, () => {});
 
     expect(first.error).toBe(failure);
     expect(first.progress).toMatchObject({batchesDone: 1, done: 500, created: 500});
@@ -84,7 +84,7 @@ describe('importRisFile', () => {
 
     apiClientMock.mockReset();
     apiClientMock.mockResolvedValueOnce(answer(400, {skipped: 100})).mockResolvedValueOnce(answer(200));
-    const second = await importRisFile('p1', risFile(1200), first.progress, () => {});
+    const second = await importRisFile('p1', risFile(1200), first.progress, null, () => {});
 
     expect(second.error).toBeNull();
     expect(bodyOf(0)).toMatchObject({first_index: 500, sync_run_id: 'r1'});
@@ -94,9 +94,9 @@ describe('importRisFile', () => {
   it('a failed first batch is sent again with the file and the same key', async () => {
     apiClientMock.mockRejectedValue(new Error('offline'));
 
-    const first = await importRisFile('p1', risFile(2), null, () => {});
-    await importRisFile('p1', risFile(2), first.progress, () => {});
-    await importRisFile('p1', risFile(2), null, () => {});
+    const first = await importRisFile('p1', risFile(2), null, null, () => {});
+    await importRisFile('p1', risFile(2), first.progress, null, () => {});
+    await importRisFile('p1', risFile(2), null, null, () => {});
 
     expect(first.progress.syncRunId).toBeNull();
     expect(bodyOf(1).file.import_id).toBe(bodyOf(0).file.import_id);
@@ -105,11 +105,11 @@ describe('importRisFile', () => {
 
   it('a progress of another file is ignored', async () => {
     apiClientMock.mockResolvedValueOnce(answer(500)).mockRejectedValueOnce(new Error('offline'));
-    const other = await importRisFile('p1', risFile(600), null, () => {});
+    const other = await importRisFile('p1', risFile(600), null, null, () => {});
     apiClientMock.mockReset();
     apiClientMock.mockResolvedValue(answer(1));
 
-    await importRisFile('p1', risFile(1, {sha256: 'b'.repeat(64)}), other.progress, () => {});
+    await importRisFile('p1', risFile(1, {sha256: 'b'.repeat(64)}), other.progress, null, () => {});
 
     expect(bodyOf(0).first_index).toBe(0);
     expect(bodyOf(0)).not.toHaveProperty('sync_run_id');
@@ -122,7 +122,7 @@ describe('importRisFile', () => {
     const refusal = {index: 501, title: 'Study 503', reason: 'FIELD_TOO_LONG', fields: ['abstract']};
     apiClientMock.mockResolvedValueOnce(answer(500)).mockResolvedValueOnce(answer(1, {failed: [refusal]}));
 
-    const {progress} = await importRisFile('p1', risFile(0, {records: all}), null, () => {});
+    const {progress} = await importRisFile('p1', risFile(0, {records: all}), null, null, () => {});
 
     expect(progress.total).toBe(502);
     expect(progress.refused).toEqual([
@@ -130,6 +130,57 @@ describe('importRisFile', () => {
       // sent[501] is the file's 503rd record: the first one was not sent.
       {line: all[502].line, title: 'Study 503', reason: 'FIELD_TOO_LONG', fields: ['abstract']},
     ]);
+  });
+});
+
+describe('importRisFile with a search', () => {
+  const SEARCH = {source: 'embase', searched_on: '2026-12-20'} as const;
+  const JOINED = {id: 's1', source: 'scopus', source_label: null, searched_on: '2026-12-01'};
+
+  it('sends it only in the batch that has the file, and tells the one the run is in', async () => {
+    apiClientMock.mockResolvedValue(answer(500, {search: JOINED}));
+
+    const {progress} = await importRisFile('p1', risFile(600), null, SEARCH, () => {});
+
+    expect(bodyOf(0)).toMatchObject({file: {sha256: SHA}, search: SEARCH});
+    expect(bodyOf(1)).not.toHaveProperty('search');
+    expect(progress.search).toEqual(JOINED);
+  });
+
+  it('has no search key without one', async () => {
+    apiClientMock.mockResolvedValue(answer(1));
+
+    const {progress} = await importRisFile('p1', risFile(1), null, null, () => {});
+
+    expect(bodyOf(0)).not.toHaveProperty('search');
+    expect(progress.search).toBeNull();
+  });
+
+  it('Continue before a run id sends the same search again', async () => {
+    apiClientMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(answer(2, {search: JOINED}));
+
+    const first = await importRisFile('p1', risFile(2), null, SEARCH, () => {});
+    await importRisFile('p1', risFile(2), first.progress, SEARCH, () => {});
+
+    expect(bodyOf(1)).toEqual(bodyOf(0));
+    expect(bodyOf(1).search).toEqual(SEARCH);
+  });
+});
+
+describe('checkRisFile', () => {
+  it('asks by the hash of the file', async () => {
+    const seen = {imported_at: null, file_name: null, search: null};
+    apiClientMock.mockResolvedValue(seen);
+
+    expect(await checkRisFile('p1', SHA)).toEqual({ok: true, data: seen});
+    expect(apiClientMock).toHaveBeenCalledWith(`${URL}/seen?sha256=${SHA}`);
+  });
+
+  it('returns the failure', async () => {
+    const failure = new ApiError('NOT_FOUND', 'Project not found', 404);
+    apiClientMock.mockRejectedValue(failure);
+
+    expect(await checkRisFile('p1', SHA)).toEqual({ok: false, error: failure});
   });
 });
 
