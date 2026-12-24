@@ -1,18 +1,27 @@
 import {describe, expect, it} from 'vitest';
 
-import {mapRisRecordToArticle, parseRisFile} from '@/lib/risParser';
+import {decodeRisFile, mapRisRecordToArticle, parseRisFile} from '@/lib/risParser';
 
 const FILE = [
   'TY  - JOUR', 'TI  - A trial', 'AU  - Doe, J', 'AU  - Roe, R', 'PY  - 2021', 'DO  - 10.1/abc',
   'KW  - a; b', 'UR  - https://x.org/a', 'UR  - https://x.org/a.pdf', 'ER  - ', '',
 ].join('\n');
 
+const text = (...lines: string[]) => lines.join('\n');
+/** The first record of a file that holds these lines between TY and ER. */
+const parsed = (...lines: string[]) => parseRisFile(text('TY  - JOUR', ...lines, 'ER  - ')).records[0];
+const mapped = (...lines: string[]) => mapRisRecordToArticle(parsed(...lines));
+const bytes = (...values: number[]) => new Uint8Array(values).buffer;
+const EMBASE = 'UR  - https://www.embase.com/search/results?id=L1';
+const SCOPUS = 'UR  - https://www.scopus.com/inward/record.uri?eid=2-s2.0-1';
+const BVS = 'DP  - https://pesquisa.bvsalud.org';
+
 describe('mapRisRecordToArticle', () => {
   it('maps a record to the import payload with no project id and no null-only columns', () => {
-    const [record] = parseRisFile(FILE);
-    const mapped = mapRisRecordToArticle(record);
+    const [record] = parseRisFile(FILE).records;
+    const article = mapRisRecordToArticle(record);
 
-    expect(mapped).toMatchObject({
+    expect(article).toMatchObject({
       title: 'A trial',
       authors: ['Doe, J', 'Roe, R'],
       publication_year: 2021,
@@ -22,8 +31,160 @@ describe('mapRisRecordToArticle', () => {
       url_pdf: 'https://x.org/a.pdf',
       ris_fields: record.fields,
     });
-    expect(mapped).not.toHaveProperty('project_id');
-    expect(mapped).not.toHaveProperty('ingestion_source');
-    expect(mapped).not.toHaveProperty('journal_eissn');
+    expect(article).not.toHaveProperty('project_id');
+    expect(article).not.toHaveProperty('ingestion_source');
+    expect(article).not.toHaveProperty('journal_eissn');
+  });
+
+  it('takes the title from the first TI, else T1, else ST, never from T2 or T3', () => {
+    expect(mapped('ST  - Short', 'T1  - Primary', 'TI  - Main', 'TI  - Second').title).toBe('Main');
+    expect(mapped('ST  - Short', 'T1  - Primary').title).toBe('Primary');
+    expect(mapped('ST  - Short').title).toBe('Short');
+    expect(mapped('T2  - A journal', 'T3  - A series').title).toBe('');
+  });
+
+  it('joins repeated AB and reads N2 only when there is no AB', () => {
+    expect(mapped('AB  - One.', 'AB  - Two.').abstract).toBe('One.\n\nTwo.');
+    expect(mapped('N2  - Notes.', 'AB  - One.').abstract).toBe('One.');
+    expect(mapped('N2  - Notes.').abstract).toBe('Notes.');
+    expect(mapped('TI  - x').abstract).toBeNull();
+  });
+
+  it('counts A1 and AU, the first tag of the record first, each name once', () => {
+    expect(mapped('A1  - Doe, J', 'AU  - Roe, R', 'AU  - Doe, J').authors).toEqual(['Doe, J', 'Roe, R']);
+    expect(mapped('AU  - Roe, R', 'A1  - Doe, J').authors).toEqual(['Roe, R', 'Doe, J']);
+    expect(mapped('TI  - x').authors).toBeNull();
+  });
+
+  it('takes the year from PY, else Y1, else DA, and the journal from T2, JF, JO, JA, J2', () => {
+    expect(mapped('PY  - 2021///').publication_year).toBe(2021);
+    expect(mapped('DA  - 2018', 'Y1  - 2019/05/01')).toMatchObject({publication_year: 2019, publication_month: 5});
+    expect(mapped('DA  - 03/04/2018').publication_year).toBe(2018);
+    const journals = ['T2  - a', 'JF  - b', 'JO  - c', 'JA  - d', 'J2  - e'];
+    for (const [i, value] of ['a', 'b', 'c', 'd', 'e'].entries()) {
+      expect(mapped(...journals.slice(i).reverse()).journal_title).toBe(value);
+    }
+  });
+
+  it('strips the DOI prefix and falls back to a doi.org link in L2, then UR', () => {
+    for (const value of ['https://doi.org/10.1/x', 'http://dx.doi.org/10.1/x', 'doi:10.1/x']) {
+      expect(mapped(`DO  - ${value}`).doi).toBe('10.1/x');
+    }
+    expect(mapped('UR  - https://doi.org/10.1/ur', 'L2  - https://doi.org/10.1/l2').doi).toBe('10.1/l2');
+    expect(mapped('L2  - https://x.org/a', 'UR  - https://x.org/b', 'UR  - https://doi.org/10.1/ur').doi).toBe('10.1/ur');
+    expect(mapped('UR  - https://x.org/10.1/x').doi).toBeNull();
+  });
+
+  it('reads the PubMed id from the tag each site uses, and from no other', () => {
+    expect(mapped(EMBASE, 'C5  - 31234567').pmid).toBe('31234567');
+    expect(mapped(SCOPUS, 'C2  - 31234567').pmid).toBe('31234567');
+    expect(mapped(SCOPUS, 'C2  - PMC1234').pmid).toBeNull();
+    expect(mapped(SCOPUS, 'C2  - 123456789').pmid).toBeNull();
+    expect(mapped(BVS, 'DB  - MEDLINE', 'ID  - mdl-31234567').pmid).toBe('31234567');
+    expect(mapped(BVS, 'DB  - MEDLINE', 'ID  - 31234567').pmid).toBe('31234567');
+    expect(mapped(BVS, 'DB  - LILACS', 'ID  - 31234567').pmid).toBeNull();
+    expect(mapped('SF  - ClinicalTrials.gov', 'C2  - 31234567', 'C5  - 31234567').pmid).toBeNull();
+    expect(mapped('UR  - https://x.org/?from=scopus.com', 'C2  - 31234567').pmid).toBeNull();
+    expect(mapped('PM  - 31234567').pmid).toBe('31234567');
+  });
+
+  it('does not read M1 as the issue', () => {
+    expect(mapped(EMBASE, 'M1  - 4').issue).toBeNull();
+  });
+
+  it('keeps a comma inside a keyword and splits on a semicolon', () => {
+    expect(mapped('KW  - Diabetes Mellitus, Type 2').keywords).toEqual(['Diabetes Mellitus, Type 2']);
+    expect(mapped('KW  - a; b').keywords).toEqual(['a', 'b']);
+  });
+});
+
+describe('parseRisFile', () => {
+  it('joins a wrapped title and an indented wrapped abstract with one space', () => {
+    const article = mapped('TI  - A very long', 'title', 'AB  - First part', '   second part', '', '   third part');
+    expect(article.title).toBe('A very long title');
+    expect(article.abstract).toBe('First part second part third part');
+  });
+
+  it('reads an untagged line after KW, AU, A1 or UR as a new value', () => {
+    const record = parsed('KW  - one', 'two', 'AU  - Doe, J', 'Roe, R', 'A1  - Poe, E', 'Loe, L', 'UR  - https://a', 'https://b');
+    expect(record.fields).toMatchObject({
+      KW: ['one', 'two'],
+      AU: ['Doe, J', 'Roe, R'],
+      A1: ['Poe, E', 'Loe, L'],
+      UR: ['https://a', 'https://b'],
+    });
+  });
+
+  it('reads one space before the dash, CR line ends and a byte-order mark as the plain file', () => {
+    const plain = ['TY  - JOUR', 'TI  - A trial', 'AU  - Doe, J', 'ER  - ', ''];
+    const expected = parseRisFile(text(...plain));
+    expect(expected.records).toHaveLength(1);
+    expect(parseRisFile(plain.map((line) => line.replace('  -', ' -')).join('\n'))).toEqual(expected);
+    expect(parseRisFile(plain.join('\r'))).toEqual(expected);
+    expect(parseRisFile(`\uFEFF${text(...plain)}`)).toEqual(expected);
+  });
+
+  it('takes any tag with two spaces and only a RIS tag with one', () => {
+    const record = parsed('ZZ  - two spaces', 'AB  - Patients', 'ZZ - one space');
+    expect(record.fields.ZZ).toEqual(['two spaces']);
+    expect(record.fields.AB).toEqual(['Patients ZZ - one space']);
+  });
+
+  it('a wrapped line that looks like a tag stays text', () => {
+    expect(mapped('AB  - Patients had a', 'CT - scan of the chest').abstract).toBe('Patients had a CT - scan of the chest');
+  });
+
+  it('keeps the Ovid lines around a record out of every value', () => {
+    const file = parseRisFile(text(
+      '<1>', 'TY  - JOUR', 'T1  - One', 'ER  - ', 'Journal of Things. 2020.', 'https://ovidsp.example/1', '',
+      '<2>', 'TY  - JOUR', 'T1  - Two', 'ER  - ', 'Journal of Things. 2021.', 'https://ovidsp.example/2',
+    ));
+    expect(file.records.map((r) => r.fields)).toEqual([{TY: ['JOUR'], T1: ['One']}, {TY: ['JOUR'], T1: ['Two']}]);
+    expect(file.unreadLines).toEqual([]);
+  });
+
+  it('starts a new record at a TY with no ER before it and needs no last ER', () => {
+    const file = parseRisFile(text('TY  - JOUR', 'TI  - One', 'TY  - BOOK', 'TI  - Two'));
+    expect(file.records.map((r) => r.fields.TI)).toEqual([['One'], ['Two']]);
+  });
+
+  it('lists the lines it cannot read, with their file line, and joins them to nothing', () => {
+    const file = parseRisFile(text(
+      'DO  - 10.1/lost', 'TY  - JOUR', 'loose', 'TI- Broken', 'AB  - Fine', 'AB – Broken', 'wrapped tail', 'ER  - ',
+      `AU  - ${'x'.repeat(300)}`,
+    ));
+    expect(file.records.map((r) => r.fields)).toEqual([{TY: ['JOUR'], AB: ['Fine']}]);
+    expect(file.unreadLines).toEqual([
+      {line: 1, text: 'DO  - 10.1/lost'},
+      {line: 3, text: 'loose'},
+      {line: 4, text: 'TI- Broken'},
+      {line: 6, text: 'AB – Broken'},
+      {line: 7, text: 'wrapped tail'},
+      {line: 9, text: `AU  - ${'x'.repeat(194)}`},
+    ]);
+  });
+
+  it('gives each record the file line of its TY', () => {
+    const lines = ['TY  - JOUR', 'TI  - One', 'ER  - ', '', 'TY  - JOUR', 'ER  - '];
+    for (const end of ['\n', '\r\n']) {
+      expect(parseRisFile(lines.join(end)).records.map((r) => r.line)).toEqual([1, 5]);
+    }
+  });
+});
+
+describe('decodeRisFile', () => {
+  it('reads UTF-8 with and without the byte-order mark', () => {
+    expect(decodeRisFile(bytes(0xc3, 0xa9))).toEqual({text: 'é', encoding: 'utf-8'});
+    expect(decodeRisFile(bytes(0xef, 0xbb, 0xbf, 0xc3, 0xa9))).toEqual({text: 'é', encoding: 'utf-8'});
+  });
+
+  it('reads UTF-16 by its mark, else Windows-1252', () => {
+    expect(decodeRisFile(bytes(0xff, 0xfe, 0xe9, 0x00))).toEqual({text: 'é', encoding: 'utf-16'});
+    expect(decodeRisFile(bytes(0xfe, 0xff, 0x00, 0xe9))).toEqual({text: 'é', encoding: 'utf-16'});
+    expect(decodeRisFile(bytes(0xe9))).toEqual({text: 'é', encoding: 'windows-1252'});
+  });
+
+  it('removes NUL characters', () => {
+    expect(decodeRisFile(bytes(0x54, 0x00, 0x59, 0x00))).toEqual({text: 'TY', encoding: 'utf-8'});
   });
 });

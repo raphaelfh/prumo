@@ -18,9 +18,15 @@ import {
 import {Button} from '@/components/ui/button';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
-import {mapRisRecordToArticle, type ParsedRisRecord, parseRisFile} from '@/lib/risParser';
+import {mapRisRecordToArticle} from '@/lib/risParser';
 import {useImportRis} from '@/hooks/articles/useImportRis';
-import {type RisImportFailure, type RisImportResult, rejectedRows} from '@/services/articleImportService';
+import {
+    readRisFile,
+    rejectedRows,
+    type RisFile,
+    type RisImportFailure,
+    type RisImportResult,
+} from '@/services/articleImportService';
 import {t} from '@/lib/copy';
 
 const MAX_RIS_RECORDS = 5000;
@@ -47,7 +53,8 @@ export function RISImportDialog({
                                     projectId,
                                     onImportComplete,
                                 }: RISImportDialogProps) {
-    const [records, setRecords] = useState<ParsedRisRecord[]>([]);
+    const [risFile, setRisFile] = useState<RisFile | null>(null);
+    const records = risFile?.records ?? [];
     const [fileName, setFileName] = useState<string | null>(null);
     const [result, setResult] = useState<RisImportResult | null>(null);
     // Rows named by a refused import (a file with nothing importable answers 422).
@@ -57,42 +64,27 @@ export function RISImportDialog({
     const [error, setError] = useState<string | null>(null);
 
     const reset = () => {
-        setRecords([]);
+        setRisFile(null);
         setFileName(null);
         setError(null);
         setResult(null);
         setRejected([]);
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
         reset();
         if (!file) return;
         setFileName(file.name);
-        const reader = new FileReader();
-        reader.onload = () => {
-            try {
-                const text = reader.result as string;
-                const parsed = parseRisFile(text);
-                if (parsed.length === 0) {
-                    setError(t('articles', 'risNoRecords'));
-                    setRecords([]);
-                } else {
-                    setRecords(parsed);
-                    setError(null);
-                }
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('articles', 'risReadError');
-                setError(message);
-                setRecords([]);
-            }
-        };
-        reader.onerror = () => {
-            setError(t('articles', 'risFileReadFailed'));
-            setRecords([]);
-        };
-        reader.readAsText(file, 'UTF-8');
+        const read = await readRisFile(file);
+        if (!read.ok) {
+            setError(read.error.message);
+        } else if (read.data.records.length === 0) {
+            setError(t('articles', 'risNoRecords'));
+        } else {
+            setRisFile(read.data);
+        }
     };
 
     const handleImport = () => {
@@ -138,7 +130,7 @@ export function RISImportDialog({
     );
 
     const previewTitles = records.slice(0, 10).map((r, i) => {
-        const title = r.fields['TI']?.[0] ?? r.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
+        const title = mapRisRecordToArticle(r).title || t('articles', 'risNoTitle');
         return `${i + 1}. ${title.length > 60 ? title.slice(0, 60) + '…' : title}`;
     });
 

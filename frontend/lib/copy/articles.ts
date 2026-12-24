@@ -9,7 +9,6 @@ export const articles = {
     risTitle: 'Import articles from RIS file',
     risDesc: 'Select a .ris file exported from a reference manager (Zotero, Mendeley, EndNote, etc.).',
     risNoRecords: 'No RIS records found in the file.',
-    risReadError: 'Error reading RIS file',
     risFileReadFailed: 'Failed to read the file.',
     risCloseConfirm: 'Closing now will cancel the import. Do you want to close?',
     risSelectFile: 'Select file',

@@ -7,7 +7,7 @@ vi.mock('@/integrations/api/client', async (importOriginal) => ({
 }));
 
 import {ApiError} from '@/integrations/api/client';
-import {importRisRecords, rejectedRows} from '@/services/articleImportService';
+import {importRisRecords, readRisFile, rejectedRows} from '@/services/articleImportService';
 
 beforeEach(() => apiClientMock.mockReset());
 
@@ -43,5 +43,21 @@ describe('rejectedRows', () => {
   it('names no row for any other error', () => {
     expect(rejectedRows(new Error('boom'))).toEqual([]);
     expect(rejectedRows(new ApiError('FORBIDDEN', 'no', 403))).toEqual([]);
+  });
+});
+
+describe('readRisFile', () => {
+  it('readRisFile returns the records, the unread lines and the encoding', async () => {
+    const file = new File(['TY  - JOUR\nTI- Broken\nER  - \n'], 'refs.ris');
+
+    expect(await readRisFile(file)).toEqual({
+      ok: true,
+      data: {
+        name: 'refs.ris',
+        encoding: 'utf-8',
+        records: [{line: 1, fields: {TY: ['JOUR']}}],
+        unreadLines: [{line: 2, text: 'TI- Broken'}],
+      },
+    });
   });
 });
