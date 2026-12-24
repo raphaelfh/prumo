@@ -312,7 +312,7 @@ owner's role included, all ended at "after".
     never from comparing all pairs (0.4 s for 2,000 records, 21 s for 20,000). The
     numbers are starting values, held by a golden set of pairs in the tests.
 12. **A rule never** touches a pair a person ruled on, a copy with an answer or extraction
-    work, or a conference-like record. In a group every removed copy must match the kept one
+    work, selected elsewhere or linked to a study, or a conference-like record. In a group every removed copy must match the kept one
     directly. Restore writes `distinct`, Undo writes `cleared`. When a person says Same and both copies were
     answered differently, the kept copy goes to Second look.
 13. **PRISMA and Methods** come from the rows, and every slice carries its own part: removals by
