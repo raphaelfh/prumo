@@ -35,9 +35,9 @@ import {cn} from '@/lib/utils';
  * depends on the window, the bar and the sidebar, never on a text, the active
  * view or the panel. `usual` may shrink when Save appears on a full row.
  * `wide` (Screening) never does: only some of its views have a panel toggle,
- * so shrinking would slide the tabs. At 740 on touch it cuts the word
- * "Screening"; from 800 the word is whole. Window variants are stacked on the
- * container ones, so they win.
+ * so shrinking would slide the tabs. From 740 to 799, beside the hamburger, it
+ * cuts the word "Screening", with a mouse as on touch; from 800 the word is
+ * whole. Window variants are stacked on the container ones, so they win.
  */
 const VIEWS_START = {
   usual: {

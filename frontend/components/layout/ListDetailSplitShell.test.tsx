@@ -1,7 +1,7 @@
 /**
  * ListDetailSplitShell: only what is new over the Articles shell — maximize,
  * the Escape chain, the code-matched chord and the list staying mounted.
- * Layout (dock/stack, Topbar toggle, ⌘⇧B) stays asserted in
+ * Layout (dock/stack, pinned panel toggle, ⌘⇧B) stays asserted in
  * ArticlesSplitShell.test.tsx, which runs through this shell.
  *
  * matchMedia: frontend/test/setup.ts stubs `matches: false` for every query,

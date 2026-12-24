@@ -36,7 +36,7 @@ export interface ListDetailSplitShellProps {
   panel: ReactNode;
   /** Controlled: the caller owns open state (Articles guards close behind a discard dialog). */
   panelOpen: boolean;
-  /** Every open/close request: Panel toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
+  /** Every open/close request: panel toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
   onPanelOpenChange: (open: boolean) => void;
   /** Panel ids `${idPrefix}-list` and `${idPrefix}-panel` (also their data-testid). */
   idPrefix: string;
