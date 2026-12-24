@@ -18,6 +18,7 @@ from app.api.v1.endpoints import duplicates as endpoint
 from app.main import app
 from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
+    DuplicateCheckRead,
     DuplicateSide,
     DuplicatesRead,
     DuplicateVerdictCreate,
@@ -134,6 +135,34 @@ async def test_verdicts_handler_maps_missing_to_404(
 
     assert raised.value.status_code == 404
     db.commit.assert_not_awaited()
+
+
+def test_check_route_limit() -> None:
+    limits = limiter._route_limits["app.api.v1.endpoints.duplicates.post_duplicate_check"]
+
+    assert [str(limit.limit) for limit in limits] == ["10 per 1 minute"]
+
+
+@pytest.mark.parametrize("must_kick", [True, False])
+async def test_check_handler_commits_then_kicks_only_a_new_check(
+    monkeypatch: pytest.MonkeyPatch, must_kick: bool
+) -> None:
+    order: list[str] = []
+    read = DuplicateCheckRead(status="pending", finished_at=None, records=3, outdated=False)
+    service = MagicMock(
+        request=AsyncMock(return_value=must_kick), read=AsyncMock(return_value=read)
+    )
+    monkeypatch.setattr(endpoint, "DuplicateCheckService", MagicMock(return_value=service))
+    monkeypatch.setattr(endpoint, "kick_duplicate_check", lambda _: order.append("kick"))
+    db = MagicMock(commit=AsyncMock(side_effect=lambda: order.append("commit")))
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="trace-3"))
+
+    response = await endpoint.post_duplicate_check.__wrapped__(request, PROJECT, db)
+
+    assert response.data is read
+    assert response.trace_id == "trace-3"
+    assert order == (["commit", "kick"] if must_kick else ["commit"])
+    service.request.assert_awaited_once_with(PROJECT)
 
 
 def test_error_codes_exist() -> None:

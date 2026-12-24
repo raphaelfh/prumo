@@ -92,6 +92,17 @@ class DuplicateVerdictsCreate(BaseModel):
     items: list[DuplicateVerdictCreate] = Field(min_length=1, max_length=500)
 
 
+class DuplicateCheckRead(BaseModel):
+    """The state of the project's latest duplicate check."""
+
+    status: Literal["never"] | DuplicateCheckStatus = Field(
+        description="`failed` also when a check has been pending or running for over 30 minutes."
+    )
+    finished_at: datetime | None = Field(description="When a check last finished.")
+    records: int = Field(description="Records in the project, removed duplicates included.")
+    outdated: bool = Field(description="The last check used another version of the rules.")
+
+
 class DuplicateVerdictsResult(BaseModel):
     """Rows written (skips excluded) and kept records enrolled at title/abstract."""
 

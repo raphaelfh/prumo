@@ -9,11 +9,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.api.deps.security import require_project_manager
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
-from app.schemas.duplicates import DuplicatesRead, DuplicateVerdictsCreate, DuplicateVerdictsResult
+from app.schemas.duplicates import (
+    DuplicateCheckRead,
+    DuplicatesRead,
+    DuplicateVerdictsCreate,
+    DuplicateVerdictsResult,
+)
 from app.services.article_read_service import ArticleNotFoundError
+from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_service import DuplicateService
 from app.services.screening_config_service import ProjectNotFoundError
 from app.utils.rate_limiter import limiter
+from app.worker.tasks.duplicate_tasks import kick_duplicate_check
 
 router = APIRouter()
 
@@ -65,3 +72,25 @@ async def post_duplicate_verdicts(
         ) from exc
     await db.commit()
     return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/duplicates/check",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={403: {"description": "Only project managers check for duplicates"}},
+    dependencies=[Depends(require_project_manager)],
+)
+@limiter.limit("10/minute")
+async def post_duplicate_check(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+) -> ApiResponse[DuplicateCheckRead]:
+    """Ask for a duplicate check of the whole project; joins one that is already on its way."""
+    service = DuplicateCheckService(db)
+    must_kick = await service.request(project_id)
+    await db.commit()
+    if must_kick:
+        kick_duplicate_check(project_id)
+    read = await service.read(project_id)
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))

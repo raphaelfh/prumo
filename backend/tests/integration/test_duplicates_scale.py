@@ -1,4 +1,5 @@
-"""The duplicates read at 10,000 articles: a loose ceiling that catches an all-pairs blow-up.
+"""The duplicates read and the comparison at 10,000 articles: loose ceilings that catch an
+all-pairs blow-up.
 
 The local timing is printed (run with ``-s``) and recorded in the PR body (spec §9).
 """
@@ -15,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import Article
+from app.repositories.duplicate_repository import DuplicateRepository
+from app.services.duplicate_rules import find_pairs
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.shared_fixtures import make_project
@@ -68,3 +71,20 @@ async def test_duplicates_read_at_10k(db_session: AsyncSession) -> None:
     assert len(data["open"]) == _PMID_PAIRS + _TITLE_PAIRS
     assert [p["tier"] for p in data["open"]].count("exact") == _PMID_PAIRS
     assert ms < 15_000
+
+
+@pytest.mark.performance
+async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await db.execute(insert(Article), _rows(project_id))
+    await db.flush()
+    sources = await DuplicateRepository(db).article_sources(project_id=project_id)
+
+    started = time.perf_counter()
+    pairs = find_pairs(sources)
+    seconds = time.perf_counter() - started
+
+    print(f"find_pairs 10k: {seconds:.1f} s, {len(pairs)} pairs")
+    assert len([p for p in pairs if p.finding.label == "pmid"]) == _PMID_PAIRS
+    assert seconds < 30

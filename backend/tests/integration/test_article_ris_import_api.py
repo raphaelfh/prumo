@@ -8,8 +8,10 @@ refused call.
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy import func, select
@@ -17,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import Article
+from app.worker.tasks import duplicate_tasks
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
 from tests.integration.helpers.screening_fixtures import add_member
@@ -26,6 +29,12 @@ client_as_reviewer = engine_setup.client_as_reviewer
 client_as_outsider = engine_setup.client_as_outsider
 
 _URL = "/api/v1/projects/{pid}/articles/import/ris"
+
+
+@pytest.fixture(autouse=True)
+def _no_broker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An import asks for a duplicate check; these tests queue nothing."""
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
 
 
 @pytest_asyncio.fixture

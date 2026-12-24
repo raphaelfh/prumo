@@ -9,10 +9,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator
+from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article import Article
@@ -23,11 +24,17 @@ from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateVerdictCreate
 from app.schemas.screening import ScreeningConfigUpdate, ScreeningDecisionCreate
+from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_rules import FoundPair
 from app.services.duplicate_service import DuplicateService
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import Outcome
-from app.services.screening_review_service import ScreeningReviewService, assignment_states
+from app.services.screening_review_service import (
+    AssignmentNotFoundError,
+    ScreeningReviewService,
+    assignment_states,
+)
 from app.services.screening_settings import reviewer_count_of
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
@@ -533,3 +540,112 @@ async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory
             ).scalar_one()
         assert list(flags) == [False]
         assert settings["screening"]["ai_visible"] is True
+
+
+@contextlib.asynccontextmanager
+async def _checkable(factory: Factory) -> AsyncIterator[tuple[UUID, UUID, UUID, UUID]]:
+    """A requested check over two enrolled records with one PMID.
+
+    Yields (project, reviewer, the copy, the copy's assignment); the older record is kept.
+    """
+    async with _screening(factory, reviewers=1) as (project_id, (reviewer,), first):
+        async with factory() as s:
+            older = select(ScreeningAssignment.article_id).where(ScreeningAssignment.id == first)
+            await s.execute(
+                update(Article).where(Article.id == older.scalar_subquery()).values(pmid="77")
+            )
+            copy = await make_screening_article(s, project_id, title="Copy", pmid="77")
+            (assignment,) = await enroll_articles(s, project_id, [copy], by=MANAGER)
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        yield project_id, reviewer, copy, assignment
+
+
+async def _check_duplicates(factory: Factory, project_id: UUID) -> None:
+    async with factory() as s:
+        await DuplicateCheckService(s).run(project_id)
+
+
+async def _removed_ids(factory: Factory, project_id: UUID) -> list[UUID]:
+    async with factory() as s:
+        return await ScreeningRepository(s).removed_duplicate_ids(project_id=project_id)
+
+
+async def test_an_answer_that_beats_the_check_to_the_lock_keeps_its_record(
+    session_factory: Factory,
+) -> None:
+    """The check compared the records, parks on the project lock behind an uncommitted answer,
+    and reads again once it has the lock: the answered copy is now the one it keeps."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        decided = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def decide() -> None:
+            async with session_factory() as s1:
+                await ScreeningReviewService(s1).decide(assignment, reviewer, INCLUDE)
+                decided.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await decided.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        await asyncio.gather(decide(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+        assert await _decision_rows(session_factory, assignment) == 1
+
+
+async def test_an_answer_that_waits_for_the_check_is_refused_on_a_removed_copy(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check has written its removals and still holds the lock: the parked answer then
+    finds the copy gone, so no answer lands on a record nobody will see."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        applied = asyncio.Event()
+        saw_waiter: list[bool] = []
+        finish = DuplicateCheckService._finish
+
+        async def finish_late(self: DuplicateCheckService, *args: Any) -> bool:
+            applied.set()
+            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+            return await finish(self, *args)
+
+        monkeypatch.setattr(DuplicateCheckService, "_finish", finish_late)
+
+        async def decide() -> None:
+            await applied.wait()
+            await _decide(session_factory, assignment, reviewer)
+
+        results = await asyncio.gather(
+            _check_duplicates(session_factory, project_id), decide(), return_exceptions=True
+        )
+
+        assert saw_waiter == [True]
+        assert results[0] is None
+        assert isinstance(results[1], AssignmentNotFoundError)
+        assert await _removed_ids(session_factory, project_id) == [copy]
+        assert await _decision_rows(session_factory, assignment) == 0
+
+
+async def test_the_comparison_holds_no_lock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer commits while the records are being compared, without waiting."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        find = DuplicateCheckService._find
+
+        async def find_then_decide(self: DuplicateCheckService, pid: UUID) -> list[FoundPair]:
+            pairs = await find(self, pid)
+            async with asyncio.timeout(5):
+                await _decide(session_factory, assignment, reviewer)
+            return pairs
+
+        monkeypatch.setattr(DuplicateCheckService, "_find", find_then_decide)
+        await _check_duplicates(session_factory, project_id)
+
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed

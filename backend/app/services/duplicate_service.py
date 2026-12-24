@@ -7,7 +7,6 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.screening import TITLE_ABSTRACT
 from app.repositories.duplicate_repository import CandidateSource, DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -21,11 +20,10 @@ from app.schemas.duplicates import (
 )
 from app.services.article_read_service import owned_articles
 from app.services.duplicate_candidates import candidate_pairs, match
+from app.services.duplicate_check_service import CLOSING, enroll_kept
 from app.services.profile_names import profile_names
 from app.services.screening_config_service import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
-
-_CLOSING = ("duplicate", "distinct")
 
 
 class DuplicateService:
@@ -37,7 +35,7 @@ class DuplicateService:
         sources = await self.repo.candidate_sources(project_id=project_id)
         latest = await self.repo.latest_verdicts(project_id=project_id)
         resolved = sorted(
-            (v for v in latest if v.verdict in _CLOSING),
+            (v for v in latest if v.verdict in CLOSING),
             key=lambda v: (v.created_at, str(v.article_id), str(v.kept_article_id)),
             reverse=True,
         )
@@ -118,7 +116,7 @@ class DuplicateService:
                     article_id=item.article_id,
                     other_article_id=item.kept_article_id,
                 )
-                if latest is None or latest.verdict not in _CLOSING:
+                if latest is None or latest.verdict not in CLOSING:
                     continue
                 basis = latest.basis
             else:
@@ -126,7 +124,12 @@ class DuplicateService:
             if item.verdict == "duplicate":
                 if not await self._may_remove(project_id, item):
                     continue
-                enrolled_kept += await self._enroll_kept(project_id, user_id, item)
+                enrolled_kept += await enroll_kept(
+                    self.db,
+                    project_id=project_id,
+                    pairs=[(item.article_id, item.kept_article_id)],
+                    enrolled_by=user_id,
+                )
             await self.repo.add_verdict(
                 project_id=project_id,
                 article_id=item.article_id,
@@ -156,22 +159,6 @@ class DuplicateService:
                 "The record to remove has full-text or extraction work.",
             )
         return True
-
-    async def _enroll_kept(
-        self, project_id: UUID, user_id: UUID, item: DuplicateVerdictCreate
-    ) -> int:
-        """Enroll the kept record at title/abstract when only the removed one was enrolled."""
-        enrolled = await self.repo.enrolled_among(
-            project_id=project_id, article_ids=[item.article_id, item.kept_article_id]
-        )
-        if item.article_id not in enrolled or item.kept_article_id in enrolled:
-            return 0
-        return await ScreeningRepository(self.db).enroll(
-            project_id=project_id,
-            enrolled_by=user_id,
-            article_ids=[item.kept_article_id],
-            phase=TITLE_ABSTRACT,
-        )
 
 
 def _basis(removed: CandidateSource, kept: CandidateSource) -> DuplicateBasis:

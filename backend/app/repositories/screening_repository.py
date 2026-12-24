@@ -115,7 +115,7 @@ class ScreeningRepository:
         self,
         *,
         project_id: UUID,
-        enrolled_by: UUID,
+        enrolled_by: UUID | None,
         article_ids: Sequence[UUID] | None,
         phase: ScreeningPhase,
     ) -> int:

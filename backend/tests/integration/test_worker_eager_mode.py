@@ -40,6 +40,14 @@ def eager_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(celery_app.conf, "task_eager_propagates", True)
 
 
+@pytest.fixture(autouse=True)
+def asked_check(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """What the import tasks ask for once their records are committed."""
+    ask = AsyncMock()
+    monkeypatch.setattr("app.worker.tasks.import_tasks.request_check_after_import", ask)
+    return ask
+
+
 class _FakeAsyncSession:
     """Drop-in for an SQLAlchemy ``AsyncSession`` that records lifecycle.
 
@@ -273,7 +281,9 @@ def test_export_articles_task_signature_and_kwargs_alignment() -> None:
 # ----------------------------------------------------------------------
 
 
-def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
+def test_import_zotero_collection_task_signature_and_kwargs_alignment(
+    asked_check: AsyncMock,
+) -> None:
     """The Zotero collection import — service returns a dataclass with
     a ``results`` list; the task flattens it into a JSON-safe dict.
     """
@@ -283,7 +293,9 @@ def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
     )
     from app.worker.tasks.import_tasks import import_zotero_collection_task
 
-    session = _FakeAsyncSession()
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
     fake_service = MagicMock()
     fake_service.import_collection = AsyncMock(
         return_value=ZoteroImportResult(
@@ -341,7 +353,41 @@ def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
     assert result["imported"] == 1
     assert result["results"][0]["zotero_key"] == "KEY1"
     fake_service.import_collection.assert_awaited_once()
-    session.commit.assert_awaited()  # task commits on the happy path
+    assert order == ["commit", "ask"]  # one duplicate check, after the task's own commit
+
+
+def test_retry_failed_zotero_sync_task_asks_for_a_check_after_its_commit(
+    asked_check: AsyncMock,
+) -> None:
+    from uuid import UUID
+
+    from app.worker.tasks.import_tasks import retry_failed_zotero_sync_task
+
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
+    result = MagicMock(imported=1, updated=0, failed=0, skipped=0)
+    fake_service = MagicMock(retry_failed_items=AsyncMock(return_value=(None, result)))
+    project_id = str(uuid4())
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=fake_service),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+    ):
+        payload = retry_failed_zotero_sync_task.apply(
+            kwargs={
+                "project_id": project_id,
+                "source_sync_run_id": str(uuid4()),
+                "user_id": str(uuid4()),
+                "sync_run_id": str(uuid4()),
+            }
+        ).get(timeout=5)
+
+    assert payload["imported"] == 1
+    assert order == ["commit", "ask"]
+    asked_check.assert_awaited_once_with(session, UUID(project_id))
 
 
 # ----------------------------------------------------------------------
@@ -376,7 +422,7 @@ def _recording_session(order: list[str]) -> _FakeAsyncSession:
 
 
 def test_import_pubmed_task_signature_and_kwargs_alignment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     import json
     from uuid import UUID
@@ -387,6 +433,7 @@ def test_import_pubmed_task_signature_and_kwargs_alignment(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(order)
     kwargs = _pubmed_kwargs()
@@ -406,12 +453,13 @@ def test_import_pubmed_task_signature_and_kwargs_alignment(
     assert call["pmids"] == ["42908551"]
     assert isinstance(call["client"], PubMedClient)
     assert isinstance(call["client"]._gate, RedisIntervalGate)  # one gate for every worker
-    session.commit.assert_awaited()
+    assert order == ["commit", "ask"]
+    asked_check.assert_awaited_once_with(session, UUID(kwargs["project_id"]))
     service.mark_failed.assert_not_awaited()
 
 
 def test_import_pubmed_task_fails_the_run_when_run_import_raises(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     from uuid import UUID
 
@@ -420,6 +468,7 @@ def test_import_pubmed_task_fails_the_run_when_run_import_raises(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(
         order, run_import=AsyncMock(side_effect=RuntimeError("db went away"))
@@ -434,7 +483,7 @@ def test_import_pubmed_task_fails_the_run_when_run_import_raises(
         result = import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
 
     assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
-    assert order == ["rollback", "mark_failed", "commit"]
+    assert order == ["rollback", "mark_failed", "commit", "ask"]
     service.mark_failed.assert_awaited_once_with(
         project_id=UUID(kwargs["project_id"]),
         sync_run_id=UUID(kwargs["sync_run_id"]),
@@ -471,7 +520,7 @@ def test_import_pubmed_task_without_ncbi_email_fails_the_run(
 
 
 def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     from uuid import UUID
 
@@ -482,6 +531,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(
         order, run_import=AsyncMock(side_effect=SoftTimeLimitExceeded())
@@ -495,7 +545,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
         result = import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
 
     assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
-    assert order[-2:] == ["mark_failed", "commit"]
+    assert order[-3:] == ["mark_failed", "commit", "ask"]
     service.mark_failed.assert_awaited_once_with(
         project_id=UUID(kwargs["project_id"]),
         sync_run_id=UUID(kwargs["sync_run_id"]),
@@ -504,7 +554,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
 
 
 def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_await(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     """Prefork delivers the soft limit by signal: it escapes ``asyncio.run``."""
     import asyncio
@@ -518,6 +568,7 @@ def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_a
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
 
     async def awaits_io(**_: Any) -> str:
@@ -548,7 +599,7 @@ def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_a
         sync_run_id=UUID(kwargs["sync_run_id"]),
         error_code="IMPORT_TIME_LIMIT",
     )
-    assert order[-2:] == ["mark_failed", "commit"]
+    assert order[-3:] == ["mark_failed", "commit", "ask"]
 
 
 def test_import_pubmed_task_never_retries() -> None:
