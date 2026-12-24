@@ -1,0 +1,197 @@
+"""The record id of a RIS row, and when a row is a record the project already has."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+
+from app.repositories.record_id_repository import HeldId
+from app.schemas.article_import import RisArticleRecord
+from app.services.search.record_ids import SeenRecords, record_id, title_key
+
+Tags = dict[str, list[str]]
+
+EMBASE = {"UR": ["https://www.embase.com/search/results?id=L1"]}
+SCOPUS_URL = "https://www.scopus.com/inward/record.uri?eid=2-s2.0-85000&doi=10.1%2fx&partnerID=40"
+OVID_LINK = "http://ovidsp.ovid.com/ovidweb.cgi?T=JS&PAGE=fulltext&D=med5&AN=30001"
+
+
+def _record(title: str = "A study", tags: Tags | None = None, **fields: Any) -> RisArticleRecord:
+    return RisArticleRecord(title=title, ris_fields=tags or {}, **fields)
+
+
+def _held(article_id: UUID, record_id: str = "L1", **fields: Any) -> HeldId:
+    values: dict[str, Any] = {
+        "event_title_key": None,
+        "article_title": "A study",
+        "pmid": None,
+        "doi": None,
+        **fields,
+    }
+    return HeldId(record_id=record_id, article_id=article_id, **values)
+
+
+def _seen(*held: HeldId, in_run: list[tuple[str, UUID | None, int]] | None = None) -> SeenRecords:
+    return SeenRecords(by_position={}, held=held, in_run=in_run or [])
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ({**EMBASE, "U2": ["L1"]}, "L1"),
+        ({"UR": ["https://doi.org/10.1/x", SCOPUS_URL]}, "2-s2.0-85000"),
+        ({"AN": ["WOS:000100"]}, "WOS:000100"),
+        ({"DP": ["EBSCOhost"], "DB": ["cin20"], "AN": ["123"]}, "cin20:123"),
+        ({"DB": ["Ovid MEDLINE(R)"], "AN": ["30001"], "ID": ["9"]}, "30001"),
+        ({"DB": ["Ovid MEDLINE(R)"], "ID": ["9"], "L2": [OVID_LINK]}, "9"),
+        ({"L2": [OVID_LINK]}, "30001"),
+        ({"DP": ["http://pesquisa.bvsalud.org/portal"], "ID": ["lil-7"]}, "lil-7"),
+        ({"SF": ["ClinicalTrials.gov"], "AN": ["NCT00000001"]}, "NCT00000001"),
+        ({"AN": ["123"], "ID": ["9"]}, "55"),  # no site known
+        (EMBASE, "55"),  # the site is known, its tag is missing
+        ({**EMBASE, "U2": [" "]}, "55"),
+        ({"DP": ["EBSCOhost"], "AN": ["123"]}, "55"),
+        ({"UR": ["https://example.org/embase.com"], "U2": ["L1"]}, "55"),
+    ],
+)
+def test_record_id_by_layout(tags: Tags, expected: str) -> None:
+    assert record_id(_record(tags=tags, pmid="55"), "ris") == expected
+
+
+def test_only_in_pubmed_the_pmid_comes_before_the_sites_number() -> None:
+    record = _record(tags={**EMBASE, "U2": ["L1"]}, pmid=" 55 ")
+
+    assert record_id(record, "pubmed") == "55"
+    assert record_id(record, "embase") == "L1"
+    assert record_id(_record(tags={**EMBASE, "U2": ["L1"]}), "pubmed") == "L1"
+
+
+def test_an_id_that_cannot_be_kept_falls_to_the_next_choice() -> None:
+    def of(raw: str, **fields: Any) -> str:
+        return record_id(_record(tags={**EMBASE, "U2": [raw]}, **fields), "embase")
+
+    assert of("a#2") == "a%232"
+    assert of("x" * 200) == "x" * 200
+    assert of("x" * 201, pmid="55") == "55"
+    assert of("#" * 100, pmid="55") == "55"  # 300 characters once escaped
+    assert of("a\x00b", pmid="55") == "55"
+    assert of("fp:abc", pmid="55") == "55"  # would pass for an id made here
+    assert of("x" * 201).startswith("fp:")
+
+
+def test_the_fingerprint() -> None:
+    fields: dict[str, Any] = {
+        "publication_year": 2020,
+        "authors": ["Doe, J", "Roe, R"],
+        "journal_title": "A Journal",
+        "pages": "1-25",
+    }
+    base = record_id(_record("Editorial", **fields), "ris")
+
+    assert base.startswith("fp:") and len(base) == 35
+    assert record_id(_record(" EDITORIAL. ", **fields), "ris") == base
+    assert record_id(_record("Editorial", **{**fields, "authors": ["Doe, J"]}), "ris") == base
+    for other in (
+        {"publication_year": None},
+        {"authors": ["Roe, R"]},
+        {"authors": None},
+        {"journal_title": "B"},
+        {"pages": "12-5"},
+    ):
+        assert record_id(_record("Editorial", **{**fields, **other}), "ris") != base
+
+
+def test_title_key() -> None:
+    assert title_key("A study") == title_key(" a STUDY. ") == title_key("Ａ study")
+    assert len(title_key("A study")) == 16
+    assert title_key("???") == title_key(" ??? ") != title_key("!!!")
+
+
+ARTICLE = uuid4()
+
+
+@pytest.mark.parametrize(
+    ("record", "held", "same"),
+    [
+        (_record("Other", pmid="5"), {"pmid": "5"}, True),
+        (_record("Other", doi="https://doi.org/10.1/X"), {"doi": "10.1/x"}, True),
+        (_record("Other", pmid="5", doi="10.1/a"), {"pmid": "5", "doi": "10.1/b"}, True),
+        (_record("Other"), {}, False),
+        (_record("Other", pmid="5"), {}, False),
+        (_record("a STUDY."), {}, True),
+        (_record("A study", pmid="5"), {"doi": "10.1/x"}, True),
+        (_record("A study", doi="10.1/a"), {"doi": "10.1/b"}, False),
+        (_record("A study", pmid="5"), {"pmid": "6"}, False),
+        (
+            _record("A study"),
+            {"article_title": "Edited", "event_title_key": title_key("A study")},
+            True,
+        ),
+        (_record("???"), {"article_title": "???"}, True),
+        (_record("???"), {"article_title": "!!!"}, False),
+    ],
+)
+def test_same_record(record: RisArticleRecord, held: dict[str, Any], same: bool) -> None:
+    found = _seen(_held(ARTICLE, **held)).find(0, record, "L1")
+
+    assert found == (ARTICLE if same else None)
+
+
+def test_an_equal_identifier_wins_over_an_equal_title() -> None:
+    by_title, by_doi = uuid4(), uuid4()
+    seen = _seen(_held(by_title), _held(by_doi, "L1#2", article_title="Other", doi="10.1/x"))
+
+    assert seen.find(0, _record("A study", doi="10.1/x"), "L1") == by_doi
+
+
+def test_the_position_answers_first() -> None:
+    at_position = uuid4()
+    seen = SeenRecords(by_position={3: at_position}, held=[_held(ARTICLE)], in_run=[])
+
+    assert seen.find(3, _record(), "L1") == at_position
+    assert seen.find(4, _record(), "L1") == ARTICLE
+
+
+def test_the_id_to_store() -> None:
+    record, second, third = _record("New"), uuid4(), uuid4()
+    seen = _seen(_held(ARTICLE))
+
+    assert seen.store(0, record, "L1", ARTICLE) == ("L1", False)
+    assert seen.store(1, record, "L1", second) == ("L1#2", False)
+    assert seen.store(2, record, "L1", second) == ("L1#2", True)  # keeps the id it has
+    assert seen.store(3, record, "L1", third) == ("L1#3", False)
+    assert seen.store(4, record, "L2", third) == ("L2", False)
+
+
+def test_an_id_this_run_holds_for_another_article_is_not_a_repeat() -> None:
+    seen = _seen(_held(ARTICLE), in_run=[("L1", ARTICLE, 0)])
+
+    assert seen.store(5, _record("Other"), "L1", uuid4()) == ("L1#2", False)
+    assert seen.store(6, _record(), "L1", ARTICLE) == ("L1", True)
+
+
+def test_a_tenth_holder_gets_the_fingerprint() -> None:
+    ids = ["L1", *(f"L1#{n}" for n in range(2, 10))]
+    seen = _seen(*(_held(uuid4(), held) for held in ids))
+    record = _record("New")
+
+    assert seen.store(0, record, "L1", uuid4()) == (record_id(record, "ris"), False)
+
+
+def test_equal_fingerprints_are_told_apart_by_their_order_in_the_file() -> None:
+    record = _record("Editorial")
+    base = record_id(record, "ris")
+    first, second = uuid4(), uuid4()
+    # Another file brought two; this run holds the one at position 0, and one further on.
+    seen = _seen(
+        _held(first, base, article_title="Editorial"),
+        _held(second, f"{base}#2", article_title="Editorial"),
+        in_run=[(base, first, 0), (f"{base}#3", uuid4(), 9)],
+    )
+
+    assert seen.find(0, record, base) == first
+    assert seen.find(4, record, base) == second
+    assert seen.store(4, record, base, second) == (f"{base}#2", False)
+    assert seen.find(5, record, base) is None

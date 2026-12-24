@@ -1,0 +1,173 @@
+"""Reads of the record ids and file positions that earlier imports left in their events.
+
+An event keeps its project when its article moves to another one, so every read that
+answers with an article binds the article itself to the project. The events of a
+withdrawn search are read like any other: its records are still in the project.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import ARRAY, Text, any_, func, literal, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.expression import CollectionAggregate
+
+from app.models.article import Article
+from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
+from app.models.search_run import SearchRun
+from app.repositories.article_repository import RUN_FILE_SHA256, doi_match_key
+
+#: Starts an id made here from the row's own text, where the source gave none.
+FINGERPRINT = "fp:"
+#: One id of a source names at most this many articles of a project: ``id``, ``id#2`` ...
+MAX_HOLDERS = 9
+
+_POSITION = ArticleSyncEvent.event_payload["position"].as_integer()
+
+
+@dataclass(frozen=True, slots=True)
+class HeldId:
+    """An id an article of the project holds, and what tells whether a row is the same record."""
+
+    record_id: str
+    article_id: UUID
+    event_title_key: str | None  # of the title the source gave with the id
+    article_title: str
+    pmid: str | None
+    doi: str | None  # as ``doi_match_key`` gives it
+
+
+def nth_id(base: str, n: int) -> str:
+    """The id of the ``n``-th holder of ``base``."""
+    return base if n == 1 else f"{base}#{n}"
+
+
+def _any_of(values: Collection[str]) -> CollectionAggregate[bool]:
+    """For ``column == _any_of(values)``, joined to the values rather than given their array.
+
+    With the array itself the planner takes each of its thousands of ids for a stored row
+    and scans the events instead of using their index.
+    """
+    return any_(select(func.unnest(literal(list(values), ARRAY(Text)))).scalar_subquery())
+
+
+class RecordIdRepository:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def articles_by_position(
+        self,
+        *,
+        project_id: UUID,
+        sha256: str,
+        total: int,
+        except_run: UUID,
+        first: int,
+        last: int,
+    ) -> dict[int, UUID]:
+        """What the project's other imports of this very file have at ``first`` to ``last``.
+
+        The same file is the same bytes and the same number of records; the first import wins.
+        """
+        rows = await self.db.execute(
+            select(_POSITION, Article.id)
+            .select_from(ArticleSyncRun)
+            .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
+            .join(Article, Article.id == ArticleSyncEvent.article_id)
+            .where(
+                ArticleSyncRun.project_id == project_id,
+                ArticleSyncRun.id != except_run,
+                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+                ArticleSyncRun.total_received == total,
+                Article.project_id == project_id,
+                _POSITION.between(first, last),
+            )
+            .order_by(ArticleSyncEvent.processed_at, ArticleSyncEvent.id)
+        )
+        found: dict[int, UUID] = {}
+        for position, article_id in rows.tuples():
+            found.setdefault(position, article_id)
+        return found
+
+    async def held(
+        self, *, project_id: UUID, source: str, label: str, bases: Collection[str]
+    ) -> list[HeldId]:
+        """Who holds each of ``bases``, or one of its suffixes, in the source; oldest first.
+
+        ``source`` is a search's, with its lower-cased ``label`` ('' without one), or the
+        import channel of runs that have no search. A fingerprint is read as it is given.
+        """
+        ids = [
+            nth_id(base, n)
+            for base in bases
+            for n in range(1, 2 if base.startswith(FINGERPRINT) else MAX_HOLDERS + 1)
+        ]
+        # Both steps are materialized, so the ids are read first and the articles by their
+        # primary key. Just after a large import the planner still expects a handful of rows
+        # in the project, and would read all its articles once per id found.
+        found = (
+            select(
+                ArticleSyncEvent.id,
+                ArticleSyncEvent.source_record_id,
+                ArticleSyncEvent.article_id,
+                ArticleSyncEvent.sync_run_id,
+                ArticleSyncEvent.processed_at,
+                ArticleSyncEvent.event_payload["title_key"].astext.label("title_key"),
+            )
+            .where(
+                ArticleSyncEvent.project_id == project_id,
+                ArticleSyncEvent.source_record_id == _any_of(ids),
+            )
+            .cte("found")
+            .prefix_with("MATERIALIZED")
+        )
+        holders = (
+            select(
+                found,
+                Article.project_id,
+                Article.title,
+                Article.pmid,
+                doi_match_key(Article.doi).label("doi"),
+            )
+            .join(Article, Article.id == found.c.article_id)
+            .cte("holders")
+            .prefix_with("MATERIALIZED")
+        )
+        rows = await self.db.execute(
+            select(
+                holders.c.source_record_id,
+                holders.c.article_id,
+                holders.c.title_key,
+                holders.c.title,
+                holders.c.pmid,
+                holders.c.doi,
+            )
+            .join(ArticleSyncRun, ArticleSyncRun.id == holders.c.sync_run_id)
+            .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
+            .where(
+                holders.c.project_id == project_id,
+                func.coalesce(SearchRun.source, ArticleSyncRun.source) == source,
+                func.coalesce(func.lower(SearchRun.source_label), "") == label,
+            )
+            .order_by(holders.c.processed_at, holders.c.id)
+        )
+        return [HeldId(*row) for row in rows.tuples()]
+
+    async def in_run(
+        self, sync_run_id: UUID, bases: Collection[str]
+    ) -> list[tuple[str, UUID | None, int]]:
+        """The run's ids of these ``bases``, suffixed or not: id, article, position in the file."""
+        family = func.split_part(ArticleSyncEvent.source_record_id, "#", 1)
+        rows = await self.db.execute(
+            select(ArticleSyncEvent.source_record_id, ArticleSyncEvent.article_id, _POSITION).where(
+                ArticleSyncEvent.sync_run_id == sync_run_id, family == _any_of(bases)
+            )
+        )
+        return [
+            (record_id, article_id, position)
+            for record_id, article_id, position in rows.tuples()
+            if record_id is not None
+        ]

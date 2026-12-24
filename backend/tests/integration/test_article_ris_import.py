@@ -26,62 +26,20 @@ from app.schemas.article_import import (
 )
 from app.services.article_ris_import_service import ArticleRisImportService
 from tests.integration.conftest import SEED
+from tests.integration.helpers.ris_import import SHA, Factory
+from tests.integration.helpers.ris_import import count_rows as _count
+from tests.integration.helpers.ris_import import ris_batch as _batch
+from tests.integration.helpers.ris_import import ris_events as _events
+from tests.integration.helpers.ris_import import ris_record as _record
+from tests.integration.helpers.ris_import import send_batch as _send
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 P = SEED.primary_project
 U = SEED.primary_profile
-SHA = "a" * 64
-
-Factory = async_sessionmaker[AsyncSession]
-
-
-def _record(title: str = "A RIS study", **fields: Any) -> RisArticleRecord:
-    return RisArticleRecord(title=title, ris_fields={"TI": [title]}, **fields)
-
-
-def _batch(
-    records: list[RisArticleRecord],
-    *,
-    first: int = 0,
-    run_id: UUID | None = None,
-    total: int | None = None,
-    import_id: UUID | None = None,
-    sha: str = SHA,
-) -> RisImportRequest:
-    """The first batch of a file, or with ``run_id`` a later one."""
-    file = None
-    if run_id is None:
-        file = RisImportFile(
-            name="search.ris",
-            sha256=sha,
-            total_records=total or len(records),
-            import_id=import_id or uuid4(),
-        )
-    return RisImportRequest(records=records, first_index=first, sync_run_id=run_id, file=file)
 
 
 async def _import(db: AsyncSession, records: list[RisArticleRecord]) -> RisImportResult:
     return await ArticleRisImportService(db).import_batch(P, U, _batch(records))
-
-
-async def _send(
-    factory: Factory, project_id: UUID, body: RisImportRequest, *, requester: UUID = U
-) -> RisImportResult:
-    """One request: a session of its own."""
-    async with factory() as session:
-        return await ArticleRisImportService(session).import_batch(project_id, requester, body)
-
-
-async def _count(factory: Factory, model: type, project_id: UUID) -> int:
-    async with factory() as session:
-        query = select(func.count()).select_from(model).where(model.project_id == project_id)
-        return (await session.execute(query)).scalar_one()
-
-
-async def _events(factory: Factory, project_id: UUID) -> list[ArticleSyncEvent]:
-    async with factory() as session:
-        query = select(ArticleSyncEvent).where(ArticleSyncEvent.project_id == project_id)
-        return list((await session.execute(query)).scalars())
 
 
 def _records(start: int, stop: int, **fields: Any) -> list[RisArticleRecord]:
