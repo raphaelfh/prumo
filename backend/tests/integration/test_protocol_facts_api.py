@@ -177,6 +177,15 @@ async def test_a_type_set_outside_the_versions_counts_as_chosen(
 
 
 @pytest.mark.asyncio
+async def test_a_version_counts_its_own_choice_of_type(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _save(db_session, pid, {"review_type": "other"})
+
+    assert (await _facts(db_session, pid, version=2))["review_type"] == "other"
+    assert (await _facts(db_session, pid, version=1))["review_type"] is None
+
+
+@pytest.mark.asyncio
 async def test_an_unknown_and_a_foreign_version_are_404_alike(db_session: AsyncSession) -> None:
     longer = await make_project(db_session)
     await _save(db_session, longer, {"review_title": "A"})
@@ -228,3 +237,5 @@ async def test_an_outsider_gets_403_and_no_data(
 
     assert [response.status_code for response in responses] == [403, 403, 403]
     assert not any("criteria_hash" in response.text for response in responses)
+    first, *rest = [response.json()["error"] for response in responses]
+    assert rest == [first, first]
