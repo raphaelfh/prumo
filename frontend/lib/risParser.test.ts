@@ -83,6 +83,10 @@ describe('mapRisRecordToArticle', () => {
     expect(mapped(BVS, 'DB  - MEDLINE', 'ID  - mdl-31234567').pmid).toBe('31234567');
     expect(mapped(BVS, 'DB  - MEDLINE', 'ID  - 31234567').pmid).toBe('31234567');
     expect(mapped(BVS, 'DB  - LILACS', 'ID  - 31234567').pmid).toBeNull();
+    expect(mapped('DP  - pesquisa.bvsalud.org', 'DB  - MEDLINE', 'ID  - mdl-31234567').pmid).toBe('31234567');
+    for (const provider of ['https://x.org/?from=bvsalud.org', 'https://bvsalud.org.x.org', 'https://notbvsalud.org']) {
+      expect(mapped(`DP  - ${provider}`, 'DB  - MEDLINE', 'ID  - 31234567').pmid).toBeNull();
+    }
     expect(mapped('SF  - ClinicalTrials.gov', 'C2  - 31234567', 'C5  - 31234567').pmid).toBeNull();
     expect(mapped('UR  - https://x.org/?from=scopus.com', 'C2  - 31234567').pmid).toBeNull();
     expect(mapped('PM  - 31234567').pmid).toBe('31234567');

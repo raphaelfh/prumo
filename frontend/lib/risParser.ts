@@ -224,20 +224,21 @@ function buildDoi(record: ParsedRisRecord): string | null {
     return null;
 }
 
-/** Whether a UR of the record is on this domain or a subdomain of it. */
-function linksTo(record: ParsedRisRecord, domain: string): boolean {
-    return all(record, 'UR').some(url => {
-        const host = /^https?:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(url)?.[1]?.toLowerCase();
+/** Whether an address in this tag is on this domain or a subdomain of it; the scheme may be missing. */
+function pointsTo(record: ParsedRisRecord, tag: string, domain: string): boolean {
+    return all(record, tag).some(address => {
+        const host = /^(?:https?:\/\/)?(?:[^/?#@]*@)?([^/?#:]+)/i.exec(address)?.[1]?.toLowerCase();
         return host === domain || (host?.endsWith(`.${domain}`) ?? false);
     });
 }
 
 /** The value of the tag where the site that wrote the record puts the PubMed id. */
 function sitePubMedId(record: ParsedRisRecord): string | null {
-    if (linksTo(record, 'embase.com')) return first(record, 'C5');
-    if (linksTo(record, 'scopus.com')) return first(record, 'C2');
-    const bvs = all(record, 'DP').some(provider => provider.includes('bvsalud.org'));
-    if (bvs && first(record, 'DB') === 'MEDLINE') return first(record, 'ID')?.replace(/^mdl-/, '') ?? null;
+    if (pointsTo(record, 'UR', 'embase.com')) return first(record, 'C5');
+    if (pointsTo(record, 'UR', 'scopus.com')) return first(record, 'C2');
+    if (pointsTo(record, 'DP', 'bvsalud.org') && first(record, 'DB') === 'MEDLINE') {
+        return first(record, 'ID')?.replace(/^mdl-/, '') ?? null;
+    }
     return null;
 }
 
