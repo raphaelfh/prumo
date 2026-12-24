@@ -17,7 +17,7 @@ import {
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {adopt, editsIn, keep, needsNewBase, newLedger, nowInTwo, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
-import {protocolResolver} from '@/lib/protocol/rules';
+import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
   clashesOf,
@@ -27,7 +27,14 @@ import {
   restoreProtocolVersion,
   saveProtocol,
 } from '@/services/protocolService';
-import {AccountChanged, forThisAccount} from '@/stores/protocolStartText';
+import {
+  AccountChanged,
+  clearStartText,
+  forgetArrival,
+  forThisAccount,
+  startTextOf,
+  takeArrival,
+} from '@/stores/protocolStartText';
 
 /** A criterion the page put back into a list, said where it happens (see the ledger). */
 function tellPutBack(putBack: {key: ProtocolFieldKey; text: string}[], labels: Record<string, string>): void {
@@ -73,6 +80,8 @@ export interface ProtocolDocumentApi {
   loadLatest(): Promise<boolean>;
   discard(): void;
   start(question: string): void;
+  /** "Fill it in myself": the held text becomes the review question. Too long for it, the text stays held and the notice offers it. */
+  startByHand(): void;
   /** Back to the start box, asked for while nothing is written or typed. */
   backToStart(): void;
   /** `shownBase`: the `base_version` of the read the person saw when asking; the server refuses if anything is newer. */
@@ -304,9 +313,27 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const backToStart = () => commit({...latest.current, started: false});
 
   const start = (question: string) => {
+    // Opened by hand: a draft still waiting to start by itself has been turned down.
+    forgetArrival();
     commit({...latest.current, started: true});
     if (question.trim()) form.setValue('protocol_metadata.review_question' satisfies ProtocolFieldKey, question);
   };
+
+  const startByHand = () => {
+    const text = startTextOf(projectId);
+    if (text.length > QUESTION_LIMIT) return start('');
+    clearStartText(projectId);
+    start(text);
+  };
+
+  // Arrived to fill it in by hand. After `useForm`: react-hook-form finishes mounting in effects of
+  // its own, which must run first.
+  useEffect(() => {
+    // Nothing to open: the note goes too, or the start box would send the text when it next shows.
+    if (!initial.is_empty || !initial.can_edit) forgetArrival();
+    else if (takeArrival(projectId, 'hand')) startByHand();
+    // On mount only.
+  }, []);
 
   return {
     projectId,
@@ -321,6 +348,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     loadLatest,
     discard,
     start,
+    startByHand,
     backToStart,
     restore,
   };

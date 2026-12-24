@@ -21,7 +21,8 @@ import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
-import {clearStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {clearStartText, keepStartText, setArrival, startTextOf, takeArrival} from '@/stores/protocolStartText';
+import {serveDraft} from '@/test/helpers/protocolDraft';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
@@ -77,7 +78,7 @@ function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?:
       http.get(ROUTE, () =>
         calls++ === 0
           ? HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'boom'}}, {status: 500})
-          : HttpResponse.json({ok: true, data: fake.read()}),
+          : HttpResponse.json({ok: true, data: options.read ?? fake.read()}),
       ),
     );
   }
@@ -221,7 +222,34 @@ describe('ProtocolPage: the start box', () => {
     await userEvent.paste('x'.repeat(4001));
     expect(await screen.findByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
     expect(box).toHaveValue('x'.repeat(4001));
-    expect(screen.getByRole('button', {name: 'Fill it in myself'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(startTextOf('p1')).toHaveLength(4001);
+  });
+
+  it('a draft noted while the protocol cannot be read: nothing is sent; Try again sends it once', async () => {
+    const drafts = serveDraft();
+    keepStartText('p1', 'Do statins help?');
+    setArrival('p1', 'draft');
+    mount({read: empty(), failFirstRead: true});
+    const retry = await screen.findByRole('button', {name: 'Try again'});
+    expect(drafts.posts).toHaveLength(0);
+    await userEvent.click(retry);
+    await waitFor(() => expect(drafts.posts).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(drafts.posts).toHaveLength(1);
+  });
+
+  it('a draft noted for a protocol I cannot edit: nothing is sent and the text stays held', async () => {
+    const drafts = serveDraft();
+    keepStartText('p1', 'Do statins help?');
+    setArrival('p1', 'draft');
+    mount({read: empty(false)});
+    await title();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(drafts.posts).toHaveLength(0);
+    expect(takeArrival('p1', 'draft')).toBe(false);
+    expect(startTextOf('p1')).toBe('Do statins help?');
   });
 });
 

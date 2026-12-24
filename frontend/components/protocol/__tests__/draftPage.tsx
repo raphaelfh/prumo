@@ -1,7 +1,7 @@
 /** The protocol body and its notices over the real hooks, the fake protocol server and the fake draft routes. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {useState} from 'react';
+import {StrictMode, useState} from 'react';
 import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -41,12 +41,14 @@ export function mountDraft({
   state = {},
   path = '/projects/p1?tab=protocol',
   prepare,
+  strict = false,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
   state?: Partial<ProtocolDraftState>;
   path?: string;
   prepare?: (fake: ReturnType<typeof serveDraft>) => void;
+  strict?: boolean;
 } = {}) {
   const page = createProtocolServer(values);
   server.use(...page.handlers);
@@ -55,14 +57,15 @@ export function mountDraft({
   const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), initial);
-  const view = render(
+  const tree = (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Body initial={initial} />
         <LeaveGuardDialog />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   const reread = () => queryClient.refetchQueries({queryKey: protocolKeys.draft('p1')});
   return {page, fake, queryClient, reread, ...view};
 }

@@ -88,6 +88,12 @@ export async function forThisAccount<T>(answer: Promise<T>): Promise<T> {
   return value;
 }
 
+/** Where the text of a project that does not exist yet is held. */
+export const NEW_PROJECT = 'new-project';
+
+/** What the Protocol page does with the held text when it opens. */
+type Arrival = 'draft' | 'hand';
+
 interface StartTextState {
   /** The text by project id; a project with no entry has none. */
   texts: Record<string, string>;
@@ -95,6 +101,8 @@ interface StartTextState {
   returned: Record<string, {draftId: string; text: string}>;
   /** The requests by project id, each kept until the server names a draft it made. */
   sent: Record<string, SentText[]>;
+  /** What the page of one project does when it next opens. */
+  arrival: {projectId: string; how: Arrival} | null;
   set: (projectId: string, text: string) => void;
   clear: (projectId: string) => void;
 }
@@ -107,15 +115,24 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     // A draft's own text: that draft does not give it back again.
     if (returned[projectId]) dismiss(returned[projectId].draftId);
   };
+  // Another choice about this project's text: what was noted for it no longer holds.
+  const forget = (projectId: string) => {
+    if (get().arrival?.projectId === projectId) set({arrival: null});
+  };
   return {
     texts: {},
     returned: {},
     sent: {},
+    arrival: null,
     set: (projectId, text) => {
+      forget(projectId);
       if (text.trim() === '') drop(projectId);
       else set({texts: {...get().texts, [projectId]: text}});
     },
-    clear: drop,
+    clear: (projectId) => {
+      forget(projectId);
+      drop(projectId);
+    },
   };
 });
 
@@ -133,8 +150,28 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null});
 };
+
+/** Noted once, by whoever opens the page; one note at a time. A draft needs a text to send. */
+export function setArrival(projectId: string, how: Arrival): void {
+  if (how === 'draft' && startTextOf(projectId) === '') return;
+  useStartTextStore.setState({arrival: {projectId, how}});
+}
+
+/** True once, for the arrival that was noted; it is forgotten in the same step. */
+export function takeArrival(projectId: string, how: Arrival): boolean {
+  const {arrival} = useStartTextStore.getState();
+  if (arrival?.projectId !== projectId || arrival.how !== how) return false;
+  useStartTextStore.setState({arrival: null});
+  return true;
+}
+
+/** Forgets the note. With `unlessFor`, only when it is for another project. */
+export function forgetArrival(unlessFor?: string): void {
+  const {arrival} = useStartTextStore.getState();
+  if (arrival && arrival.projectId !== unlessFor) useStartTextStore.setState({arrival: null});
+}
 
 /** Whether any project of this account holds text (blank text is never stored). */
 export const anyStartText = (): boolean => Object.keys(useStartTextStore.getState().texts).length > 0;

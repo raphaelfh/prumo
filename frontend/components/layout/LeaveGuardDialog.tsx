@@ -19,7 +19,7 @@ import {
 import {confirmLeave, forgetExit} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {useAnyStartText} from '@/stores/protocolStartText';
+import {forgetArrival, useAnyStartText} from '@/stores/protocolStartText';
 import {t} from '@/lib/copy';
 
 /** What the waiting exit would lose, in words; null when it would lose nothing. */
@@ -30,8 +30,9 @@ function lossText(edits: boolean, text: boolean): string | null {
 }
 
 export const LeaveGuardDialog: React.FC = () => {
-  const {pathname} = useLocation();
-  const {activeSection} = useShellLocation();
+  const location = useLocation();
+  const {pathname} = location;
+  const {projectId, activeSection} = useShellLocation();
   const holdsEdits = useLeaveGuardStore((state) => state.page !== null);
   const holdsText = useAnyStartText();
   const waiting = useLeaveGuardStore((state) => state.waiting);
@@ -43,6 +44,18 @@ export const LeaveGuardDialog: React.FC = () => {
 
   // The page the question was asked on is gone (start-box text has no page of its own to say so).
   useEffect(() => forgetExit, [pathname, activeSection]);
+
+  // What the Protocol page was asked to do on arrival lasts while its project's protocol is on screen.
+  useEffect(() => {
+    if (projectId !== null && activeSection === 'protocol') forgetArrival(projectId);
+    else forgetArrival();
+  }, [location, projectId, activeSection]);
+  // Back while a page's code still loads puts the same address back: nothing above sees it.
+  useEffect(() => {
+    const forget = () => forgetArrival();
+    window.addEventListener('popstate', forget);
+    return () => window.removeEventListener('popstate', forget);
+  }, []);
 
   // The text went with its account while the question was open: there is nothing left to ask.
   const moot = waiting !== null && loss === null;

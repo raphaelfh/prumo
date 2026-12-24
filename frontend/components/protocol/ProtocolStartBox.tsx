@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 import {z} from 'zod';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, QUESTION_LIMIT, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -28,13 +28,14 @@ import {
 } from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 import {
-  clearStartText,
   keepStartText,
   startTextOf,
+  takeArrival,
   useStartText,
   useUnsettled,
 } from '@/stores/protocolStartText';
@@ -172,12 +173,6 @@ function StartForm({doc, draft, start}: FormProps) {
 
   const connect = useConnectAgent();
   const ask = form.handleSubmit(() => start.mutate());
-  const fill = () => {
-    const text = form.getValues('question');
-    clearStartText(projectId);
-    doc.start(text);
-  };
-
   const engine = draft.data?.engine_problem;
   const unchecked = draft.isError && !draft.data;
   // A refusal whose POST turned out to arrive is taken back; one the state read names is said by
@@ -279,7 +274,7 @@ function StartForm({doc, draft, start}: FormProps) {
           {t('protocolStart', 'otherWays')}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={tooLongForQuestion} onClick={fill}>
+          <Button type="button" size="sm" variant="outline" onClick={doc.startByHand}>
             <PenLine aria-hidden="true" strokeWidth={1.5} />
             {t('protocolStart', 'fillMyself')}
           </Button>
@@ -378,6 +373,12 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
     const sentence = refusalSentence(error);
     if (sentence) toast.error(sentence);
   });
+  // Arrived to draft: the held text goes as soon as the first state read has answered, or failed. No
+  // look at the engine: a refusal says why. Taking the note is what makes it once.
+  useEffect(() => {
+    if (!draft.isPending && takeArrival(projectId, 'draft')) start.mutate();
+    // Only the read's first answer: `start` is new every render.
+  }, [draft.isPending]);
   const latest = draft.data?.draft;
   // Done, but the page has not read what it wrote: the wait goes on, the box does not come back.
   const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);
