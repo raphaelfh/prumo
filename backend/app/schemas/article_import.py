@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     PrivateAttr,
@@ -13,6 +14,7 @@ from pydantic import (
     ValidatorFunctionWrapHandler,
     model_validator,
 )
+from pydantic_core import PydanticKnownError
 
 MAX_RIS_RECORDS = 500  # per request
 MAX_RIS_FILE_RECORDS = 25_000
@@ -30,12 +32,37 @@ _CAP_ERRORS = frozenset({"string_too_long", "too_long"})
 
 _ListItem = Annotated[str, StringConstraints(max_length=MAX_ITEM_LENGTH)]
 _RisValue = Annotated[str, StringConstraints(max_length=MAX_RIS_VALUE_LENGTH)]
+_Items = Annotated[list[_ListItem], Field(max_length=MAX_LIST_ITEMS, fail_fast=True)]
+_RisValues = Annotated[list[_RisValue], Field(max_length=MAX_LIST_ITEMS, fail_fast=True)]
 
 
-class RisArticleRecord(BaseModel):
-    """One parsed RIS reference. The server adds the project, the provenance and the identity key."""
+# A body is validated before the role check and the rate limit, and pydantic keeps
+# one error per bad item or key. So lists stop at their first fault, and an object
+# with too many keys is refused before its keys are read.
 
+
+def _at_most_max_tags(value: Any) -> Any:
+    if isinstance(value, dict) and len(value) > MAX_RIS_TAGS:
+        raise PydanticKnownError(
+            "too_long",
+            {"field_type": "Dictionary", "max_length": MAX_RIS_TAGS, "actual_length": len(value)},
+        )
+    return value
+
+
+class _KnownKeysOnly(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_more_keys_than_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict) and len(data) > len(cls.model_fields):
+            raise ValueError("More fields than this object has")
+        return data
+
+
+class RisArticleRecord(_KnownKeysOnly):
+    """One parsed RIS reference. The server adds the project, the provenance and the identity key."""
 
     title: str = Field(max_length=5_000)
     abstract: str | None = Field(default=None, max_length=100_000)
@@ -54,9 +81,9 @@ class RisArticleRecord(BaseModel):
     pmid: str | None = Field(default=None, max_length=50)
     url_landing: str | None = Field(default=None, max_length=2_000)
     url_pdf: str | None = Field(default=None, max_length=2_000)
-    keywords: list[_ListItem] | None = Field(default=None, max_length=MAX_LIST_ITEMS)
-    authors: list[_ListItem] | None = Field(default=None, max_length=MAX_LIST_ITEMS)
-    ris_fields: dict[str, list[_RisValue]] = Field(
+    keywords: _Items | None = None
+    authors: _Items | None = None
+    ris_fields: Annotated[dict[str, _RisValues], BeforeValidator(_at_most_max_tags)] = Field(
         description="The record's RIS tags as parsed, kept as the article's source payload.",
         max_length=MAX_RIS_TAGS,
     )
@@ -93,10 +120,8 @@ class RisArticleRecord(BaseModel):
         return self._over_cap
 
 
-class RisImportFile(BaseModel):
+class RisImportFile(_KnownKeysOnly):
     """The file a run imports, sent with its first batch."""
-
-    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]*$")
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the file's bytes.")
@@ -108,12 +133,12 @@ class RisImportFile(BaseModel):
     )
 
 
-class RisImportRequest(BaseModel):
+class RisImportRequest(_KnownKeysOnly):
     """One batch of a file: the first one names the ``file``, the others the ``sync_run_id``."""
 
-    model_config = ConfigDict(extra="forbid")
-
-    records: list[RisArticleRecord] = Field(min_length=1, max_length=MAX_RIS_RECORDS)
+    records: list[RisArticleRecord] = Field(
+        min_length=1, max_length=MAX_RIS_RECORDS, fail_fast=True
+    )
     first_index: int = Field(
         ge=0, lt=MAX_RIS_FILE_RECORDS, description="Position in the file of records[0]."
     )

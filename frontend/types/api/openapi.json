@@ -10346,7 +10346,7 @@
         "type": "object"
       },
       "ImportRunRead": {
-        "description": "One import run's status and counts.\n\n``failed`` is the stored total of ``not_found`` plus ``fetch_failed``\n(NCBI unavailable or an unparseable record); ``unchanged`` matched an\narticle and filled nothing.",
+        "description": "One import run's status and counts.\n\nFor a PubMed run ``failed`` is the stored total of ``not_found`` plus\n``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0\nfor the other sources. ``unchanged`` matched an article and filled nothing.",
         "properties": {
           "completed_at": {
             "anyOf": [
@@ -16621,6 +16621,7 @@
                 "maxLength": 100000,
                 "type": "string"
               },
+              "maxItems": 5000,
               "type": "array"
             },
             "description": "The record's RIS tags as parsed, kept as the article's source payload.",

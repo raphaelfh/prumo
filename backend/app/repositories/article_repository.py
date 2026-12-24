@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
@@ -404,23 +404,21 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
     ) -> UUID | None:
         """The id of the requester's run a file's first batch goes on in, if any.
 
-        The run of this ``import_id`` whatever its status; else the newest
-        unfinished run of the same bytes and size. A candidate only: the caller
+        Always one of the same bytes and size: the run of this ``import_id``
+        whatever its status, else the newest unfinished one. A candidate only: the caller
         joins it through ``run_in_project``.
         """
         file = ArticleSyncRun.failure_summary["file"]
         same_import = file["import_id"].astext == str(import_id)
-        unfinished = and_(
-            ArticleSyncRun.status.in_(("pending", "running")),
-            file["sha256"].astext == sha256,
-            ArticleSyncRun.total_received == total,
-        )
+        unfinished = ArticleSyncRun.status.in_(("pending", "running"))
         result = await self.db.execute(
             select(ArticleSyncRun.id)
             .where(
                 ArticleSyncRun.project_id == project_id,
                 ArticleSyncRun.requested_by_user_id == requested_by,
                 ArticleSyncRun.source == source,
+                file["sha256"].astext == sha256,
+                ArticleSyncRun.total_received == total,
                 or_(same_import, unfinished),
             )
             .order_by(case((same_import, 0), else_=1), ArticleSyncRun.created_at.desc())
@@ -443,10 +441,12 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         run.failed = counts.get("failed", run.failed)
         run.removed_at_source = counts.get("removed_at_source", run.removed_at_source)
         run.reactivated = counts.get("reactivated", run.reactivated)
+        # Written again in the status it ended in, a run keeps when it ended.
+        ended_before = run.status == status and run.completed_at is not None
         run.status = status
         if failure_summary is not None:
             run.failure_summary = failure_summary
-        if status in {"completed", "failed", "cancelled"}:
+        if status in {"completed", "failed", "cancelled"} and not ended_before:
             run.completed_at = datetime.now(UTC)
         await self.db.flush()
         await self.db.refresh(run)

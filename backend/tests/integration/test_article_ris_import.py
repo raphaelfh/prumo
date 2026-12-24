@@ -46,13 +46,14 @@ def _batch(
     run_id: UUID | None = None,
     total: int | None = None,
     import_id: UUID | None = None,
+    sha: str = SHA,
 ) -> RisImportRequest:
     """The first batch of a file, or with ``run_id`` a later one."""
     file = None
     if run_id is None:
         file = RisImportFile(
             name="search.ris",
-            sha256=SHA,
+            sha256=sha,
             total_records=total or len(records),
             import_id=import_id or uuid4(),
         )
@@ -348,6 +349,46 @@ async def test_the_same_file_picked_again_goes_on_in_its_unfinished_run(
         assert await _count(session_factory, Article, pid) == 500
 
 
+@pytest.mark.parametrize("other", [{"sha": "b" * 64}, {"total": 5}])
+async def test_an_import_id_sent_with_another_file_opens_a_new_run(
+    session_factory: Factory, other: dict[str, Any]
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        import_id = uuid4()
+        first = await _send(
+            session_factory, pid, _batch(_records(0, 2), total=4, import_id=import_id)
+        )
+
+        second = await _send(
+            session_factory,
+            pid,
+            _batch(_records(2, 4), import_id=import_id, **{"total": 4, **other}),
+        )
+
+        assert second.sync_run_id != first.sync_run_id
+        assert await _count(session_factory, Article, pid) == 4
+
+
+async def test_a_resend_keeps_when_the_run_was_completed(session_factory: Factory) -> None:
+    async def completed_at() -> datetime | None:
+        async with session_factory() as session:
+            return (
+                await session.execute(
+                    select(ArticleSyncRun.completed_at).where(ArticleSyncRun.project_id == pid)
+                )
+            ).scalar_one()
+
+    async with throwaway_project(session_factory) as pid:
+        body = _batch(_records(0, 3))
+        await _send(session_factory, pid, body)
+        first = await completed_at()
+
+        await _send(session_factory, pid, body)
+
+        assert first is not None
+        assert await completed_at() == first
+
+
 async def test_a_finished_file_imported_again_opens_a_new_run(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
         records = [_record(f"r{n}", doi=f"10.1/{n}") for n in range(20)]
@@ -495,6 +536,33 @@ async def test_a_record_whose_article_was_deleted_comes_back(session_factory: Fa
         assert await _count(session_factory, Article, pid) == 500
         events = await _events(session_factory, pid)
         assert len(events) == 500 and all(e.article_id is not None for e in events)
+
+
+async def test_a_resumed_batch_with_deleted_articles_and_a_refused_row(
+    session_factory: Factory,
+) -> None:
+    """The row-by-row fallback on a resumed run, on a session set up like the app's."""
+    async with throwaway_project(session_factory) as pid:
+        first = await _send(session_factory, pid, _batch(_records(0, 4), total=6))
+        async with session_factory() as session:
+            await session.execute(
+                delete(Article).where(Article.project_id == pid, Article.title.in_(["r1", "r3"]))
+            )
+            await session.commit()
+        body = _batch(
+            [*_records(0, 4), _record("refused", publication_year=2**40), _record("r5")], total=6
+        )
+
+        async with session_factory(autoflush=False) as session:
+            again = await ArticleRisImportService(session).import_batch(pid, U, body)
+
+        assert again.sync_run_id == first.sync_run_id
+        assert (again.created, again.skipped) == (5, 0)
+        assert [(f.index, f.reason) for f in again.failed] == [(4, "INSERT_FAILED")]
+        assert await _count(session_factory, Article, pid) == 5
+        events = await _events(session_factory, pid)
+        assert sorted(e.event_payload["position"] for e in events) == list(range(6))
+        assert [e.event_payload["position"] for e in events if e.article_id is None] == [4]
 
 
 def test_the_first_batch_shape() -> None:

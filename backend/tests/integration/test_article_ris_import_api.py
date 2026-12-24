@@ -7,16 +7,21 @@ refused call.
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.testing import capture_logs
 
 from app.main import app
 from app.models.article import Article
+from app.models.article_author import ArticleSyncRun
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
 from tests.integration.helpers.screening_fixtures import add_member
@@ -302,6 +307,55 @@ async def test_shape_errors_are_422(
     assert await _ris_count(db_session) == 0
 
 
+@pytest.mark.parametrize(
+    "faulty",
+    [
+        lambda body, _: body["records"][0]["ris_fields"].update(TI=[1] * 4_000),
+        lambda body, many: body["records"][0]["ris_fields"].update(TI=[1] * many),
+        lambda body, _: body["records"][0].update(authors=[1] * 4_000),
+        lambda body, _: body["records"][0].update(keywords=[1] * 4_000),
+        lambda body, many: body["records"][0].update(
+            ris_fields={"TI": 1, **{f"k{n}": 1 for n in range(many)}}
+        ),
+        lambda body, many: body["records"][0].update({f"k{n}": 1 for n in range(many)}),
+        lambda body, many: body["file"].update({f"k{n}": 1 for n in range(many)}),
+        lambda body, many: body.update({f"k{n}": 1 for n in range(many)}),
+        lambda body, _: body.update(records=[{}] * 500),
+    ],
+    ids=[
+        "values",
+        "values_over_cap",
+        "authors",
+        "keywords",
+        "tags",
+        "record",
+        "file",
+        "body",
+        "records",
+    ],
+)
+async def test_a_large_invalid_body_gets_a_small_answer(
+    db_session: AsyncSession,
+    client_as_manager: AsyncClient,
+    faulty: Callable[[dict[str, Any], int], None],
+) -> None:
+    body: dict[str, Any] = _body(_record("x"))
+    faulty(body, 200_000)
+
+    with capture_logs() as logs:
+        response = await client_as_manager.post(_URL.format(pid=SEED.primary_project), json=body)
+
+    if response.status_code == 200:  # a field over its cap refuses the record, not the request
+        assert _result(response)["failed"][0]["reason"] == "FIELD_TOO_LONG"
+    else:
+        assert response.status_code == 422, response.text[:200]
+        # Fewer than the handler's own cut: the errors were never built.
+        assert len(response.json()["error"]["details"]["errors"]) <= 2
+    assert len(response.content) < 2_000
+    assert len(repr(logs)) < 5_000
+    assert await _ris_count(db_session) == 0
+
+
 async def test_sixty_calls_a_minute(client_as_outsider: AsyncClient) -> None:
     url = _URL.format(pid=SEED.primary_project)
     body = _body(_record("x"))
@@ -334,3 +388,29 @@ async def test_the_poll_route_reads_a_ris_run(client_as_manager: AsyncClient) ->
 
     assert response.status_code == 200, response.text
     assert response.json()["data"]["source"] == "ris"
+
+
+async def test_the_poll_route_keeps_an_old_ris_run_open_and_its_refusals_apart(
+    db_session: AsyncSession, client_as_manager: AsyncClient
+) -> None:
+    body = _body(_record("x"), _record("  "))
+    file = body["file"]
+    assert isinstance(file, dict)
+    file["total_records"] = 3
+    imported = await client_as_manager.post(_URL.format(pid=SEED.primary_project), json=body)
+    run_id = imported.json()["data"]["sync_run_id"]
+    await db_session.execute(
+        update(ArticleSyncRun)
+        .where(ArticleSyncRun.id == UUID(run_id))
+        .values(created_at=datetime.now(UTC) - timedelta(hours=2))
+        .execution_options(synchronize_session=False)
+    )
+    db_session.expire_all()
+
+    response = await client_as_manager.get(
+        f"/api/v1/projects/{SEED.primary_project}/imports/{run_id}"
+    )
+
+    data = response.json()["data"]
+    assert (data["status"], data["error_code"]) == ("running", None)
+    assert (data["failed"], data["fetch_failed"]) == (1, 0)
