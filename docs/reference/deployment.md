@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
@@ -414,8 +414,10 @@ for backend code:
    TanStack query keys, glossary sync, RLS coverage, legacy concept
    blacklist). Baselines are empty as of 2026-05-20; any new violation
    blocks merge with no grandfathering.
-3. **`backend-test`** — pytest with three coverage gates:
-   - **Global ratchet** (`--cov-fail-under=62`): floor that only ever
+3. **`backend-test`** — joins the four `backend-test-part` jobs, which run the
+   suite at the same time (`scripts/ci/backend_test_part.py` deals out the
+   files), and fails if one did. Three coverage gates over the joined result:
+   - **Global ratchet** (`--fail-under=62`): floor that only ever
      goes up. Current `main` coverage is **71%**. Bumped from 60→62
      on 2026-05-24 after F1/F2; next target 70% after F4 lands.
      **Never lower this once raised** — if a PR drops coverage, the
