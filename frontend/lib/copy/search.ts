@@ -24,5 +24,6 @@ export const search = {
     futureDate: 'The date of the search cannot be in the future.',
     fileSeen: 'This file was imported on {{date}}. Importing it again adds only records that are no longer in the project.',
     fileSeenSource: 'Its records stay under {{source}}.',
-    fileJoined: 'This file already belongs to a search in {{source}}. Its records stay there.',
+    fileJoined: 'This file already belongs to a search in {{source}} of {{date}}. Its records stay there.',
+    fileJoinedTextNotSaved: 'The search text you wrote was not saved.',
 } as const;

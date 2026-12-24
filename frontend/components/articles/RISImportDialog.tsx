@@ -37,6 +37,7 @@ import {
     type SearchDraft,
 } from '@/lib/search/sources';
 import {readRisFile, type RisFile, type RisImportProgress} from '@/services/articleImportService';
+import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
@@ -96,9 +97,11 @@ const fill = (template: string, values: Record<string, string | number>) =>
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-/** Whether the import ended up in a search of the source it named. */
-const isSameSource = (sent: ImportSearch | null, joined: NonNullable<RisImportProgress['search']>) =>
-    sent?.source === joined.source && (sent.source_label ?? null) === joined.source_label;
+/** Whether the import ended up in a search of the source and the date it named. */
+const isSameSearch = (sent: ImportSearch | null, joined: NonNullable<RisImportProgress['search']>) =>
+    sent?.source === joined.source &&
+    (sent.source_label ?? null) === joined.source_label &&
+    sent.searched_on === joined.searched_on;
 
 function CappedList({rows}: {rows: string[]}) {
     return (
@@ -141,8 +144,9 @@ export function RISImportDialog({
     const [error, setError] = useState<string | null>(null);
     const [dragOver, setDragOver] = useState(false);
     const [draft, setDraft] = useState<SearchDraft>(() => emptySearchDraft());
-    // The draft the last import was started with; null when its file already had a search.
-    const [sent, setSent] = useState<{sha256: string; draft: SearchDraft | null} | null>(null);
+    // The draft the last import was started with (null when its file already had a
+    // search), and whether an attempt before that one may have saved a search.
+    const [sent, setSent] = useState<{sha256: string; draft: SearchDraft | null; mayBeSaved: boolean} | null>(null);
 
     // A file dropped beside the dialog must not make the browser open it. The
     // dialog's own handlers run first and have already taken theirs.
@@ -172,9 +176,12 @@ export function RISImportDialog({
     const started = sent !== null && sent.sha256 === risFile?.sha256 ? sent : null;
     const hasSearch = started ? started.draft === null : Boolean(seen?.search);
     const asksSearch = records.length > 0 && !finished && !hasSearch;
-    // A stopped import keeps its search, which may be saved: only one that the server
-    // refused from the start can be corrected.
-    const searchLocked = importing || (stopped !== null && !(stopped.progress.syncRunId === null && wasRefused(stopped.error)));
+    // A stopped import keeps its search, which may be saved: it can be corrected only
+    // while the server has refused every attempt.
+    const mayBeSaved =
+        stopped !== null &&
+        (stopped.progress.syncRunId !== null || !wasRefused(stopped.error) || started?.mayBeSaved === true);
+    const searchLocked = importing || mayBeSaved;
     const searchProblem = asksSearch ? searchDraftProblem(draft) : null;
 
     const reset = () => {
@@ -239,7 +246,7 @@ export function RISImportDialog({
     const runImport = (from: RisImportProgress | null) => {
         if (!risFile) return;
         const search = hasSearch ? null : toImportSearch(draft);
-        setSent({sha256: risFile.sha256, draft: hasSearch ? null : draft});
+        setSent({sha256: risFile.sha256, draft: hasSearch ? null : draft, mayBeSaved});
         importFile.mutate({file: risFile, from, search}, {
             onSuccess: (o) => {
                 if (o.progress.created > 0) onImportComplete?.();
@@ -265,7 +272,8 @@ export function RISImportDialog({
     const summary = outcome?.progress ?? running;
     const refused = summary?.refused ?? [];
     const joined = summary?.search;
-    const joinedAnother = joined && started?.draft && !isSameSource(toImportSearch(started.draft), joined);
+    const sentSearch = started?.draft ? toImportSearch(started.draft) : null;
+    const joinedAnother = joined && started?.draft && !isSameSearch(sentSearch, joined);
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
             line: f.line,
@@ -391,7 +399,9 @@ export function RISImportDialog({
                                 <p>
                                     {fill(t('search', 'fileJoined'), {
                                         source: searchSourceLabel(joined.source, joined.source_label),
+                                        date: formatCalendarDate(joined.searched_on),
                                     })}
+                                    {sentSearch?.query_text && ` ${t('search', 'fileJoinedTextNotSaved')}`}
                                 </p>
                             )}
                             {refused.length > 0 && (

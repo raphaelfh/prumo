@@ -1,6 +1,6 @@
 /** The RIS dialog and the search of a file: where it came from, and a file the project already has. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
@@ -25,7 +25,8 @@ const NOT_SEEN: Seen = {imported_at: null, file_name: null, search: null};
 const IN_EMBASE: SearchRef = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-12-01'};
 const SEEN: Seen = {imported_at: '2026-12-12T12:00:00Z', file_name: 'refs.ris', search: IN_EMBASE};
 const SEEN_TEXT = /^This file was imported on Dec 12, 2026\. Importing it again adds only records/;
-const JOINED_TEXT = 'This file already belongs to a search in Embase. Its records stay there.';
+const JOINED_TEXT = 'This file already belongs to a search in Embase of Dec 1, 2026. Its records stay there.';
+const TEXT_NOT_SAVED = 'The search text you wrote was not saved.';
 
 const serverError = (status: number) =>
   HttpResponse.json({ok: false, error: {code: 'X', message: 'Refused.'}}, {status});
@@ -41,6 +42,34 @@ function serveSeen(...answers: Array<Seen | number>) {
     }),
   );
   return hashes;
+}
+
+/** Holds the first check of a file until `first()`, which answers it with `held`; the others get `next` at once. */
+function holdSeen(held: Seen, next: Seen) {
+  let asked = 0;
+  let answered = false;
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  server.use(
+    http.get(`${URL}/seen`, async () => {
+      asked += 1;
+      if (asked > 1) return HttpResponse.json({ok: true, data: next});
+      await gate;
+      answered = true;
+      return HttpResponse.json({ok: true, data: held});
+    }),
+  );
+  return {
+    asked: () => asked,
+    first: async () => {
+      open();
+      await waitFor(() => expect(answered).toBe(true));
+      // Past the answer: the client has read it and React has rendered.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    },
+  };
 }
 
 /** Answers every batch with this search, except the first ones, which fail with these statuses. */
@@ -80,6 +109,8 @@ async function choose(name: string) {
   await userEvent.click(source());
   await userEvent.click(await screen.findByRole('option', {name}));
 }
+const setDate = (value: string) =>
+  fireEvent.change(screen.getByLabelText('Date of the search'), {target: {value}});
 const importButton = () => screen.getByRole('button', {name: /^Import 1/});
 const runImport = async () => {
   await userEvent.click(importButton());
@@ -220,13 +251,37 @@ describe('RISImportDialog and a file the project has', () => {
 
     await runImport();
 
-    expect(screen.getByText(/already belongs to a search in CINAHL\./)).toBeInTheDocument();
+    expect(screen.getByText(/already belongs to a search in CINAHL of Dec 1, 2026\./)).toBeInTheDocument();
   });
 
-  it('does not say it when the answer has the source that was sent', async () => {
+  it('says it with the date kept when only the date differs, and that the text was not saved', async () => {
     serveImport(IN_EMBASE);
     setup();
     await pick(EMBASE_FILE);
+    setDate('2026-12-10');
+    await userEvent.type(screen.getByLabelText('Search text (optional)'), 'pain');
+
+    await runImport();
+
+    expect(screen.getByText(`${JOINED_TEXT} ${TEXT_NOT_SAVED}`)).toBeInTheDocument();
+  });
+
+  it('says nothing of a text when none was written', async () => {
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    setDate('2026-12-10');
+
+    await runImport();
+
+    expect(screen.getByText(JOINED_TEXT)).toBeInTheDocument();
+  });
+
+  it('does not say it when the answer has the source and the date that were sent', async () => {
+    serveImport(IN_EMBASE);
+    setup();
+    await pick(EMBASE_FILE);
+    setDate(IN_EMBASE.searched_on);
 
     await runImport();
 
@@ -243,6 +298,39 @@ describe('RISImportDialog and a file the project has', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await runImport();
     expect(screen.queryByText(/This file was imported on/)).toBeNull();
+  });
+
+  it('a late answer for a file that was replaced shows nothing', async () => {
+    const release = holdSeen(SEEN, NOT_SEEN);
+    setup();
+    await pick(EMBASE_FILE);
+    await waitFor(() => expect(release.asked()).toBe(1));
+    await pick(PLAIN_FILE);
+    await waitFor(() => expect(release.asked()).toBe(2));
+
+    await release.first();
+
+    expect(screen.queryByText(/This file was imported on/)).toBeNull();
+    expect(source()).toHaveTextContent('Several databases / not recorded');
+  });
+
+  it('an import started while the check is pending keeps its search, and says which one it joined', async () => {
+    const release = holdSeen(SEEN, SEEN);
+    const bodies = serveImport(IN_EMBASE, 500);
+    setup();
+    await pick(EMBASE_FILE);
+    await waitFor(() => expect(release.asked()).toBe(1));
+    await choose('Scopus');
+    await userEvent.click(importButton());
+    await screen.findByRole('button', {name: 'Continue'});
+
+    await release.first();
+
+    expect(screen.queryByText(/This file was imported on/)).toBeNull();
+    expect(source()).toHaveTextContent('Scopus');
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    expect(await screen.findByText(JOINED_TEXT)).toBeInTheDocument();
+    expect(bodies[1].search).toEqual(bodies[0].search);
   });
 
   it('the notice does not show for the import just made', async () => {
@@ -299,5 +387,21 @@ describe('RISImportDialog going on with a search', () => {
     await screen.findByText('1 imported');
 
     expect(bodies[1].search).toMatchObject({source: 'scopus'});
+  });
+
+  it('stays locked when a refusal follows an answer that was lost', async () => {
+    const bodies = serveImport(null, 500, 422, 422);
+    setup();
+    await pick(EMBASE_FILE);
+    await userEvent.click(importButton());
+    await screen.findByText(/The last batch may be in too/);
+
+    // Refused twice more: the first attempt may still have saved the search.
+    for (const attempts of [2, 3]) {
+      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+      await waitFor(() => expect(bodies).toHaveLength(attempts));
+      await waitFor(() => expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled());
+      expect(source()).toBeDisabled();
+    }
   });
 });
