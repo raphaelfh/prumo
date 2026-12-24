@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol import ProtocolFieldValue, ProtocolNeed
 from app.services.protocol_fields import PROTOCOL_FIELDS
 
@@ -16,6 +17,16 @@ from app.services.protocol_fields import PROTOCOL_FIELDS
 _NOT_NEEDED_BY_TYPE: Mapping[str, frozenset[str]] = {
     "scoping": frozenset({"picots.outcomes.description", "protocol_metadata.rob_plan"}),
 }
+
+
+#: The PICOTS slots a review type keeps behind "More details". A type not listed keeps none.
+_WAITING_BY_TYPE: Mapping[str, tuple[PicotsSlotKey, ...]] = {
+    "scoping": ("comparator_models", "outcomes", "timing"),
+}
+
+
+def waiting_slots(review_type: str | None) -> list[PicotsSlotKey]:
+    return list(_WAITING_BY_TYPE.get(review_type or "", ()))
 
 
 def _items(value: ProtocolFieldValue) -> int:

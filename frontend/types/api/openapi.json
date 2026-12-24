@@ -15688,6 +15688,22 @@
             "title": "Labels",
             "type": "object"
           },
+          "more_slots": {
+            "description": "Slots that wait behind More details for this review type.",
+            "items": {
+              "enum": [
+                "population",
+                "index_models",
+                "comparator_models",
+                "outcomes",
+                "timing",
+                "setting_and_intended_use"
+              ],
+              "type": "string"
+            },
+            "title": "More Slots",
+            "type": "array"
+          },
           "needs": {
             "description": "Every needed field, in document order, with whether it still falls short.",
             "items": {
@@ -15707,6 +15723,11 @@
             ],
             "description": "The review question the AI is given, or null.",
             "title": "Preview"
+          },
+          "review_type_chosen": {
+            "description": "Somebody chose the stored review type; false also when there is none.",
+            "title": "Review Type Chosen",
+            "type": "boolean"
           },
           "revision": {
             "description": "The counter the AI context is checked against.",
@@ -15750,7 +15771,9 @@
           "labels",
           "preview",
           "needs",
-          "screening_began_at"
+          "screening_began_at",
+          "review_type_chosen",
+          "more_slots"
         ],
         "title": "ProtocolRead",
         "type": "object"
@@ -15929,6 +15952,30 @@
           "end"
         ],
         "title": "ProtocolSearchDates",
+        "type": "object"
+      },
+      "ProtocolTypeConfirm": {
+        "additionalProperties": false,
+        "description": "The review type the caller saw, to be recorded as chosen.",
+        "properties": {
+          "review_type": {
+            "enum": [
+              "interventional",
+              "predictive_model",
+              "diagnostic",
+              "prognostic",
+              "qualitative",
+              "other",
+              "scoping"
+            ],
+            "title": "Review Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_type"
+        ],
+        "title": "ProtocolTypeConfirm",
         "type": "object"
       },
       "ProtocolVersionDetail": {
@@ -27460,6 +27507,61 @@
           }
         ],
         "summary": "Read Protocol Facts",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/review-type/confirm": {
+      "post": {
+        "description": "Record a review type nobody chose as chosen; nothing when it changed or was chosen.",
+        "operationId": "confirm_protocol_review_type_api_v1_projects__project_id__protocol_review_type_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolTypeConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "422": {
+            "description": "Unknown review type"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Confirm Protocol Review Type",
         "tags": [
           "projects"
         ]

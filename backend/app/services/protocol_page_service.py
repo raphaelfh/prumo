@@ -42,10 +42,11 @@ from app.services.protocol_history import (
     protocol_is_empty,
     review_type_chosen,
 )
-from app.services.protocol_needs import protocol_needs
+from app.services.protocol_needs import protocol_needs, waiting_slots
 from app.services.protocol_version_service import (
     VersionActor,
     owned_protocol_version,
+    record_review_type,
     versioned_write,
 )
 
@@ -113,6 +114,13 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
     state = await live_state(db, project_id)
     project = state.project
     values = field_values(state.snapshot)
+    type_chosen = review_type_chosen(
+        values["review_type"], history=state.history, stale=state.stale
+    )
+    labels = labels_for(project.review_type)
+    if project.review_type == "diagnostic":
+        # Here only: ``labels_for`` also feeds the AI text, the facts and MCP answers.
+        labels["condition_studied"] = "Target condition"
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
@@ -121,16 +129,24 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         can_edit=can_edit,
         is_empty=protocol_is_empty(values, state.history),
         ai_fields=ai_marked_fields(state.history, state.stale),
-        labels=labels_for(project.review_type),
+        labels=labels,
         preview=review_question_of(project).text,
-        needs=protocol_needs(
-            values,
-            type_chosen=review_type_chosen(
-                values["review_type"], history=state.history, stale=state.stale
-            ),
-        ),
+        needs=protocol_needs(values, type_chosen=type_chosen),
+        review_type_chosen=type_chosen,
+        more_slots=waiting_slots(project.review_type),
         screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
     )
+
+
+async def confirm_review_type(
+    db: AsyncSession, project_id: UUID, *, user_id: UUID, seen: str
+) -> ProtocolRead:
+    """Record the review type the caller saw as chosen, and read the protocol again.
+
+    Nothing is recorded when it changed or was chosen meanwhile; the read shows which.
+    """
+    await record_review_type(db, project_id, actor=VersionActor(user_id=user_id), seen=seen)
+    return await read_protocol(db, project_id, can_edit=True)
 
 
 async def _base_values(

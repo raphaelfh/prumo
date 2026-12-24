@@ -134,6 +134,8 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     preview: null,
     needs: needsOf(values),
     screening_began_at: null,
+    review_type_chosen: false,
+    more_slots: [],
     ...over,
   };
 }
