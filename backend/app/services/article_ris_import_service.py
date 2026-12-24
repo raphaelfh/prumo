@@ -128,6 +128,13 @@ def _is_written(event: ArticleSyncEvent | None) -> bool:
     return event is not None and (event.status == "failed" or event.article_id is not None)
 
 
+def _fill_file_columns(run: ArticleSyncRun) -> None:
+    """A run the old code opened has its file's name and hash in the JSON only."""
+    file = (run.failure_summary or {}).get("file") or {}
+    if run.file_sha256 is None and "sha256" in file:
+        run.file_name, run.file_sha256 = file.get("name"), file["sha256"]
+
+
 def _result(sync_run_id: UUID, events: dict[int, ArticleSyncEvent]) -> RisImportResult:
     statuses = [event.status for event in events.values()]
     return RisImportResult(
@@ -222,6 +229,7 @@ class ArticleRisImportService:
                 for_update=True,
             )
             if run is not None:
+                _fill_file_columns(run)
                 return run
         if file is None:
             raise NotFoundError(resource="sync_run", resource_id=str(body.sync_run_id))
@@ -230,12 +238,14 @@ class ArticleRisImportService:
             requested_by_user_id=requester_id,
             source=_SOURCE,
             source_collection_key=None,
+            file_name=file.name,
+            file_sha256=file.sha256,
         )
         return await self._runs.update_counts(
             run,
             {"total_received": file.total_records},
             "running",
-            failure_summary={"file": file.model_dump(mode="json", exclude={"total_records"})},
+            failure_summary={"file": file.model_dump(mode="json", include={"import_id"})},
         )
 
     async def _write(

@@ -514,6 +514,13 @@
       "authenticated": [],
       "public": []
     },
+    "search_runs": {
+      "anon": [],
+      "authenticated": [
+        "SELECT"
+      ],
+      "public": []
+    },
     "studies": {
       "anon": [],
       "authenticated": [
