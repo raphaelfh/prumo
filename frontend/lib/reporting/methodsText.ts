@@ -61,7 +61,15 @@ function dedupLine(facts: MethodsFacts): string {
   const bases = facts.dedup_bases
     .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
     .join(', ');
-  return fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+  const line = fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+  // No version: no rule removed anything, and the bases say all there is.
+  if (facts.duplicate_rule_version === null) return line;
+  const byRule = fill(t('reporting', facts.duplicates_by_rule === 1 ? 'mDedupByRuleOne' : 'mDedupByRule'), {
+    n: facts.duplicates_by_rule,
+    v: facts.duplicate_rule_version,
+    m: facts.duplicates_by_person,
+  });
+  return `${line} ${byRule}`;
 }
 
 function reviewerLines(facts: MethodsFacts): string[] {

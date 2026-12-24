@@ -27,7 +27,7 @@ class MethodsSource(BaseModel):
 
 class MethodsDedupBasis(BaseModel):
     basis: str = Field(
-        description="How a duplicate was matched: a manager verdict basis (pmid, doi, title, "
+        description="How a duplicate was matched: a verdict's basis (pmid, doi, title, "
         "manual), or `matched_at_import` for removals no verdict row explains."
     )
     count: int
@@ -51,6 +51,15 @@ class MethodsFactsRead(BaseModel):
         "remainder when the diagram removes more than the verdicts explain. A remainder "
         "that would be negative is omitted, so the entries may then sum to more than "
         "`counts.duplicates_removed`."
+    )
+    duplicates_by_rule: int = Field(
+        description="Removed duplicates whose current verdict a matching rule wrote."
+    )
+    duplicates_by_person: int = Field(
+        description="Removed duplicates whose current verdict a person wrote."
+    )
+    duplicate_rule_version: int | None = Field(
+        description="The newest rule version among `duplicates_by_rule`; null when there is none."
     )
     title_abstract_reviewers: int | None = Field(
         description="Reviewers per record at title/abstract; null when not configured."

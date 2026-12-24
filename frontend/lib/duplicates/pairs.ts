@@ -1,12 +1,11 @@
 /**
  * Pair vocabulary for duplicate review: which pairs a status view shows, which
- * pair a URL selects, which exact pairs a bulk accept may take, and which
- * fields differ between the two sides.
+ * pair a URL selects, and which fields differ between the two sides.
  */
 import {t} from '@/lib/copy';
 import type {DuplicatePair, DuplicatesRead} from '@/services/duplicatesService';
 
-export type DuplicateStatusView = 'open' | 'exact' | 'likely' | 'possible' | 'resolved';
+export type DuplicateStatusView = 'open' | 'exact' | 'possible' | 'resolved';
 
 export function pairKey(pair: Pick<DuplicatePair, 'article_id' | 'kept_article_id'>): string {
   return `${pair.article_id}~${pair.kept_article_id}`;
@@ -22,7 +21,6 @@ export function viewCounts(data: DuplicatesRead): Record<DuplicateStatusView, nu
   return {
     open: data.open.length,
     exact: pairsInView(data, 'exact').length,
-    likely: pairsInView(data, 'likely').length,
     possible: pairsInView(data, 'possible').length,
     resolved: data.resolved.length,
   };
@@ -40,27 +38,6 @@ export function findSelectedPair(
     return [...data.open, ...data.resolved].find((p) => p.article_id === articleId && p.kept_article_id === keptId) ?? null;
   }
   return data.open.find((p) => hasSide(p, articleId)) ?? data.resolved.find((p) => hasSide(p, articleId)) ?? null;
-}
-
-/**
- * Exact pairs a bulk accept can post in one batch: in list order, without a
- * removed side that has review work, and without a pair touching a record an
- * earlier pair already removed (a chain the server would refuse as a whole).
- */
-export function selectAcceptableExact(open: DuplicatePair[], max = 500): DuplicatePair[] {
-  const removedSoFar = new Set<string>();
-  const keptSoFar = new Set<string>();
-  const accepted: DuplicatePair[] = [];
-  for (const p of open) {
-    if (accepted.length >= max) break;
-    if (p.tier !== 'exact') continue;
-    if (p.removed.has_review_work) continue;
-    if (removedSoFar.has(p.kept_article_id) || removedSoFar.has(p.article_id) || keptSoFar.has(p.article_id)) continue;
-    removedSoFar.add(p.article_id);
-    keptSoFar.add(p.kept_article_id);
-    accepted.push(p);
-  }
-  return accepted;
 }
 
 export const COMPARE_FIELDS = [

@@ -14,6 +14,9 @@ const COUNTS = {
 const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [{basis: 'doi', count: 1}, {basis: 'matched_at_import', count: 1}],
+  duplicates_by_rule: 0,
+  duplicates_by_person: 1,
+  duplicate_rule_version: null,
   title_abstract_reviewers: 2,
   full_text_reviewers: 2,
   arbitrators: 1,
@@ -58,6 +61,21 @@ describe('buildMethodsText', () => {
     expect(text).toContain('Each title and abstract was screened by 1 reviewer.');
     expect(text).toContain('1 report was selected outside prumo (Registry, 1 report)');
     expect(text).not.toContain('Disagreements');
+  });
+
+  it('tells removals by rule from removals by a person, with the rule version', () => {
+    const removed = (over: Partial<MethodsFacts>) =>
+      buildMethodsText({...FACTS, ...over, counts: {...FACTS.counts, duplicates_removed: 44}}, NO_AI, null);
+    expect(removed({duplicates_by_rule: 41, duplicates_by_person: 3, duplicate_rule_version: 1})).toContain(
+      '41 duplicate records were removed automatically by matching rules (version 1) and 3 by a person.',
+    );
+    expect(removed({duplicates_by_rule: 1, duplicates_by_person: 0, duplicate_rule_version: 2})).toContain(
+      '1 duplicate record was removed automatically by matching rules (version 2) and 0 by a person.',
+    );
+  });
+
+  it('says nothing of rules when none removed a record', () => {
+    expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('matching rules');
   });
 
   it('says nothing about disagreements with one reviewer, or without an arbitrator', () => {
