@@ -140,7 +140,16 @@ async def test_a_certain_copy_from_an_import_leaves_the_queue(
         async with client_as(str(MANAGER), db) as client:
             response = await client.post(
                 f"/api/v1/projects/{project_id}/articles/import/ris",
-                json={"records": [record, record]},
+                json={
+                    "records": [record, record],
+                    "first_index": 0,
+                    "file": {
+                        "name": "search.ris",
+                        "sha256": "a" * 64,
+                        "total_records": 2,
+                        "import_id": str(uuid4()),
+                    },
+                },
             )
     finally:
         app.dependency_overrides.clear()

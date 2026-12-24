@@ -1,10 +1,11 @@
 /**
  * RIS import dialog: parses the file in the browser, previews the records,
- * sends them to the typed import endpoint and shows what happened (created,
- * already in the project, failed rows) with a way on to Screening.
+ * sends them in batches to the typed import endpoint and shows what happened
+ * (progress, created, already in the project, refused records, unread lines),
+ * with a way to go on after a failed batch and on to Screening.
  */
 
-import {useState} from 'react';
+import {useEffect, useRef, useState, type DragEvent} from 'react';
 import {Link} from 'react-router';
 import {
     Dialog,
@@ -16,23 +17,87 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
+import {Progress} from '@/components/ui/progress';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
-import {mapRisRecordToArticle, type ParsedRisRecord, parseRisFile} from '@/lib/risParser';
+import {mapRisRecordToArticle} from '@/lib/risParser';
 import {useImportRis} from '@/hooks/articles/useImportRis';
-import {type RisImportFailure, type RisImportResult, rejectedRows} from '@/services/articleImportService';
+import {readRisFile, type RisFile, type RisImportProgress} from '@/services/articleImportService';
+import {cn} from '@/lib/utils';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 
-const MAX_RIS_RECORDS = 5000;
+/** Rows a list shows before it says how many more there are. */
+const MAX_LIST_ROWS = 200;
 
 const FAILURE_REASON_KEY = {
     MISSING_TITLE: 'risReasonMissingTitle',
     FIELD_TOO_LONG: 'risReasonFieldTooLong',
     INSERT_FAILED: 'risReasonInsertFailed',
+    RECORD_TOO_LARGE: 'risReasonRecordTooLarge',
 } as const;
+
+/** A person's name for each bounded field of a record the server can refuse. */
+const FIELD_NAME_KEY = {
+    title: 'risFieldTitle',
+    abstract: 'risFieldAbstract',
+    language: 'risFieldLanguage',
+    journal_title: 'risFieldJournal',
+    journal_issn: 'risFieldIssn',
+    journal_publisher: 'risFieldPublisher',
+    volume: 'risFieldVolume',
+    issue: 'risFieldIssue',
+    pages: 'risFieldPages',
+    article_type: 'risFieldType',
+    doi: 'risFieldDoi',
+    pmid: 'risFieldPmid',
+    url_landing: 'risFieldLink',
+    url_pdf: 'risFieldPdfLink',
+    keywords: 'risFieldKeywords',
+    authors: 'risFieldAuthors',
+    ris_fields: 'risFieldRaw',
+} as const;
+
+/** The raw tags repeat the parsed values, so they are named only when nothing else is. */
+function fieldNames(fields: string[]): string {
+    const parsed = fields.filter((field) => field !== 'ris_fields');
+    return (parsed.length > 0 ? parsed : fields)
+        .map((field) => {
+            const key = (FIELD_NAME_KEY as Partial<Record<string, (typeof FIELD_NAME_KEY)[keyof typeof FIELD_NAME_KEY]>>)[field];
+            // A field this client does not know yet keeps the server's name.
+            return key ? t('articles', key) : field;
+        })
+        .join(', ');
+}
+
+/** A 4xx says the server refused the batch; any other failure may hide a write. */
+const wasRefused = (error: Error | null) =>
+    error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
+
+/** Only a dragged file is ours to take: the browser would open it and leave the page. */
+const carriesFiles = (e: {dataTransfer: DataTransfer | null}) => e.dataTransfer?.types.includes('Files') === true;
 
 const fill = (template: string, values: Record<string, string | number>) =>
     template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ''));
+
+const count = (n: number) => n.toLocaleString('en-US');
+
+function CappedList({rows}: {rows: string[]}) {
+    return (
+        <div className="max-h-60 min-w-0 overflow-y-auto break-words rounded-md border border-border/40 p-3">
+            <ul className="space-y-1 list-none">
+                {rows.slice(0, MAX_LIST_ROWS).map((row, i) => (
+                    <li key={i}>{row}</li>
+                ))}
+            </ul>
+            {rows.length > MAX_LIST_ROWS && (
+                <p className="mt-1 text-muted-foreground">
+                    {fill(t('articles', 'risMoreRows'), {n: count(rows.length - MAX_LIST_ROWS)})}
+                </p>
+            )}
+        </div>
+    );
+}
 
 interface RISImportDialogProps {
     open: boolean;
@@ -47,77 +112,106 @@ export function RISImportDialog({
                                     projectId,
                                     onImportComplete,
                                 }: RISImportDialogProps) {
-    const [records, setRecords] = useState<ParsedRisRecord[]>([]);
+    const [risFile, setRisFile] = useState<RisFile | null>(null);
+    const records = risFile?.records ?? [];
     const [fileName, setFileName] = useState<string | null>(null);
-    const [result, setResult] = useState<RisImportResult | null>(null);
-    // Rows named by a refused import (a file with nothing importable answers 422).
-    const [rejected, setRejected] = useState<RisImportFailure[]>([]);
-    const importRis = useImportRis(projectId);
-    const importing = importRis.isPending;
+    const [reading, setReading] = useState(false);
+    // Counts picks and closes: a read that ends after a later one is ignored.
+    const readToken = useRef(0);
+    const {importFile, progress} = useImportRis(projectId);
+    const importing = importFile.isPending;
     const [error, setError] = useState<string | null>(null);
+    const [dragOver, setDragOver] = useState(false);
+
+    // A file dropped beside the dialog must not make the browser open it. The
+    // dialog's own handlers run first and have already taken theirs.
+    useEffect(() => {
+        if (!open) return;
+        const refuse = (e: globalThis.DragEvent) => {
+            if (e.defaultPrevented || !carriesFiles(e)) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+        };
+        window.addEventListener('dragover', refuse);
+        window.addEventListener('drop', refuse);
+        return () => {
+            window.removeEventListener('dragover', refuse);
+            window.removeEventListener('drop', refuse);
+        };
+    }, [open]);
+
+    // The last answer belongs to one file: another one shows nothing of it.
+    const answer = importFile.data;
+    const outcome = answer && risFile && answer.progress.sha256 === risFile.sha256 ? answer : undefined;
+    const stopped = outcome?.error ? outcome : null;
+    const finished = outcome !== undefined && !outcome.error;
 
     const reset = () => {
-        setRecords([]);
+        readToken.current += 1;
+        setRisFile(null);
         setFileName(null);
+        setReading(false);
         setError(null);
-        setResult(null);
-        setRejected([]);
+        setDragOver(false);
+        // A stopped run is kept, so its file can go on; a finished one starts over.
+        if (importFile.data && !importFile.data.error) importFile.reset();
+    };
+
+    const loadFile = async (file: File) => {
+        reset();
+        const token = readToken.current;
+        setFileName(file.name);
+        setReading(true);
+        const read = await readRisFile(file);
+        if (token !== readToken.current) return;
+        setReading(false);
+        if (!read.ok) {
+            setError(read.error.message);
+        } else {
+            // A file with no record is kept too: it shows the lines that could not be read.
+            setRisFile(read.data);
+            if (read.data.records.length === 0) setError(t('articles', 'risNoRecords'));
+        }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        reset();
-        if (!file) return;
-        setFileName(file.name);
-        const reader = new FileReader();
-        reader.onload = () => {
-            try {
-                const text = reader.result as string;
-                const parsed = parseRisFile(text);
-                if (parsed.length === 0) {
-                    setError(t('articles', 'risNoRecords'));
-                    setRecords([]);
-                } else {
-                    setRecords(parsed);
-                    setError(null);
-                }
-            } catch (err) {
-                const message = err instanceof Error ? err.message : t('articles', 'risReadError');
-                setError(message);
-                setRecords([]);
-            }
-        };
-        reader.onerror = () => {
-            setError(t('articles', 'risFileReadFailed'));
-            setRecords([]);
-        };
-        reader.readAsText(file, 'UTF-8');
+        if (file) void loadFile(file);
     };
 
-    const handleImport = () => {
-        if (records.length === 0) return;
-        if (records.length > MAX_RIS_RECORDS) {
-            setError(fill(t('articles', 'risTooMany'), {max: MAX_RIS_RECORDS}));
-            return;
-        }
-        setError(null);
-        setRejected([]);
-        importRis.mutate(records.map(mapRisRecordToArticle), {
-            onSuccess: (r) => {
-                setResult(r);
-                if (r.created > 0) onImportComplete?.();
-            },
-            onError: (e) => {
-                setError(e.message);
-                setRejected(rejectedRows(e));
+    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+        if (!carriesFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = importing ? 'none' : 'copy';
+        setDragOver(!importing);
+    };
+
+    // Crossing from one child to another also "leaves": only leaving the dialog counts.
+    const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+    };
+
+    const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setDragOver(false);
+        const file = e.dataTransfer.files[0];
+        if (file && !importing) void loadFile(file);
+    };
+
+    const runImport = (from: RisImportProgress | null) => {
+        if (!risFile) return;
+        importFile.mutate({file: risFile, from}, {
+            onSuccess: (o) => {
+                if (o.progress.created > 0) onImportComplete?.();
             },
         });
     };
 
     const handleOpenChange = (next: boolean) => {
         if (!next && importing) return;
-        if (!next && records.length > 0 && !result) {
+        // Nothing is lost by closing a stopped import: its progress is kept.
+        if (!next && records.length > 0 && !finished && !stopped) {
             if (window.confirm(t('articles', 'risCloseConfirm'))) {
                 reset();
                 onOpenChange(false);
@@ -128,23 +222,46 @@ export function RISImportDialog({
         onOpenChange(next);
     };
 
-    const failures = result?.failed ?? rejected;
-    const failedRows = failures.map((f) =>
+    const running = importing && progress?.sha256 === risFile?.sha256 ? progress : null;
+    const summary = outcome?.progress ?? running;
+    const refused = summary?.refused ?? [];
+    const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
-            n: f.index + 1,
+            line: f.line,
             title: f.title || t('articles', 'risNoTitle'),
-            reason: fill(t('articles', FAILURE_REASON_KEY[f.reason]), {fields: f.fields.join(', ')}),
+            reason: fill(t('articles', FAILURE_REASON_KEY[f.reason]), {fields: fieldNames(f.fields)}),
         }),
     );
+    const unreadRows = (risFile?.unreadLines ?? []).map(({line, text}) =>
+        fill(t('articles', 'risUnreadLine'), {line, text}),
+    );
+
+    const stoppedKey = wasRefused(stopped?.error ?? null) ? 'risStopped' : 'risStoppedUnknown';
+    const stoppedMessage = stopped && fill(t('articles', stoppedKey), {
+        batch: count(stopped.progress.batchesDone + 1),
+        batches: count(stopped.progress.batches),
+        message: stopped.error?.message ?? '',
+        n: count(stopped.progress.created + stopped.progress.skipped),
+    });
+    const alert = error ?? stoppedMessage;
+
+    const done = progress?.done ?? 0;
+    const total = progress?.total ?? records.length;
+    const progressText = fill(t('articles', 'risProgress'), {done: count(done), total: count(total)});
 
     const previewTitles = records.slice(0, 10).map((r, i) => {
-        const title = r.fields['TI']?.[0] ?? r.fields['T1']?.[0] ?? t('articles', 'risNoTitle');
+        const title = mapRisRecordToArticle(r).title || t('articles', 'risNoTitle');
         return `${i + 1}. ${title.length > 60 ? title.slice(0, 60) + '…' : title}`;
     });
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent size="md">
+            <DialogContent
+                size="md"
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+            >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <FileText className="h-5 w-5"/>
@@ -156,7 +273,17 @@ export function RISImportDialog({
                 </DialogHeader>
 
                 <DialogBody className="space-y-4">
-                    <div className="flex items-center gap-2">
+                    <div
+                        data-drag-over={dragOver || undefined}
+                        className={cn(
+                            'flex min-w-0 items-center gap-2 rounded-md',
+                            !fileName && 'flex-col justify-center border border-dashed border-border p-6',
+                            dragOver && 'bg-primary/5 outline-2 outline-offset-4 outline-dashed outline-primary',
+                        )}
+                    >
+                        {!fileName && (
+                            <p className="text-[13px] text-muted-foreground">{t('articles', 'risDropHere')}</p>
+                        )}
                         <input
                             type="file"
                             accept=".ris,text/plain,application/x-research-info-systems"
@@ -169,6 +296,7 @@ export function RISImportDialog({
                             variant="outline"
                             size="sm"
                             className="shrink-0"
+                            disabled={importing}
                             onClick={() => document.getElementById('ris-file-input')?.click()}
                         >
                             <Upload className="h-4 w-4 mr-2"/>
@@ -176,49 +304,73 @@ export function RISImportDialog({
                         </Button>
                         {fileName && (
                             <span className="text-[13px] text-muted-foreground truncate" title={fileName}>
-                {fileName}
-              </span>
+                                {fileName}
+                            </span>
                         )}
                     </div>
 
-                    {error && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {error}
+                    {reading && (
+                        <p className="text-[13px] text-muted-foreground" role="status">
+                            {t('articles', 'risReading')}
                         </p>
                     )}
 
-                    {(result || failures.length > 0) && (
+                    {risFile && risFile.encoding !== 'utf-8' && (
+                        <p className="text-[13px] text-muted-foreground">
+                            {fill(t('articles', 'risNotUtf8'), {encoding: risFile.encoding})}
+                        </p>
+                    )}
+
+                    {alert && (
+                        <p className="text-sm text-destructive" role="alert">
+                            {alert}
+                        </p>
+                    )}
+
+                    {importing && (
+                        <div className="space-y-1">
+                            <Progress
+                                className="h-2"
+                                aria-label={progressText}
+                                // The primitive keeps `value` for its bar: Radix needs it said here.
+                                aria-valuenow={total ? Math.round((done / total) * 100) : 0}
+                                value={total ? (done / total) * 100 : 0}
+                            />
+                            <p className="text-[13px] text-muted-foreground">{progressText}</p>
+                        </div>
+                    )}
+
+                    {summary && (
                         <div className="space-y-2 text-[13px] text-foreground">
-                            {result && result.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: result.created})}</p>}
-                            {result && result.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: result.skipped})}</p>}
-                            {failures.length > 0 && (
+                            {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
+                            {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
+                            {refused.length > 0 && (
                                 <>
-                                    <p>{fill(t('articles', 'risResultFailed'), {n: failures.length})}</p>
-                                    <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
-                                        <ul className="space-y-1 list-none">
-                                            {failedRows.map((line, i) => (
-                                                <li key={i}>{line}</li>
-                                            ))}
-                                        </ul>
-                                    </ScrollArea>
+                                    <p>{fill(t('articles', 'risResultFailed'), {n: count(refused.length)})}</p>
+                                    <CappedList rows={failedRows}/>
                                 </>
                             )}
-                            {result && result.created > 0 && (
-                                <Link
-                                    to={{search: '?tab=screening'}}
-                                    onClick={() => handleOpenChange(false)}
-                                    className="inline-block text-[13px] underline-offset-4 hover:underline"
-                                >
-                                    {t('articles', 'risGoToScreening')}
-                                </Link>
+                            {outcome && summary.created > 0 && (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link to={{search: '?tab=screening'}} onClick={() => handleOpenChange(false)}>
+                                        {t('articles', 'risGoToScreening')}
+                                    </Link>
+                                </Button>
                             )}
                         </div>
                     )}
 
-                    {!result && records.length > 0 && (
+                    {unreadRows.length > 0 && (
+                        <div className="space-y-2 text-[13px] text-foreground">
+                            <p>{fill(t('articles', 'risUnreadLines'), {n: count(unreadRows.length)})}</p>
+                            <CappedList rows={unreadRows}/>
+                        </div>
+                    )}
+
+                    {!finished && records.length > 0 && (
                         <div className="space-y-2">
                             <p className="text-[13px] text-muted-foreground">
-                                {records.length} {t('articles', 'risRecordsFound')}
+                                {count(records.length)} {t('articles', 'risRecordsFound')}
                             </p>
                             <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
                                 <ul className="text-[13px] text-foreground space-y-1 list-none">
@@ -232,7 +384,7 @@ export function RISImportDialog({
                 </DialogBody>
 
                 <DialogFooter>
-                    {result ? (
+                    {finished ? (
                         <Button size="sm" onClick={() => handleOpenChange(false)}>
                             {t('articles', 'risDone')}
                         </Button>
@@ -241,14 +393,20 @@ export function RISImportDialog({
                             <Button size="sm" variant="outline" onClick={() => handleOpenChange(false)} disabled={importing}>
                                 {t('common', 'cancel')}
                             </Button>
-                            <Button size="sm" onClick={handleImport} disabled={records.length === 0 || importing}>
+                            <Button
+                                size="sm"
+                                onClick={() => runImport(stopped?.progress ?? null)}
+                                disabled={records.length === 0 || importing}
+                            >
                                 {importing ? (
                                     <>
                                         <Loader2 className="h-4 w-4 mr-2 animate-spin"/>
                                         {t('articles', 'risImporting')}
                                     </>
+                                ) : stopped ? (
+                                    t('articles', 'risContinue')
                                 ) : (
-                                    `${t('articles', 'risImportCount')} ${records.length} article(s)`
+                                    `${t('articles', 'risImportCount')} ${count(records.length)} article(s)`
                                 )}
                             </Button>
                         </>

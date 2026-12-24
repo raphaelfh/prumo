@@ -108,6 +108,8 @@ class _Harness:
             get_run=AsyncMock(),
         )
         self.delay = MagicMock(side_effect=lambda **_: self.order.append("delay"))
+        self.ensure_reviewer = AsyncMock()
+        monkeypatch.setattr(pubmed_import, "ensure_project_reviewer", self.ensure_reviewer)
         monkeypatch.setattr(pubmed_import, "PubmedImportService", lambda _db: self.service)
         monkeypatch.setattr(pubmed_import, "import_pubmed_task", SimpleNamespace(delay=self.delay))
 
@@ -143,6 +145,7 @@ async def test_handler_dry_run_returns_counts(harness: _Harness) -> None:
     assert envelope.data.kind == "dry_run"
     assert envelope.data == counts
     assert envelope.trace_id == "trace-1"
+    harness.ensure_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
     harness.service.dry_run.assert_awaited_once_with(PROJECT, ["1", "2", "2"])
     harness.service.start.assert_not_awaited()
     harness.delay.assert_not_called()

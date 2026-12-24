@@ -10394,7 +10394,7 @@
         "type": "object"
       },
       "ImportRunRead": {
-        "description": "One import run's status and counts.\n\n``failed`` is the stored total of ``not_found`` plus ``fetch_failed``\n(NCBI unavailable or an unparseable record); ``unchanged`` matched an\narticle and filled nothing.",
+        "description": "One import run's status and counts.\n\nFor a PubMed run ``failed`` is the stored total of ``not_found`` plus\n``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0\nfor the other sources. ``unchanged`` matched an article and filled nothing.",
         "properties": {
           "completed_at": {
             "anyOf": [
@@ -10447,7 +10447,8 @@
           "source": {
             "enum": [
               "pubmed",
-              "zotero"
+              "zotero",
+              "ris"
             ],
             "title": "Source",
             "type": "string"
@@ -16891,7 +16892,7 @@
                   "maxLength": 500,
                   "type": "string"
                 },
-                "maxItems": 200,
+                "maxItems": 5000,
                 "type": "array"
               },
               {
@@ -16967,7 +16968,7 @@
                   "maxLength": 500,
                   "type": "string"
                 },
-                "maxItems": 200,
+                "maxItems": 5000,
                 "type": "array"
               },
               {
@@ -17048,13 +17049,14 @@
           "ris_fields": {
             "additionalProperties": {
               "items": {
-                "maxLength": 5000,
+                "maxLength": 100000,
                 "type": "string"
               },
+              "maxItems": 5000,
               "type": "array"
             },
             "description": "The record's RIS tags as parsed, kept as the article's source payload.",
-            "maxProperties": 100,
+            "maxProperties": 200,
             "title": "Ris Fields",
             "type": "object"
           },
@@ -17119,7 +17121,7 @@
             "type": "array"
           },
           "index": {
-            "description": "Zero-based position of the record in the request.",
+            "description": "Zero-based position of the record in the file.",
             "minimum": 0.0,
             "title": "Index",
             "type": "integer"
@@ -17148,28 +17150,98 @@
         "title": "RisImportFailure",
         "type": "object"
       },
+      "RisImportFile": {
+        "additionalProperties": false,
+        "description": "The file a run imports, sent with its first batch.",
+        "properties": {
+          "import_id": {
+            "description": "Made by the browser at each press of Import; Continue sends the same one.",
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "Hash of the file's bytes.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "total_records": {
+            "description": "The records the client will send.",
+            "maximum": 25000.0,
+            "minimum": 1.0,
+            "title": "Total Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "sha256",
+          "total_records",
+          "import_id"
+        ],
+        "title": "RisImportFile",
+        "type": "object"
+      },
       "RisImportRequest": {
         "additionalProperties": false,
-        "description": "The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.",
+        "description": "One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.",
         "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RisImportFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_index": {
+            "description": "Position in the file of records[0].",
+            "exclusiveMaximum": 25000.0,
+            "minimum": 0.0,
+            "title": "First Index",
+            "type": "integer"
+          },
           "records": {
             "items": {
               "$ref": "#/components/schemas/RisArticleRecord"
             },
-            "maxItems": 5000,
+            "maxItems": 500,
             "minItems": 1,
             "title": "Records",
             "type": "array"
+          },
+          "sync_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Run Id"
           }
         },
         "required": [
-          "records"
+          "records",
+          "first_index"
         ],
         "title": "RisImportRequest",
         "type": "object"
       },
       "RisImportResult": {
-        "description": "What an RIS import did: ``skipped`` records already match an article of the project.",
+        "description": "What became of the records of this request: ``skipped`` ones match an article of the project.",
         "properties": {
           "created": {
             "title": "Created",
@@ -17185,9 +17257,15 @@
           "skipped": {
             "title": "Skipped",
             "type": "integer"
+          },
+          "sync_run_id": {
+            "format": "uuid",
+            "title": "Sync Run Id",
+            "type": "string"
           }
         },
         "required": [
+          "sync_run_id",
           "created",
           "skipped",
           "failed"
@@ -20421,6 +20499,21 @@
           "counts": {
             "$ref": "#/components/schemas/SyncCountsResponse"
           },
+          "errorCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ZOTERO_PAGE_FAILED",
+                  "IMPORT_TIME_LIMIT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
           "startedAt": {
             "format": "date-time",
             "title": "Startedat",
@@ -20437,6 +20530,17 @@
           "traceId": {
             "title": "Traceid",
             "type": "string"
+          },
+          "truncatedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Truncatedat"
           }
         },
         "required": [
@@ -24842,7 +24946,7 @@
     },
     "/api/v1/projects/{project_id}/articles/import/ris": {
       "post": {
-        "description": "Create the new records; skip those already in the project; list the rows that failed.",
+        "description": "Import one batch of a file: create the new records, skip those already in the project,\nlist the rows that failed. A batch is safe to send again.",
         "operationId": "import_ris_articles_api_v1_projects__project_id__articles_import_ris_post",
         "parameters": [
           {
@@ -24881,10 +24985,13 @@
             "description": "A member without a reviewer-capable role (a viewer)"
           },
           "404": {
-            "description": "Not a member of the project, or no such project"
+            "description": "Not a member of the project, or no such project, or no such RIS run of the caller in it"
+          },
+          "413": {
+            "description": "A request body over 16,000,000 bytes"
           },
           "422": {
-            "description": "Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed`"
+            "description": "Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field"
           }
         },
         "security": [

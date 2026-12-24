@@ -28,6 +28,8 @@ logger = get_logger(__name__)
     max_retries=3,
     default_retry_delay=120,
     rate_limit="2/m",
+    soft_time_limit=3000,
+    time_limit=3300,  # Redis redelivers after 3,600 s
 )
 def import_zotero_collection_task(
     self: Task[Any, Any],
@@ -109,8 +111,27 @@ def import_zotero_collection_task(
                 await session.rollback()
                 raise
 
+    async def fail_at_time_limit() -> dict[str, Any]:
+        from app.services.pubmed_import_service import PubmedImportService
+        from app.worker._session import worker_session
+
+        async with worker_session() as session:
+            # Fails a live run of the project whatever its channel.
+            if sync_run_id:
+                await PubmedImportService(session).mark_failed(
+                    project_id=UUID(project_id),
+                    sync_run_id=UUID(sync_run_id),
+                    error_code="IMPORT_TIME_LIMIT",
+                )
+                await session.commit()
+        return {"sync_run_id": sync_run_id, "status": "failed"}
+
     try:
         return run_task(run)
+    except SoftTimeLimitExceeded:
+        # Not retried: a second attempt would meet the same limit.
+        logger.warning("zotero_import.time_limit", sync_run_id=sync_run_id)
+        return run_task(fail_at_time_limit)
     except Exception as exc:
         self.retry(exc=exc)
 

@@ -14,19 +14,25 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.v1.endpoints import article_ris_import as ep
-from app.schemas.article_import import RisArticleRecord, RisImportRequest, RisImportResult
+from app.schemas.article_import import (
+    RisArticleRecord,
+    RisImportRequest,
+    RisImportResult,
+)
 
 _handler = ep.import_ris_articles.__wrapped__
 
 
 def _body() -> RisImportRequest:
-    return RisImportRequest(records=[RisArticleRecord(title="t", ris_fields={})])
+    return RisImportRequest(
+        records=[RisArticleRecord(title="t", ris_fields={})], first_index=1, sync_run_id=uuid4()
+    )
 
 
-def _call(project_id, user_sub, db=None):  # type: ignore[no-untyped-def]
+def _call(project_id, user_sub, body=None, db=None):  # type: ignore[no-untyped-def]
     return _handler(
         project_id=project_id,
-        body=_body(),
+        body=body or _body(),
         request=SimpleNamespace(state=SimpleNamespace(trace_id="t-1")),
         db=db or object(),
         user_sub=user_sub,
@@ -56,27 +62,27 @@ def _importing(monkeypatch: pytest.MonkeyPatch, result: RisImportResult) -> Asyn
     monkeypatch.setattr(ep, "is_project_member", AsyncMock(return_value=True))
     monkeypatch.setattr(ep, "is_project_reviewer", AsyncMock(return_value=True))
     service = AsyncMock(return_value=result)
-    monkeypatch.setattr(ep.ArticleRisImportService, "import_records", service)
+    monkeypatch.setattr(ep.ArticleRisImportService, "import_batch", service)
     return service
 
 
 async def test_reviewer_gets_the_service_result(monkeypatch: pytest.MonkeyPatch) -> None:
-    result = RisImportResult(created=1, skipped=0, failed=[])
+    result = RisImportResult(sync_run_id=uuid4(), created=1, skipped=0, failed=[])
     service = _importing(monkeypatch, result)
     ask = AsyncMock()
     monkeypatch.setattr(ep, "request_check_after_import", ask)
-    project_id, db = uuid4(), object()
+    project_id, user_sub, body, db = uuid4(), uuid4(), _body(), object()
 
-    response = await _call(project_id, uuid4(), db)
+    response = await _call(project_id, user_sub, body, db)
 
     assert response.data == result
     assert response.trace_id == "t-1"
-    assert service.await_args.args[0] == project_id
+    assert service.await_args.args == (project_id, user_sub, body)
     ask.assert_awaited_once_with(db, project_id)
 
 
 async def test_nothing_created_asks_for_no_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    _importing(monkeypatch, RisImportResult(created=0, skipped=1, failed=[]))
+    _importing(monkeypatch, RisImportResult(sync_run_id=uuid4(), created=0, skipped=1, failed=[]))
     ask = AsyncMock()
     monkeypatch.setattr(ep, "request_check_after_import", ask)
 
@@ -88,7 +94,7 @@ async def test_nothing_created_asks_for_no_check(monkeypatch: pytest.MonkeyPatch
 async def test_a_check_that_cannot_be_asked_for_leaves_the_answer_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    result = RisImportResult(created=1, skipped=0, failed=[])
+    result = RisImportResult(sync_run_id=uuid4(), created=1, skipped=0, failed=[])
     _importing(monkeypatch, result)
     monkeypatch.setattr(
         "app.services.duplicate_check_service.DuplicateCheckService.request",
@@ -96,7 +102,7 @@ async def test_a_check_that_cannot_be_asked_for_leaves_the_answer_unchanged(
     )
     db = AsyncMock()
 
-    response = await _call(uuid4(), uuid4(), db)
+    response = await _call(uuid4(), uuid4(), db=db)
 
     assert response.data == result
     db.rollback.assert_awaited_once()
