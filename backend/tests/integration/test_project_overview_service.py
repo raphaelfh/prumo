@@ -241,8 +241,9 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     view = await _overview(db_session, MANAGER, project_id)
 
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (1, 2)
-    assert view.protocol.needed_total == 21
-    assert view.protocol.needed_missing == 19
+    assert view.protocol.needed_total == 16
+    assert view.protocol.needed_missing == 14
+    assert view.protocol.to_register == 7
 
 
 async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession) -> None:
@@ -280,7 +281,8 @@ async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession
     view = await _overview(db_session, MANAGER, project_id)
 
     assert (view.protocol.inclusion_criteria, view.protocol.exclusion_reasons) == (4, 2)
-    assert (view.protocol.needed_missing, view.protocol.needed_total) == (18, 21)
+    assert (view.protocol.needed_missing, view.protocol.needed_total) == (13, 16)
+    assert view.protocol.to_register == 7
 
 
 async def test_the_protocol_numbers_come_from_the_protocol_module(
@@ -288,11 +290,17 @@ async def test_the_protocol_numbers_come_from_the_protocol_module(
 ) -> None:
     project_id = await make_project(db_session)
     told = OverviewProtocol(
-        inclusion_criteria=3, exclusion_reasons=1, needed_missing=5, needed_total=9
+        inclusion_criteria=3,
+        exclusion_reasons=1,
+        needed_missing=5,
+        needed_total=9,
+        to_register=2,
     )
-    monkeypatch.setattr(
-        "app.services.project_overview_service.protocol_counts", lambda _project: told
-    )
+
+    async def told_counts(_db: AsyncSession, _project_id: UUID) -> OverviewProtocol:
+        return told
+
+    monkeypatch.setattr("app.services.project_overview_service.protocol_counts", told_counts)
 
     view = await _overview(db_session, MANAGER, project_id)
 
@@ -352,10 +360,11 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
 
 
-#: Statements one Overview read may issue. Measured at 25 on a project with TA + full-text screening
+#: Statements one Overview read may issue. Measured at 28 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: each phase's
-#: ``assignment_states`` is three reads, never one per article.
-# 30, not the measured 25: headroom for a read added later; ``large == small`` is the real guard.
+#: ``assignment_states`` is three reads, never one per article, and the protocol numbers
+#: are three (latest version, history, project row).
+# 30, not the measured 28: headroom for a read added later; ``large == small`` is the real guard.
 OVERVIEW_STATEMENT_BOUND = 30
 
 

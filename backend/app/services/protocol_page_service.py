@@ -37,7 +37,11 @@ from app.services.protocol_fields import (
     snapshot_of,
     submitted_values,
 )
-from app.services.protocol_history import ai_marked_fields, protocol_is_empty
+from app.services.protocol_history import (
+    ai_marked_fields,
+    protocol_is_empty,
+    review_type_chosen,
+)
 from app.services.protocol_needs import protocol_needs
 from app.services.protocol_version_service import (
     VersionActor,
@@ -108,17 +112,23 @@ async def live_state(db: AsyncSession, project_id: UUID) -> LiveState:
 async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -> ProtocolRead:
     state = await live_state(db, project_id)
     project = state.project
+    values = field_values(state.snapshot)
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
         base_version=state.base_version,
         revision=project.protocol_revision,
         can_edit=can_edit,
-        is_empty=protocol_is_empty(field_values(state.snapshot), state.history),
+        is_empty=protocol_is_empty(values, state.history),
         ai_fields=ai_marked_fields(state.history, state.stale),
         labels=labels_for(project.review_type),
         preview=review_question_of(project).text,
-        needs=protocol_needs(field_values(state.snapshot)),
+        needs=protocol_needs(
+            values,
+            type_chosen=review_type_chosen(
+                values["review_type"], history=state.history, stale=state.stale
+            ),
+        ),
         screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
     )
 

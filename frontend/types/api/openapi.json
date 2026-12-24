@@ -12083,13 +12083,18 @@
             "type": "integer"
           },
           "needed_missing": {
-            "description": "Needed protocol fields still short.",
+            "description": "Needed protocol fields still short, registration left out.",
             "title": "Needed Missing",
             "type": "integer"
           },
           "needed_total": {
-            "description": "Protocol fields the project needs.",
+            "description": "Protocol fields the project needs, registration left out.",
             "title": "Needed Total",
+            "type": "integer"
+          },
+          "to_register": {
+            "description": "Fields needed only to register the review and still short.",
+            "title": "To Register",
             "type": "integer"
           }
         },
@@ -12097,7 +12102,8 @@
           "inclusion_criteria",
           "exclusion_reasons",
           "needed_missing",
-          "needed_total"
+          "needed_total",
+          "to_register"
         ],
         "title": "OverviewProtocol",
         "type": "object"

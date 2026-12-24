@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
+from app.schemas.project_overview import OverviewProtocol
 from app.services.project_ai_context import get_ai_context
 from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
@@ -200,15 +201,40 @@ async def test_the_page_and_the_overview_agree_on_what_is_missing(
     )
     await db_session.flush()
 
-    page = await _read(db_session, pid)
-    overview = await build_overview(db_session, project_id=pid, user_id=SEED.primary_profile)
+    async def both() -> tuple[list[str], list[str], OverviewProtocol]:
+        page = await _read(db_session, pid)
+        overview = await build_overview(db_session, project_id=pid, user_id=SEED.primary_profile)
+        missing = [n for n in page["needs"] if n["missing"]]
+        inside = [n["key"] for n in missing if n["section"] == "registration"]
+        outside = [n["key"] for n in missing if n["section"] != "registration"]
+        assert len(page["needs"]) == 23
+        return outside, inside, overview.protocol
 
-    missing = [n["key"] for n in page["needs"] if n["missing"]]
-    assert len(page["needs"]) == 21
+    missing, registration, counts = await both()
+
     assert "review_title" not in missing
-    assert "review_keywords" in missing
-    assert len(missing) == overview.protocol.needed_missing == 20
-    assert overview.protocol.needed_total == 21
+    assert {"review_keywords", "review_type"} <= set(missing)
+    assert len(missing) == counts.needed_missing == 15
+    assert counts.needed_total == 16
+    assert len(registration) == counts.to_register == 7
+
+    await versioned_write(
+        db_session,
+        pid,
+        actor=_PERSON,
+        write=lambda: update_details(
+            db_session,
+            project_id=pid,
+            fields=F(review_type="diagnostic"),
+            expected=E(review_type="interventional"),
+        ),
+    )
+
+    missing, registration, counts = await both()
+
+    assert "review_type" not in missing
+    assert len(missing) == counts.needed_missing == 14
+    assert (counts.needed_total, len(registration), counts.to_register) == (16, 7, 7)
 
 
 @pytest.mark.asyncio

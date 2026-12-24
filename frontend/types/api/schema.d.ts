@@ -7730,14 +7730,19 @@ export interface components {
             inclusion_criteria: number;
             /**
              * Needed Missing
-             * @description Needed protocol fields still short.
+             * @description Needed protocol fields still short, registration left out.
              */
             needed_missing: number;
             /**
              * Needed Total
-             * @description Protocol fields the project needs.
+             * @description Protocol fields the project needs, registration left out.
              */
             needed_total: number;
+            /**
+             * To Register
+             * @description Fields needed only to register the review and still short.
+             */
+            to_register: number;
         };
         /** OverviewReferences */
         OverviewReferences: {

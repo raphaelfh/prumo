@@ -89,6 +89,13 @@ def was_chosen(
     )
 
 
+def review_type_chosen(
+    value: ProtocolFieldValue, *, history: Sequence[VersionFacts], stale: Collection[str]
+) -> bool:
+    """Whether the project has a review type somebody chose. No type is never one."""
+    return value is not None and was_chosen("review_type", value, history=history, stale=stale)
+
+
 def protocol_is_empty(
     values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]
 ) -> bool:
