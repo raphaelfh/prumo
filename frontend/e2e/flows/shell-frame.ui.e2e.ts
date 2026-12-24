@@ -86,7 +86,10 @@ async function projectWithScreening(page: Page): Promise<string> {
   const projectId = await createProject(page, uniqueName("frame screening"));
   await adminInsert("articles", [{ project_id: projectId, title: "Frame record" }]);
   await open(page, projectId, "screening", "&screeningTab=settings");
-  await page.getByRole("radio", { name: "1 reviewer" }).first().check();
+  const one = page.getByRole("radio", { name: "1 reviewer" }).first();
+  // The header is drawn before the page: this is the section's first load, on a cold dev server.
+  await expect(one).toBeVisible({ timeout: 30_000 });
+  await one.check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Screening is set up")).toBeVisible();
   return projectId;
