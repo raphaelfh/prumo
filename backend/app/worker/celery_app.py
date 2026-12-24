@@ -188,7 +188,12 @@ celery_app.Task = LoggedTask
 # so a NotRegistered branch in on_failure alone would be dead code in
 # production. Keep both paths: the signal is the runtime hook, the
 # on_failure branch is defense in depth in case Celery changes routing.
-from celery.signals import task_unknown, worker_init, worker_process_init  # noqa: E402
+from celery.signals import (  # noqa: E402
+    heartbeat_sent,
+    task_unknown,
+    worker_init,
+    worker_process_init,
+)
 
 
 @worker_init.connect(weak=False)
@@ -202,6 +207,14 @@ def _refuse_placeholder_encryption_key(**_kwargs: Any) -> None:
     from app.core.security import check_encryption_key
 
     check_encryption_key()
+
+
+@heartbeat_sent.connect(weak=False)
+def _leave_sign_of_life(**_kwargs: Any) -> None:
+    """On every heartbeat (each 2 seconds), so that web can tell that somebody consumes."""
+    from app.worker.queue_health import mark_worker_alive
+
+    mark_worker_alive()
 
 
 @worker_process_init.connect(weak=False)

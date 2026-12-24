@@ -1,5 +1,5 @@
 /**
- * "Connect my Claude" in the protocol header: where the bar draws it, who gets it, how the address
+ * "Connect AI agent" in the protocol header: where the bar draws it, who gets it, how the address
  * opens it and where the focus goes when it closes.
  */
 import {focusManager, onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -24,8 +24,8 @@ import {clearStartText} from '@/stores/protocolStartText';
 
 const CONNECTIONS = '*/api/v1/me/oauth-connections';
 const PAGE = '/projects/p1?tab=protocol';
-const CONNECT = 'Connect my Claude';
-const CONNECTED = 'Claude connected';
+const CONNECT = 'Connect AI agent';
+const CONNECTED = 'AI agent connected';
 
 const row = (over: Partial<OAuthConnectionRead> = {}): OAuthConnectionRead => ({
   id: 'c1',
@@ -82,7 +82,7 @@ function Elsewhere() {
       onClick={() =>
         setSearchParams((params) => {
           const next = new URLSearchParams(params);
-          next.set('connect', 'claude');
+          next.set('connect', 'agent');
           return next;
         })
       }>
@@ -139,12 +139,12 @@ beforeEach(() => {
   connections();
 });
 
-describe('ProtocolHeaderActions: Connect my Claude', () => {
+describe('ProtocolHeaderActions: Connect AI agent', () => {
   it('a manager opens it from the button', async () => {
     await mount();
     await userEvent.click(connectButton());
     expect(heading()).toBeInTheDocument();
-    expect(where()).toHaveTextContent('connect=claude');
+    expect(where()).toHaveTextContent('connect=agent');
   });
 
   it('a manager opens it from the menu when the bar has folded the button', async () => {
@@ -182,7 +182,7 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
   it('a member who is not a manager sees nothing, asks the server nothing and cannot open it by link', async () => {
     const calls = connections([row()]);
     foldBar();
-    await mount({read: reader(), path: `${PAGE}&connect=claude`});
+    await mount({read: reader(), path: `${PAGE}&connect=agent`});
     await settle();
 
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -192,8 +192,8 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
   });
 
   it.each([
-    ['without a version', empty(), ['Connect my Claude']],
-    ['with a version', empty(3), ['Connect my Claude', 'Versions v3']],
+    ['without a version', empty(), ['Connect AI agent']],
+    ['with a version', empty(3), ['Connect AI agent', 'Versions v3']],
   ])('is there while the start box shows, %s, folded too', async (_name, read, items) => {
     foldBar();
     await mount({read});
@@ -222,17 +222,14 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     expect(await slot().findByRole('button', {name: label})).toBeInTheDocument();
   });
 
-  it.each([
-    ['Claude', CONNECTED],
-    ['Cursor', 'AI app connected'],
-  ])('the menu and the button say what is connected: %s', async (client_name, words) => {
-    connections([row({client_name})]);
+  it('the menu and the button say that an agent is connected', async () => {
+    connections([row()]);
     await mount();
-    const button = await slot().findByRole('button', {name: words});
+    const button = await slot().findByRole('button', {name: CONNECTED});
     // The painted word stays short, so the bar keeps its widths.
     expect(button).toHaveTextContent(/^Connected$/);
     foldBar();
-    expect(await openMenu()).toContain(words);
+    expect(await openMenu()).toContain(CONNECTED);
   });
 
   it('reads the connections again when the tab comes back, so a revoked one does not stay', async () => {
@@ -263,8 +260,8 @@ describe('ProtocolHeaderActions: Connect my Claude', () => {
     await waitFor(() => expect(slot().getByRole('button', {name: CONNECT, hidden: true})).toBeInTheDocument());
   });
 
-  it('?connect=claude opens it; closing removes only that param and adds no history entry', async () => {
-    await mount({path: `${PAGE}&section=methods&connect=claude`});
+  it('?connect=agent opens it; closing removes only that param and adds no history entry', async () => {
+    await mount({path: `${PAGE}&section=methods&connect=agent`});
     expect(await screen.findByRole('heading', {name: CONNECT})).toBeInTheDocument();
     await close();
     expect(where().textContent).toBe('?tab=protocol&section=methods');

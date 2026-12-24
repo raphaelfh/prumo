@@ -1,6 +1,6 @@
 /**
- * What prumo knows about the viewer's own Claude connection, and the links and
- * first requests of "Connect my Claude". It reads the OAuth connections only,
+ * What prumo knows about the viewer's own AI agent connection, and the links and
+ * first requests of "Connect AI agent". It reads the OAuth connections only,
  * so it can say what access was given, never which product holds it.
  */
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';

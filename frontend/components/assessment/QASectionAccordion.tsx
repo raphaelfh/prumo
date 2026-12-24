@@ -324,7 +324,7 @@ export function QASectionAccordion({
               <div className="flex items-center gap-2">
                 {sectionAssesses ? (
                   <ShieldAlert
-                    className="h-4 w-4 text-warning"
+                    className="h-4 w-4 text-muted-foreground"
                     data-testid={`qa-section-risk-icon-${entityType.name}`}
                   />
                 ) : null}

@@ -111,7 +111,8 @@ async def start_draft(
         await drafts.finish(
             project_id, found.draft.id, outcome="failed", error_code="STOPPED", seen_version=seen
         )
-    if not queue_health.is_queue_available():
+    # A draft expires in the queue, so one that nobody would take is refused at once.
+    if not queue_health.is_worker_alive():
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
     if engine.deployment_key:

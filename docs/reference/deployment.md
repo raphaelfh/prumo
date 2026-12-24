@@ -56,7 +56,10 @@ this file and fails when a routed queue is missing. Change both together.
 image installs `curl` and `prumo-web` is probed on `GET /health` (port 8000): a
 build whose container never answers is not rolled out. The image carries no
 `HEALTHCHECK` (it would mark every worker container unhealthy, since web and
-worker share the image), and the worker has no probe. Still read `/health`
+worker share the image). The worker has no probe of its own: while it runs it
+leaves a sign of life in Redis (`app/worker/queue_health.py`, kept 3 minutes),
+which `/health` reports as `checks.worker_ready`. `false` means nothing consumes
+the queue, and a protocol draft is refused at once. Still read `/health`
 after every deploy (deploy-release skill § Verify prod).
 
 **Client IP.** Traefik overwrites `X-Real-Ip` with the caller's address, so
@@ -445,6 +448,8 @@ owner. It is the deploy safety net, not a gate.
    push-triggered run polls (up to ~10 min) and then merely warns, because
    it races the build it is verifying; the scheduled run checks a settled
    deploy.
+3. **Worker** — `/health.checks.worker_ready` must be `true`; again only
+   the scheduled run fails.
 
 There is deliberately **no credentialed probe and no Playwright suite
 pointed at prod**. An authenticated probe was built and then removed

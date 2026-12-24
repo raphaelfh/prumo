@@ -73,6 +73,8 @@ export interface ProtocolDocumentApi {
   loadLatest(): Promise<boolean>;
   discard(): void;
   start(question: string): void;
+  /** Back to the start box, asked for while nothing is written or typed. */
+  backToStart(): void;
   /** `shownBase`: the `base_version` of the read the person saw when asking; the server refuses if anything is newer. */
   restore(number: number, shownBase: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
 }
@@ -298,6 +300,9 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     commit(next);
   };
 
+  /** Back to the start box. Only the caller knows that nothing is written: see ProtocolBody. */
+  const backToStart = () => commit({...latest.current, started: false});
+
   const start = (question: string) => {
     commit({...latest.current, started: true});
     if (question.trim()) form.setValue('protocol_metadata.review_question' satisfies ProtocolFieldKey, question);
@@ -316,6 +321,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     loadLatest,
     discard,
     start,
+    backToStart,
     restore,
   };
 }

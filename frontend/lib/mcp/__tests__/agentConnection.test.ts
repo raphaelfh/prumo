@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {addConnectorUrl, connectionAccess, requestText} from '@/lib/mcp/claudeConnection';
+import {addConnectorUrl, connectionAccess, requestText} from '@/lib/mcp/agentConnection';
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
 
 function row(id: string, over: Partial<OAuthConnectionRead> = {}): OAuthConnectionRead {

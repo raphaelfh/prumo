@@ -350,7 +350,9 @@ without saying so. Each rule is checkable; the gates are named.
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectSettings` does. A page whose
     sections are in the app sidebar (`ProtocolDocument`) draws no second rail.
-11. **Status color.** Fills (`bg-|border-|ring-destructive|warning|info|success`)
+11. **Status color.** Icons are neutral (`text-muted-foreground`, `text-foreground` when active)
+    unless they show a status, AI or a PICO letter: navigation and template icons take
+    no hue. Fills (`bg-|border-|ring-destructive|warning|info|success`)
     keep their hue; `text-<status>` resolves, with no call-site change, to a
     darker `--<status>-text` token (`--text-color-*` in `@theme`) that is >= 4.5:1
     on background, card and muted. The destructive fill carries white at >= 4.5:1.

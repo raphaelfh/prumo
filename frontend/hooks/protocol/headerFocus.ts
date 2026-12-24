@@ -5,6 +5,8 @@ export const CONNECT_BUTTON_ID = 'protocol-connect-button';
 /** The line that says what a clash asks and why Save waits: Save points at it. */
 export const CLASH_NOTICE_ID = 'protocol-clash-notice';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
+/** The start box's heading: where the focus goes when the box takes the document's place. */
+export const START_HEADING_ID = 'protocol-start-heading';
 
 /** Drawn: no ancestor is `display: none`, which is how the header folds a control at a narrow width. */
 export function isShown(element: HTMLElement): boolean {
@@ -30,7 +32,7 @@ export function focusVersionsControl(): void {
   focusFirstShown([VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
 }
 
-/** The same for Connect my Claude. */
+/** The same for Connect AI agent. */
 export function focusConnectControl(): void {
   focusFirstShown([CONNECT_BUTTON_ID, MORE_BUTTON_ID]);
 }

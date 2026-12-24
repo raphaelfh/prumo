@@ -1,9 +1,9 @@
 /**
- * "Connect my Claude": what to do in Claude, whether it worked, and what to ask
- * first. prumo sees only the connection the person allowed, so the dialog speaks
- * of that access, under the name the app gave itself, and checks again when the
- * person comes back from the Claude tab. Every link opens a new tab, so none can
- * lose protocol text that is not saved.
+ * "Connect AI agent": how to connect the agent the person has, whether it worked, and what to ask
+ * first. Claude connects by signing in, and prumo sees that connection: the dialog speaks of the
+ * access it was given, under the name the app gave itself, and checks again when the person comes
+ * back. The other agents send an access token, which is made in Settings. Every link opens a new
+ * tab, so none can lose protocol text that is not saved.
  */
 import {Check, ChevronRight, Info} from 'lucide-react';
 import {useRef, useState, type ReactNode} from 'react';
@@ -13,12 +13,14 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {CopyBlock} from '@/components/user/CopyBlock';
+import {clientName, McpClientPicker, McpClientSnippet} from '@/components/user/McpClientSnippetSelector';
 import {focusConnectControl} from '@/hooks/protocol/headerFocus';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
-import {addConnectorUrl, CLAUDE_CONNECTORS_URL, connectionAccess, requestText, type ConnectionAccess} from '@/lib/mcp/claudeConnection';
+import {addConnectorUrl, CLAUDE_CONNECTORS_URL, connectionAccess, requestText, type ConnectionAccess} from '@/lib/mcp/agentConnection';
+import {TOKEN_CLIENT_IDS, TOKEN_PLACEHOLDER, type ClientId} from '@/lib/mcp/clientSnippets';
 import {mcpServerUrl} from '@/lib/mcp/serverUrl';
 import {relativeTime} from '@/lib/relative-time';
 import type {OAuthConnectionRead} from '@/services/oauthConnectionsService';
@@ -27,6 +29,10 @@ interface Project {
   id: string;
   name: string;
 }
+
+const SETTINGS_URL = '/settings?tab=integrations';
+/** Claude first: it needs no token, and works on the web and on a phone. */
+const AGENTS: readonly ClientId[] = ['claude-ai', ...TOKEN_CLIENT_IDS];
 
 const NEW_TAB = {target: '_blank', rel: 'noopener noreferrer'};
 const TEXT_LINK = 'rounded-xs font-medium text-foreground underline underline-offset-2 outline-hidden focus-visible:outline-2 focus-visible:outline-ring';
@@ -70,7 +76,7 @@ function OtherWays({serverUrl, isPhone}: {serverUrl: string; isPhone: boolean}) 
   );
 }
 
-function SetUpSteps() {
+function ClaudeSteps() {
   const serverUrl = mcpServerUrl();
   const isPhone = useIsPhone();
   return (
@@ -89,16 +95,52 @@ function SetUpSteps() {
       <Step title={t('connectedApps', 'claudeStepAllow')}>
         <p className="text-muted-foreground">{t('connectedApps', 'claudeStepAllowBody')}</p>
       </Step>
-      <Step title={t('connectedApps', 'claudeStepBack')}>
-        <p className="text-muted-foreground">{t('connectedApps', 'claudeStepBackBody')}</p>
+      <Step title={t('connectedApps', 'agentStepBack')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'agentStepBackBody')}</p>
       </Step>
     </ol>
   );
 }
 
+function TokenSteps({agent}: {agent: ClientId}) {
+  return (
+    <ol className="list-decimal space-y-4 pl-5">
+      <Step title={t('connectedApps', 'tokenStepCreate')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'tokenStepCreateBody')}</p>
+        <Button asChild size="sm">
+          <a href={SETTINGS_URL} {...NEW_TAB}>
+            {t('connectedApps', 'tokenOpen')}
+          </a>
+        </Button>
+      </Step>
+      <Step title={t('connectedApps', 'tokenStepAdd').replace('{{agent}}', clientName(agent))}>
+        <p className="text-muted-foreground">{t('connectedApps', 'tokenStepAddBody').replace('{{placeholder}}', TOKEN_PLACEHOLDER)}</p>
+        <McpClientSnippet client={agent} token={TOKEN_PLACEHOLDER} />
+      </Step>
+      <Step title={t('connectedApps', 'tokenStepAsk')}>
+        <p className="text-muted-foreground">{t('connectedApps', 'tokenStepAskBody')}</p>
+      </Step>
+    </ol>
+  );
+}
+
+interface AgentChoice {
+  agent: ClientId;
+  onAgent: (agent: ClientId) => void;
+}
+
+function SetUp({agent, onAgent}: AgentChoice) {
+  return (
+    <div className="space-y-4">
+      <McpClientPicker clients={AGENTS} value={agent} onChange={onAgent} />
+      {agent === 'claude-ai' ? <ClaudeSteps /> : <TokenSteps agent={agent} />}
+    </div>
+  );
+}
+
 /** When the connection was allowed, when it ends and when it was last used. */
 function since(connection: OAuthConnectionRead): string {
-  const dates = t('connectedApps', 'claudeSince')
+  const dates = t('connectedApps', 'agentSince')
     .replace('{{from}}', formatCalendarDate(connection.created_at))
     .replace('{{to}}', formatCalendarDate(connection.expires_at));
   const used = connection.last_used_at
@@ -112,10 +154,10 @@ const named = (template: string, connection: OAuthConnectionRead): string =>
   template.replace('{{name}}', () => connection.client_name);
 
 function statusLine(checking: boolean, failed: boolean, access: ConnectionAccess | null): string {
-  if (checking) return t('connectedApps', 'claudeChecking');
-  if (failed || !access) return t('connectedApps', 'claudeCheckFailed');
-  if (access.kind === 'none') return t('connectedApps', 'claudeNone');
-  return named(t('connectedApps', access.kind === 'edit' ? 'claudeEdit' : 'claudeRead'), access.connection);
+  if (checking) return t('connectedApps', 'agentChecking');
+  if (failed || !access) return t('connectedApps', 'agentCheckFailed');
+  if (access.kind === 'none') return t('connectedApps', 'agentNone');
+  return named(t('connectedApps', access.kind === 'edit' ? 'agentEdit' : 'agentRead'), access.connection);
 }
 
 /** How many of the other connections get a line of their own before a count. */
@@ -123,7 +165,7 @@ const OTHERS_SHOWN = 2;
 
 /**
  * A line for each other connection. When the newest of all can only read, its line says how to let
- * it edit: it is likely the Claude just connected without the box, behind an older one that edits.
+ * it edit: it is likely the app just connected without the box, behind an older one that edits.
  */
 function OtherConnections({shown, others}: {shown: OAuthConnectionRead; others: OAuthConnectionRead[]}) {
   const rest = others.length - OTHERS_SHOWN;
@@ -134,38 +176,38 @@ function OtherConnections({shown, others}: {shown: OAuthConnectionRead; others: 
         const newest = index === 0 && Date.parse(other.created_at) > Date.parse(shown.created_at);
         return (
           <p key={other.id} className="break-words text-muted-foreground">
-            {named(t('connectedApps', reads ? 'claudeRead' : 'claudeEdit'), other)}
+            {named(t('connectedApps', reads ? 'agentRead' : 'agentEdit'), other)}
             {reads && newest && ` ${named(t('connectedApps', 'claudeReadFix'), other)}`}
           </p>
         );
       })}
-      {rest > 0 && <p className="text-muted-foreground">{t('connectedApps', 'claudeMore').replace('{{n}}', String(rest))}</p>}
+      {rest > 0 && <p className="text-muted-foreground">{t('connectedApps', 'agentMore').replace('{{n}}', String(rest))}</p>}
     </>
   );
 }
 
-/** The three steps again, for a connection that is not the Claude the person means to use. */
-function ConnectAgain() {
+/** The set-up again, for a connection that is not the agent the person means to use. */
+function ConnectAgain(choice: AgentChoice) {
   return (
     <Collapsible className="space-y-4">
-      <DisclosureTrigger>{t('connectedApps', 'claudeAgain')}</DisclosureTrigger>
+      <DisclosureTrigger>{t('connectedApps', 'agentAgain')}</DisclosureTrigger>
       <CollapsibleContent>
-        <SetUpSteps />
+        <SetUp {...choice} />
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
 const REQUESTS = {
-  missing: {label: 'claudeAskMissingLabel', text: 'claudeAskMissing'},
-  draft: {label: 'claudeAskDraftLabel', text: 'claudeAskDraft'},
+  missing: {label: 'agentAskMissingLabel', text: 'agentAskMissing'},
+  draft: {label: 'agentAskDraftLabel', text: 'agentAskDraft'},
 } as const;
 
 function FirstRequests({project, canEdit}: {project: Project; canEdit: boolean}) {
   const requests = canEdit ? [REQUESTS.missing, REQUESTS.draft] : [REQUESTS.missing];
   return (
     <section className="space-y-2">
-      <h3 className="font-medium text-foreground">{t('connectedApps', 'claudeRequestsHeading')}</h3>
+      <h3 className="font-medium text-foreground">{t('connectedApps', 'agentRequestsHeading')}</h3>
       {requests.map((request) => {
         const label = t('connectedApps', request.label);
         return (
@@ -174,7 +216,7 @@ function FirstRequests({project, canEdit}: {project: Project; canEdit: boolean})
             prose
             label={label}
             code={requestText(t('connectedApps', request.text), project)}
-            copyAriaLabel={t('connectedApps', 'claudeCopyRequest').replace('{{label}}', label)}
+            copyAriaLabel={t('connectedApps', 'agentCopyRequest').replace('{{label}}', label)}
           />
         );
       })}
@@ -182,7 +224,8 @@ function FirstRequests({project, canEdit}: {project: Project; canEdit: boolean})
   );
 }
 
-function ConnectClaudeBody({project}: {project: Project}) {
+function ConnectAgentBody({project}: {project: Project}) {
+  const [agent, setAgent] = useState<ClientId>('claude-ai');
   const {data, dataUpdatedAt, isError, isFetched, isFetching, refetch} = useMyOAuthConnections({live: true});
   // When the first answer shown here was read: a later one is a check, and says so even if nothing changed.
   const [firstReadAt, setFirstReadAt] = useState(dataUpdatedAt);
@@ -196,23 +239,26 @@ function ConnectClaudeBody({project}: {project: Project}) {
   // A failed check that runs again also reads "Checking…", so that a second failure is news.
   const checking = isFetching && (!data || isError);
   const checkedAgain = !isFetching && !isError && firstReadAt !== 0 && dataUpdatedAt !== firstReadAt;
+  // prumo checks sign-ins only: while the steps shown are a token's, an empty check says nothing about it.
+  const tokenAgent = agent !== 'claude-ai';
+  const byToken = showSteps && tokenAgent;
   const Icon = connected?.kind === 'edit' ? Check : connected ? Info : null;
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t('connectedApps', 'claudeTitle')}</DialogTitle>
-        <DialogDescription>{t('connectedApps', 'claudeDescription')}</DialogDescription>
+        <DialogTitle>{t('connectedApps', 'agentTitle')}</DialogTitle>
+        <DialogDescription>{t('connectedApps', 'agentDescription')}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-5 text-[13px]">
-        {showSteps && <SetUpSteps />}
-        <section className="space-y-2">
-          <h3 className="font-medium text-foreground">{t('connectedApps', 'claudeStatusHeading')}</h3>
+        {showSteps && <SetUp agent={agent} onAgent={setAgent} />}
+        {!byToken && <section className="space-y-2">
+          <h3 className="font-medium text-foreground">{t('connectedApps', 'agentStatusHeading')}</h3>
           <p role="status" className="flex items-start gap-2 text-foreground">
             {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
             <span className="min-w-0 break-words">
               {statusLine(checking, isError, access)}
-              {checkedAgain && ` ${t('connectedApps', 'claudeCheckedNow')}`}
+              {checkedAgain && ` ${t('connectedApps', 'agentCheckedNow')}`}
             </span>
           </p>
           {connected && <p className="text-muted-foreground">{since(connected.connection)}</p>}
@@ -230,23 +276,22 @@ function ConnectClaudeBody({project}: {project: Project}) {
           {/* aria-disabled, not disabled: a disabled button would drop the focus it holds. */}
           <div>
             <Button type="button" variant="outline" size="sm" aria-disabled={isFetching} onClick={() => !isFetching && void refetch()}>
-              {t('connectedApps', isFetching && data ? 'claudeChecking' : 'claudeCheck')}
+              {t('connectedApps', isFetching && data ? 'agentChecking' : 'agentCheck')}
             </Button>
           </div>
-        </section>
-        {connected && <FirstRequests project={project} canEdit={connected.kind === 'edit'} />}
+        </section>}
+        {(connected || tokenAgent) && <FirstRequests project={project} canEdit={tokenAgent || connected?.kind === 'edit'} />}
         {/* Also after a later check failed: the connection may be what broke. */}
-        {known && known.kind !== 'none' && <ConnectAgain />}
+        {known && known.kind !== 'none' && <ConnectAgain agent={agent} onAgent={setAgent} />}
         <div className="space-y-2 text-muted-foreground">
-          <p>{t('connectedApps', 'claudeWrites')}</p>
-          <p>{t('connectedApps', 'claudeScope')}</p>
+          <p>{t('connectedApps', 'agentWrites')}</p>
+          {!byToken && <p>{t('connectedApps', 'agentScope')}</p>}
           <p>
-            {t('connectedApps', 'claudeOther')}{' '}
-            <a className={TEXT_LINK} href="/settings?tab=integrations" {...NEW_TAB}>
-              {t('connectedApps', 'claudeOtherLink')}
+            {t('connectedApps', 'agentManage')}{' '}
+            <a className={TEXT_LINK} href={SETTINGS_URL} {...NEW_TAB}>
+              {t('connectedApps', 'agentManageLink')}
             </a>
-            {'. '}
-            {t('connectedApps', 'claudeOtherScope')}
+            .
           </p>
         </div>
       </DialogBody>
@@ -260,14 +305,14 @@ function focusDialog(event: Event) {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
 }
 
-interface ConnectClaudeDialogProps {
+interface ConnectAgentDialogProps {
   project: Project;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFocus}: ConnectClaudeDialogProps) {
+export function ConnectAgentDialog({project, open, onOpenChange, onCloseAutoFocus}: ConnectAgentDialogProps) {
   // The dialog has no trigger of its own, so it remembers what held the focus: a caller that
   // names no other place (by preventing the default) gets the focus back there, or on the
   // header's control when nothing held it.
@@ -289,7 +334,7 @@ export function ConnectClaudeDialog({project, open, onOpenChange, onCloseAutoFoc
           if (from instanceof HTMLElement && from !== document.body && from.isConnected) from.focus();
           else focusConnectControl();
         }}>
-        <ConnectClaudeBody project={project} />
+        <ConnectAgentBody project={project} />
       </DialogContent>
     </Dialog>
   );

@@ -3,7 +3,7 @@ import {useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
-import {ConnectClaudeDialog} from '@/components/protocol/ConnectClaudeDialog';
+import {ConnectAgentDialog} from '@/components/protocol/ConnectAgentDialog';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
@@ -27,7 +27,7 @@ import {t} from '@/lib/copy';
 import {applyEdits, isFieldKey, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
-import {connectionAccess} from '@/lib/mcp/claudeConnection';
+import {connectionAccess} from '@/lib/mcp/agentConnection';
 import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
 import {cn} from '@/lib/utils';
 
@@ -39,7 +39,7 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
  * project name and unsaved edits). Above 48rem the right half of the bar is half the free width.
- * The missing total, Connect my Claude and Versions are buttons where they fit and items of More
+ * The missing total, Connect AI agent and Versions are buttons where they fit and items of More
  * actions below that. Connect has its words from 70rem. Versions joins it from 90rem, or from
  * 68rem for a member who has no Connect. The Save label comes from 52rem. On a small phone the
  * missing total would crowd the section name: below 25rem it is in the menu, and "Nothing missing" is drawn from 30rem. Copy and Export are in the menu at every
@@ -79,7 +79,7 @@ const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
 /**
  * The page's actions in the top bar slot, and the three dialogs they open. Left to right: what is
- * missing, Connect my Claude (who can edit), Versions, the More actions menu (what the bar has no
+ * missing, Connect AI agent (who can edit), Versions, the More actions menu (what the bar has no
  * room for, then Copy for PROSPERO and Export), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
@@ -95,14 +95,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const saveOutcome = useRef<SaveOutcome | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   // In the address, so that other places of the page can open it. Only for who can edit.
-  const connectOpen = canEdit && searchParams.get('connect') === 'claude';
+  const connectOpen = canEdit && searchParams.get('connect') === 'agent';
   // Opened from the bar, the focus goes back to it; else to whatever opened it.
   const [openedHere, setOpenedHere] = useState(false);
   const setConnectOpen = (open: boolean) =>
     setSearchParams(
       (params) => {
         const next = new URLSearchParams(params);
-        if (open) next.set('connect', 'claude');
+        if (open) next.set('connect', 'agent');
         else next.delete('connect');
         return next;
       },
@@ -112,9 +112,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const connections = useMyOAuthConnections({enabled: canEdit, live: true});
   // What a failed read leaves behind is not claimed: it may no longer be true.
   const access = !connections.isError && connections.data !== undefined ? connectionAccess(connections.data) : null;
-  const connected = access?.kind === 'edit' ? access.connection : null;
-  // Which app it is, by the name it gave itself.
-  const connectedWords = connected && t('connectedApps', /claude/i.test(connected.client_name) ? 'claudeConnectedClaude' : 'claudeConnectedApp');
+  const connected = access?.kind === 'edit';
   // The menu is portaled out of the bar, so no container query reaches it: whether a control is
   // drawn is read from the page when the menu opens, and the menu offers it only if it is not.
   const [folded, setFolded] = useState<string[]>([]);
@@ -160,8 +158,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   };
   const connect: HeaderAction = {
     id: 'connect',
-    label: connectedWords ?? t('connectedApps', 'claudeButton'),
-    short: connected ? t('connectedApps', 'claudeConnected') : undefined,
+    label: t('connectedApps', connected ? 'agentConnectedName' : 'agentButton'),
+    short: connected ? t('connectedApps', 'agentConnected') : undefined,
     icon: connected ? Check : Plug,
     onSelect: () => {
       setOpenedHere(true);
@@ -320,7 +318,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         }}
       />
       <VersionsDialog doc={doc} open={versionsOpen} onOpenChange={setVersionsOpen} />
-      <ConnectClaudeDialog
+      <ConnectAgentDialog
         project={{id: doc.projectId, name: projectName}}
         open={connectOpen}
         onOpenChange={setConnectOpen}

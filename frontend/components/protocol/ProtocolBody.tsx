@@ -4,9 +4,10 @@ import {useLocation, useNavigate, useSearchParams} from 'react-router';
 import {ProtocolBoard} from '@/components/protocol/ProtocolBoard';
 import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
+import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
 import {sectionOfParam} from '@/lib/protocol/sectionParam';
 import {isBoard} from '@/lib/protocol/view';
@@ -32,13 +33,30 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     // Only a new request: `doc` is new every render.
   }, [opensSection]);
 
+  // The research question asked for there while nothing is written or typed: always the start box, whatever
+  // was open before. Taken once, so that "Fill it in myself" is not sent back to it.
+  const untouched = !useProtocolFact(doc, isDirty) && doc.ledger.read.is_empty && doc.ledger.read.can_edit;
+  const asksStart = state?.goToSection === true && section === 'question' && untouched ? location.key : null;
+  useEffect(() => {
+    if (asksStart === null) return;
+    doc.backToStart();
+    navigate(location, {replace: true, state: null});
+    // Only a new request: the rest are new values every render.
+  }, [asksStart]);
+
   // "Fill it in myself" opens the document: the review question is where the person goes next.
   const [wasShowingStart, setWasShowingStart] = useState(showStart);
   const [focusRequests, setFocusRequests] = useState(0);
+  const [startReturns, setStartReturns] = useState(0);
   if (showStart !== wasShowingStart) {
     setWasShowingStart(showStart);
     if (wasShowingStart && doc.ledger.started && !toSection) setFocusRequests(focusRequests + 1);
+    if (showStart) setStartReturns(startReturns + 1);
   }
+  // The box took the document's place: a focus that was in the document fell to the body.
+  useEffect(() => {
+    if (startReturns > 0 && document.activeElement === document.body) document.getElementById(START_HEADING_ID)?.focus();
+  }, [startReturns]);
   useEffect(() => {
     if (focusRequests > 0) goTo('protocol_metadata.review_question');
     // goTo is a new function every render; only a new request moves focus.

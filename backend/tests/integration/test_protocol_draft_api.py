@@ -56,7 +56,7 @@ def kicked(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
         ids.append(draft_id)
         return True
 
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
     monkeypatch.setattr(endpoint, "kick_protocol_draft", kick)
     return ids
 

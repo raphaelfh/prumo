@@ -9,6 +9,7 @@ This module configures the main FastAPI application with:
 - API v1 routes
 """
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -33,6 +34,7 @@ from app.core.middleware import PathScopedCORSMiddleware, register_middlewares
 from app.core.security import check_encryption_key, get_jwks
 from app.llm.observability import configure_observability, instrument_api
 from app.utils.rate_limiter import limiter, log_storage_backend
+from app.worker import queue_health
 
 logger = get_logger(__name__)
 
@@ -205,6 +207,7 @@ def create_app() -> FastAPI:
                 "db_ready": bool(getattr(app.state, "db_ready", False)),
                 "storage_ready": bool(getattr(app.state, "storage_ready", False)),
                 "storage_error": getattr(app.state, "storage_error", None),
+                "worker_ready": await asyncio.to_thread(queue_health.is_worker_alive),
             },
         }
 

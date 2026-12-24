@@ -36,25 +36,37 @@ const CHIP_KEY: Record<ClientId, CopyKey> = {
   windsurf: 'chipWindsurf',
 };
 
-export function McpClientSnippetSelector({token, clients}: {token: string; clients: readonly ClientId[]}) {
-  const [client, setClient] = useState<ClientId>('claude-code');
+export const clientName = (client: ClientId): string => t('personalAccessTokens', CHIP_KEY[client]);
 
+/** The chip row alone, for a caller that shows more than the snippet for the chosen client. */
+export function McpClientPicker({clients, value, onChange}: {clients: readonly ClientId[]; value: ClientId; onChange: (client: ClientId) => void}) {
+  return (
+    <ToggleGroup type="single" className="flex-wrap justify-start" aria-label={t('personalAccessTokens', 'clientPickerAria')} value={value} onValueChange={(v) => v && onChange(v as ClientId)}>
+      {clients.map((id) => (
+        <ToggleGroupItem key={id} value={id} className="whitespace-nowrap">
+          {clientName(id)}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/** Where the client keeps its config, and the config to paste there. */
+export function McpClientSnippet({client, token}: {client: ClientId; token: string}) {
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto">
-        <ToggleGroup type="single" aria-label={t('personalAccessTokens', 'clientPickerAria')} value={client} onValueChange={(v) => v && setClient(v as ClientId)}>
-          {clients.map((id) => (
-            <ToggleGroupItem key={id} value={id} className="shrink-0 whitespace-nowrap">
-              {t('personalAccessTokens', CHIP_KEY[id])}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
       <p className="text-[13px] text-muted-foreground">{t('personalAccessTokens', INSTRUCTION_KEY[client])}</p>
-      <CopyBlock
-        label={t('personalAccessTokens', CHIP_KEY[client])}
-        code={buildClientSnippet(client, {url: mcpServerUrl(), token})}
-      />
+      <CopyBlock label={clientName(client)} code={buildClientSnippet(client, {url: mcpServerUrl(), token})} />
+    </div>
+  );
+}
+
+export function McpClientSnippetSelector({token, clients}: {token: string; clients: readonly ClientId[]}) {
+  const [client, setClient] = useState<ClientId>('claude-code');
+  return (
+    <div className="space-y-2">
+      <McpClientPicker clients={clients} value={client} onChange={setClient} />
+      <McpClientSnippet client={client} token={token} />
     </div>
   );
 }

@@ -8,8 +8,8 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
 }));
 
-import {ConnectClaudeDialog} from '@/components/protocol/ConnectClaudeDialog';
-import {addConnectorUrl, CLAUDE_CONNECTORS_URL} from '@/lib/mcp/claudeConnection';
+import {ConnectAgentDialog} from '@/components/protocol/ConnectAgentDialog';
+import {addConnectorUrl, CLAUDE_CONNECTORS_URL} from '@/lib/mcp/agentConnection';
 import {queryDefaultOptions} from '@/lib/query-client';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
@@ -63,7 +63,7 @@ function mount(open = true) {
   const client = new QueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   const tree = (isOpen: boolean) => (
     <QueryClientProvider client={client}>
-      <ConnectClaudeDialog project={PROJECT} open={isOpen} onOpenChange={() => {}} />
+      <ConnectAgentDialog project={PROJECT} open={isOpen} onOpenChange={() => {}} />
     </QueryClientProvider>
   );
   const view = render(tree(open));
@@ -74,7 +74,7 @@ function mount(open = true) {
 const status = () => within(screen.getByRole('heading', {name: 'Connection'}).closest('section') as HTMLElement).getByRole('status');
 const checkButton = () => screen.getByRole('button', {name: /Check the connection|Checking…/});
 const requestButtons = () => screen.queryAllByRole('button', {name: /^Copy request:/});
-const again = () => screen.getByRole('button', {name: 'Connect Claude, or connect it again'});
+const again = () => screen.getByRole('button', {name: 'Connect another agent, or connect again'});
 
 const STATES: [string, OAuthConnectionRead[], string][] = [
   ['none', [], 'None yet.'],
@@ -90,7 +90,7 @@ afterEach(() => {
   window.matchMedia = matchMedia;
 });
 
-describe('ConnectClaudeDialog', () => {
+describe('ConnectAgentDialog', () => {
   const cursor = (id: string, over: Partial<OAuthConnectionRead> = {}) =>
     row({id, client_name: 'Cursor', created_at: '2026-11-01T10:00:00Z', ...over});
 
@@ -289,7 +289,7 @@ describe('ConnectClaudeDialog', () => {
     mount();
     await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
 
-    expect(screen.queryByRole('button', {name: 'Connect Claude, or connect it again'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Connect another agent, or connect again'})).toBeNull();
   });
 
   it('read-only with another app: the advice names it, and says where Claude does it', async () => {
@@ -479,7 +479,7 @@ describe('ConnectClaudeDialog', () => {
     connections([]);
     mount();
 
-    const text = await screen.findByText(/What Claude writes is saved at once/);
+    const text = await screen.findByText(/What your agent writes is saved at once/);
     expect(text).toHaveTextContent('Versions');
     expect(text).toHaveTextContent('Written by an AI agent');
   });
@@ -491,8 +491,57 @@ describe('ConnectClaudeDialog', () => {
     await waitFor(() => expect(status()).toHaveTextContent(line));
     const link = screen.getByRole('link', {name: 'Settings, Integrations'});
     expect(link).toHaveAttribute('href', '/settings?tab=integrations');
-    expect(link.closest('p')).toHaveTextContent('Another app? See Settings, Integrations. Only sign-in connections are checked here.');
+    expect(link.closest('p')).toHaveTextContent('See and end your connections in Settings, Integrations.');
     expect(screen.getByRole('dialog').textContent).not.toMatch(/token/i);
+  });
+
+  it('another agent: its token steps and its own config, and no word on sign-ins', async () => {
+    connections([]);
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('None yet.'));
+    for (const name of ['claude.ai', 'Claude Code', 'Cursor', 'VS Code / Copilot', 'Gemini CLI', 'Codex', 'Windsurf'])
+      expect(screen.getByRole('radio', {name})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', {name: 'Cursor'}));
+
+    expect(screen.queryByRole('link', {name: 'Open Claude'})).toBeNull();
+    expect(screen.getByRole('link', {name: 'Open Settings'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByText('Add prumo to Cursor')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent(`"url": "${SERVER}"`);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Bearer <YOUR_PRUMO_TOKEN>');
+    // A token is not a sign-in: "None yet." would read as a failure.
+    expect(screen.queryByRole('heading', {name: 'Connection'})).toBeNull();
+    expect(requestButtons()).toHaveLength(2);
+
+    await user.click(screen.getByRole('radio', {name: 'claude.ai'}));
+    expect(status()).toHaveTextContent('None yet.');
+  });
+
+  it('with a connection, another agent is set up under "connect another", and the connection stays in view', async () => {
+    connections([row()]);
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read and edit.'));
+    await user.click(again());
+    await user.click(screen.getByRole('radio', {name: 'Codex'}));
+    expect(screen.getByText('Add prumo to Codex')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('Claude can read and edit.');
+    expect(requestButtons()).toHaveLength(2);
+  });
+
+  it('a token agent gets both requests also beside a read-only sign-in, and after a check that failed', async () => {
+    connections([row({scope: 'read'})], 'fail');
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can only read.'));
+    expect(requestButtons()).toHaveLength(1);
+    await user.click(again());
+    await user.click(screen.getByRole('radio', {name: 'Codex'}));
+    expect(requestButtons()).toHaveLength(2);
+    await user.click(checkButton());
+    await waitFor(() => expect(status()).toHaveTextContent('Could not check the connection.'));
+    expect(requestButtons()).toHaveLength(2);
   });
 
   it.each(STATES)('%s: every link opens a new tab', async (_name, rows, line) => {

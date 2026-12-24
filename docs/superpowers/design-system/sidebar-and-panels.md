@@ -64,11 +64,12 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 
 ### Nested groups
 
-A nested group (Planning & Protocol) is a label: always open, never a button, with no chevron,
-icon, hover or collapsed state. It is small muted text in sentence case
+A nested group (Planning & Protocol) opens and closes by its label, a button with a chevron and
+`aria-expanded` that goes nowhere. It starts open, and what the person closed is kept in the browser for
+the rail and the drawer (`stores/sidebarNests.ts`). The label is small muted text in sentence case
 (`text-[11px] font-medium text-muted-foreground`), and its children are ordinary nav items (§4)
 hung on a hairline under it (`border-l border-border`). The child whose view is shown carries the
-active state; the group never does. The children of Planning & Protocol are the five sections of the
+active state; the group takes the active look only while it is closed over that child. The children of Planning & Protocol are the five sections of the
 protocol document: `?tab=protocol` stays one routable section with one shortcut (`G P`, on Research
 question). While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
 is on screen and how many needed fields each has left (`SectionStatus`, in the place of the shortcut). The
