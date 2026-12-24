@@ -21,7 +21,8 @@ function Body({initial}: {initial: ProtocolRead}) {
   const doc = useProtocolDocument('p1', initial);
   const location = useLocation();
   const navigation = useNavigationType();
-  // As ProtocolPage does: unsaved edits of the document are guarded.
+  // Of ProtocolPage, only the closing-tab guard is mirrored: every exit counts as staying on the page,
+  // so no move inside this harness asks about unsaved edits.
   useLeaveGuard(useProtocolFact(doc, isDirty), () => true);
   // The Board slice's two views of one page: another `protocolTab`, the box mounted again.
   const [shown, setShown] = useState(true);

@@ -152,6 +152,21 @@ describe('creating a project', () => {
     expect(await create({how: 'draft'})).toBe('protocolOpened');
   });
 
+  it('a rejected create says so, releases both guards and can be tried again', async () => {
+    vi.mocked(createProject).mockRejectedValueOnce(new Error('boom'));
+    keepStartText(NEW_PROJECT, IDEA);
+    const {result, create, onCreated} = mount();
+
+    expect(await create({how: 'draft'})).toBe('failed');
+
+    expect(toast.error).toHaveBeenCalledWith('Error creating project');
+    expect(result.current.isCreating).toBe(false);
+    expect(startTextOf(NEW_PROJECT)).toBe(IDEA);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(await create({how: 'draft'})).toBe('protocolOpened');
+    expect(createProject).toHaveBeenCalledTimes(2);
+  });
+
   it('unsaved edits: nothing is noted until the person leaves', async () => {
     keepStartText(NEW_PROJECT, IDEA);
     useLeaveGuardStore.setState({page: {stays: () => false}});

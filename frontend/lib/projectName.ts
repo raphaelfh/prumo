@@ -5,6 +5,9 @@ import {t} from '@/lib/copy';
 const NAME_LIMIT = 80;
 const SHORTEST_NAME = 3;
 
+/** Format characters that paint nothing. The joiners (U+200C, U+200D) stay: emoji and some scripts need them. */
+const INVISIBLE = /[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+
 const characters = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
 
 /** A project's name from the text it starts with. */
@@ -22,7 +25,7 @@ export function projectInitial(name: string | undefined): string {
 /** The first line with something in it, as one clean line. Control characters include NUL, which the database refuses. */
 function firstLine(text: string): string {
   for (const raw of text.split(/\r\n|[\n\r\u2028\u2029]/)) {
-    const line = raw.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
+    const line = raw.replace(INVISIBLE, '').replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
     if (line) return line;
   }
   return '';
