@@ -8,7 +8,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
+from app.schemas.project_details import ReviewTypeValue
+
 DRAFT_MAX_CHARS = 60_000
+CANDIDATE_KEYWORDS = 8
 
 DraftErrorCode = Literal[
     "MISSING_API_KEY",
@@ -36,6 +39,28 @@ EngineProblem = Literal[
 def _without_nul(value: Any) -> Any:
     # Text copied from a PDF often carries NULs, which Postgres cannot store.
     return value.replace("\x00", "") if isinstance(value, str) else value
+
+
+def _one_line(value: Any) -> Any:
+    return " ".join(value.replace("\x00", "").split()) if isinstance(value, str) else value
+
+
+_Line = BeforeValidator(_one_line)
+CandidateCondition = Annotated[str, StringConstraints(max_length=120), _Line]
+CandidateKeyword = Annotated[str, StringConstraints(min_length=1, max_length=80), _Line]
+
+
+class ProtocolDraftCandidate(BaseModel):
+    """A question offered to choose from. It carries no claim, score or rank."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    question: Annotated[str, StringConstraints(min_length=1, max_length=400), _Line]
+    review_type: ReviewTypeValue
+    choose_if: Annotated[str, StringConstraints(min_length=1, max_length=200), _Line]
+    assumes: Annotated[str, StringConstraints(min_length=1, max_length=300), _Line]
+    condition: CandidateCondition
+    keywords: list[CandidateKeyword] = Field(max_length=CANDIDATE_KEYWORDS)
 
 
 class ProtocolDraftStart(BaseModel):

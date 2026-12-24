@@ -19,8 +19,9 @@ from app.services.ai_extraction._model_calls import pass_detail
         ("entailment_judge", "entailment"),
         ("screening_title_abstract", "screen"),
         ("protocol_draft", "draft"),
+        ("protocol_question", "draft"),
     ],
-    ids=["section", "quality", "identify", "verify", "entailment", "screen", "draft"],
+    ids=["section", "quality", "identify", "verify", "entailment", "screen", "draft", "question"],
 )
 def test_every_prompt_name_maps_to_its_kind(prompt_name: str, kind: str) -> None:
     assert PASS_KIND_BY_PROMPT[prompt_name] == kind

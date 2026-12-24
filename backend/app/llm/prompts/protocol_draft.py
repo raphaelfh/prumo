@@ -235,10 +235,14 @@ def system_prompt(source: _Source) -> str:
     return f"{_COMMON}\n\n{_TASKS[source]}"
 
 
-def render_user_prompt(text: str) -> str:
+def fenced(text: str) -> str:
     """``text`` inside its fence; what would open or close the fence loses its "<"."""
-    fenced = _FENCE_MARKS.sub(lambda marks: marks[0].replace("<", ""), text)
-    return _USER_TEMPLATE.format(text=fenced)
+    inert = _FENCE_MARKS.sub(lambda marks: marks[0].replace("<", ""), text)
+    return _USER_TEMPLATE.format(text=inert)
+
+
+def render_user_prompt(text: str) -> str:
+    return fenced(text)
 
 
 def _version() -> str:

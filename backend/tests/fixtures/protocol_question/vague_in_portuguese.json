@@ -1,0 +1,53 @@
+{
+  "name": "vague_in_portuguese",
+  "note": "Vague, in Portuguese: the candidates answer in Portuguese. Fixture text is user data.",
+  "text": "o que se sabe sobre burnout em residentes",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "Qual é a frequência de burnout em médicos residentes?",
+        "review_type": "other",
+        "choose_if": "quantos residentes têm burnout",
+        "assumes": "Que se trata de residentes de medicina.",
+        "condition": "Burnout",
+        "keywords": [
+          "burnout",
+          "residentes",
+          "prevalência"
+        ]
+      },
+      {
+        "question": "Intervenções no programa de residência reduzem o burnout dos residentes?",
+        "review_type": "interventional",
+        "choose_if": "se alguma mudança ajuda a diminuir o burnout",
+        "assumes": "Que você quer testar uma ação, como redução de carga horária.",
+        "condition": "Burnout",
+        "keywords": [
+          "burnout",
+          "residência médica",
+          "intervenção"
+        ]
+      },
+      {
+        "question": "Como os residentes vivenciam o burnout durante a formação?",
+        "review_type": "qualitative",
+        "choose_if": "o que os residentes sentem e contam sobre o esgotamento",
+        "assumes": "Que as experiências importam mais que os números.",
+        "condition": "Burnout",
+        "keywords": [
+          "burnout",
+          "experiências"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "vague",
+    "questions": [
+      "Qual é a frequência de burnout em médicos residentes?",
+      "Intervenções no programa de residência reduzem o burnout dos residentes?",
+      "Como os residentes vivenciam o burnout durante a formação?"
+    ]
+  }
+}

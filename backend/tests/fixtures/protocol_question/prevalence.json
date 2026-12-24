@@ -1,0 +1,40 @@
+{
+  "name": "prevalence",
+  "note": "A question about how common something is takes the type 'other'.",
+  "text": "anxiety in medical students",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "What is the prevalence of anxiety in medical students?",
+        "review_type": "other",
+        "choose_if": "how common anxiety is among medical students",
+        "assumes": "That you want a proportion, not a cause or a treatment.",
+        "condition": "Anxiety",
+        "keywords": [
+          "anxiety",
+          "medical students",
+          "prevalence"
+        ]
+      },
+      {
+        "question": "Do mindfulness programmes reduce anxiety in medical students?",
+        "review_type": "interventional",
+        "choose_if": "whether a mindfulness programme lowers anxiety",
+        "assumes": "That you want to test one kind of help.",
+        "condition": "Anxiety",
+        "keywords": [
+          "mindfulness",
+          "medical students"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "vague",
+    "questions": [
+      "What is the prevalence of anxiety in medical students?",
+      "Do mindfulness programmes reduce anxiety in medical students?"
+    ]
+  }
+}
