@@ -74,7 +74,7 @@ dev = [
     # CI diff coverage gate (see .github/workflows/ci.yml "Diff coverage gate"
     # step). PR-only check: lines touched by the PR must hit
     # PRUMO_DIFF_COVERAGE_MIN (default 80%). Coexists with the global ratchet
-    # `--cov-fail-under=62` — diff coverage catches "PR drops new code without
+    # the 62% floor — diff coverage catches "PR drops new code without
     # tests" before the global gate notices the dip.
     "diff-cover>=10.0",
     # Dead-code ratchet (see [tool.vulture] and scripts/vulture_baseline.py).

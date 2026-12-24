@@ -91,7 +91,7 @@ Mid-run, pytest has printed no `^FAILED`/`^ERROR` lines yet (they come from the 
 
 ## CI
 
-`.github/workflows/ci.yml` runs its test jobs in parallel: backend (`uv run pytest tests/ --cov-fail-under=62`, a 25-skip budget, diff coverage ≥ 80% on PRs, critical-path coverage ≥ 85%), frontend (`npm run test:run`, no coverage), the backend `-m e2e` suite, and the ephemeral-stack Playwright job (`test:e2e:local:core`, plus `:hitl` only when `scripts/ci/extraction_pipeline_touched.py` fires). Playwright artifacts upload on every run: open the trace before guessing.
+`.github/workflows/ci.yml` runs its test jobs in parallel: backend (four `Backend Tests (part n)` jobs that `scripts/ci/backend_test_part.py` deals the files to, joined by `Backend Tests`: coverage ≥ 62%, a 25-skip budget, diff coverage ≥ 80% on PRs, critical-path coverage ≥ 85%), frontend (`npm run test:run`, no coverage), the backend `-m e2e` suite, and the ephemeral-stack Playwright job (`test:e2e:local:core`, plus `:hitl` only when `scripts/ci/extraction_pipeline_touched.py` fires). Playwright artifacts upload on every run: open the trace before guessing.
 
 Handler lines driven through the httpx ASGITransport fixtures register no coverage, so a new endpoint fails diff-cover even with full integration tests. Add a direct-call unit test of the endpoint coroutine with patched collaborators (`tests/unit/test_entry_create_endpoint_unit.py`; for a `@limiter.limit` endpoint call `fn.__wrapped__`). Reproduce: `cd backend && uv run pytest tests/ --cov=app --cov-report=xml -q && uv run diff-cover coverage.xml --compare-branch=origin/dev --fail-under=80`.
 

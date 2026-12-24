@@ -106,9 +106,16 @@ jobs:
           retention-days: 30
 
   # =================== BACKEND TEST ===================
-  backend-test:
-    name: Backend Tests
+  # The suite runs in parts at the same time, each on a database of its own.
+  # `backend-test` below joins their results and is the required check.
+  backend-test-part:
+    name: Backend Tests (part ${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      # Every part reports, so that one failure does not hide another.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -145,6 +152,7 @@ jobs:
           --health-retries 5
 
     env:
+      PARTS: 4
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres_test
       REDIS_URL: redis://localhost:6379/0
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -162,15 +170,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          # diff-cover needs the merge-base between origin/<base_ref> and
-          # HEAD to compute the diff. The default shallow checkout
-          # (fetch-depth=1) leaves git with no common ancestor, breaking
-          # the "Diff coverage gate (PR only)" step below with
-          # `fatal: origin/<base>...HEAD: no merge base`. Full history is
-          # the simplest fix; the repo is small enough that the bandwidth
-          # cost is negligible.
-          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -270,6 +269,84 @@ jobs:
       - name: Seed default data (PROBAST + QUADAS-2 templates)
         run: uv run python -m app.seed
 
+      - name: Run this part's tests with coverage
+        env:
+          COVERAGE_FILE: .coverage.part-${{ matrix.part }}
+          # Models come from DOCLING_ARTIFACTS_PATH (cache/prefetch steps
+          # above); forbid any runtime HF download so a missing model is a
+          # deterministic failure here, never a network flake. Mirrors the
+          # runtime stage of backend/Dockerfile.
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          FILES=$(python3 ../scripts/ci/backend_test_part.py "${{ matrix.part }}" "${PARTS}")
+          # shellcheck disable=SC2086 # one argument per file
+          uv run pytest ${FILES} \
+            --cov=app \
+            --cov-report= \
+            --junitxml=pytest-report.xml
+
+      - name: Hand over the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-part-${{ matrix.part }}
+          path: |
+            backend/.coverage.part-${{ matrix.part }}
+            backend/pytest-report.xml
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    needs: [backend-test-part]
+    # A skipped job satisfies a required check: run after a failed part too, and fail.
+    if: ${{ always() }}
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Every part passed
+        working-directory: .
+        env:
+          RESULT: ${{ needs.backend-test-part.result }}
+        run: |
+          echo "parts: ${RESULT}"
+          [ "${RESULT}" = "success" ]
+
+      - uses: actions/checkout@v7
+        with:
+          # diff-cover needs the merge-base between origin/<base_ref> and
+          # HEAD to compute the diff. The default shallow checkout
+          # (fetch-depth=1) leaves git with no common ancestor, breaking
+          # the "Diff coverage gate (PR only)" step below with
+          # `fatal: origin/<base>...HEAD: no merge base`. Full history is
+          # the simplest fix; the repo is small enough that the bandwidth
+          # cost is negligible.
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Fetch the parts' results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: backend-test-part-*
+          path: backend/parts
+
       # Coverage gate timeline:
       #   - was 70 (aspirational, never met)
       #   - lowered to 60 to match the pre-2026-05-24 reality (~60.07%)
@@ -293,21 +370,11 @@ jobs:
       #   - Critical-path coverage gate: aggregate over backend/.coverage_critical
       #     must hit 85%. Modules where bug = data loss / BOLA / HITL state
       #     corruption cannot regress even by a percentage point.
-      - name: Run tests with coverage
-        env:
-          # Models come from DOCLING_ARTIFACTS_PATH (cache/prefetch steps
-          # above); forbid any runtime HF download so a missing model is a
-          # deterministic failure here, never a network flake. Mirrors the
-          # runtime stage of backend/Dockerfile.
-          HF_HUB_OFFLINE: "1"
-          TRANSFORMERS_OFFLINE: "1"
+      - name: Join the coverage and hold the floor
         run: |
-          uv run pytest tests/ \
-            --cov=app \
-            --cov-report=xml \
-            --cov-report=term-missing \
-            --cov-fail-under=62 \
-            --junitxml=pytest-report.xml
+          uv run coverage combine parts/*/.coverage.part-*
+          uv run coverage xml
+          uv run coverage report --show-missing --fail-under=62
 
       # Skip budget: the suite once silently skipped ~196 tests in CI
       # (missing seed graph) while staying green. Baseline is 21 skips
@@ -315,11 +382,11 @@ jobs:
       # seed/fixture regression hide behind green.
       - name: Enforce pytest skip budget
         run: |
-          SKIPPED=$(uv run python -c "
+          SKIPPED=$(python3 -c "
+          import glob
           import xml.etree.ElementTree as ET
-          r = ET.parse('pytest-report.xml').getroot()
-          ts = r if r.tag == 'testsuite' else r.find('testsuite')
-          print(ts.get('skipped', '0'))")
+          suites = [s for f in glob.glob('parts/*/pytest-report.xml') for s in ET.parse(f).iter('testsuite')]
+          print(sum(int(s.get('skipped', 0)) for s in suites))")
           echo "Skipped tests: $SKIPPED (budget: 25)"
           if [ "$SKIPPED" -gt 25 ]; then
             echo "::error::Skip budget exceeded: $SKIPPED > 25 — a fixture/seed regression is likely hiding behind green."
@@ -388,7 +455,6 @@ jobs:
   backend-e2e:
     name: Backend E2E
     runs-on: ubuntu-latest
-    needs: [backend-test]
     defaults:
       run:
         working-directory: backend
