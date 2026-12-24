@@ -11,10 +11,15 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from app.models.project import Project
 from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol_facts import ProtocolFacts
-from app.services.project_ai_context import labels_for
-from app.services.protocol_facts_service import criterion_id, facts_of
+from app.services.project_ai_context import (
+    labels_for,
+    protocol_exclusion_reasons,
+    protocol_inclusion_criteria,
+)
+from app.services.protocol_facts_service import criterion_id, facts_of, protocol_counts
 from app.services.protocol_fields import SNAPSHOT_COLUMNS
 
 _SEPSIS = "1-f664f4dceaea7761"  # include, "Adults with sepsis"
@@ -311,3 +316,39 @@ def test_facts_are_frozen():
     with pytest.raises(ValidationError):
         facts.title = "New"
     assert hash(facts)
+
+
+@pytest.mark.parametrize(
+    ("picots", "eligibility"),
+    [
+        (None, None),
+        (
+            {"population": {"inclusion": [" ", "", None], "exclusion": ["\t", "Children "]}},
+            {"inclusion": ["  "], "exclusion": [None, "Animals"]},
+        ),
+        (
+            {"population": {"inclusion": ["Adults", "Adults", "adults", " Adults "]}},
+            {"inclusion": ["Adults", "A  b", "A b"], "exclusion": ["Animals", "Animals"]},
+        ),
+        (
+            {
+                "population": {"inclusion": ["Adults"], "exclusion": ["Children"]},
+                "timing": {"inclusion": ["At admission"], "exclusion": ["After discharge"]},
+                "outcomes": {"inclusion": ["Mortality"], "exclusion": ["Children"]},
+            },
+            {"inclusion": ["Adults", "English"], "exclusion": ["After discharge", "Not ML"]},
+        ),
+    ],
+)
+def test_the_overview_counts_what_screening_lists(picots: Any, eligibility: Any):
+    """Two rules count the criteria; they must not drift apart."""
+    project = Project(
+        protocol_revision=1, picots_config_ai_review=picots, eligibility_criteria=eligibility
+    )
+
+    counts = protocol_counts(project)
+
+    assert (counts.inclusion_criteria, counts.exclusion_reasons) == (
+        len(protocol_inclusion_criteria(picots, eligibility)),
+        len(protocol_exclusion_reasons(picots, eligibility)),
+    )

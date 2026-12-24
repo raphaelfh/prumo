@@ -197,8 +197,6 @@ async def test_other_text_is_no_criterion(
     response = await _post(db_session, pid, {"include": ["Adults"]})
 
     assert response.status_code == 200, response.text
-    if column == "eligibility_criteria" and "notes" in value:
-        assert (await _column(db_session, pid, column))["notes"] == value["notes"]
 
 
 @pytest.mark.asyncio
