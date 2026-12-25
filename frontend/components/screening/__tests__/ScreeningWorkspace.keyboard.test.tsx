@@ -16,6 +16,7 @@ import {toast} from 'sonner';
 
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 import {
   ALPHA,
@@ -132,6 +133,7 @@ describe('ScreeningWorkspace — keyboard', () => {
     // The PubMed dialog now lives in ProjectView; the filter popover is the dialog this workspace owns.
     press('f');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    passKeyGuard();
 
     press('j');
     press('1');

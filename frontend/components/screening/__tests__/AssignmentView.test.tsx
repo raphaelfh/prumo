@@ -17,6 +17,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {AssignmentView} from '@/components/screening/AssignmentView';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
@@ -243,6 +244,7 @@ describe('AssignmentView', () => {
     );
     const {client} = renderView({canReview: true});
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
+    passKeyGuard();
 
     fireEvent.keyDown(window, {key: '1'});
     fireEvent.keyDown(window, {key: '2'});

@@ -18,6 +18,7 @@ import {useEffect, useRef, useState} from 'react';
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {useKeyGuard} from '@/hooks/screening/useKeyGuard';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningKeyAction} from '@/lib/screening/keymap';
@@ -57,6 +58,7 @@ export function DecisionButtons({
   const fullText = phase === 'full_text';
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const reasonsList = useRef<HTMLOListElement>(null);
+  const ignoresKey = useKeyGuard();
   const maybe = allowsMaybe && !fullText;
   const decisions = DECISIONS.filter(({decision}) => maybe || decision !== 'maybe');
 
@@ -79,7 +81,7 @@ export function DecisionButtons({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (disabled || event.repeat || event.defaultPrevented) return;
+      if (disabled || ignoresKey(event) || event.defaultPrevented) return;
       // Another overlay (the PubMed import, a menu, a confirm) owns the keys.
       if (isDialogOpen(reasonsOpen ? reasonsList.current : null)) return;
       const action = screeningKeyAction(event, reasonsOpen, phase);

@@ -3,12 +3,13 @@
  * reviewers labelled by letter (never by name), adopt one decision or decide
  * differently, an optional note, every decision id ruled on.
  */
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
 import {ConflictRulingForm} from '@/components/screening/ConflictRulingForm';
 import type {ScreeningArbitrationCreate, ScreeningAssignmentRead} from '@/services/screeningService';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 const READ: ScreeningAssignmentRead = {
   id: 'a1',
@@ -138,6 +139,49 @@ describe('ConflictRulingForm', () => {
         rationale: 'PDF found',
       }),
     );
+  });
+});
+
+describe('ConflictRulingForm and a quick second key press', () => {
+  const adopt = () => screen.getByRole('button', {name: "Use Reviewer B's decision"});
+
+  it.each(['{Enter}', ' '])('rules nothing on %j in the first moments of a record, and rules after them', async (key) => {
+    const user = userEvent.setup();
+    const onRule = renderForm();
+    adopt().focus();
+
+    await user.keyboard(key);
+    expect(onRule).not.toHaveBeenCalled();
+
+    passKeyGuard();
+    await user.keyboard(key);
+    await vi.waitFor(() => expect(onRule).toHaveBeenCalledTimes(1));
+  });
+
+  it('cancels the press of a held key', () => {
+    renderForm();
+    passKeyGuard();
+    expect(fireEvent.keyDown(adopt(), {key: 'Enter', repeat: true})).toBe(false);
+    expect(fireEvent.keyDown(adopt(), {key: 'Enter'})).toBe(true);
+  });
+
+  it('keeps a held key working in the note', () => {
+    renderForm();
+    const note = screen.getByLabelText('Note for the record (optional)');
+    expect(fireEvent.keyDown(note, {key: 'Enter', repeat: true})).toBe(true);
+  });
+
+  it('ignores the answer keys of the open override in the first moments of a record', async () => {
+    const user = userEvent.setup();
+    const onRule = renderForm();
+    await user.click(screen.getByRole('button', {name: 'Decide differently'}));
+
+    fireEvent.keyDown(window, {key: '1'});
+    passKeyGuard();
+    fireEvent.keyDown(window, {key: '2'});
+
+    await vi.waitFor(() => expect(onRule).toHaveBeenCalledTimes(1));
+    expect(onRule).toHaveBeenCalledWith({ruled_on_decision_ids: ['dA', 'dB'], decision: 'exclude'});
   });
 });
 

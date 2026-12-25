@@ -7,15 +7,17 @@
  * server refuses it when they changed since. Each answer's own note
  * (`rationale`) shows under its line. With no full-text step a Maybe cannot settle a record, so
  * it is neither adopted nor offered; with nothing to adopt the answers are open at once.
+ * `useKeyGuard` keeps a held or a quick second press from ruling.
  */
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useState} from 'react';
+import {useState, type KeyboardEvent} from 'react';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 
 import {Button} from '@/components/ui/button';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Textarea} from '@/components/ui/textarea';
+import {useKeyGuard} from '@/hooks/screening/useKeyGuard';
 import {t} from '@/lib/copy';
 import type {
   ScreeningArbitrationCreate,
@@ -49,6 +51,7 @@ export interface ConflictRulingFormProps {
 export function ConflictRulingForm({read, busy, onRule, phase, allowsMaybe}: ConflictRulingFormProps) {
   const form = useForm<NoteValues>({resolver: zodResolver(noteSchema), defaultValues: {rationale: ''}});
   const [deciding, setDeciding] = useState(false);
+  const ignoresKey = useKeyGuard();
   const mine = read.my_decision;
   const answers = [
     ...(mine ? [{...mine, label: t('screening', 'answerYou'), use: t('screening', 'useYourAnswer')}] : []),
@@ -70,8 +73,14 @@ export function ConflictRulingForm({read, busy, onRule, phase, allowsMaybe}: Con
       });
     })();
 
+  // A press on a button rules; typing in the note is left alone.
+  const holdBack = (event: KeyboardEvent) => {
+    const pressesButton = event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ');
+    if (pressesButton && ignoresKey(event)) event.preventDefault();
+  };
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" onKeyDown={holdBack}>
       <ul className="flex flex-col gap-2">
         {answers.map((d) => (
             // A grid, not a wrapping flex row: a long reason wraps inside its

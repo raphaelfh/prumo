@@ -31,6 +31,7 @@ import type {
   ScreeningRecordRow,
 } from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
@@ -262,6 +263,7 @@ describe('ScreeningRecordPanel', () => {
     );
     const {client, onDecided} = renderPanel();
     await screen.findByRole('button', {name: /Include/});
+    passKeyGuard();
 
     fireEvent.keyDown(window, {key: '1'});
     fireEvent.keyDown(window, {key: '1'});
