@@ -199,6 +199,43 @@ async function refocus() {
   });
 }
 
+describe('a row and the files of its search', () => {
+  const rowOf = (id: string) => within(document.querySelector<HTMLElement>(`[data-search-id="${id}"]`)!);
+
+  it('offers Add file and Log it again where they apply', async () => {
+    serve(() => [
+      row({id: 'logged'}),
+      row({id: 'here', query_origin: 'run_here'}),
+      row({id: 'withdrawn', withdrawn_at: '2026-12-10T12:00:00Z'}),
+      row({id: 'left', not_imported_reason: 'no format', imported: 0}),
+    ]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    const offers = (name: string) =>
+      ['logged', 'here', 'withdrawn', 'left'].filter((id) => rowOf(id).queryByRole('button', {name}) !== null);
+    expect(offers('Add file')).toEqual(['logged']);
+    expect(offers('Log it again')).toEqual(['logged', 'withdrawn', 'left']);
+  });
+
+  it('a viewer gets neither on any row', async () => {
+    serve(() => [row({id: 'logged'}), row({id: 's2', not_imported_reason: 'no format'})], false);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    expect(screen.queryByRole('button', {name: 'Add file'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Log it again'})).toBeNull();
+  });
+
+  it('Add file opens the dialog for that search', async () => {
+    serve(() => [row({id: 'logged'})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    await userEvent.click(screen.getByRole('button', {name: 'Add file'}));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'These records go to your search in Embase of Dec 1, 2026.',
+    );
+  });
+});
+
 describe('SearchSection on a phone', () => {
   const matchMedia = window.matchMedia;
   beforeEach(() => {

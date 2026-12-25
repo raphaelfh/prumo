@@ -12,6 +12,8 @@ export type SearchRow = components['schemas']['SearchRow'];
 export type PubmedCheckRead = components['schemas']['PubmedCheckRead'];
 export type PubmedSearchStarted = components['schemas']['PubmedSearchStarted'];
 export type QueryWarning = components['schemas']['QueryWarning'];
+export type SearchLog = components['schemas']['SearchLog'];
+type SearchRunRead = components['schemas']['SearchRunRead'];
 
 export function fetchSearches(projectId: string): Promise<ErrorResult<SearchListRead>> {
   return toResult(
@@ -48,5 +50,13 @@ export function retrySearchImport(projectId: string, searchId: string): Promise<
     () =>
       apiClient<PubmedSearchStarted>(`/api/v1/projects/${projectId}/searches/${searchId}/import`, {method: 'POST'}),
     'searchService.retrySearchImport',
+  );
+}
+
+/** A search made elsewhere that brings no records. */
+export function logSearch(projectId: string, body: SearchLog): Promise<ErrorResult<SearchRunRead>> {
+  return toResult(
+    () => apiClient<SearchRunRead>(`/api/v1/projects/${projectId}/searches`, {method: 'POST', body}),
+    'searchService.logSearch',
   );
 }

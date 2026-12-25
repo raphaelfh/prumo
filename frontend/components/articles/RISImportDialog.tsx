@@ -125,6 +125,12 @@ interface RISImportDialogProps {
     onOpenChange: (open: boolean) => void;
     projectId: string;
     onImportComplete?: () => void;
+    /** The search is given: no fields, a line names it. */
+    forSearch?: {search: ImportSearch; name: string; searchedOn: string};
+    /** As soon as an answer names the search, also when the file stopped after it. */
+    onSearch?: (search: NonNullable<RisImportProgress['search']>) => void;
+    /** The import stopped and no answer has named a search, so one may have been saved. */
+    onAnswerLost?: () => void;
 }
 
 export function RISImportDialog({
@@ -132,6 +138,9 @@ export function RISImportDialog({
                                     onOpenChange,
                                     projectId,
                                     onImportComplete,
+                                    forSearch,
+                                    onSearch,
+                                    onAnswerLost,
                                 }: RISImportDialogProps) {
     const [risFile, setRisFile] = useState<RisFile | null>(null);
     const records = risFile?.records ?? [];
@@ -175,7 +184,7 @@ export function RISImportDialog({
     // Once the import has started, a new answer of the check is about that import.
     const started = sent !== null && sent.sha256 === risFile?.sha256 ? sent : null;
     const hasSearch = started ? started.draft === null : Boolean(seen?.search);
-    const asksSearch = records.length > 0 && !finished && !hasSearch;
+    const asksSearch = !forSearch && records.length > 0 && !finished && !hasSearch;
     // A stopped import keeps its search, which may be saved: it can be corrected only
     // while the server has refused every attempt.
     const mayBeSaved =
@@ -183,6 +192,17 @@ export function RISImportDialog({
         (stopped.progress.syncRunId !== null || !wasRefused(stopped.error) || started?.mayBeSaved === true);
     const searchLocked = importing || mayBeSaved;
     const searchProblem = asksSearch ? searchDraftProblem(draft) : null;
+    // A new given search whose first answer was lost may be saved: another file would make a second one.
+    const otherFileOfLost =
+        forSearch !== undefined && !forSearch.search.id && risFile !== null &&
+        answer?.error != null && !answer.progress.search && !wasRefused(answer.error) &&
+        answer.progress.sha256 !== risFile.sha256;
+    /** Whether the file is in another search than the given one, so the given one did not take it. */
+    const isElsewhere = (progressNow: RisImportProgress) => {
+        if (!forSearch || !progressNow.search) return false;
+        const {id} = forSearch.search;
+        return id ? progressNow.search.id !== id : progressNow.searchExisted;
+    };
 
     const reset = () => {
         readToken.current += 1;
@@ -245,11 +265,15 @@ export function RISImportDialog({
 
     const runImport = (from: RisImportProgress | null) => {
         if (!risFile) return;
-        const search = hasSearch ? null : toImportSearch(draft);
-        setSent({sha256: risFile.sha256, draft: hasSearch ? null : draft, mayBeSaved});
+        const typed = forSearch || hasSearch ? null : draft;
+        const search = forSearch ? forSearch.search : typed && toImportSearch(typed);
+        setSent({sha256: risFile.sha256, draft: typed, mayBeSaved});
         importFile.mutate({file: risFile, from, search}, {
             onSuccess: (o) => {
                 if (o.progress.created > 0) onImportComplete?.();
+                const named = o.progress.search;
+                if (named && !isElsewhere(o.progress)) onSearch?.(named);
+                if (!named && o.error && !wasRefused(o.error)) onAnswerLost?.();
             },
         });
     };
@@ -274,9 +298,11 @@ export function RISImportDialog({
     const joined = summary?.search;
     const sentSearch = started?.draft ? toImportSearch(started.draft) : null;
     // Said of a search that was there already, when it did not take all that was sent.
+    const sentText = forSearch ? forSearch.search.query_text : sentSearch?.query_text;
     const toldJoined =
-        summary?.searchExisted && joined && started?.draft &&
-        (!isSameSearch(sentSearch, joined) || sentSearch?.query_text);
+        summary && joined && (forSearch
+            ? isElsewhere(summary)
+            : summary.searchExisted && started?.draft && (!isSameSearch(sentSearch, joined) || sentText));
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
             line: f.line,
@@ -373,7 +399,25 @@ export function RISImportDialog({
                         </p>
                     )}
 
-                    {!started && <FileSeenNotice seen={seen}/>}
+                    {forSearch && (
+                        <p className="wrap-anywhere text-[13px] text-foreground">
+                            {fill(t('search', 'forSearch'), {
+                                source: forSearch.name,
+                                date: formatCalendarDate(forSearch.searchedOn),
+                            })}
+                        </p>
+                    )}
+
+                    {/* Of a given search, the file is news only when another one has it. */}
+                    {!started && (!forSearch || (seen?.search && seen.search.id !== forSearch.search.id)) && (
+                        <FileSeenNotice seen={seen}/>
+                    )}
+
+                    {otherFileOfLost && (
+                        <p className="text-sm text-destructive" role="alert">
+                            {t('search', 'errLost')}
+                        </p>
+                    )}
 
                     {alert && (
                         <p className="text-sm text-destructive" role="alert">
@@ -404,7 +448,7 @@ export function RISImportDialog({
                                         source: searchSourceLabel(joined.source, joined.source_label),
                                         date: formatCalendarDate(joined.searched_on),
                                     })}
-                                    {sentSearch?.query_text && ` ${t('search', 'fileJoinedTextNotSaved')}`}
+                                    {sentText && ` ${t('search', 'fileJoinedTextNotSaved')}`}
                                 </p>
                             )}
                             {refused.length > 0 && (
@@ -463,7 +507,7 @@ export function RISImportDialog({
                             <Button
                                 size="sm"
                                 onClick={() => runImport(stopped?.progress ?? null)}
-                                disabled={records.length === 0 || importing || (asksSearch && !isSearchDraftReady(draft))}
+                                disabled={records.length === 0 || importing || otherFileOfLost || (asksSearch && !isSearchDraftReady(draft))}
                                 aria-describedby={searchProblem ? 'ris-search-problem' : undefined}
                             >
                                 {importing ? (

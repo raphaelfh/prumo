@@ -69,18 +69,26 @@ export interface RowActions {
   projectId: string;
   /** Absent for who may not run a search. */
   onRunAgain?: (query: string) => void;
+  /** Absent for who may not log a search. */
+  onAddFile?: (row: SearchRow) => void;
+  onLogAgain?: (row: SearchRow) => void;
   /** The row's own answer to a retry replaces what the section said before. */
   onRetry: () => void;
 }
 
-/** *Try again* on a failed import, *Run again* on a PubMed query that was kept. */
-function Writes({row, projectId, onRunAgain, onRetry}: RowActions & {row: SearchRow}) {
+/**
+ * *Try again* on a failed import, *Run again* on a PubMed query that was kept;
+ * on a search made elsewhere, *Add file* while it takes records and *Log it again*.
+ */
+function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: RowActions & {row: SearchRow}) {
   const retry = useRetrySearchImport(projectId);
   const canRetry = row.import_run?.can_retry ?? false;
   const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
   // Once the list shows the import under way, the retry's "did not start" is over for good.
   const underWay = importUnderWay(row);
   const notStarted = retry.data?.import_status === 'failed';
+  const logged = row.query_origin !== 'run_here';
+  const takesFiles = logged && row.withdrawn_at === null && row.not_imported_reason === null;
   const {reset} = retry;
   useEffect(() => {
     if (notStarted && underWay) reset();
@@ -103,6 +111,16 @@ function Writes({row, projectId, onRunAgain, onRetry}: RowActions & {row: Search
       {query && (
         <Button variant="ghost" size="xs" onClick={() => onRunAgain?.(query)}>
           {t('search', 'runAgain')}
+        </Button>
+      )}
+      {takesFiles && onAddFile && (
+        <Button variant="ghost" size="xs" onClick={() => onAddFile(row)}>
+          {t('search', 'addFile')}
+        </Button>
+      )}
+      {logged && onLogAgain && (
+        <Button variant="ghost" size="xs" onClick={() => onLogAgain(row)}>
+          {t('search', 'logAgain')}
         </Button>
       )}
       {notStarted && !underWay && (

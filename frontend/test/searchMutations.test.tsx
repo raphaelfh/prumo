@@ -10,16 +10,20 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {useRetrySearchImport, useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
+import {useLogSearch} from '@/hooks/search/useSearches';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {server} from '@/test/mocks/server';
 
 const started = {search_id: 's1', sync_run_id: null, count: 0, import_status: null};
 
-const MUTATIONS: [string, () => {mutateAsync: (input: string) => Promise<unknown>}, string, string][] = [
+type Write = () => {mutateAsync: (input: never) => Promise<unknown>};
+
+const MUTATIONS: [string, Write, string, unknown][] = [
   ['run', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', 'asthma'],
   ['retry', () => useRetrySearchImport('p1'), '*/api/v1/projects/p1/searches/s1/import', 's1'],
   // The same write as `run`, from the text a row kept.
   ['run again', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', 'asthma AND hea*'],
+  ['log', () => useLogSearch('p1'), '*/api/v1/projects/p1/searches', {source: 'embase', searched_on: '2026-12-01', reported_count: 0}],
 ];
 
 const KEYS = [screeningKeys.searches, screeningKeys.methods, screeningKeys.prisma, screeningKeys.overview];
@@ -36,7 +40,7 @@ describe.each(MUTATIONS)('%s', (_name, useIt, url, input) => {
       wrapper: ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
 
-    await act(() => result.current.mutateAsync(input).catch(() => undefined));
+    await act(() => result.current.mutateAsync(input as never).catch(() => undefined));
 
     for (const key of KEYS) expect(client.getQueryState(key('p1'))?.isInvalidated).toBe(true);
     client.clear();

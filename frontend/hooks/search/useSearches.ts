@@ -2,10 +2,10 @@
  * The project's searches. The key sits under `screeningKeys.project`, so every
  * import, correction and withdrawal that refreshes screening refreshes the list.
  */
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {screeningKeys} from '@/lib/query-keys/screening';
-import {fetchSearches, type SearchListRead} from '@/services/searchService';
+import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
+import {fetchSearches, logSearch, type SearchListRead, type SearchLog} from '@/services/searchService';
 
 const SEARCHES_POLL_MS = 3000;
 
@@ -23,5 +23,18 @@ export function useSearches(projectId: string) {
       data?.searches.some(({import_run: run}) => run?.status === 'pending' || run?.status === 'running')
         ? SEARCHES_POLL_MS
         : false,
+  });
+}
+
+/** Logs a search made elsewhere. Pending until the list is read again, so a second press cannot log it twice. */
+export function useLogSearch(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: SearchLog) => {
+      const result = await logSearch(projectId, body);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+    onSettled: () => invalidateScreening(queryClient, projectId),
   });
 }

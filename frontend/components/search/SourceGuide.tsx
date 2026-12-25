@@ -1,0 +1,49 @@
+/** How to export from the chosen source, its limit, and the page that says so. */
+import {useId} from 'react';
+
+import {Button} from '@/components/ui/button';
+import {SECTION_HEADING} from '@/components/ui/typography';
+import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
+import {SOURCE_GUIDE} from '@/lib/search/sourceGuide';
+import {searchSourceLabel, type SearchSource} from '@/lib/search/sources';
+
+export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: () => void}) {
+  const id = useId();
+  const {steps, limit, page} = SOURCE_GUIDE[source];
+  return (
+    <section aria-labelledby={id} className="max-w-[36em] space-y-2">
+      <h3 id={id} className={SECTION_HEADING}>
+        {fill(t('search', 'guideTitle'), {source: searchSourceLabel(source)})}
+      </h3>
+      {source === 'pubmed' && (
+        <>
+          <p>{t('search', 'pubmedRunsHere')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={onPaste}>
+            {t('search', 'pasteOpen')}
+          </Button>
+        </>
+      )}
+      {steps.length > 0 && (
+        <ol className="list-decimal space-y-1 pl-5">
+          {steps.map((step) => (
+            <li key={step}>{t('searchGuide', step)}</li>
+          ))}
+        </ol>
+      )}
+      <p className="text-muted-foreground">{limit ? t('searchGuide', limit) : t('search', 'limitUnknown')}</p>
+      {page && (
+        <p className="text-muted-foreground">
+          <a
+            className="underline underline-offset-2 hover:text-foreground"
+            href={page.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {fill(t('search', 'guidePage'), {page: t('searchGuide', page.label)})}
+          </a>
+        </p>
+      )}
+    </section>
+  );
+}
