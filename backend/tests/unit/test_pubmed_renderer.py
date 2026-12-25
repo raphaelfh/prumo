@@ -51,64 +51,6 @@ def _blocks(concepts: list[Concept], **limits: Any) -> BlocksStrategy:
     )
 
 
-@pytest.mark.parametrize(
-    ("term", "printed"),
-    [
-        (_mesh(), '"Heart Failure"[mh]'),
-        (_mesh(narrower=False), '"Heart Failure"[mh:noexp]'),
-        (_word("heart failure"), '"heart failure"[tiab]'),
-        (_word("sepsis"), '"sepsis"[tiab]'),
-        (_word("cardi*"), "cardi*[tiab]"),
-        (_word("covid-19*"), "covid-19*[tiab]"),
-        (_word("heart fail*"), '"heart fail*"[tiab]'),
-        (_word("a/b*"), '"a/b*"[tiab]'),
-        (_word("OR"), '"OR"[tiab]'),
-        (NearbyTerm(kind="nearby", text="heart failure"), '"heart failure"[tiab:~0]'),
-    ],
-)
-def test_render_term(term: Term, printed: str) -> None:
-    assert render_term(term) == printed
-
-
-def test_a_concept_of_one_term() -> None:
-    assert render_concept(_SEPSIS[0]) == '("sepsis"[tiab])'
-
-
-def test_two_concepts() -> None:
-    assert (
-        render_concepts(_blocks(_BOTH))
-        == '("Heart Failure"[mh] OR "heart failure"[tiab]) AND ("sepsis"[tiab])'
-    )
-
-
-def test_a_concept_without_terms_is_left_out() -> None:
-    document = _blocks([_concept("e"), *_SEPSIS])
-
-    assert render_query(document) == '("sepsis"[tiab])'
-
-
-def test_a_term_repeated_in_a_concept_is_printed_once() -> None:
-    concept = _concept("s", _word("sepsis"), _word("shock"), _word("sepsis"))
-
-    assert render_concept(concept) == '("sepsis"[tiab] OR "shock"[tiab])'
-
-
-def test_no_term_gives_no_query_whatever_the_limits() -> None:
-    assert render_query(_blocks([_concept("e")], humans={})) == ""
-
-
-def test_the_text_mode_is_left_unchanged() -> None:
-    document = TextStrategy(
-        version=1,
-        mode="text",
-        query_text='  sepsis[tiab]\nOR "shock"  ',
-        known_articles=[],
-        reused=[],
-    )
-
-    assert render_query(document) == '  sepsis[tiab]\nOR "shock"  '
-
-
 _ALL_LIMITS: dict[str, dict[str, Any]] = {
     "dates": {"from_date": "2010-01-01", "to_date": "2020-12-31"},
     "languages": {"languages": ["english", "portuguese"]},
@@ -116,46 +58,89 @@ _ALL_LIMITS: dict[str, dict[str, Any]] = {
     "humans": {},
 }
 
-_GOLDENS: dict[str, tuple[BlocksStrategy, str]] = {
+# Every golden literal, as (what is rendered, the literal).
+_GOLDENS: dict[str, tuple[str, str]] = {
+    "mesh": (render_term(_mesh()), '"Heart Failure"[mh]'),
+    "mesh not narrower": (render_term(_mesh(narrower=False)), '"Heart Failure"[mh:noexp]'),
+    "phrase": (render_term(_word("heart failure")), '"heart failure"[tiab]'),
+    "word": (render_term(_word("sepsis")), '"sepsis"[tiab]'),
+    "wildcard": (render_term(_word("cardi*")), "cardi*[tiab]"),
+    "wildcard with a hyphen": (render_term(_word("covid-19*")), "covid-19*[tiab]"),
+    "wildcard phrase": (render_term(_word("heart fail*")), '"heart fail*"[tiab]'),
+    "wildcard with a slash": (render_term(_word("a/b*")), '"a/b*"[tiab]'),
+    "operator": (render_term(_word("OR")), '"OR"[tiab]'),
+    "nearby": (
+        render_term(NearbyTerm(kind="nearby", text="heart failure")),
+        '"heart failure"[tiab:~0]',
+    ),
+    "a concept of one term": (render_concept(_SEPSIS[0]), '("sepsis"[tiab])'),
+    "two concepts": (
+        render_concepts(_blocks(_BOTH)),
+        '("Heart Failure"[mh] OR "heart failure"[tiab]) AND ("sepsis"[tiab])',
+    ),
+    "a concept without terms is left out": (
+        render_query(_blocks([_concept("e"), *_SEPSIS])),
+        '("sepsis"[tiab])',
+    ),
+    "a repeated term is printed once": (
+        render_concept(_concept("s", _word("sepsis"), _word("shock"), _word("sepsis"))),
+        '("sepsis"[tiab] OR "shock"[tiab])',
+    ),
+    "the text mode is left unchanged": (
+        render_query(
+            TextStrategy(
+                version=1,
+                mode="text",
+                query_text='  sepsis[tiab]\nOR "shock"  ',
+                known_articles=[],
+                reused=[],
+            )
+        ),
+        '  sepsis[tiab]\nOR "shock"  ',
+    ),
     "dates from": (
-        _blocks(_SEPSIS, dates={"from_date": "2010-01-01"}),
+        render_query(_blocks(_SEPSIS, dates={"from_date": "2010-01-01"})),
         '(("sepsis"[tiab])) AND 2010/01/01:3000[dp]',
     ),
     "dates to": (
-        _blocks(_SEPSIS, dates={"to_date": "2020-12-31"}),
+        render_query(_blocks(_SEPSIS, dates={"to_date": "2020-12-31"})),
         '(("sepsis"[tiab])) AND 1800:2020/12/31[dp]',
     ),
     "languages": (
-        _blocks(_SEPSIS, languages={"languages": ["english", "portuguese"]}),
+        render_query(_blocks(_SEPSIS, languages={"languages": ["english", "portuguese"]})),
         '(("sepsis"[tiab])) AND (english[la] OR portuguese[la])',
     ),
     "types": (
-        _blocks(_SEPSIS, types={"types": ["Randomized Controlled Trial", "Review"]}),
+        render_query(_blocks(_SEPSIS, types={"types": ["Randomized Controlled Trial", "Review"]})),
         '(("sepsis"[tiab])) AND ("Randomized Controlled Trial"[pt] OR "Review"[pt])',
     ),
     "humans alone": (
-        _blocks(_SEPSIS, humans={}),
+        render_query(_blocks(_SEPSIS, humans={})),
         '(("sepsis"[tiab])) NOT ("Animals"[mh] NOT "Humans"[mh])',
     ),
     "everything": (
-        _blocks(_BOTH, **_ALL_LIMITS),
+        render_query(_blocks(_BOTH, **_ALL_LIMITS)),
         '((("Heart Failure"[mh] OR "heart failure"[tiab]) AND ("sepsis"[tiab])) AND 2010/01/01:2020/12/31[dp] AND (english[la] OR portuguese[la]) AND ("Randomized Controlled Trial"[pt] OR "Review"[pt])) NOT ("Animals"[mh] NOT "Humans"[mh])',
     ),
 }
 
 
-@pytest.mark.parametrize(("document", "printed"), _GOLDENS.values(), ids=_GOLDENS.keys())
-def test_a_query_with_limits(document: BlocksStrategy, printed: str) -> None:
-    assert render_query(document) == printed
+@pytest.mark.parametrize(("rendered", "printed"), _GOLDENS.values(), ids=_GOLDENS.keys())
+def test_golden(rendered: str, printed: str) -> None:
+    assert rendered == printed
 
 
 @pytest.mark.parametrize(
-    "document", [golden for golden, _ in _GOLDENS.values()], ids=_GOLDENS.keys()
+    "printed", [golden for _, golden in _GOLDENS.values()], ids=_GOLDENS.keys()
 )
-def test_a_rendered_document_has_balanced_brackets(document: BlocksStrategy) -> None:
-    codes = [warning.code for warning in query_warnings(render_query(document))]
+def test_a_golden_has_balanced_brackets(printed: str) -> None:
+    codes = [warning.code for warning in query_warnings(printed)]
 
     assert not [code for code in codes if code.startswith("UNBALANCED_")]
+
+
+def test_no_term_gives_no_query_whatever_the_limits() -> None:
+    assert render_query(_blocks([_concept("e")], humans={})) == ""
 
 
 @pytest.mark.parametrize(
