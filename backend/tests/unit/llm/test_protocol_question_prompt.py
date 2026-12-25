@@ -37,7 +37,9 @@ _RULES = (
     "When in doubt between answerable and not, it is answerable.",
     "Otherwise reply with answerable false and two or three candidate questions.",
     "The questions must differ in what one would find out, not in wording.",
-    "Write every candidate in the language of the researcher's text.",
+    "Write question, choose_if and assumes in the language of the researcher's text.",
+    "Write condition and keywords in English, because they are used to search international "
+    "databases.",
     "Use plain words in choose_if and assumes, with no jargon.",
     "review_type is exactly one of the seven names",
     "If the text has no topic a review could be about, reply with answerable false and no "

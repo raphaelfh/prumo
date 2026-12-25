@@ -1,6 +1,6 @@
 {
   "name": "vague_in_portuguese",
-  "note": "Vague, in Portuguese: the candidates answer in Portuguese. Fixture text is user data.",
+  "note": "Vague, in Portuguese: the questions answer in Portuguese, the search words in English. Fixture text is user data.",
   "text": "o que se sabe sobre burnout em residentes",
   "reply": {
     "answerable": false,
@@ -13,8 +13,8 @@
         "condition": "Burnout",
         "keywords": [
           "burnout",
-          "residentes",
-          "prevalência"
+          "medical residents",
+          "prevalence"
         ]
       },
       {
@@ -25,8 +25,8 @@
         "condition": "Burnout",
         "keywords": [
           "burnout",
-          "residência médica",
-          "intervenção"
+          "medical residency",
+          "intervention"
         ]
       },
       {
@@ -37,7 +37,7 @@
         "condition": "Burnout",
         "keywords": [
           "burnout",
-          "experiências"
+          "experiences"
         ]
       }
     ]
