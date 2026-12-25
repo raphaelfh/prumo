@@ -95,6 +95,9 @@ def downgrade() -> None:
     ``asked`` draft. Roll back in this order: stop the worker, downgrade with the new image,
     then roll web and worker back (see the module docstring)."""
     op.execute("SET LOCAL lock_timeout = '10s'")
+    # Drafts before uses, as the app and the upgrade lock them: the other way round, a state
+    # read that holds the drafts and wants the uses would deadlock with this.
+    op.execute("LOCK TABLE public.protocol_drafts IN ACCESS EXCLUSIVE MODE")
     # A draft that is over keeps its deadline only to date the 7 days of its text.
     op.execute(
         "UPDATE public.protocol_drafts SET outcome = 'failed', error_code = 'STOPPED', "

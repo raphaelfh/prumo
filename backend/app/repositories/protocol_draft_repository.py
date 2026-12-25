@@ -75,6 +75,8 @@ class ProtocolDraftRepository:
                         ProtocolDraft.prompt,
                         ProtocolDraft.result,
                         ProtocolDraft.generation_snapshot,
+                        ProtocolDraft.question,
+                        ProtocolDraft.choice,
                     )
                 )
             )

@@ -16,6 +16,7 @@ like CI builds its test database: ``supabase_stub.sql`` onto a fresh
 database, then ``alembic upgrade head``.
 """
 
+import asyncio
 import os
 import re
 import subprocess
@@ -3712,3 +3713,38 @@ async def test_protocol_draft_ask_roundtrip(
         for statement in _ASK_CLEANUP:
             await session.execute(text(statement))
         await session.commit()
+
+
+_ASK_WAITING = text(
+    "SELECT count(*) FROM pg_locks WHERE NOT granted "
+    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+)
+
+
+@pytest.mark.asyncio
+async def test_protocol_draft_ask_downgrade_locks_drafts_first(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """A state read holds ``protocol_drafts`` and then reads the uses. The downgrade must
+    wait for it before it holds the uses, or the two deadlock."""
+    reader = migration_session
+    watcher = await asyncpg.connect(dsn=migration_db_url)
+    downgrade: asyncio.Task[str] | None = None
+    try:
+        await reader.execute(text("SELECT count(*) FROM public.protocol_drafts"))
+        downgrade = asyncio.create_task(
+            asyncio.to_thread(_run_alembic, "downgrade", _ASK_PARENT, database_url=migration_db_url)
+        )
+        async with asyncio.timeout(30):
+            while not await watcher.fetchval(_ASK_WAITING.text):
+                assert not downgrade.done(), "the downgrade never waited for the reader"
+                await asyncio.sleep(0.05)
+        await reader.execute(text("SELECT count(*) FROM public.protocol_draft_uses"))
+        await reader.commit()
+        await downgrade
+    finally:
+        await reader.rollback()
+        await watcher.close()
+        if downgrade is not None:
+            await asyncio.gather(downgrade, return_exceptions=True)
+        _run_alembic("upgrade", "head", database_url=migration_db_url)

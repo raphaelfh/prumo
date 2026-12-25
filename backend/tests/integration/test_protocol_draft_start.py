@@ -633,7 +633,15 @@ async def test_a_poll_loads_the_text_only_when_it_returns_it(db_session: AsyncSe
     finally:
         event.remove(connection, "before_cursor_execute", record)
 
-    for unread in ("prompt", "generation_snapshot", "engine", "result,", "result AS"):
+    for unread in (
+        "prompt",
+        "generation_snapshot",
+        "engine",
+        "result,",
+        "result AS",
+        "question",
+        "choice",
+    ):
         assert f"protocol_drafts.{unread}" not in running + theirs + mine, unread
     assert "protocol_drafts.input_text" not in running + theirs
     assert "protocol_drafts.input_text" in mine
