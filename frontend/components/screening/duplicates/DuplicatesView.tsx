@@ -28,7 +28,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {checkDue} from '@/lib/duplicates/check';
 import {confirmNeeded, duplicatesErrorMessage} from '@/lib/duplicates/errors';
-import {answerFor, answerNews, isPair, isTicked, sameLabel, type Ticks} from '@/lib/duplicates/groups';
+import {answerFor, answerNews, isPair, isTicked, sameLabel, sameParts, type Ticks} from '@/lib/duplicates/groups';
 import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/duplicateGroupsService';
 
 import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
@@ -283,6 +283,7 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
             group && {
               differentLabel: t('duplicates', isPair(group) ? 'different' : 'noneIsTheSame'),
               sameLabel: sameLabel(group, ticks),
+              sameParts: sameParts(group, ticks),
               canSame,
               onDifferent: () => give('different'),
               onSame: () => give('same'),

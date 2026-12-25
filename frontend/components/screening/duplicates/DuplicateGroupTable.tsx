@@ -176,7 +176,8 @@ function Copy({
         'min-w-0 bg-card',
         narrow
           ? 'rounded-md border border-border/40'
-          : 'grid grid-rows-subgrid border-l border-border/40 first:sticky first:left-0 first:z-10 first:border-l-0',
+          : // The fixed column carries the line on its own right edge: it stays while the rest scrolls.
+            'grid grid-rows-subgrid border-border/40 not-first:not-last:border-r first:sticky first:left-0 first:z-10 first:border-r',
       )}
       style={narrow ? undefined : {gridRow: `span ${rows.length + 1}`}}
     >

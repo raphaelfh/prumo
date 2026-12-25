@@ -69,10 +69,16 @@ export function answerFor(group: DuplicateGroupRead, ticks: Ticks, answer: 'same
   };
 }
 
-/** The words of the `S` button: how many records go, and how many are asked next. */
+/** The words of the `S` button, whole: how many records go, and how many are asked next. */
 export function sameLabel(group: DuplicateGroupRead, ticks: Ticks): string {
+  const {label, more} = sameParts(group, ticks);
+  return more ? `${label}. ${more}` : label;
+}
+
+/** The same words in two parts, for a button too narrow for both. */
+export function sameParts(group: DuplicateGroupRead, ticks: Ticks): {label: string; more: string | null} {
   const {same, different} = answerFor(group, ticks, 'same');
-  if (isPair(group) || same.length === 0) return t('duplicates', 'sameRecord');
+  if (isPair(group) || same.length === 0) return {label: t('duplicates', 'sameRecord'), more: null};
   const label = t('duplicates', 'sameRecordRemove').replace('{{n}}', String(same.length));
   const sent = new Set([...same, ...different]);
   // The kept one and a copy told apart from it are not asked again once the copy that joined them goes.
@@ -81,7 +87,7 @@ export function sameLabel(group: DuplicateGroupRead, ticks: Ticks): string {
     .filter((copy) => !sent.has(copy.article_id))
     .filter((copy) => !(copy.told_apart && copy.joined_through && same.includes(copy.joined_through.article_id)));
   const next = asked.length + group.more;
-  return next === 0 ? label : t('duplicates', 'sameRecordMore').replace('{{label}}', label).replace('{{n}}', String(next));
+  return {label, more: next === 0 ? null : t('duplicates', 'moreToCompare').replace('{{n}}', String(next))};
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});

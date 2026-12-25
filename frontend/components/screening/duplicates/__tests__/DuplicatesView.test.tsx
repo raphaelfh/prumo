@@ -158,7 +158,8 @@ describe('DuplicatesView: a pair', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
     const [different, same] = [button('Different'), button('Same record')];
     expect(different.compareDocumentPosition(same)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(different.className).toBe(same.className);
+    expect(different.className).toContain('border-input bg-background');
+    expect(same.className).toContain('border-input bg-background');
   });
 
   it('S removes the copy, says so once and shows the next group', async () => {
@@ -280,6 +281,15 @@ describe('DuplicatesView: the copies', () => {
     expect(terms('Copy 2, PubMed')).toEqual(['DOI']);
     expect(terms('Copy 3, PubMed')).toEqual(['PMID']);
     expect(screen.queryByRole('region', {name: 'Copies to compare'})).toBeNull();
+  });
+});
+
+describe('DuplicatesView: under 800, the Same button', () => {
+  it('keeps its whole name, and shows beside it what does not fit', async () => {
+    cover();
+    await start([THREE]);
+    expect(button('Same record: remove 1. 1 more to compare')).toHaveTextContent(/^Same record: remove 1S?$/);
+    expect(screen.getByText('1 more to compare')).toBeInTheDocument();
   });
 });
 

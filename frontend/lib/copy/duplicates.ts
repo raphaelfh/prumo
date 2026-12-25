@@ -48,7 +48,7 @@ export const duplicates = {
   undone: 'Undone.',
   sameRecord: 'Same record',
   sameRecordRemove: 'Same record: remove {{n}}',
-  sameRecordMore: '{{label}}. {{n}} more to compare',
+  moreToCompare: '{{n}} more to compare',
   whyYouSaidDifferent: 'You said different on {{date}}',
   whySaidDifferent: '{{name}} said different on {{date}}',
   whyMarkedDifferent: 'Marked different on {{date}}',
