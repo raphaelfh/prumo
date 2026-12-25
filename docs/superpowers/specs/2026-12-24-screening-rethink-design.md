@@ -273,7 +273,8 @@ owner's role included, all ended at "after".
    Maybe from everybody: kept (with a full-text step), else included if nobody said Maybe,
    else Second look. Exclude against Include or Maybe: Second look. At full text, two exclusions
    with different reasons: Second look; not retrieved from everybody: not retrieved; not
-   retrieved against any other answer: Second look. A final answer wins.
+   retrieved against any other answer: Second look. A final answer wins,
+   except a final Maybe with no full-text step: that is Second look too.
 5. **Decided stays decided.** A record is decided when its answers satisfy any choice in force
    since its newest answer. Nothing is stamped or stored, and switching one, two, one and back
    changes no decided record.

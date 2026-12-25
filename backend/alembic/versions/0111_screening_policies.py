@@ -43,7 +43,8 @@ answer would count again. Otherwise it writes the current choices back to the co
 (a key of 3 stays 3 under two people) and drops the column and the table. Lost: the dates
 of the choices, and with them some outcomes (a record one person decided before a change to
 two people reads as pending under the old count). Going up, a count of 3 becomes two
-people, so a record with two of three answers stops being pending.
+people, so a record with two of three answers stops being pending. With no full-text step, a record
+decided as maybe, by answer or by ruling, now waits for a second look.
 
 Revision ID: 0111_screening_policies
 Revises: 0110_protocol_draft_ask
