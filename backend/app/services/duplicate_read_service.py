@@ -27,7 +27,7 @@ from app.schemas.duplicates import (
     DuplicateStatusRead,
 )
 from app.services.duplicate_check_service import CLOSING, DuplicateCheckService
-from app.services.duplicate_groups import Group, groups, held, stored_finding
+from app.services.duplicate_groups import Group, groups, held_for, stored_finding
 from app.services.duplicate_rules import FoundPair, WaitingPair, live_record, waiting_pairs
 from app.services.profile_names import profile_names
 
@@ -41,14 +41,14 @@ async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
     return groups(*await _waiting(db, project_id))
 
 
-async def held_copies(db: AsyncSession, project_id: UUID) -> set[UUID]:
-    """The articles that wait outside the queue as possible duplicates. THE hold-out rule.
+async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
+    """The possible duplicates that may wait outside the queue -> the record each waits for.
 
-    It says nothing of any answer, so whoever screens may be told. It blocks nothing: a held
+    THE hold-out rule, with ``held_in_phase``, which every reader asks per phase. It says nothing of any answer, so whoever screens may be told. It blocks nothing: a held
     record can still be opened and answered.
     """
     by_id, waiting, _ = await _waiting(db, project_id)
-    return held(by_id, waiting)
+    return held_for(by_id, waiting)
 
 
 async def _waiting(

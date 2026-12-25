@@ -647,6 +647,54 @@ async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
     assert await _held(db, MANAGER, project_id, "?phase=full_text") == {copy}
 
 
+async def test_a_copy_is_asked_while_the_kept_record_is_not_enrolled(
+    db_session: AsyncSession,
+) -> None:
+    """Else nobody would be asked about either record."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people")
+    kept, copy = await _articles(db, project_id, 2)
+    await enroll_articles(db, project_id, [copy], by=MANAGER)
+    await _wait(db, project_id, (copy, kept))
+
+    async def to_screen() -> int:
+        card = (await _overview(db, MANAGER, project_id)).screening.title_abstract
+        assert card is not None and card.personal is not None
+        return card.personal.to_screen
+
+    for query in ("", "?phase=title_abstract"):
+        assert await _held(db, MANAGER, project_id, query) == set()
+    assert await to_screen() == 1
+
+    await enroll_articles(db, project_id, [kept], by=MANAGER)
+    assert await _held(db, MANAGER, project_id) == {copy}
+    assert await to_screen() == 1
+
+
+@pytest.mark.parametrize("kept_ruling", ["exclude", "include"])
+async def test_a_full_text_copy_is_asked_while_the_kept_record_is_not_in_full_text(
+    db_session: AsyncSession, kept_ruling: str
+) -> None:
+    """Excluded at title/abstract (with a full-text assignment left behind), or never sent."""
+    db = db_session
+    project_id = await _ft_project(db, ta=1, ft=1)
+    kept, copy = await _articles(db, project_id, 2)
+    (ta,) = await enroll_articles(db, project_id, [kept], by=MANAGER)
+    reason = "Not ML" if kept_ruling == "exclude" else None
+    await add_ruling(db, ta, MANAGER, kept_ruling, reason=reason)
+    if kept_ruling == "exclude":
+        await enroll_articles(db, project_id, [kept], by=MANAGER, phase=FULL_TEXT)
+    await _ft_enroll(db, project_id, [copy])
+    await _wait(db, project_id, (copy, kept))
+
+    for query in ("", "?phase=full_text"):
+        assert await _held(db, MANAGER, project_id, query) == set()
+    card = (await _overview(db, MANAGER, project_id)).full_text.progress
+    assert card is not None and card.personal is not None
+    assert card.personal.to_screen == 1
+
+
 async def test_a_held_copy_can_be_answered_and_is_then_not_held(db_session: AsyncSession) -> None:
     db = db_session
     project_id, kept, copy = await _copies(db, 2)

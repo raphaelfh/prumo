@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
@@ -74,18 +74,27 @@ def groups(
     return [_group(by_id, members, edges, distinct) for members in sorted(_parts(edges), key=order)]
 
 
-def held(by_id: Mapping[UUID, CandidateSource], waiting: Sequence[WaitingPair]) -> set[UUID]:
-    """The copies that wait outside the queue: those that match the kept one of their group directly.
+def held_for(
+    by_id: Mapping[UUID, CandidateSource], waiting: Sequence[WaitingPair]
+) -> dict[UUID, UUID]:
+    """Each copy that matches the kept one of its group directly -> that kept one.
 
     The kept one is chosen here without looking at answers. Else a colleague's answer would move
     a record into or out of somebody's queue, and tell them of it.
     """
     edges = _joined(waiting)
-    copies: set[UUID] = set()
+    copies: dict[UUID, UUID] = {}
     for members in _parts(edges):
         kept = min(members, key=lambda member: keep_rank_without_answers(by_id[member]))
-        copies |= {member for member, edge in edges[kept].items() if edge.through is None}
+        copies |= {member: kept for member, edge in edges[kept].items() if edge.through is None}
     return copies
+
+
+def held_in_phase(held: Mapping[UUID, UUID], in_phase: Collection[UUID]) -> set[UUID]:
+    """The copies of :func:`held_for` that wait outside the queue of a phase whose live records
+    are ``in_phase``: only while the kept one is there too, else nobody is asked about either.
+    """
+    return {copy for copy, kept in held.items() if kept in in_phase}
 
 
 def _joined(waiting: Sequence[WaitingPair]) -> _Edges:

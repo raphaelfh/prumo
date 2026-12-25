@@ -56,6 +56,7 @@ from app.schemas.screening import (
     ScreeningUndoable,
     ScreeningUndoResult,
 )
+from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
@@ -338,7 +339,7 @@ class ScreeningReviewService:
             raise _not_configured()
         roles = await screening_roles(self.db, project_id, viewer_id)
         # Only who reviews has a queue.
-        held = await held_copies(self.db, project_id) if roles.can_review else set()
+        held = await held_copies(self.db, project_id) if roles.can_review else {}
         rows = await self._phase_rows(
             project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held
         )
@@ -371,12 +372,13 @@ class ScreeningReviewService:
         phase: ScreeningPhase,
         policy: ProjectPolicy,
         roles: ScreeningRoles,
-        held: set[UUID],
+        held: dict[UUID, UUID],
     ) -> list[ScreeningRecordRow]:
         """The ``phase`` rows in queue order, from that phase's own snapshots."""
         snapshots = await assignment_states(
             self.db, project_id=project_id, phase=phase, policy=policy
         )
+        waiting = held_in_phase(held, {snap.article_id for snap in snapshots.values()})
         sources = await self.screening.record_rows(project_id=project_id, phase=phase)
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
@@ -390,7 +392,7 @@ class ScreeningReviewService:
                 snapshots.get(source.assignment_id) if source.assignment_id else None,
                 viewer_id,
                 roles,
-                held,
+                waiting,
                 ta_outcomes.get(source.article_id),
             )
             for rank, source in enumerate(sources)

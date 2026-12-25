@@ -35,6 +35,7 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
+from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
@@ -53,13 +54,15 @@ async def _phase_card(
     roles: ScreeningRoles,
     phase: ScreeningPhase,
     policy: ProjectPolicy,
-    held: set[UUID],
+    held: dict[UUID, UUID],
 ) -> tuple[OverviewPhase | None, list[UUID]]:
     """One phase's team progress and the caller's own work, with the listed assignment ids;
-    ``(None, [])`` while the phase is off. A ``held`` copy is nobody's to screen."""
+    ``(None, [])`` while the phase is off. A copy that waits for a record of the same phase
+    (``held_in_phase``) is nobody's to screen."""
     if policy.phase(phase).required is None:
         return None, []
     snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
+    waiting = held_in_phase(held, {snapshot.article_id for snapshot in snapshots.values()})
     status = Counter[str]()
     to_screen = 0
     for snapshot in snapshots.values():
@@ -70,7 +73,7 @@ async def _phase_card(
             can_review=roles.can_review,
         )
         status[asked] += 1
-        to_screen += asked == "awaiting_me" and snapshot.article_id not in held
+        to_screen += asked == "awaiting_me" and snapshot.article_id not in waiting
     personal = (
         OverviewPersonalWork(
             to_screen=to_screen,
@@ -140,7 +143,7 @@ async def build_overview(
 
     total = await repo.count_project_articles(project_id=project_id)
     removed = await repo.count_removed(project_id=project_id)
-    held = await held_copies(db, project_id) if roles.can_review else set()
+    held = await held_copies(db, project_id) if roles.can_review else {}
     ta, _ = await _phase_card(
         db,
         project_id=project_id,

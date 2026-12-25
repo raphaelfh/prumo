@@ -173,7 +173,9 @@ are left alone.
 
 **Removed** lists each removal with its rule or person, and **Restore**, one copy at a time.
 While a group waits, its unanswered copies that match the kept one directly stay out of the
-screening queue; a copy joined only through another stays in, because it may be another study.
+screening queue, as long as the kept one is itself in that phase (enrolled; at full text, also kept
+at title/abstract), else nobody would be asked about either. A copy joined only through another
+stays in, because it may be another study.
 Nothing is blocked.
 
 Only who can manage sees Duplicates, its count, Removed and Restore, as today **[call]**.

@@ -13,7 +13,7 @@ import pytest
 
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import Work
-from app.services.duplicate_groups import Group, groups, held
+from app.services.duplicate_groups import Group, groups, held_for, held_in_phase
 from app.services.duplicate_rules import Finding, FoundPair, WaitingPair, waiting_pairs
 
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -301,7 +301,17 @@ def test_a_pair_both_of_whose_records_moved_names_the_one_that_stood_for_the_kep
 
 
 def _held(sources: Iterable[CandidateSource], edges: Iterable[WaitingPair]) -> set[int]:
-    return {copy.int for copy in held({s.article_id: s for s in sources}, list(edges))}
+    """What is held where every record is in the phase."""
+    by_id = {s.article_id: s for s in sources}
+    return {copy.int for copy in held_in_phase(held_for(by_id, list(edges)), by_id)}
+
+
+def test_a_copy_is_held_only_while_its_kept_record_is_in_the_phase() -> None:
+    held = held_for({_id(n): _source(n) for n in (1, 2)}, [_edge(2, 1)])
+
+    assert held == {_id(2): _id(1)}
+    assert held_in_phase(held, {_id(1), _id(2)}) == {_id(2)}
+    assert held_in_phase(held, {_id(2)}) == set()
 
 
 def _edge(a: int, b: int, through: int | None = None) -> WaitingPair:
