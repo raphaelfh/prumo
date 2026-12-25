@@ -27,6 +27,8 @@ export const screeningKeys = {
   searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
   /** The search strategy: under `project`, so it is read again with the searches. A save writes it here itself. */
   strategy: (projectId: string) => [...screeningKeys.project(projectId), 'strategy'] as const,
+  /** Mutation key of the strategy's save: a later visit waits for one still under way. */
+  strategySave: (projectId: string) => [...screeningKeys.strategy(projectId), 'save'] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

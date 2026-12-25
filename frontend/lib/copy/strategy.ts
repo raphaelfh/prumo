@@ -28,4 +28,9 @@ export const strategy = {
     copied: 'Copied',
     copyFailed: 'Could not copy. Select the text and copy it.',
     yourQuery: 'Your query',
+    leftNotSaved: 'Your last strategy changes were not saved',
+    leftMaybeNotSaved: 'Your last strategy changes may not be saved',
+    leftNoAnswer: 'No answer came back.',
+    leftConflict: 'Someone else changed this strategy.',
+    leftCopyFailed: 'Could not copy. Try again.',
 } as const;

@@ -61,11 +61,13 @@ interface SearchSectionProps {
   visible: boolean;
   unsavedStrategy: boolean;
   strategySentOnLeave: boolean;
+  /** *Leave without saving* was about the strategy too. */
+  onAbandonStrategy: () => void;
   /** Switches to the Strategy view; it starts nothing. */
   onBuild: () => void;
 }
 
-export function SearchSection({projectId, visible, unsavedStrategy, strategySentOnLeave, onBuild}: SearchSectionProps) {
+export function SearchSection({projectId, visible, unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild}: SearchSectionProps) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
@@ -95,6 +97,7 @@ export function SearchSection({projectId, visible, unsavedStrategy, strategySent
     unsaved,
     alsoUnsaved: unsavedStrategy,
     sentOnLeave: strategySentOnLeave,
+    abandonAlso: onAbandonStrategy,
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());

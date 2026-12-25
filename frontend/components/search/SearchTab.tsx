@@ -41,6 +41,7 @@ export function SearchTab({projectId}: {projectId: string}) {
         visible={!onStrategy}
         unsavedStrategy={draft.unsaved}
         strategySentOnLeave={draft.sentOnLeave}
+        onAbandonStrategy={draft.abandon}
         onBuild={() => setSearchParams(paramsWith({searchTab: 'strategy'}), {replace: true})}
       />
       {visited && (

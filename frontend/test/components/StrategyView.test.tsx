@@ -267,7 +267,10 @@ describe('StrategyView', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('leaving with an unsaved strategy asks first', async () => {
+  const leaveAnyway = async () =>
+    userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
+
+  it('leaving with an unsaved strategy asks first, and Leave without saving sends nothing more', async () => {
     const api = start();
     await findBox();
     api.next = {response: lostAnswer};
@@ -276,6 +279,42 @@ describe('StrategyView', () => {
     await press('Go to PRISMA');
     await userEvent.click(await screen.findByRole('button', {name: 'Keep editing'}));
     expect(box()).toHaveValue('asthma more');
+    await press('Go to PRISMA');
+    await leaveAnyway();
+    await afterDelay();
+    expect(api.puts).toHaveLength(1);
+  });
+
+  it('Leave without saving drops the waiting save of a refused text too', async () => {
+    const api = start();
+    await findBox();
+    await userEvent.clear(box());
+    await userEvent.type(note(), 'why');
+    await press('Go to PRISMA');
+    await leaveAnyway();
+    await afterDelay();
+    expect(api.puts).toHaveLength(0);
+  });
+
+  it('a question about a panel still sends a valid strategy draft', async () => {
+    const api = start(`${LIST_PATH}&searchPanel=paste`);
+    await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'pasted');
+    await press('Strategy view');
+    await findBox();
+    await userEvent.type(box(), ' more');
+    await press('Go to PRISMA');
+    await leaveAnyway();
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
+  });
+
+  it('Back with a failed draft, which nothing asks about, tries it again', async () => {
+    const api = start();
+    await findBox();
+    api.next = {response: lostAnswer};
+    await userEvent.type(box(), ' more');
+    expect(await screen.findByText('Not saved', {}, {timeout: 3000})).toBeInTheDocument();
+    act(() => window.history.back());
+    await waitFor(() => expect(api.puts).toHaveLength(2), {timeout: 500});
   });
 
   it('nothing typed is in the URL or in a browser store', async () => {

@@ -1,9 +1,11 @@
 import {act, renderHook} from '@testing-library/react';
-import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {focusManager, onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
+import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn()}}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
@@ -15,10 +17,12 @@ import {lostAnswer, serveStrategy, strategyRead, STRATEGY_URL, textStrategy} fro
 import {server} from '@/test/mocks/server';
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.useFakeTimers({shouldAdvanceTime: false});
 });
 afterEach(() => {
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   vi.useRealTimers();
 });
 
@@ -28,8 +32,8 @@ const settle = async () => {
   for (let i = 0; i < 20; i += 1) await tick(1);
 };
 
-async function start(options: {read?: boolean} = {}) {
-  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+async function start(options: {read?: boolean; client?: QueryClient} = {}) {
+  const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
   const view = renderHook(() => useStrategyDraft('p1', true), {
     wrapper: ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
@@ -381,5 +385,111 @@ describe('useStrategyDraft', () => {
     await settle();
     expect(api.puts.map((put) => put.row_version)).toEqual([1, 2]);
     expect(api.stored?.document).toMatchObject({query_text: 'second'});
+  });
+
+  it('offline, a save ends as a lost answer and offers a retry', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft} = await start();
+    act(() => onlineManager.setOnline(false));
+    api.next = {response: () => HttpResponse.error()};
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    expect(draft().state).toBe('failed');
+    expect(draft().sentOnLeave).toBe(false);
+    act(() => draft().retry());
+    await settle();
+    expect(draft().state).toBe('saved');
+  });
+
+  it.each([
+    ['nothing stored', null],
+    ['a stored strategy', strategyRead()],
+  ])('back before the save sent on leaving answered (%s): no conflict with oneself', async (_, stored) => {
+    const api = serveStrategy(stored);
+    const first = await start();
+    const answer = api.hold();
+    await first.edit(textStrategy('first'));
+    first.view.unmount();
+    await settle();
+
+    const second = await start({client: first.client});
+    expect(second.draft().page).toBeUndefined();
+    expect(second.draft().loadFailed).toBe(false);
+    await second.edit(textStrategy('too early'));
+    answer();
+    await settle();
+    expect(query(second.draft().document)).toBe('first');
+    await second.edit(textStrategy('second'));
+    await tick(800);
+    await settle();
+    expect(second.draft().conflict).toBeNull();
+    expect(second.draft().state).toBe('saved');
+    expect(api.stored?.document).toMatchObject({query_text: 'second'});
+    expect(api.puts.map((put) => put.document)).toMatchObject([{query_text: 'first'}, {query_text: 'second'}]);
+  });
+
+  it('back before a save whose answer is lost: what the server stored is read before editing', async () => {
+    const api = serveStrategy(strategyRead());
+    const first = await start();
+    const answer = api.hold();
+    api.next = {response: lostAnswer, store: true};
+    await first.edit(textStrategy('first'));
+    first.view.unmount();
+    await settle();
+    const second = await start({client: first.client});
+    answer();
+    await settle();
+    expect(query(second.draft().document)).toBe('first');
+    await second.edit(textStrategy('second'));
+    await tick(800);
+    await settle();
+    expect(second.draft().conflict).toBeNull();
+    expect(api.stored?.document).toMatchObject({query_text: 'second'});
+  });
+
+  it.each([
+    ['a 409', () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
+    ['a 500', lostAnswer, 'Your last strategy changes may not be saved', 'No answer came back.'],
+    [
+      'a 429',
+      () => HttpResponse.json({ok: false}, {status: 429}),
+      'Your last strategy changes were not saved',
+      'Too many requests. Try again in a minute.',
+    ],
+  ])('a save sent on leaving that ends in %s is said, with the text to copy', async (_, response, title, reason) => {
+    const api = serveStrategy(strategyRead());
+    const {edit, view} = await start();
+    const answered = response();
+    if (answered) api.next = {response: () => answered};
+    else api.stored = strategyRead(textStrategy('theirs'), 2);
+    await edit(textStrategy('mine'));
+    view.unmount();
+    await settle();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const [shown, options] = vi.mocked(toast.error).mock.calls[0];
+    expect(shown).toBe(title);
+    expect(options).toMatchObject({description: reason, duration: Infinity, action: {label: 'Copy mine'}});
+    const write = vi.fn(async () => {});
+    vi.stubGlobal('navigator', {clipboard: {writeText: write}});
+    const action = options?.action as unknown as {onClick: (event: {preventDefault: () => void}) => void};
+    action.onClick({preventDefault: vi.fn()});
+    await settle();
+    expect(write).toHaveBeenCalledWith('mine');
+    expect(toast.success).toHaveBeenCalledWith('Copied');
+    vi.unstubAllGlobals();
+  });
+
+  it('a save that fails while the person is there, or succeeds after they left, says nothing', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, view} = await start();
+    api.next = {response: lostAnswer};
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    view.unmount();
+    await settle();
+    expect(api.puts).toHaveLength(2);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
