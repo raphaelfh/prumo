@@ -465,7 +465,7 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
     assert unindexed == []
 
 
-# --- Who decides and withdrawn answers (migration 0110) ------------------------
+# --- Who decides and withdrawn answers (migration 0111) ------------------------
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,7 @@ The upgrade writes the choices of each project whose ``screening.reviewer_count`
 integer from 1 to 3 (1: one person; 2 or 3: two people; full text the same way, ``none``
 without a valid ``full_text_reviewer_count``), dated at its first enrollment, else now. The
 count keys stay: the old container reads them until the new one is healthy. It runs in one
-transaction; a lock it cannot get in 10 seconds fails it and leaves 0109 as it was.
+transaction; a lock it cannot get in 10 seconds fails it and leaves 0110 as it was.
 
 A count the old code saves in those minutes is not converted. After the deploy, this
 read-only query lists the projects whose keys and latest choices differ:
@@ -45,8 +45,8 @@ of the choices, and with them some outcomes (a record one person decided before 
 two people reads as pending under the old count). Going up, a count of 3 becomes two
 people, so a record with two of three answers stops being pending.
 
-Revision ID: 0110_screening_policies
-Revises: 0109_search_runs
+Revision ID: 0111_screening_policies
+Revises: 0110_protocol_draft_ask
 """
 
 import sqlalchemy as sa
@@ -54,8 +54,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from alembic import op
 
-revision = "0110_screening_policies"
-down_revision = "0109_search_runs"
+revision = "0111_screening_policies"
+down_revision = "0110_protocol_draft_ask"
 branch_labels = None
 depends_on = None
 

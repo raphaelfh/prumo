@@ -3,7 +3,7 @@
 The production fixture: one project, one reviewer per record, twelve title/abstract
 assignments, one include and one exclude. The expected values were captured from the code
 that derived outcomes from the reviewer counts, except PRISMA's screened (then 12, every
-assignment) and not yet screened. The fixture holds the choice rows the 0110 upgrade writes
+assignment) and not yet screened. The fixture holds the choice rows the 0111 upgrade writes
 for such a project.
 """
 
