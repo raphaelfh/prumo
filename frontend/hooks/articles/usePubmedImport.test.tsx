@@ -85,6 +85,10 @@ describe('useImportRunTracker', () => {
     usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('refreshes the screening family and reports once when the run completes', async () => {
     serveRuns(['running', 'completed']);
     const onFinished = vi.fn();
@@ -117,7 +121,6 @@ describe('useImportRunTracker', () => {
     await vi.waitFor(() => expect(reads()).toBe(1));
     await vi.advanceTimersByTimeAsync(20_000);
     await vi.waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
-    vi.useRealTimers();
   });
 
   it('does not report a settled run again after a remount', async () => {

@@ -325,6 +325,25 @@ describe('PubMedImportDialog import', () => {
     expect(screen.queryByRole('tab', {name: 'Paste PMIDs'})).not.toBeInTheDocument();
   });
 
+  it('lets go of a run whose read keeps failing, and returns to the form', async () => {
+    server.use(http.get(RUN_URL, () => fail(500, 'INTERNAL_ERROR')));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(await screen.findByRole('button', {name: 'Stop following this import'}, {timeout: 4000}));
+    expect(screen.getByRole('tab', {name: 'Paste PMIDs'})).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(usePubmedImportRuns.getState().runs.p1).toBeUndefined();
+  }, 10_000);
+
+  it('offers no such action for a run that is gone', async () => {
+    server.use(http.get(RUN_URL, () => fail(404, 'NOT_FOUND')));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    renderDialog();
+    await screen.findByText('This import is no longer available.');
+    expect(screen.queryByRole('button', {name: 'Stop following this import'})).not.toBeInTheDocument();
+  });
+
   it('records the started run for the project', async () => {
     serveImport([run({status: 'running'})]);
     const user = userEvent.setup();

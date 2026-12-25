@@ -12,6 +12,7 @@ import {useId, useState, type ChangeEvent, type DragEvent} from 'react';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
+import {Button} from '@/components/ui/button';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {Textarea} from '@/components/ui/textarea';
 import {
@@ -130,14 +131,24 @@ const FAILED_KEY = {
   IMPORT_TIME_LIMIT: 'importFailedTimeLimit',
 } as const satisfies Record<NonNullable<ImportRunRead['error_code']>, string>;
 
-function RunProgress({run, error, canManage, total}: {
+function RunProgress({run, error, canManage, total, onStopFollowing}: {
   run: ImportRunRead | undefined;
   error: unknown;
   canManage: boolean;
   total: number;
+  onStopFollowing: () => void;
 }) {
+  // A run that is gone is let go of by Close.
+  if (isGone(error)) return <Problem>{t('pubmedImport', 'importRunNotFound')}</Problem>;
   if (error) {
-    return <Problem>{isGone(error) ? t('pubmedImport', 'importRunNotFound') : screeningErrorMessage(error)}</Problem>;
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <Problem>{screeningErrorMessage(error)}</Problem>
+        <Button variant="outline" size="sm" onClick={onStopFollowing}>
+          {t('pubmedImport', 'importStopFollowing')}
+        </Button>
+      </div>
+    );
   }
   if (run?.status === 'failed') {
     return <Problem>{t('pubmedImport', run.error_code ? FAILED_KEY[run.error_code] : 'importFailed')}</Problem>;
@@ -233,6 +244,11 @@ export function PubMedImportDialog({
     onOpenChange(next);
   };
 
+  const stopFollowing = () => {
+    discardCheck();
+    clearRun(projectId);
+  };
+
   const showRun = start.isPending || runId !== null;
   const counts = dryRun.data;
   const checkedPmids = dryRun.variables;
@@ -276,7 +292,13 @@ export function PubMedImportDialog({
       }
     >
       {showRun ? (
-        <RunProgress run={run.data} error={run.error} canManage={canManage} total={counts?.distinct ?? 0} />
+        <RunProgress
+          run={run.data}
+          error={run.error}
+          canManage={canManage}
+          total={counts?.distinct ?? 0}
+          onStopFollowing={stopFollowing}
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <Tabs value={tab} onValueChange={changeTab}>

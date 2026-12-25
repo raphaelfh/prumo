@@ -30,6 +30,7 @@ export const pubmedImport = {
   importNextStepManager: 'Enroll the new articles to screen them.',
   importNextStepMember: 'A project manager enrolls them for screening.',
   importClose: 'Close',
+  importStopFollowing: 'Stop following this import',
   importFailed: 'The import stopped. Articles imported so far are kept; you can import the same list again.',
   importFailedNcbi:
     'PubMed did not respond, so the import stopped. Records imported so far are kept; import the same file again to retry the rest.',
