@@ -44,8 +44,9 @@ async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
 async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
     """The possible duplicates that may wait outside the queue -> the record each waits for.
 
-    THE hold-out rule, with ``held_in_phase``, which every reader asks per phase. It says nothing of any answer, so whoever screens may be told. It blocks nothing: a held
-    record can still be opened and answered.
+    THE hold-out rule, with ``held_in_phase``, which every reader asks per phase. It says nothing
+    of any answer, so whoever screens may be told. It blocks nothing: a held record can still be
+    opened and answered.
     """
     by_id, waiting, _ = await _waiting(db, project_id)
     return held_for(by_id, waiting)

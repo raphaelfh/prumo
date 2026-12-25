@@ -306,4 +306,4 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, {})
+    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, set())
