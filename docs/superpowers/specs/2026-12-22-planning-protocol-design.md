@@ -167,6 +167,8 @@ change.
   only when it can be read one way. A review status is read only from a labelled
   entry. The review stage is not drafted: it is a set of states, not words, and
   the page asks for it.
+- No draft fills the planned use of AI
+  ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.4).
 - A field filled by an AI carries a small **AI draft** mark, one per field as
   defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
@@ -230,6 +232,7 @@ switch and its preview stay, at the end of Eligibility.
 
 Since 2026-12-24 Similar reviews is always in view, and a scoping review keeps
 some elements behind "More details" ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.4 and 4.5).
+Planned use of AI is a field of Methods (the same design, 4.4).
 
 **Copy for PROSPERO** and **Export .md** stay.
 

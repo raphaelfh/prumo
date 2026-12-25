@@ -378,7 +378,8 @@ without saying so. Each rule is checkable; the gates are named.
     above the field and the field's question as its placeholder. A rarely used field that is
     empty sits behind "More details"; the loaded value decides, never what is typed, so a field
     does not move under the cursor. Elements the review type does not use wait there too:
-    decided on load and when the type is saved, never while a type is only chosen.
+    decided on load and when the type is saved, never while a type is only chosen. A starting
+    text is added after what is there, never by itself, and lands on its first blank.
 
 **What the gates can and cannot see.** `field-affordance` in
 `check_ui_primitives.py` is a lint over literal tag attributes. It cannot see

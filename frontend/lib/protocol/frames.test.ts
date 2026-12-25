@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
-import {announcesFrames, isUnconfirmed, offersType, waitingSlots} from '@/lib/protocol/frames';
-import {previousRead, protocolRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {announcesFrames, announcesTexts, isUnconfirmed, offersType, waitingSlots} from '@/lib/protocol/frames';
+import {previousRead, protocolRead, protocolReadWith, readBeforeTexts} from '@/test/helpers/protocolFixtures';
 
 const old = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
 
@@ -10,6 +10,15 @@ describe('frames', () => {
     expect(announcesFrames(protocolRead())).toBe(true);
     expect(announcesFrames(protocolReadWith({review_type: 'diagnostic'}))).toBe(true);
     expect(announcesFrames(previousRead())).toBe(false);
+  });
+
+  it('the planned use of AI is announced by its key, empty or not, and by nothing else', () => {
+    expect(announcesTexts(protocolRead())).toBe(true);
+    expect(announcesTexts(protocolReadWith({'protocol_metadata.planned_ai_use': 'Screening'}))).toBe(true);
+    // the API of the frames, before this slice
+    expect(announcesTexts(readBeforeTexts())).toBe(false);
+    expect(announcesFrames(readBeforeTexts())).toBe(true);
+    expect(announcesTexts(previousRead())).toBe(false);
   });
 
   it('offers scoping only when the slice is announced, and every other type always', () => {

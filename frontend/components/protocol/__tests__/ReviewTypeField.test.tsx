@@ -128,7 +128,7 @@ describe('ReviewTypeField', () => {
     fake.externalWrite({review_type: 'diagnostic'});
     await userEvent.click(confirmButton() as HTMLElement);
 
-    await waitFor(() => expect(trigger()).toHaveTextContent('Diagnostic Tests'));
+    await waitFor(() => expect(trigger()).toHaveTextContent('Diagnostic tests'));
     expect(toast.info).toHaveBeenCalledWith('Somebody changed the review type meanwhile. This is the one saved now.');
     expect(toast.success).not.toHaveBeenCalled();
     expect(screen.queryByText(SENTENCE)).toBeNull();
@@ -167,7 +167,7 @@ describe('ReviewTypeField', () => {
 
   it('choosing another type hides Confirm and says when the elements follow', async () => {
     mount({type: 'interventional', chosen: false});
-    await choose(/^Diagnostic Tests/);
+    await choose(/^Diagnostic tests/);
     expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
     expect(screen.getByText(LATER)).toBeInTheDocument();
@@ -204,13 +204,13 @@ describe('ReviewTypeField', () => {
     await userEvent.click(trigger());
     expect(await screen.findAllByRole('option')).toHaveLength(6);
     expect(screen.queryByRole('option', {name: /Scoping/})).toBeNull();
-    await userEvent.click(screen.getByRole('option', {name: /^Diagnostic Tests/}));
+    await userEvent.click(screen.getByRole('option', {name: /^Diagnostic tests/}));
     expect(screen.queryByText(LATER)).toBeNull();
     await act(async () => void (await (probe.doc as ProtocolDocumentApi).save('')));
     expect(saved).toEqual([{review_type: 'diagnostic'}]);
     // The page stays as with the previous API.
     expect((probe.doc as ProtocolDocumentApi).ledger.read.base_version).toBe(4);
-    expect(trigger()).toHaveTextContent('Diagnostic Tests');
+    expect(trigger()).toHaveTextContent('Diagnostic tests');
     expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
     await userEvent.click(trigger());

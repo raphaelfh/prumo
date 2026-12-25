@@ -14050,7 +14050,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Merged key by key: a key left out is kept, an explicit empty value clears it. review_stage is merged by phase: not_started clears a phase, and {} changes nothing."
           },
           "review_context": {
             "anyOf": [
@@ -15687,6 +15688,12 @@
             "title": "Other Registration Details",
             "type": "string"
           },
+          "planned_ai_use": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Planned Ai Use",
+            "type": "string"
+          },
           "publication_plans": {
             "default": "",
             "maxLength": 2000,
@@ -15805,7 +15812,7 @@
         "type": "object"
       },
       "ProtocolMetadataRead": {
-        "description": "``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.",
+        "description": "``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.",
         "properties": {
           "additional_info": {
             "default": "",
@@ -15902,6 +15909,11 @@
           "other_registration_details": {
             "default": "",
             "title": "Other Registration Details",
+            "type": "string"
+          },
+          "planned_ai_use": {
+            "default": "",
+            "title": "Planned Ai Use",
             "type": "string"
           },
           "publication_plans": {
@@ -16274,7 +16286,7 @@
             "items": {
               "$ref": "#/components/schemas/ProtocolClash"
             },
-            "maxItems": 67,
+            "maxItems": 68,
             "title": "Keep",
             "type": "array"
           },

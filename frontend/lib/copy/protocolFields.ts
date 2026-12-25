@@ -83,6 +83,8 @@ export const protocolFields = {
     reportingBiasAsk: 'How will you judge missing results?',
     certaintyLabel: 'Certainty of evidence',
     certaintyAsk: 'How will you grade the certainty?',
+    plannedAiUseLabel: 'Planned use of AI',
+    plannedAiUseAsk: 'Which steps will use AI, with which tool, and who checks it?',
 
     // Registration
     startDateLabel: 'Start date',

@@ -134,6 +134,7 @@ def test_the_switch_never_carries_a_mark():
             False,
         ),
         ({"review_rationale": "   "}, [], True),
+        ({"protocol_metadata": {"planned_ai_use": "Screening"}}, [], False),
         ({"review_keywords": ["sepsis"]}, [], False),
         ({"picots_config_ai_review": {"timing": {"exclusion": ["day case"]}}}, [], False),
     ],
