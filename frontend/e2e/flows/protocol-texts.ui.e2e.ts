@@ -68,6 +68,30 @@ const selected = (area: Locator): Promise<string> =>
     return value.slice(selectionStart, selectionEnd);
   });
 
+/**
+ * Where the start of the selection is drawn, against what of its text area can be seen: its own
+ * scroll and the window's. The text before it is laid out again in a box of the same width and type.
+ */
+const selectionInSight = (area: Locator): Promise<boolean> =>
+  area.evaluate((element) => {
+    const field = element as HTMLTextAreaElement;
+    const style = getComputedStyle(field);
+    const copy = document.createElement("div");
+    for (const name of ["font", "letter-spacing", "line-height", "padding", "text-indent", "text-transform", "word-break", "overflow-wrap"]) {
+      copy.style.setProperty(name, style.getPropertyValue(name));
+    }
+    Object.assign(copy.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", boxSizing: "border-box", width: `${field.clientWidth}px` });
+    const mark = document.createElement("span");
+    mark.textContent = field.value.slice(field.selectionStart, field.selectionEnd);
+    copy.append(field.value.slice(0, field.selectionStart), mark);
+    document.body.append(copy);
+    const [top, height] = [mark.offsetTop, mark.offsetHeight];
+    copy.remove();
+    const box = field.getBoundingClientRect();
+    const onScreen = box.top + field.clientTop + top - field.scrollTop;
+    return top >= field.scrollTop && top + height <= field.scrollTop + field.clientHeight && onScreen >= 0 && onScreen + height <= window.innerHeight;
+  });
+
 async function save(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save changes" });
@@ -209,6 +233,33 @@ test.describe("Starting texts", () => {
     await save(page);
     expect(saves.length).toBeGreaterThan(0);
     for (const fields of saves) expect(Object.keys(fields)).toEqual(["protocol_metadata"]);
+  });
+
+  test("a text put after sixty lines of the person's own: the blank is in sight, in the field", async ({ page }) => {
+    await loginViaUi(page);
+    const projectId = await createProject(page, uniqueName("texts long"));
+    await openByHand(page, projectId);
+    await typeField(page).click();
+    await page.getByRole("option", { name: "Interventions", exact: true }).click();
+    const plan = field(page, "Risk of bias");
+    const own = Array.from({ length: 60 }, (_, line) => `Line ${line + 1} of my own.`).join("\n");
+    await plan.fill(own);
+    // Left at the top, as a person who has been reading it leaves it.
+    await plan.evaluate((element) => {
+      (element as HTMLTextAreaElement).setSelectionRange(0, 0);
+      element.scrollTop = 0;
+    });
+    expect(await plan.evaluate((element) => element.scrollHeight > element.clientHeight), "the field scrolls").toBe(true);
+
+    const insert = insertButton(page, "Risk of bias");
+    await insert.click();
+    await item(page, /^RoB 2/).click();
+    await expect(plan).toHaveValue(`${own}\n\n${protocolTexts.robRob2Text}`);
+    await settled(page);
+    await expect(plan).toBeFocused();
+    await expect(insert).not.toBeFocused();
+    expect(await selected(plan)).toBe("[outcomes]");
+    await expect.poll(() => selectionInSight(plan), { message: "the selected blank is in sight" }).toBe(true);
   });
 
   test("two databases: both fields, one save; Other sources is in view with its text", async ({ page }) => {

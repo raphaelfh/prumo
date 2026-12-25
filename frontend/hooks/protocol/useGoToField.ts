@@ -14,6 +14,23 @@ const FRAMES_TO_WAIT = 5;
 /** Where to put the cursor, or what to select, in a field arrived at. */
 type Selection = [start: number, end: number];
 
+/**
+ * A browser does not scroll a text area to a selection set from script, so a long one would stay
+ * where it was. A copy holding the text up to the selection's end measures how far down that is.
+ */
+function revealSelection(area: HTMLTextAreaElement): void {
+  if (area.scrollHeight <= area.clientHeight) return;
+  const copy = area.cloneNode() as HTMLTextAreaElement;
+  copy.removeAttribute('id');
+  copy.value = area.value.slice(0, area.selectionEnd);
+  Object.assign(copy.style, {position: 'absolute', visibility: 'hidden', height: '0', minHeight: '0', width: `${area.offsetWidth}px`});
+  area.after(copy);
+  const end = copy.scrollHeight;
+  copy.remove();
+  // In the middle, so the text around it is read with it.
+  area.scrollTop = end - area.clientHeight / 2;
+}
+
 function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, select?: Selection): void {
   const field = document.getElementById(fieldId(key));
   if (!field) {
@@ -27,14 +44,17 @@ function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, sel
     scrollIntoPane(field, 'center');
     field.focus({preventScroll: true});
   }
-  if (select && field instanceof HTMLTextAreaElement) field.setSelectionRange(...select);
+  if (select && field instanceof HTMLTextAreaElement) {
+    field.setSelectionRange(...select);
+    revealSelection(field);
+  }
 }
 
 /**
  * Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More
  * details" opens it first. A field the board does not draw opens the document, which is handed the
  * field through the history entry (`ProtocolBody` takes it from there). `select` is applied after the
- * focus.
+ * focus, and scrolled to inside a long text area.
  */
 export function useGoToField(): (key: ProtocolFieldKey, select?: Selection) => void {
   const location = useLocation();
