@@ -3,6 +3,7 @@
  * person can name, the draft behind the fields and the request it becomes.
  */
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import type {components} from '@/types/api/schema';
 
 export type ImportSearch = components['schemas']['ImportSearch'];
@@ -70,7 +71,11 @@ export function searchDraftProblem(draft: SearchDraft): string | null {
   if (draft.source === 'other' && !draft.label.trim()) return t('search', 'needName');
   if (!draft.searchedOn) return t('search', 'needDate');
   // The input's `max` only limits the picker: a typed date gets past it.
-  return draft.searchedOn > localToday() ? t('search', 'futureDate') : null;
+  if (draft.searchedOn > localToday()) return t('search', 'futureDate');
+  // Counted in code points, as the server does; a pasted search text is never cut.
+  return [...draft.query].length > MAX_QUERY_LENGTH
+    ? fill(t('search', 'queryTooLong'), {n: MAX_QUERY_LENGTH.toLocaleString('en-US')})
+    : null;
 }
 
 export function isSearchDraftReady(draft: SearchDraft): boolean {

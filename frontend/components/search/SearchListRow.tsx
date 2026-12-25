@@ -88,7 +88,9 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
   const underWay = importUnderWay(row);
   const notStarted = retry.data?.import_status === 'failed';
   const logged = row.query_origin !== 'run_here';
-  const takesFiles = logged && row.withdrawn_at === null && row.not_imported_reason === null;
+  // Zero results take no file: the count is corrected first.
+  const takesFiles =
+    logged && row.withdrawn_at === null && row.not_imported_reason === null && row.reported_count !== 0;
   const {reset} = retry;
   useEffect(() => {
     if (notStarted && underWay) reset();

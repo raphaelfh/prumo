@@ -182,6 +182,12 @@ export function SearchSection({projectId}: {projectId: string}) {
           onOpenChange={(open) => setFiles((current) => current && {...current, open})}
           projectId={projectId}
           forSearch={files.forSearch}
+          onCloseAutoFocus={(event) => {
+            // A saved search replaces the panel's Add file, and a lost answer disables it.
+            if (!files.fromPanel || (!log.saved && log.lostAt === null)) return;
+            event.preventDefault();
+            root.current?.querySelector<HTMLElement>('[data-log-heading]')?.focus();
+          }}
           onSearch={(search) => {
             if (!files.fromPanel) return;
             const named = {

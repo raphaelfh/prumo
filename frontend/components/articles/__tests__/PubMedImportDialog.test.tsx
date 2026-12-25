@@ -259,6 +259,37 @@ describe('PubMedImportDialog dry run', () => {
   });
 });
 
+describe('PubMedImportDialog search text and counts', () => {
+  it('says a search text is too long and keeps Import disabled', async () => {
+    serveImport([run()]);
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1 2 2 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await screen.findByText('4 PMIDs');
+    await user.click(screen.getByLabelText('Search text (optional)'));
+    await user.paste('a'.repeat(50_001));
+
+    expect(screen.getByRole('button', {name: 'Import 3 PMIDs'})).toBeDisabled();
+    expect(screen.getByText(/^This query is longer than 50,000 characters/)).toBeInTheDocument();
+  });
+
+  it('counts one PMID in the singular', async () => {
+    server.use(
+      http.post(IMPORT_URL, () =>
+        ok({...DRY_RUN, received: 1, distinct: 1, already_in_project: 0, new: 1, duplicate_in_request: 0}),
+      ),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+
+    expect(await screen.findByText('1 PMID')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import 1 PMID'})).toBeEnabled();
+  });
+});
+
 describe('PubMedImportDialog import', () => {
   it('imports, shows progress, then the result', async () => {
     serveImport([run({status: 'running', persisted: 1, total_received: 4}), run({status: 'completed', persisted: 2, skipped: 1, failed: 1, not_found: 1})]);

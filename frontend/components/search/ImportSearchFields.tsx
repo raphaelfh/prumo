@@ -98,7 +98,8 @@ export function ImportSearchFields({value, onChange, disabled}: ImportSearchFiel
               size="sm"
               className="min-h-16"
               value={value.query}
-              maxLength={MAX_QUERY_LENGTH}
+              // The dialog says why beside its Import button.
+              aria-invalid={[...value.query].length > MAX_QUERY_LENGTH}
               placeholder={t('search', 'queryPlaceholder')}
               onChange={(e) => onChange({...value, query: e.target.value})}
               disabled={disabled}

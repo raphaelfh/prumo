@@ -29,6 +29,7 @@ import {
 } from '@/lib/search/searchForm';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, SEARCH_SOURCES, searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
+import {cn} from '@/lib/utils';
 import type {SearchRow} from '@/services/searchService';
 
 const OUTCOMES = [
@@ -59,7 +60,13 @@ export function LogSearchPanel(props: LogSearchPanelProps) {
   return (
     <section aria-labelledby={`${id}-title`} className="@container space-y-3 border-b border-border/40 pb-3">
       <div className="flex max-w-[36em] items-center justify-between gap-3">
-        <h2 id={`${id}-title`} className={SECTION_HEADING}>
+        <h2
+          id={`${id}-title`}
+          // Takes the focus when the file dialog closes on a button that is no longer there.
+          data-log-heading
+          tabIndex={-1}
+          className={cn(SECTION_HEADING, 'focus-visible:outline-2 focus-visible:outline-ring')}
+        >
           {t('search', 'logOpen')}
         </h2>
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -116,7 +123,9 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
     }
   });
   const busy = isSubmitting || save.isPending;
-  const error = save.error ? searchErrorMessage(save.error) : lost ? t('search', 'errLost') : null;
+  // Once the list is read after a lost answer, it may show the search.
+  const lostText = lost && t('search', lost === 'read' ? 'errLostCheck' : 'errLost');
+  const error = save.error ? searchErrorMessage(save.error) : lostText;
 
   const chooseSource = (next: LogSearchForm['source']) => {
     // ICTRP's export is one prumo does not read, so it starts there; leaving it takes that back.

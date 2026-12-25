@@ -131,6 +131,8 @@ interface RISImportDialogProps {
     onSearch?: (search: NonNullable<RisImportProgress['search']>) => void;
     /** The import stopped and no answer has named a search, so one may have been saved. */
     onAnswerLost?: () => void;
+    /** Where the focus goes on close, when what opened the dialog is gone. */
+    onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function RISImportDialog({
@@ -141,6 +143,7 @@ export function RISImportDialog({
                                     forSearch,
                                     onSearch,
                                     onAnswerLost,
+                                    onCloseAutoFocus,
                                 }: RISImportDialogProps) {
     const [risFile, setRisFile] = useState<RisFile | null>(null);
     const records = risFile?.records ?? [];
@@ -338,6 +341,7 @@ export function RISImportDialog({
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent
                 size="md"
+                onCloseAutoFocus={onCloseAutoFocus}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}

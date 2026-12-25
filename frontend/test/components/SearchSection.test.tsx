@@ -208,13 +208,15 @@ describe('a row and the files of its search', () => {
       row({id: 'here', query_origin: 'run_here'}),
       row({id: 'withdrawn', withdrawn_at: '2026-12-10T12:00:00Z'}),
       row({id: 'left', not_imported_reason: 'no format', imported: 0}),
+      row({id: 'none', reported_count: 0, imported: 0}),
     ]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     const offers = (name: string) =>
-      ['logged', 'here', 'withdrawn', 'left'].filter((id) => rowOf(id).queryByRole('button', {name}) !== null);
+      ['logged', 'here', 'withdrawn', 'left', 'none'].filter((id) => rowOf(id).queryByRole('button', {name}) !== null);
     expect(offers('Add file')).toEqual(['logged']);
-    expect(offers('Log it again')).toEqual(['logged', 'withdrawn', 'left']);
+    // A search with zero results takes no file until its count is corrected.
+    expect(offers('Log it again')).toEqual(['logged', 'withdrawn', 'left', 'none']);
   });
 
   it('a viewer gets neither on any row', async () => {

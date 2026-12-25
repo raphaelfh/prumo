@@ -113,7 +113,11 @@ function CsvPane({
 function DryRunCounts({counts}: {counts: {received: number; already_in_project: number; new: number; duplicate_in_request: number}}) {
   return (
     <div className="flex flex-col gap-1 rounded-md bg-muted/40 px-3 py-2 text-[13px] text-foreground">
-      <p>{fill(t('pubmedImport', 'dryRunReceived'), {n: counts.received})}</p>
+      <p>
+        {counts.received === 1
+          ? t('pubmedImport', 'dryRunReceivedOne')
+          : fill(t('pubmedImport', 'dryRunReceived'), {n: counts.received})}
+      </p>
       <p>{fill(t('pubmedImport', 'dryRunAlready'), {n: counts.already_in_project})}</p>
       <p>{fill(t('pubmedImport', 'dryRunNew'), {n: counts.new})}</p>
       {counts.new > 0 && <p className="text-muted-foreground">{t('pubmedImport', 'dryRunNewByDoi')}</p>}
@@ -260,7 +264,10 @@ export function PubMedImportDialog({
   let confirmDisabled = !parsed?.ok;
   let confirmDescribedBy: string | undefined;
   if (counts && checkedPmids) {
-    confirmLabel = fill(t('pubmedImport', 'importConfirm'), {n: counts.distinct});
+    confirmLabel =
+      counts.distinct === 1
+        ? t('pubmedImport', 'importConfirmOne')
+        : fill(t('pubmedImport', 'importConfirm'), {n: counts.distinct});
     confirm = () => start.mutate({pmids: checkedPmids, search: toImportSearch(draft)});
     confirmDisabled = searchProblem !== null;
     if (searchProblem) confirmDescribedBy = searchProblemId;
