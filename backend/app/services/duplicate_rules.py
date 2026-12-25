@@ -15,14 +15,15 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
+from typing import get_args
 from uuid import UUID
 
 from app.repositories.duplicate_repository import CandidateSource
-from app.schemas.duplicates import DuplicateBasis, MatchLabel
+from app.schemas.duplicates import DuplicateBasis, MatchLabel, Work
 
-RULE_VERSION = 1
+RULE_VERSION = 2
 
 BASIS: dict[MatchLabel, DuplicateBasis] = {
     "pmid": "pmid",
@@ -32,6 +33,8 @@ BASIS: dict[MatchLabel, DuplicateBasis] = {
     "similar_title": "title",
 }
 _LABEL_RANK = {label: rank for rank, label in enumerate(BASIS)}
+# The most advanced work first, no work last.
+_WORK_RANK: dict[Work | None, int] = {w: n for n, w in enumerate((*get_args(Work), None))}
 
 _MIN_TITLE_LENGTH = 20
 _DOI_TITLE_SIMILARITY = 0.90
@@ -92,11 +95,20 @@ class FoundPair:
 
 
 @dataclass(frozen=True)
+class WaitingPair:
+    pair: FoundPair
+    """Between two live records."""
+    through: UUID | None
+    """The removed record of a pair that moved: the two may share nothing themselves. Of two,
+    the one the kept record stands for. ``None``: the pair is of its own two records."""
+
+
+@dataclass(frozen=True)
 class Plan:
     removals: list[FoundPair]
     """Certain, and safe to remove now."""
     waiting: list[FoundPair]
-    """A person decides."""
+    """What no verdict closes, as found and as stored; ``waiting_pairs`` says what is asked."""
 
 
 def normalize_title(title: str | None) -> str:
@@ -274,10 +286,11 @@ def classify(a: CandidateSource, b: CandidateSource) -> Finding | None:
     return _classify(_record(a), _record(b))
 
 
-def _keep_rank(source: CandidateSource) -> tuple[bool, bool, bool, bool, object, UUID]:
-    """Lower ranks first: protected → PDF → abstract → identifier → oldest (then id)."""
+def keep_rank(source: CandidateSource) -> tuple[int, bool, bool, bool, bool, object, UUID]:
+    """Lower ranks first: work → protected → PDF → abstract → identifier → oldest (then id)."""
     has_identifier = source.pmid is not None or source.doi_key is not None
     return (
+        _WORK_RANK[source.work],
         not source.protected,
         not source.has_pdf,
         not source.has_abstract,
@@ -289,7 +302,7 @@ def _keep_rank(source: CandidateSource) -> tuple[bool, bool, bool, bool, object,
 
 def suggest_kept(a: CandidateSource, b: CandidateSource) -> UUID:
     """The one keep order."""
-    return min(a, b, key=_keep_rank).article_id
+    return min(a, b, key=keep_rank).article_id
 
 
 def _found(a: CandidateSource, b: CandidateSource, finding: Finding) -> FoundPair:
@@ -432,7 +445,7 @@ def _next_removals(
     for group in _certain_groups(live.values()):
         if any(ends <= group for ends in kept_apart):
             continue
-        kept = min((by_id[member] for member in group), key=_keep_rank).article_id
+        kept = min((by_id[member] for member in group), key=keep_rank).article_id
         for member in group - {kept}:
             pair = live.get(frozenset({member, kept}))
             if pair is not None and not by_id[member].protected:
@@ -446,16 +459,18 @@ def waiting_pairs(
     *,
     removed_into: dict[UUID, UUID],
     closed: set[frozenset[UUID]],
-) -> list[FoundPair]:
+) -> list[WaitingPair]:
     """The pairs that wait for a person, each between the records that stand for its two today.
 
     A pair is left out when it, or the one it stands for, is in ``closed``, or when its records
-    became one. Two that come to the same records are one, with the best finding.
+    became one. Two that come to the same records are one, with the best finding, and moved
+    only when both are.
     """
-    waiting: dict[frozenset[UUID], FoundPair] = {}
+    waiting: dict[frozenset[UUID], WaitingPair] = {}
     for pair in pairs:
         if _ends(pair) in closed:
             continue
+        origin = {_live(end, removed_into): end for end in (pair.article_id, pair.kept_article_id)}
         a, b = (_live(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
         if a is None or b is None or a == b or a not in by_id or b not in by_id:
             continue
@@ -463,9 +478,16 @@ def waiting_pairs(
         ends = _ends(found)
         if ends in closed:
             continue
-        if ends not in waiting or _order(found) < _order(waiting[ends]):
-            waiting[ends] = found
-    return sorted(waiting.values(), key=_order)
+        # The kept side first: what moved there is the record the copy looked like.
+        moved = [origin[e] for e in (found.kept_article_id, found.article_id) if origin[e] != e]
+        new = WaitingPair(found, moved[0] if moved else None)
+        old = waiting.get(ends)
+        if old is not None:
+            best = min(old, new, key=lambda w: (_order(w.pair), str(w.through)))
+            own = old.through is None or new.through is None
+            new = replace(best, through=None) if own else best
+        waiting[ends] = new
+    return sorted(waiting.values(), key=lambda w: _order(w.pair))
 
 
 def plan(
@@ -476,7 +498,7 @@ def plan(
     closed: set[frozenset[UUID]],
     apart: set[frozenset[UUID]],
 ) -> Plan:
-    """What a rule removes now, and what waits for a person.
+    """What a rule removes now, and what is stored for a person.
 
     ``sources`` are all the project's records, removed ones included; ``removed_into`` maps
     each removed record to its keeper; ``closed`` are the pairs whose latest verdict is
@@ -484,6 +506,8 @@ def plan(
 
     Taking the copies out of a group can leave a smaller certain group behind, so this goes on
     until nothing more may go: the next check of the same records then removes nothing.
+
+    A stored pair keeps its original records, so a removed one that comes back finds its pairs.
     """
     by_id = {source.article_id: source for source in sources}
     into = dict(removed_into)
@@ -494,5 +518,6 @@ def plan(
         removals.extend(step)
         into.update((pair.article_id, pair.kept_article_id) for pair in step)
 
-    waiting = waiting_pairs(by_id, pairs, removed_into=into, closed=closed)
-    return Plan(sorted(removals, key=_order), waiting)
+    settled = closed | {_ends(pair) for pair in removals}
+    waiting = [pair for pair in pairs if _ends(pair) not in settled]
+    return Plan(sorted(removals, key=_order), sorted(waiting, key=_order))

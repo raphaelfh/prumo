@@ -489,10 +489,14 @@ async def test_a_pair_joined_through_a_removed_copy_keeps_its_reason(
     await _write(db, project_id, [_item(c, a, "duplicate")])
     assert (await _rows(db, project_id))[-1].basis == "doi"
     await _check(db, project_id)
-    assert await _waiting(db, project_id) == []
+    stored = [(c, b, True, "doi_title")]
+    assert await _waiting(db, project_id) == stored
+    assert await _open(db, project_id) == []
 
     await _write(db, project_id, [_item(c, a, "cleared")])
     assert await _open(db, project_id) == [(c, a)]
+    # C and A were never alike: no pair of their own is stored.
+    assert await _waiting(db, project_id) == stored
 
 
 # --- a waiting pair whose record was removed since ------------------------------------
@@ -540,7 +544,9 @@ async def test_a_pair_follows_a_record_a_person_merged(
     assert await _open(db, project_id) == [(x, k)]
 
 
-async def test_the_shown_pair_is_the_one_the_next_check_stores(db_session: AsyncSession) -> None:
+async def test_the_next_check_stores_the_pair_as_found_and_shows_the_same(
+    db_session: AsyncSession,
+) -> None:
     db = db_session
     project_id = await make_project(db)
     x, a, k = await _three_in_a_row(db, project_id)
@@ -549,7 +555,7 @@ async def test_the_shown_pair_is_the_one_the_next_check_stores(db_session: Async
 
     await _check(db, project_id)
 
-    assert await _waiting(db, project_id) == [(x, k, False, "doi_only")]
+    assert await _waiting(db, project_id) == [(x, a, False, "doi_only")]
     assert await _open(db, project_id) == shown
 
 

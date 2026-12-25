@@ -39,9 +39,6 @@ from app.services.profile_names import profile_names
 from app.services.screening_config_service import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
 
-# The least a recorded basis says of a pair.
-_LABEL_OF: dict[str, MatchLabel] = {"pmid": "pmid", "doi": "doi_only", "title": "similar_title"}
-
 
 class DuplicateService:
     def __init__(self, db: AsyncSession) -> None:
@@ -106,7 +103,7 @@ class DuplicateService:
         stored: Sequence[ArticleDuplicatePair],
         closed: set[frozenset[UUID]],
     ) -> tuple[list[FoundPair], dict[UUID, CandidateSource]]:
-        """The pairs that wait for a person now, as the next check would store them, and the
+        """The pairs that wait for a person now, between the records live today, and the
         records of every ``stored`` and ``closed`` pair.
 
         The keeper is asked again: a record answered since the check is the one to keep.
@@ -123,7 +120,7 @@ class DuplicateService:
             removed_into=await self.repo.removed_into(project_id=project_id),
             closed=closed,
         )
-        return waiting, sources
+        return [w.pair for w in waiting], sources
 
     async def write_verdicts(
         self, project_id: UUID, user_id: UUID, items: Sequence[DuplicateVerdictCreate]
@@ -134,7 +131,8 @@ class DuplicateService:
         is flushed). A ``duplicate`` whose removed side is already removed and a
         ``cleared`` on a pair with no open ruling are skipped, not counted. A ruling
         deletes no waiting pair (the read filters); ``cleared`` stores the pair again when
-        no check left it waiting, as after a rule removed it.
+        no check left it waiting, as after a rule removed it, unless its two records were never
+        alike: what joined them through a removed one is still stored.
         """
         if await ProjectRepository(self.db).lock_for_update(project_id) is None:
             raise ProjectNotFoundError
@@ -158,7 +156,8 @@ class DuplicateService:
             copy, kept = sources[item.article_id], sources[item.kept_article_id]
             # A pair may wait through a removed copy, its own records sharing nothing.
             ends = _ends(item)
-            finding = classify(copy, kept) or shown.get(ends) or stored.get(ends)
+            own = classify(copy, kept)
+            finding = own or shown.get(ends) or stored.get(ends)
             if item.verdict == "cleared":
                 latest = await self.repo.latest_pair_verdict(
                     project_id=project_id,
@@ -168,7 +167,7 @@ class DuplicateService:
                 if latest is None or latest.verdict not in CLOSING:
                     continue
                 basis = latest.basis
-                finding = finding or _ruled_finding(latest)
+                finding = own or _removed_by_rule(latest)
                 if finding is not None and ends not in stored:
                     kept_id = suggest_kept(copy, kept)
                     await self.repo.add_waiting(
@@ -238,9 +237,8 @@ def _tier(finding: Finding) -> DuplicateTier:
     return "exact" if finding.certain else "possible"
 
 
-def _ruled_finding(verdict: LatestVerdict) -> Finding | None:
-    """Why a ruled pair was one, when its records alone no longer say; ``None`` for ``manual``."""
-    if verdict.rule is not None:
-        return Finding(True, cast(MatchLabel, verdict.rule), verdict.score or 0.0)
-    label = _LABEL_OF.get(verdict.basis)
-    return None if label is None else Finding(False, label, 0.0)
+def _removed_by_rule(verdict: LatestVerdict) -> Finding | None:
+    """Why a rule removed the pair, when its records alone no longer say; ``None`` for a person."""
+    if verdict.rule is None:
+        return None
+    return Finding(True, cast(MatchLabel, verdict.rule), verdict.score or 0.0)

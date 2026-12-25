@@ -198,14 +198,14 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
     assert [p["match_label"] for p in data["open"]] == ["pmid", "title", "doi_only"]
     assert [p["basis"] for p in data["open"]] == ["pmid", "title", "doi"]
     assert _pairs(data["open"]) == [
-        (str(worked), str(screened)),
+        (str(screened), str(worked)),  # extraction data outranks a title/abstract answer
         (str(title_b), str(title_a)),
         (str(possible_b), str(possible_a)),
     ]
     assert data["resolved"] == []
     assert (data["check"]["status"], data["check"]["records"]) == ("done", 6)
     exact = data["open"][0]
-    assert exact["kept"] == {
+    assert exact["removed"] == {
         "article_id": str(screened),
         "title": "Exact one",
         "authors": ["Ada", "Bob"],
@@ -219,14 +219,14 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
         "has_review_work": True,
         "has_refusing_work": False,
     }
-    removed = exact["removed"]
+    kept = exact["kept"]
     assert (
-        removed["has_pdf"],
-        removed["has_abstract"],
-        removed["has_review_work"],
-        removed["has_refusing_work"],
+        kept["has_pdf"],
+        kept["has_abstract"],
+        kept["has_review_work"],
+        kept["has_refusing_work"],
     ) == (False, False, True, True)
-    assert removed["authors"] == []
+    assert kept["authors"] == []
     assert data["open"][2]["removed"]["doi"] == "https://doi.org/10.5/P"
 
 

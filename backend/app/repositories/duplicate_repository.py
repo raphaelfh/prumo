@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,16 +41,20 @@ from app.repositories.screening_repository import (
     has_main_pdf,
     live_assignments,
 )
-from app.schemas.duplicates import DuplicateSide
+from app.schemas.duplicates import DuplicateSide, Work
 
 
 def refusing_work(article: type[Article]) -> ColumnElement[bool]:
     """Work that refuses a ``duplicate`` verdict on the article (R11), in its current project.
 
-    A counted answer or a ruling after title/abstract, an extraction run (QA runs included)
-    or an extraction instance. ``extraction_batch_items`` do not count.
+    :func:`_full_text_work` or :func:`extraction_work`. ``extraction_batch_items`` do not count.
     """
-    later_phase = (
+    return or_(_full_text_work(article), extraction_work(article))
+
+
+def _full_text_work(article: type[Article]) -> ColumnElement[bool]:
+    """A counted answer or a ruling after title/abstract."""
+    return (
         exists()
         .where(
             ScreeningAssignment.phase != TITLE_ABSTRACT,
@@ -59,7 +63,6 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
         )
         .correlate(article)
     )
-    return or_(later_phase, extraction_work(article))
 
 
 def extraction_work(article: type[Article]) -> ColumnElement[bool]:
@@ -76,7 +79,11 @@ def extraction_work(article: type[Article]) -> ColumnElement[bool]:
 
 def review_work(article: type[Article]) -> ColumnElement[bool]:
     """A counted title/abstract answer, or :func:`refusing_work`."""
-    ta_decision = (
+    return or_(_title_abstract_answer(article), refusing_work(article))
+
+
+def _title_abstract_answer(article: type[Article]) -> ColumnElement[bool]:
+    return (
         exists()
         .where(
             ScreeningDecision.assignment_id == ScreeningAssignment.id,
@@ -86,7 +93,16 @@ def review_work(article: type[Article]) -> ColumnElement[bool]:
         )
         .correlate(article)
     )
-    return or_(ta_decision, refusing_work(article))
+
+
+def _work(article: type[Article]) -> ColumnElement[Work | None]:
+    """The most advanced work on the article: :func:`review_work`, told by its kind."""
+    return case(
+        (extraction_work(article), "extraction"),
+        (_full_text_work(article), "full_text"),
+        (_title_abstract_answer(article), "title_abstract"),
+        else_=None,
+    )
 
 
 def _selected(article: type[Article]) -> ColumnElement[bool]:
@@ -99,7 +115,7 @@ def _selected(article: type[Article]) -> ColumnElement[bool]:
 
 
 def protected(article: type[Article]) -> ColumnElement[bool]:
-    """A rule never removes this record, and the keep order puts it first (R12).
+    """A rule never removes this record, and the keep order puts it before all but ``work`` (R12).
 
     :func:`review_work`, an active external selection, a live study-report link, or a
     suspected-overlap flag whatever its status, each in the article's current project.
@@ -136,6 +152,8 @@ class CandidateSource:
     authors: tuple[str, ...]
     volume: str | None
     pages: str | None
+    work: Work | None
+    """Orders the kept copy; what a rule may not remove is ``protected``, which it implies."""
     protected: bool
     has_pdf: bool
     has_abstract: bool
@@ -144,6 +162,7 @@ class CandidateSource:
 
 @dataclass(frozen=True)
 class LatestVerdict:
+    id: UUID
     article_id: UUID
     kept_article_id: UUID
     verdict: str
@@ -167,6 +186,7 @@ def _sources_stmt(project_id: UUID) -> Select[Any]:
         Article.authors,
         Article.volume,
         Article.pages,
+        _work(Article).label("work"),
         protected(Article).label("protected"),
         has_main_pdf(Article).label("has_pdf"),
         _has_abstract(Article).label("has_abstract"),
@@ -195,6 +215,7 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
     verdict = ArticleDuplicateVerdict
     return (
         select(
+            verdict.id,
             verdict.article_id,
             verdict.kept_article_id,
             verdict.verdict,
@@ -350,7 +371,7 @@ class DuplicateRepository:
         await self.db.flush()
 
     async def stored_pairs(self, *, project_id: UUID) -> list[ArticleDuplicatePair]:
-        """The pairs the last check left waiting, both articles in the project.
+        """The pairs the last check left waiting, as found, both articles in the project.
 
         A ruling written since deletes none of them: the reader passes them through
         ``duplicate_rules.waiting_pairs``.

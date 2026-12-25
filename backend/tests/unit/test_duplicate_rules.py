@@ -24,6 +24,7 @@ from app.services.duplicate_rules import (
     normalize_title,
     plan,
     suggest_kept,
+    waiting_pairs,
 )
 
 TITLE = "Machine learning for sepsis prediction in adults"
@@ -82,6 +83,7 @@ def _source(n: int, **fields: Any) -> CandidateSource:
         "authors": (),
         "volume": None,
         "pages": None,
+        "work": None,
         "protected": False,
         "has_pdf": False,
         "has_abstract": False,
@@ -385,6 +387,11 @@ def test_basis_of_each_label() -> None:
 _KEEP_CASES: list[tuple[str, Side, Side]] = [
     # (id, winner, loser): the loser is older and otherwise better below the level.
     (
+        "work_beats_protected",
+        {"work": "title_abstract", "protected": True},
+        {"protected": True, "has_pdf": True, "has_abstract": True, "pmid": "1"},
+    ),
+    (
         "protected_beats_pdf",
         {"protected": True},
         {"has_pdf": True, "has_abstract": True, "pmid": "1"},
@@ -535,8 +542,25 @@ def _plan(
     )
 
 
-def _ends(pairs: list[FoundPair]) -> list[tuple[int, int]]:
+def _ends(pairs: Iterable[FoundPair]) -> list[tuple[int, int]]:
     return [(p.article_id.int, p.kept_article_id.int) for p in pairs]
+
+
+def _shown(
+    sources: Iterable[CandidateSource],
+    pairs: Iterable[FoundPair],
+    *,
+    removed_into: dict[int, int] | None = None,
+    closed: set[frozenset[UUID]] | None = None,
+) -> list[FoundPair]:
+    """What a person is asked, between the records that are live."""
+    waiting = waiting_pairs(
+        {s.article_id: s for s in sources},
+        pairs,
+        removed_into={_id(a): _id(b) for a, b in (removed_into or {}).items()},
+        closed=closed or set(),
+    )
+    return [w.pair for w in waiting]
 
 
 def test_plan_removes_each_certain_copy_into_the_best_record() -> None:
@@ -545,10 +569,13 @@ def test_plan_removes_each_certain_copy_into_the_best_record() -> None:
     got = _plan([a, b, c], [_pair(a, b), _pair(b, c), _pair(a, c)])
 
     assert _ends(got.removals) == [(1, 2), (3, 2)]
-    assert got.waiting == []
+    # The pair of the two copies stays stored, and is not asked while both are removed.
+    assert _ends(got.waiting) == [(3, 1)]
+    gone = {1: 2, 3: 2}
+    assert _shown([a, b, c], got.waiting, removed_into=gone, closed=_pairs((1, 2), (3, 2))) == []
 
 
-def test_plan_chain_waits_against_the_keeper_on_every_check() -> None:
+def test_plan_stores_a_chain_as_found_on_every_check() -> None:
     a, b, c = _source(1), _source(2), _source(3)
     pairs = [_pair(a, b), _pair(b, c)]
 
@@ -556,24 +583,27 @@ def test_plan_chain_waits_against_the_keeper_on_every_check() -> None:
     second = _plan([a, b, c], pairs, removed_into={2: 1}, closed=_pairs((1, 2)))
 
     assert _ends(first.removals) == [(2, 1)]
-    assert _ends(first.waiting) == [(3, 1)]
+    assert _ends(first.waiting) == [(3, 2)]
     assert second == Plan(removals=[], waiting=first.waiting)
+    shown = _shown([a, b, c], first.waiting, removed_into={2: 1}, closed=_pairs((1, 2)))
+    assert _ends(shown) == [(3, 1)]
 
 
-def test_plan_follows_a_chain_of_removals_to_the_live_record() -> None:
+def test_waiting_follows_a_chain_of_removals_to_the_live_record() -> None:
     a, b, c, d = (_source(n) for n in (1, 2, 3, 4))
 
-    got = _plan([a, b, c, d], [_pair(c, d, POSSIBLE)], removed_into={3: 2, 2: 1})
+    got = _shown([a, b, c, d], [_pair(c, d, POSSIBLE)], removed_into={3: 2, 2: 1})
 
-    assert _ends(got.waiting) == [(4, 1)]
+    assert _ends(got) == [(4, 1)]
 
 
-def test_plan_drops_pairs_that_reach_no_live_record() -> None:
+def test_waiting_drops_pairs_that_reach_no_live_record() -> None:
     a, b, c = _source(1), _source(2), _source(3)
     pairs = [_pair(a, b), _pair(b, c)]
 
-    assert _plan([a, b, c], pairs, removed_into={2: 9}) == Plan([], [])
-    assert _plan([a, b, c], pairs, removed_into={1: 2, 2: 3, 3: 1}) == Plan([], [])
+    for removed_into in ({2: 9}, {1: 2, 2: 3, 3: 1}):
+        assert _shown([a, b, c], pairs, removed_into=removed_into) == []
+        assert _plan([a, b, c], pairs, removed_into=removed_into).removals == []
 
 
 def test_plan_keeps_the_protected_copy() -> None:
@@ -590,7 +620,7 @@ def test_plan_two_protected_copies_wait() -> None:
     got = _plan([a, b, c], [_pair(a, b), _pair(a, c), _pair(b, c)])
 
     assert _ends(got.removals) == [(3, 1)]
-    assert _ends(got.waiting) == [(2, 1)]
+    assert _ends(got.waiting) == [(2, 1), (3, 2)]
 
 
 def test_plan_never_removes_a_pair_a_person_cleared() -> None:
@@ -627,6 +657,7 @@ def test_plan_a_ruling_on_a_removed_copy_still_holds() -> None:
 
     assert got.removals == []
     assert _ends(got.waiting) == [(1, 4)]
+    assert _ends(_shown([a, b, d], got.waiting, removed_into={2: 4}, closed=ruled)) == [(1, 4)]
 
 
 def test_plan_an_old_undo_inside_one_record_does_not_stop_the_group() -> None:
@@ -651,27 +682,25 @@ def test_plan_with_every_pair_closed_does_nothing() -> None:
     assert _plan([a, b, c], pairs, closed=_pairs((1, 2), (2, 3), (1, 3))) == Plan([], [])
 
 
-def test_plan_a_closed_pair_does_not_come_back_through_a_removed_copy() -> None:
+def test_waiting_a_closed_pair_does_not_come_back_through_a_removed_copy() -> None:
     a, b, c = _source(1), _source(2), _source(3)
 
-    got = _plan([a, b, c], [_pair(b, c)], removed_into={2: 1}, closed=_pairs((1, 2), (1, 3)))
+    got = _shown([a, b, c], [_pair(b, c)], removed_into={2: 1}, closed=_pairs((1, 2), (1, 3)))
 
-    assert got == Plan([], [])
+    assert got == []
 
 
-def test_plan_keeps_the_best_finding_of_a_repeated_pair() -> None:
+def test_waiting_keeps_the_best_finding_of_a_repeated_pair() -> None:
     a, b, c = _source(1), _source(2), _source(3)
 
-    got = _plan(
-        [a, b, c],
-        [_pair(a, c, POSSIBLE), _pair(b, c, CERTAIN)],
-        removed_into={2: 1},
-        closed=_pairs((1, 2)),
-    )
+    pairs = [_pair(a, c, POSSIBLE), _pair(b, c, CERTAIN)]
+    closed = _pairs((1, 2))
 
     # Certain only through the removed copy, so a person still decides.
-    assert got.removals == []
-    assert got.waiting == [FoundPair(_id(3), _id(1), CERTAIN)]
+    assert _plan([a, b, c], pairs, removed_into={2: 1}, closed=closed).removals == []
+    assert _shown([a, b, c], pairs, removed_into={2: 1}, closed=closed) == [
+        FoundPair(_id(3), _id(1), CERTAIN)
+    ]
 
 
 def test_plan_orders_certain_first_then_score_then_ids() -> None:
@@ -692,7 +721,7 @@ def test_plan_orders_certain_first_then_score_then_ids() -> None:
     assert _ends(got.waiting) == [(6, 5), (4, 3), (8, 7), (2, 1)]
 
 
-def test_plan_does_not_depend_on_the_order_of_findings_that_tie() -> None:
+def test_waiting_does_not_depend_on_the_order_of_findings_that_tie() -> None:
     # 2 and 3 went into 1 and 4, so three pairs of one score become the one pair 4 and 1.
     sources = [_source(n) for n in (1, 2, 3, 4)]
     by_n = dict(enumerate(sources, start=1))
@@ -702,14 +731,14 @@ def test_plan_does_not_depend_on_the_order_of_findings_that_tie() -> None:
         _pair(by_n[1], by_n[3], Finding(False, "doi_only", 0.96)),
     ]
 
-    plans = [
-        _plan(sources, order, removed_into={2: 1, 3: 4}, closed=_pairs((1, 2), (3, 4)))
+    shown = [
+        _shown(sources, order, removed_into={2: 1, 3: 4}, closed=_pairs((1, 2), (3, 4)))
         for order in permutations(tied)
     ]
 
-    assert _ends(plans[0].waiting) == [(4, 1)]
-    assert plans[0].waiting[0].finding.label == "doi_only"
-    assert all(got == plans[0] for got in plans)
+    assert _ends(shown[0]) == [(4, 1)]
+    assert shown[0][0].finding.label == "doi_only"
+    assert all(got == shown[0] for got in shown)
 
 
 def test_plan_reaches_the_final_state_at_once() -> None:
@@ -719,7 +748,7 @@ def test_plan_reaches_the_final_state_at_once() -> None:
     got = _plan([a, b, c, d], [_pair(a, b), _pair(b, c), _pair(c, d)])
 
     assert _ends(got.removals) == [(2, 1), (4, 3)]
-    assert _ends(got.waiting) == [(3, 1)]
+    assert _ends(got.waiting) == [(3, 2)]
 
 
 @pytest.mark.parametrize("seed", range(200))

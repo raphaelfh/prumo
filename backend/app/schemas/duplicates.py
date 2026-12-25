@@ -13,6 +13,8 @@ DuplicateVerdictValue = Literal["duplicate", "distinct", "cleared"]
 DuplicateBasis = Literal["pmid", "doi", "title", "manual"]
 DuplicateTier = Literal["exact", "possible"]
 MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title"]
+# The most advanced work on a record: that it exists, never what it says.
+Work = Literal["extraction", "full_text", "title_abstract"]
 DuplicateRule = Literal["pmid", "doi_title", "title"]
 DuplicateCheckStatus = Literal["pending", "running", "done", "failed"]
 
