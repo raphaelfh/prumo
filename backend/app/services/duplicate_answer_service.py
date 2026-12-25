@@ -199,8 +199,15 @@ class DuplicateAnswerService:
             (verdict, await self.repo.pair_verdict_before(project_id=project_id, verdict=verdict))
             for verdict in undone
         ]
-        for _, before in steps:
+        for verdict, before in steps:
             if before is not None and before.verdict == "duplicate":
+                if any(
+                    v.verdict == "duplicate"
+                    and v.article_id == before.article_id
+                    and v.created_at > verdict.created_at
+                    for v in latest.values()
+                ):  # removed into another record since: it would be removed twice
+                    raise _undo_closed()
                 await self._check_removable_again(project_id, before)
 
         stored = {_ends(pair) for pair in await self.repo.stored_pairs(project_id=project_id)}

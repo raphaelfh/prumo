@@ -951,7 +951,7 @@ GAINED = [
 ]
 
 
-@pytest.mark.parametrize("gained", [*GAINED, "kept_removed", "kept_moved"])
+@pytest.mark.parametrize("gained", [*GAINED, "kept_removed", "kept_moved", "removed_elsewhere"])
 async def test_undo_of_a_restore_is_refused_once_the_records_moved_on(
     db_session: AsyncSession, gained: str
 ) -> None:
@@ -961,6 +961,10 @@ async def test_undo_of_a_restore_is_refused_once_the_records_moved_on(
     if gained == "kept_removed":
         top = await make_screening_article(db, project_id)
         await _rule(db, project_id, kept, top, "duplicate", by=BOSS)
+    elif gained == "removed_elsewhere":
+        other = await make_screening_article(db, project_id, title=TITLE, created_at=JAN_1)
+        await _wait(db, project_id, (copy, other))
+        await _answer(db, project_id, same=[copy])
     elif gained == "kept_moved":
         away = update(Article).where(Article.id == kept).values(project_id=await make_project(db))
         await db.execute(away)
