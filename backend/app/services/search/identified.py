@@ -164,7 +164,8 @@ parts AS (
     WHERE live AND logged
     GROUP BY src, lbl
 ),
--- A search whose import never wrote an event (it was not queued) says nothing of the records.
+-- Only a search that found a record lends its date, label and kind: one whose import was not
+-- queued, or whose events all failed or found nothing, says nothing of the records.
 searched AS (
     SELECT src, lbl, min(searched_on) AS first_on, max(searched_on) AS last_on,
            (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label,
@@ -175,6 +176,7 @@ searched AS (
         FROM public.article_sync_runs r
         JOIN public.article_sync_events e ON e.sync_run_id = r.id
         WHERE r.project_id = :project_id AND r.search_run_id = searches.id
+          AND e.status IN {PROOF_STATUSES}
     )
     GROUP BY src, lbl
 )

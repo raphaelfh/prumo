@@ -14,6 +14,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -370,6 +371,43 @@ async def test_a_search_that_brought_nothing_lends_no_dates_label_or_kind(
 
     assert (row.label, row.kind) == ("PsycINFO", "database")
     assert (row.first_searched_on, row.last_searched_on) == (date(2026, 3, 1),) * 2
+
+
+@pytest.mark.parametrize("statuses", [("failed",), ("not_found", "duplicate_in_request")])
+async def test_a_search_with_no_record_found_lends_no_date_label_or_kind(
+    db_session: AsyncSession, statuses: tuple[str, ...]
+) -> None:
+    """It has events, but none proves a record: Methods names it apart."""
+    pid = await make_project(db_session)
+    search = await add_search(
+        db_session, pid, "other", label="PsycINFO", searched_on=date(2026, 3, 1)
+    )
+    run = await add_run(db_session, pid, "ris", search=search)
+    await add_event(db_session, run, await _ris(db_session, pid), "inserted", "7")
+    empty = await add_search(
+        db_session,
+        pid,
+        "other",
+        label="PSYCINFO",
+        searched_on=date(2026, 6, 1),
+        reported_count=2,
+        reason="Not found",
+    )
+    empty_run = await add_run(db_session, pid, "ris", search=empty)
+    for status in statuses:
+        await add_event(db_session, empty_run, None, status, "8")
+    await db_session.execute(
+        text("UPDATE public.search_runs SET kind = 'register' WHERE id = :s"), {"s": empty}
+    )
+
+    facts = await methods_facts(db_session, pid)
+
+    [row] = facts.sources
+    assert (row.count, row.label, row.kind) == (1, "PsycINFO", "database")
+    assert (row.first_searched_on, row.last_searched_on) == (date(2026, 3, 1),) * 2
+    assert [(s.label, s.searched_on) for s in facts.searches_without_records] == [
+        ("PSYCINFO", date(2026, 6, 1))
+    ]
 
 
 async def test_methods_sources_are_the_prisma_rows(db_session: AsyncSession) -> None:
