@@ -192,6 +192,8 @@ describe('PrismaCountsPanel', () => {
       'Selected outside prumo (Registry, date not recorded)1',
       'Screened before selectionNot recorded',
     ]);
+    // A source name of 200 characters without spaces wraps instead of widening the table.
+    for (const header of within(section).getAllByRole('rowheader')) expect(header).toHaveClass('wrap-anywhere');
   });
 
   it('does not let a UTC calendar date drift with the local time zone', async () => {

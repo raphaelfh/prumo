@@ -399,7 +399,7 @@ export function RISImportDialog({
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
                             {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
                             {toldJoined && (
-                                <p>
+                                <p className="wrap-anywhere">
                                     {fill(t('search', 'fileJoined'), {
                                         source: searchSourceLabel(joined.source, joined.source_label),
                                         date: formatCalendarDate(joined.searched_on),

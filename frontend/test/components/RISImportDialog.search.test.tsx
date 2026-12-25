@@ -198,6 +198,7 @@ describe('RISImportDialog and a file the project has', () => {
     await pick(PLAIN_FILE);
 
     expect(await screen.findByText(SEEN_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(SEEN_TEXT)).toHaveClass('wrap-anywhere');
     expect(screen.queryByText(/Its records stay under/)).toBeNull();
     expect(hashes).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
   });
@@ -239,6 +240,7 @@ describe('RISImportDialog and a file the project has', () => {
     await runImport();
 
     expect(screen.getByText(JOINED_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(JOINED_TEXT)).toHaveClass('wrap-anywhere');
   });
 
   it('says it too when no source was named', async () => {

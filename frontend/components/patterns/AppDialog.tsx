@@ -44,6 +44,8 @@ interface AppDialogProps {
   confirmDisabled?: boolean;
   /** The id of the text that says why the confirm button is disabled. */
   confirmDescribedBy?: string;
+  /** Kept in view beside the buttons, such as the text `confirmDescribedBy` names. */
+  footerNote?: React.ReactNode;
   isLoading?: boolean;
   showFooter?: boolean;
 }
@@ -62,6 +64,7 @@ export function AppDialog({
   confirmVariant = 'default',
   confirmDisabled = false,
   confirmDescribedBy,
+  footerNote,
   isLoading = false,
   showFooter = true,
 }: AppDialogProps) {
@@ -83,6 +86,7 @@ export function AppDialog({
         <DialogBody>{children}</DialogBody>
         {showFooter && (
           <DialogFooter>
+            {footerNote && <div className="min-w-0 sm:mr-auto sm:self-center">{footerNote}</div>}
             <Button variant="outline" size="sm" onClick={handleCancel} disabled={isLoading}>
               {cancelLabel}
             </Button>

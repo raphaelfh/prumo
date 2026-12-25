@@ -479,6 +479,19 @@ describe('PubMedImportDialog search', () => {
     expect(screen.getByText('4 PMIDs')).toBeInTheDocument();
   });
 
+  it('says why Import is disabled beside the buttons, not in the scrolling body', async () => {
+    serveImport([run()]);
+    renderDialog();
+    const user = userEvent.setup();
+    await paste(user, '1, 2, 2, 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await screen.findByRole('button', {name: 'Import 3 PMIDs'});
+    await user.clear(screen.getByLabelText('Date of the search'));
+    const footer = screen.getByRole('button', {name: 'Import 3 PMIDs'}).parentElement;
+    expect(footer).toContainElement(screen.getByText('Pick the date of the search.'));
+    expect(footer).not.toContainElement(screen.getByLabelText('Date of the search'));
+  });
+
   it('a future date disables Import and says why', async () => {
     recordBodies();
     const user = userEvent.setup();

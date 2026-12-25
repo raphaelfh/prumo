@@ -9,7 +9,7 @@ export function FileSeenNotice({seen}: {seen: components['schemas']['RisFileSeen
   const {imported_at, search} = seen;
   const source = search && searchSourceLabel(search.source, search.source_label);
   return (
-    <p className="text-[13px] text-foreground" role="status">
+    <p className="wrap-anywhere text-[13px] text-foreground" role="status">
       {t('search', 'fileSeen').replace('{{date}}', formatLocalDate(imported_at))}
       {source && ` ${t('search', 'fileSeenSource').replace('{{source}}', () => source)}`}
     </p>

@@ -42,13 +42,13 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
               <th
                 scope="row"
                 className={cn(
-                  'py-1.5 text-left font-normal',
+                  'wrap-anywhere py-1.5 text-left font-normal',
                   line.nested ? 'pl-4 text-muted-foreground' : 'text-foreground',
                 )}
               >
                 {line.label}
               </th>
-              <td className="py-1.5 text-right font-medium tabular-nums text-foreground">{line.count}</td>
+              <td className="whitespace-nowrap py-1.5 pl-3 text-right font-medium tabular-nums text-foreground">{line.count}</td>
             </tr>
           ))}
         </tbody>

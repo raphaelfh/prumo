@@ -267,6 +267,13 @@ export function PubMedImportDialog({
       confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
       cancelLabel={showRun ? t('screening', 'importClose') : undefined}
+      footerNote={
+        !showRun && searchProblem && (
+          <p id={searchProblemId} className="text-[13px] text-muted-foreground">
+            {searchProblem}
+          </p>
+        )
+      }
     >
       {showRun ? (
         <RunProgress run={run.data} error={run.error} canManage={canManage} total={counts?.distinct ?? 0} />
@@ -294,11 +301,6 @@ export function PubMedImportDialog({
           </Tabs>
           {counts && <DryRunCounts counts={counts} />}
           <ImportSearchFields value={draft} onChange={changeSearch} />
-          {searchProblem && (
-            <p id={searchProblemId} className="text-[13px] text-muted-foreground">
-              {searchProblem}
-            </p>
-          )}
           {submitError && <Problem>{importErrorMessage(submitError)}</Problem>}
         </div>
       )}
