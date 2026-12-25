@@ -12,7 +12,19 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, case, delete, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Row,
+    Select,
+    case,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    text,
+    true,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +41,7 @@ from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningD
 from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import (
+    article_of,
     current_duplicate_verdict,
     in_project,
     removed_duplicate,
@@ -37,6 +50,7 @@ from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LIN
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
     answered_or_ruled,
+    any_of,
     counted_answer,
     has_main_pdf,
     live_assignments,
@@ -114,6 +128,15 @@ def _selected(article: type[Article]) -> ColumnElement[bool]:
     )
 
 
+def _in_study(article: type[Article]) -> ColumnElement[bool]:
+    """A live study-report link of the article, in its current project."""
+    return exists().where(
+        StudyReport.article_id == article.id,
+        StudyReport.project_id == article.project_id,
+        LIVE_REPORT_LINK,
+    )
+
+
 def protected(article: type[Article]) -> ColumnElement[bool]:
     """A rule never removes this record, and the keep order puts it before all but ``work`` (R12).
 
@@ -121,16 +144,11 @@ def protected(article: type[Article]) -> ColumnElement[bool]:
     suspected-overlap flag whatever its status, each in the article's current project.
     A person's own ruling asks only :func:`refusing_work`.
     """
-    linked = exists().where(
-        StudyReport.article_id == article.id,
-        StudyReport.project_id == article.project_id,
-        LIVE_REPORT_LINK,
-    )
     flagged = exists().where(
         StudyOverlapFlag.project_id == article.project_id,
         or_(StudyOverlapFlag.article_a == article.id, StudyOverlapFlag.article_b == article.id),
     )
-    return or_(review_work(article), _selected(article), linked, flagged)
+    return or_(review_work(article), _selected(article), _in_study(article), flagged)
 
 
 def _has_abstract(article: type[Article]) -> ColumnElement[bool]:
@@ -256,11 +274,19 @@ class DuplicateRepository:
     async def article_sources(
         self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
     ) -> list[CandidateSource]:
-        """The given project articles, removed ones included; ``None`` is every one."""
+        """The given project articles, removed ones included; ``None`` is every one.
+
+        It looks each article up in ten other tables. With statistics that expect a few rows in
+        a large one, Postgres reads all of it for each article, not its index: 48 s for 20,000
+        records, under the project lock of a check. So this statement alone goes by the indexes.
+        """
         stmt = _sources_stmt(project_id)
         if article_ids is not None:
-            stmt = stmt.where(Article.id.in_(article_ids))
-        return [_source(row) for row in (await self.db.execute(stmt)).all()]
+            stmt = stmt.where(any_of(Article.id, article_ids))
+        await self.db.execute(text("SET LOCAL enable_seqscan = off"))
+        rows = (await self.db.execute(stmt)).all()
+        await self.db.execute(text("SET LOCAL enable_seqscan TO DEFAULT"))
+        return [_source(row) for row in rows]
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
         """The latest verdict of each unordered pair whose two articles are in the project."""
@@ -292,6 +318,44 @@ class DuplicateRepository:
             .order_by(verdict.created_at, verdict.id)
         )
         return {row.article_id: row.kept_article_id for row in (await self.db.execute(stmt)).all()}
+
+    async def removed_page(
+        self, *, project_id: UUID, offset: int, limit: int
+    ) -> Sequence[Row[Any]]:
+        """Each removed project article once, by its latest removal, newest first."""
+        verdict = ArticleDuplicateVerdict
+        copy, kept = article_of(verdict.article_id), article_of(verdict.kept_article_id)
+        latest = (
+            select(
+                verdict.id,
+                verdict.article_id,
+                copy.title,
+                copy.ingestion_source,
+                verdict.kept_article_id,
+                kept.title.label("kept_title"),
+                verdict.rule,
+                verdict.decided_by,
+                verdict.created_at,
+            )
+            .select_from(verdict)
+            .join(copy, true())
+            .join(kept, true())
+            .where(
+                verdict.project_id == project_id,
+                copy.project_id == project_id,
+                current_duplicate_verdict(verdict),
+            )
+            .distinct(verdict.article_id)
+            .order_by(verdict.article_id, verdict.created_at.desc(), verdict.id.desc())
+            .subquery()
+        )
+        stmt = (
+            select(latest)
+            .order_by(latest.c.created_at.desc(), latest.c.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return (await self.db.execute(stmt)).all()
 
     async def ruled_apart(self, *, project_id: UUID) -> set[frozenset[UUID]]:
         """The pairs on which a person ever wrote ``distinct`` or ``cleared`` (a rule never does)."""
@@ -427,6 +491,28 @@ class DuplicateRepository:
         check is taken under its row lock, so a request is before or after a start, never both."""
         now: datetime = (await self.db.execute(select(func.clock_timestamp()))).scalar_one()
         return now
+
+    async def group_fields(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> dict[UUID, dict[str, Any]]:
+        """What a group shows of each of the given project articles."""
+        stmt = select(
+            Article.id.label("article_id"),
+            Article.title,
+            func.coalesce(Article.authors, []).label("authors"),
+            Article.publication_year,
+            Article.journal_title,
+            Article.doi,
+            Article.pmid,
+            Article.abstract,
+            Article.ingestion_source,
+            has_main_pdf(Article).label("has_pdf"),
+            _work(Article).label("work"),
+            _selected(Article).label("selected"),
+            _in_study(Article).label("in_study"),
+        ).where(Article.project_id == project_id, any_of(Article.id, article_ids))
+        rows = (await self.db.execute(stmt)).mappings().all()
+        return {row["article_id"]: dict(row) for row in rows}
 
     async def compare_fields(
         self, *, project_id: UUID, article_ids: Sequence[UUID]

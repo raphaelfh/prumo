@@ -1,0 +1,165 @@
+"""The duplicates reads: the state of the check, the groups that wait, the removed records.
+
+Each answers one page and compares no titles: what the last check stored is grouped again on
+every read, by the rulings that stand now.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.duplicates import (
+    DuplicateCopyRead,
+    DuplicateGroupRead,
+    DuplicateGroupsRead,
+    DuplicateRemovedIdsRead,
+    DuplicateRemovedItem,
+    DuplicateRemovedRead,
+    DuplicateStatusRead,
+)
+from app.services.duplicate_check_service import CLOSING, DuplicateCheckService
+from app.services.duplicate_groups import Group, groups, stored_finding
+from app.services.duplicate_rules import FoundPair, live_record, waiting_pairs
+from app.services.profile_names import profile_names
+
+# What one group sends, and what one page does; the first group is always sent.
+_GROUP_COPIES = 20
+_PAGE_COPIES = 60
+
+
+async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
+    """The groups that wait for a person now, in the order they are asked. The one reader."""
+    repo = DuplicateRepository(db)
+    stored = await repo.stored_pairs(project_id=project_id)
+    if not stored:
+        return []
+    latest = await repo.latest_verdicts(project_id=project_id)
+    removed_into = await repo.removed_into(project_id=project_id)
+    paired = {end for p in stored for end in (p.article_id, p.kept_article_id)}
+    # The keeper of a removed record may be in no stored pair.
+    live = {record for end in paired if (record := live_record(end, removed_into))}
+    sources = await repo.article_sources(project_id=project_id, article_ids=list(live))
+    by_id = {s.article_id: s for s in sources}
+    waiting = waiting_pairs(
+        by_id,
+        [FoundPair(p.article_id, p.kept_article_id, stored_finding(p)) for p in stored],
+        removed_into=removed_into,
+        closed={
+            frozenset({v.article_id, v.kept_article_id}) for v in latest if v.verdict in CLOSING
+        },
+    )
+    return groups(by_id, waiting, latest)
+
+
+class DuplicateReadService:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+        self.repo = DuplicateRepository(db)
+        self.screening = ScreeningRepository(db)
+
+    async def status(self, project_id: UUID) -> DuplicateStatusRead:
+        # The check first: once it reads done, the groups read after it are the ones it left.
+        check = await DuplicateCheckService(self.db).read(project_id)
+        return DuplicateStatusRead(
+            check=check,
+            groups=len(await waiting_groups(self.db, project_id)),
+            removed=await self.screening.count_removed(project_id=project_id),
+        )
+
+    async def groups_page(
+        self, project_id: UUID, *, offset: int, limit: int, article_id: UUID | None = None
+    ) -> DuplicateGroupsRead:
+        """The groups from ``offset``, or from the one that holds ``article_id`` (none: the first)."""
+        waiting = await waiting_groups(self.db, project_id)
+        if article_id is not None:
+            holding = (
+                n
+                for n, g in enumerate(waiting)
+                if any(c.article_id == article_id for c in g.copies)
+            )
+            offset = next(holding, 0)
+        page: list[Group] = []
+        room = _PAGE_COPIES
+        for group in waiting[offset : offset + limit]:
+            room -= min(len(group.copies), _GROUP_COPIES)
+            if room < 0:
+                break
+            page.append(group)
+        return DuplicateGroupsRead(
+            total=len(waiting), offset=offset, groups=await self._group_reads(project_id, page)
+        )
+
+    async def _group_reads(
+        self, project_id: UUID, page: Sequence[Group]
+    ) -> list[DuplicateGroupRead]:
+        sent = [copy for group in page for copy in group.copies[:_GROUP_COPIES]]
+        shown = {c.article_id for c in sent} | {c.joined_through for c in sent if c.joined_through}
+        fields = await self.repo.group_fields(project_id=project_id, article_ids=list(shown))
+        names = await self._names(c.told_apart.decided_by for c in sent if c.told_apart)
+
+        reads: list[DuplicateGroupRead] = []
+        for group in page:
+            members = {copy.article_id for copy in group.copies}
+            copies: list[DuplicateCopyRead] = []
+            for copy in group.copies[:_GROUP_COPIES]:
+                through, apart = copy.joined_through, copy.told_apart
+                copies.append(
+                    DuplicateCopyRead.model_validate(
+                        {
+                            **fields[copy.article_id],
+                            "direct": copy.direct,
+                            "joined_through": through
+                            and {
+                                "article_id": through,
+                                "title": fields[through]["title"],
+                                "removed": through not in members,
+                            },
+                            "told_apart": apart
+                            and {
+                                "at": apart.created_at,
+                                "by_name": apart.decided_by and names.get(apart.decided_by),
+                            },
+                        }
+                    )
+                )
+            reads.append(
+                DuplicateGroupRead(
+                    version=group.version, copies=copies, more=len(group.copies) - len(copies)
+                )
+            )
+        return reads
+
+    async def removed_page(
+        self, project_id: UUID, *, offset: int, limit: int
+    ) -> DuplicateRemovedRead:
+        rows = await self.repo.removed_page(project_id=project_id, offset=offset, limit=limit)
+        names = await self._names(row.decided_by for row in rows)
+        return DuplicateRemovedRead(
+            total=await self.screening.count_removed(project_id=project_id),
+            items=[
+                DuplicateRemovedItem(
+                    article_id=row.article_id,
+                    title=row.title,
+                    ingestion_source=row.ingestion_source,
+                    kept_article_id=row.kept_article_id,
+                    kept_title=row.kept_title,
+                    rule=row.rule,
+                    removed_by_name=names.get(row.decided_by) if row.decided_by else None,
+                    removed_at=row.created_at,
+                )
+                for row in rows
+            ],
+        )
+
+    async def _names(self, authors: Iterable[UUID | None]) -> dict[UUID, str | None]:
+        people = {author for author in authors if author}
+        return await profile_names(self.db, people) if people else {}
+
+    async def removed_ids(self, project_id: UUID) -> DuplicateRemovedIdsRead:
+        ids = await self.screening.removed_duplicate_ids(project_id=project_id)
+        return DuplicateRemovedIdsRead(article_ids=ids)

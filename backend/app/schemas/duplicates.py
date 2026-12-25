@@ -83,6 +83,94 @@ class DuplicatesRead(BaseModel):
     resolved: list[DuplicatePair]
 
 
+class DuplicateStatusRead(BaseModel):
+    """The latest check, and how much there is to read."""
+
+    check: DuplicateCheckRead
+    groups: int = Field(description="Groups of copies that wait for a person.")
+    removed: int = Field(description="Records removed as duplicates.")
+
+
+class DuplicateNeighbourRead(BaseModel):
+    """The record that joins a copy to its group."""
+
+    article_id: UUID
+    title: str
+    removed: bool = Field(description="Removed as a duplicate, so not a copy of the group.")
+
+
+class DuplicateToldApartRead(BaseModel):
+    """The standing ruling that a copy and the kept one are different records."""
+
+    at: datetime
+    by_name: str | None
+
+
+class DuplicateCopyRead(BaseModel):
+    """One record of a group. ``work`` says that an answer exists, never what it says."""
+
+    article_id: UUID
+    title: str
+    authors: list[str]
+    publication_year: int | None
+    journal_title: str | None
+    doi: str | None
+    pmid: str | None
+    abstract: str | None
+    ingestion_source: str | None
+    has_pdf: bool
+    work: Work | None = Field(description="The most advanced work on the record.")
+    selected: bool = Field(description="Selected outside this review.")
+    in_study: bool = Field(description="Linked to a study.")
+    direct: bool = Field(description="It matches the kept copy itself; true of the kept one.")
+    joined_through: DuplicateNeighbourRead | None = Field(
+        description="Of a copy that is not direct: the record it matches."
+    )
+    told_apart: DuplicateToldApartRead | None
+
+
+class DuplicateGroupRead(BaseModel):
+    """Copies a person settles together; the first one is kept."""
+
+    version: str = Field(description="Of the whole group, copies not sent included.")
+    copies: list[DuplicateCopyRead]
+    more: int = Field(description="Copies of the group that were not sent.")
+
+
+class DuplicateGroupsRead(BaseModel):
+    """A page of groups; the next one starts at ``offset`` plus the groups sent."""
+
+    total: int
+    offset: int
+    groups: list[DuplicateGroupRead]
+
+
+class DuplicateRemovedItem(BaseModel):
+    """One removed record and the one it was removed into, by a rule or by a person."""
+
+    article_id: UUID
+    title: str
+    ingestion_source: str | None
+    kept_article_id: UUID
+    kept_title: str
+    rule: DuplicateRule | None
+    removed_by_name: str | None
+    removed_at: datetime
+
+
+class DuplicateRemovedRead(BaseModel):
+    """A page of the removed records, newest first."""
+
+    total: int
+    items: list[DuplicateRemovedItem]
+
+
+class DuplicateRemovedIdsRead(BaseModel):
+    """Every record removed as a duplicate."""
+
+    article_ids: list[UUID]
+
+
 class DuplicateVerdictCreate(BaseModel):
     """One ruling: ``article_id`` is removed (or judged distinct), ``kept_article_id`` stays.
 

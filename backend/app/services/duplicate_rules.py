@@ -401,7 +401,7 @@ def find_pairs(sources: Sequence[CandidateSource]) -> list[FoundPair]:
     return sorted(pairs, key=_order)
 
 
-def _live(article_id: UUID, removed_into: dict[UUID, UUID]) -> UUID | None:
+def live_record(article_id: UUID, removed_into: dict[UUID, UUID]) -> UUID | None:
     """The record that stands for this one today; ``None`` when the keepers form a circle."""
     passed: set[UUID] = set()
     while article_id in removed_into:
@@ -437,7 +437,7 @@ def _next_removals(
     # A ruling on a copy that is already removed speaks for the record it was removed into.
     kept_apart = [
         ends
-        for ends in (frozenset(_live(end, into) for end in ruled) for ruled in apart)
+        for ends in (frozenset(live_record(end, into) for end in ruled) for ruled in apart)
         if len(ends) == 2
     ]
     live = {_ends(pair): pair for pair in certain if not any(e in into for e in _ends(pair))}
@@ -470,8 +470,10 @@ def waiting_pairs(
     for pair in pairs:
         if _ends(pair) in closed:
             continue
-        origin = {_live(end, removed_into): end for end in (pair.article_id, pair.kept_article_id)}
-        a, b = (_live(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
+        origin = {
+            live_record(end, removed_into): end for end in (pair.article_id, pair.kept_article_id)
+        }
+        a, b = (live_record(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
         if a is None or b is None or a == b or a not in by_id or b not in by_id:
             continue
         found = _found(by_id[a], by_id[b], pair.finding)

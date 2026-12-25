@@ -20,8 +20,12 @@ from app.main import app
 from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
     DuplicateCheckRead,
+    DuplicateGroupsRead,
+    DuplicateRemovedIdsRead,
+    DuplicateRemovedRead,
     DuplicateSide,
     DuplicatesRead,
+    DuplicateStatusRead,
     DuplicateVerdictCreate,
     DuplicateVerdictsCreate,
     DuplicateVerdictsResult,
@@ -77,6 +81,80 @@ def test_duplicates_route_limit() -> None:
     limits = limiter._route_limits["app.api.v1.endpoints.duplicates.get_duplicates"]
 
     assert [str(limit.limit) for limit in limits] == ["60 per 1 minute"]
+
+
+_CHECK = DuplicateCheckRead(status="never", finished_at=None, records=0, outdated=False)
+ARTICLE = uuid4()
+
+
+@pytest.mark.parametrize(
+    ("handler", "params", "method", "called", "read", "path", "limit"),
+    [
+        (
+            "get_duplicate_status",
+            {},
+            "status",
+            {},
+            DuplicateStatusRead(check=_CHECK, groups=0, removed=0),
+            "/check",
+            "120 per 1 minute",
+        ),
+        (
+            "get_duplicate_groups",
+            {"offset": 20, "limit": 5, "article": ARTICLE},
+            "groups_page",
+            {"offset": 20, "limit": 5, "article_id": ARTICLE},
+            DuplicateGroupsRead(total=0, offset=0, groups=[]),
+            "/groups",
+            "60 per 1 minute",
+        ),
+        (
+            "get_removed_duplicates",
+            {"offset": 50, "limit": 10},
+            "removed_page",
+            {"offset": 50, "limit": 10},
+            DuplicateRemovedRead(total=0, items=[]),
+            "/removed",
+            "60 per 1 minute",
+        ),
+        (
+            "get_removed_duplicate_ids",
+            {},
+            "removed_ids",
+            {},
+            DuplicateRemovedIdsRead(article_ids=[]),
+            "/removed/ids",
+            "60 per 1 minute",
+        ),
+    ],
+    ids=["check", "groups", "removed", "removed_ids"],
+)
+async def test_a_page_read_is_for_managers_and_returns_what_the_service_read(
+    monkeypatch: pytest.MonkeyPatch,
+    handler: str,
+    params: dict[str, object],
+    method: str,
+    called: dict[str, object],
+    read: object,
+    path: str,
+    limit: str,
+) -> None:
+    service_method = AsyncMock(return_value=read)
+    service = MagicMock(**{method: service_method})
+    monkeypatch.setattr(endpoint, "DuplicateReadService", MagicMock(return_value=service))
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="trace-4"))
+
+    result = await getattr(endpoint, handler).__wrapped__(request, PROJECT, MagicMock(), **params)
+
+    assert (result.ok, result.trace_id) == (True, "trace-4")
+    assert result.data is read
+    service_method.assert_awaited_once_with(PROJECT, **called)
+    route = next(
+        r for r in app.routes if getattr(r, "path", "") == _ROUTE + path and "GET" in r.methods
+    )
+    assert [d.dependency for d in route.dependencies] == [require_project_manager]
+    limits = limiter._route_limits[f"app.api.v1.endpoints.duplicates.{handler}"]
+    assert [str(item.limit) for item in limits] == [limit]
 
 
 USER = uuid4()

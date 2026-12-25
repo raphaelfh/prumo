@@ -1,4 +1,4 @@
-"""The duplicates read and the comparison at 10,000 articles: loose ceilings that catch an
+"""The duplicates reads and the comparison at 10,000 and 20,000 articles: loose ceilings that catch an
 all-pairs blow-up.
 
 The local timing is printed (run with ``-s``) and recorded in the PR body (spec §9).
@@ -7,8 +7,9 @@ The local timing is printed (run with ``-s``) and recorded in the PR body (spec 
 from __future__ import annotations
 
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -20,7 +21,7 @@ from app.main import app
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.external_selection import ExternalSelection
-from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -114,6 +115,7 @@ _POINTING_TABLES = ", ".join(
         ArticleDuplicateVerdict,
         ArticleDuplicatePair,
         ScreeningAssignment,
+        ScreeningDecision,
         ExternalSelection,
         Study,
         StudyReport,
@@ -129,8 +131,10 @@ async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
 
 
 @asynccontextmanager
-async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSession, UUID]]:
-    """A project of 10,000 articles that the statistics of no table know of.
+async def _outdated_statistics(
+    engine: AsyncEngine, fill: Callable[[AsyncSession], Awaitable[UUID]]
+) -> AsyncIterator[tuple[AsyncSession, UUID]]:
+    """The project that ``fill`` writes, which the statistics of no table know of.
 
     Another connection vacuums while the rows are uncommitted: it counts the rows it can see
     over the pages that are there, so the planner expects none of these, whatever the statistics
@@ -145,108 +149,112 @@ async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[Async
             async with AsyncSession(
                 conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
             ) as db:
-                project_id = await make_project(db)
-                articles = _rows(project_id)
-                await db.execute(insert(Article), articles)
-                ids = [row["id"] for row in articles]
-                sides = [
-                    {"project_id": project_id, "article_id": copy, "kept_article_id": kept}
-                    for copy, kept in zip(ids[::2], ids[1::2], strict=True)
-                ]
-                removal = {
-                    "verdict": "duplicate",
-                    "basis": "pmid",
-                    "rule": "pmid",
-                    "rule_version": 1,
-                    "score": 1.0,
-                }
-                await db.execute(
-                    insert(ArticleDuplicateVerdict),
-                    [{"id": uuid4(), **pair, **removal} for pair in sides],
-                )
-                waiting = {"certain": False, "label": "title", "score": 1.0}
-                await db.execute(
-                    insert(ArticleDuplicatePair),
-                    [{"id": uuid4(), **pair, **waiting} for pair in sides],
-                )
-                await db.execute(
-                    insert(ScreeningAssignment),
-                    [
-                        {
-                            "id": uuid4(),
-                            "project_id": project_id,
-                            "article_id": pair["kept_article_id"],
-                            "phase": phase,
-                        }
-                        for pair in sides
-                        for phase in (TITLE_ABSTRACT, FULL_TEXT)
-                    ],
-                )
-                await db.execute(
-                    insert(ExternalSelection),
-                    [
-                        {
-                            "id": uuid4(),
-                            "project_id": project_id,
-                            "article_id": pair["kept_article_id"],
-                            "source": "Elsewhere",
-                            "created_by": SEED.primary_profile,
-                        }
-                        for pair in sides
-                    ],
-                )
-                studies = [
-                    {
-                        "id": uuid4(),
-                        "project_id": project_id,
-                        "label": f"Study {i}",
-                        "created_by": SEED.primary_profile,
-                    }
-                    for i in range(_STUDIES)
-                ]
-                await db.execute(insert(Study), studies)
-                # A removed duplicate holds each primary link: hidden, but counted.
-                await db.execute(
-                    insert(StudyReport),
-                    [
-                        {
-                            "id": uuid4(),
-                            "project_id": project_id,
-                            "study_id": study["id"],
-                            "article_id": pair[side],
-                            "role": role,
-                            "justification": "Same cohort",
-                            "created_by": SEED.primary_profile,
-                        }
-                        for study, pair in zip(studies, sides[:_STUDIES], strict=True)
-                        for side, role in (
-                            ("article_id", "primary"),
-                            ("kept_article_id", "secondary"),
-                        )
-                    ],
-                )
-                kept_ids = [pair["kept_article_id"] for pair in sides]
-                await db.execute(
-                    insert(StudyOverlapFlag),
-                    [
-                        {
-                            "id": uuid4(),
-                            "project_id": project_id,
-                            "article_a": min(a, b),
-                            "article_b": max(a, b),
-                            "reason": "Same cohort",
-                            "created_by": SEED.primary_profile,
-                        }
-                        for a, b in zip(
-                            kept_ids[: 2 * _FLAGS : 2], kept_ids[1 : 2 * _FLAGS : 2], strict=True
-                        )
-                    ],
-                )
+                project_id = await fill(db)
                 await _vacuum(engine)
                 yield db, project_id
             await outer.rollback()
     finally:
         await _vacuum(engine, "(ANALYZE)")
+
+
+async def _fill_pairs(db: AsyncSession) -> UUID:
+    """10,000 articles, each in a pair that a rule closed after it was stored."""
+    project_id = await make_project(db)
+    articles = _rows(project_id)
+    await db.execute(insert(Article), articles)
+    ids = [row["id"] for row in articles]
+    sides = [
+        {"project_id": project_id, "article_id": copy, "kept_article_id": kept}
+        for copy, kept in zip(ids[::2], ids[1::2], strict=True)
+    ]
+    removal = {
+        "verdict": "duplicate",
+        "basis": "pmid",
+        "rule": "pmid",
+        "rule_version": 1,
+        "score": 1.0,
+    }
+    await db.execute(
+        insert(ArticleDuplicateVerdict),
+        [{"id": uuid4(), **pair, **removal} for pair in sides],
+    )
+    waiting = {"certain": False, "label": "title", "score": 1.0}
+    await db.execute(
+        insert(ArticleDuplicatePair),
+        [{"id": uuid4(), **pair, **waiting} for pair in sides],
+    )
+    await db.execute(
+        insert(ScreeningAssignment),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "article_id": pair["kept_article_id"],
+                "phase": phase,
+            }
+            for pair in sides
+            for phase in (TITLE_ABSTRACT, FULL_TEXT)
+        ],
+    )
+    await db.execute(
+        insert(ExternalSelection),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "article_id": pair["kept_article_id"],
+                "source": "Elsewhere",
+                "created_by": SEED.primary_profile,
+            }
+            for pair in sides
+        ],
+    )
+    studies = [
+        {
+            "id": uuid4(),
+            "project_id": project_id,
+            "label": f"Study {i}",
+            "created_by": SEED.primary_profile,
+        }
+        for i in range(_STUDIES)
+    ]
+    await db.execute(insert(Study), studies)
+    # A removed duplicate holds each primary link: hidden, but counted.
+    await db.execute(
+        insert(StudyReport),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "study_id": study["id"],
+                "article_id": pair[side],
+                "role": role,
+                "justification": "Same cohort",
+                "created_by": SEED.primary_profile,
+            }
+            for study, pair in zip(studies, sides[:_STUDIES], strict=True)
+            for side, role in (
+                ("article_id", "primary"),
+                ("kept_article_id", "secondary"),
+            )
+        ],
+    )
+    kept_ids = [pair["kept_article_id"] for pair in sides]
+    await db.execute(
+        insert(StudyOverlapFlag),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "article_a": min(a, b),
+                "article_b": max(a, b),
+                "reason": "Same cohort",
+                "created_by": SEED.primary_profile,
+            }
+            for a, b in zip(kept_ids[: 2 * _FLAGS : 2], kept_ids[1 : 2 * _FLAGS : 2], strict=True)
+        ],
+    )
+    return project_id
 
 
 @pytest.mark.performance
@@ -276,7 +284,7 @@ async def test_a_read_does_not_depend_on_the_statistics(
     The limit is per statement. The slowest one here takes 60 ms; joined to the articles on
     the id, which reads every article once per row, the fastest takes 7 s.
     """
-    async with _outdated_statistics(_engine) as (db, project_id):
+    async with _outdated_statistics(_engine, _fill_pairs) as (db, project_id):
         await db.execute(text("SET LOCAL statement_timeout = '1s'"))
         assert await _count(db, project_id, read) == expected, "no table is known"
         await db.execute(text(f"ANALYZE {_POINTING_TABLES}"))
@@ -313,3 +321,136 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         )
         args["article_ids"] = list(ids.scalars())
     return len(await getattr(DuplicateRepository(db), read)(**args))
+
+
+_RECORDS = 20_000
+_WAITING = 2_000
+_REMOVED = 4_000
+_ABSTRACT = "Sepsis is a leading cause of death in adults, and its early signs are not clear. " * 25
+_AUTHORS = [f"Surname{n} AB" for n in range(8)]
+
+
+async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
+    """20,000 records, all to be screened and 5,000 answered; 2,000 pairs wait, in groups of
+    ``group_size`` around their first record; 4,000 records are removed, a quarter of them into
+    a record that waits."""
+    project_id = await make_project(db)
+    first = datetime(2026, 1, 1, tzinfo=UTC)
+    articles = [
+        {
+            "id": uuid4(),
+            "project_id": project_id,
+            "title": f"Machine learning to predict sepsis in adults: a cohort study, part {n}",
+            "abstract": _ABSTRACT,
+            "authors": _AUTHORS,
+            "journal_title": "Journal of critical care",
+            "publication_year": 2020,
+            "doi": f"10.1000/unique.{n}",
+            "created_at": first + timedelta(seconds=n),
+        }
+        for n in range(_RECORDS)
+    ]
+    await db.execute(insert(Article), articles)
+    ids = [row["id"] for row in articles]
+    copies = group_size - 1
+    waiting = [
+        (ids[n // copies * group_size + n % copies + 1], ids[n // copies * group_size])
+        for n in range(_WAITING)
+    ]
+    await db.execute(
+        insert(ArticleDuplicatePair),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "article_id": copy,
+                "kept_article_id": kept,
+                "certain": False,
+                "label": "title",
+                "score": 1.0,
+            }
+            for copy, kept in waiting
+        ],
+    )
+    keepers = ids[: _REMOVED // 4] + ids[_REMOVED : 2 * _REMOVED - _REMOVED // 4]
+    await db.execute(
+        insert(ArticleDuplicateVerdict),
+        [
+            {
+                "id": uuid4(),
+                "project_id": project_id,
+                "article_id": copy,
+                "kept_article_id": kept,
+                "verdict": "duplicate",
+                "basis": "pmid",
+                "rule": "pmid",
+                "rule_version": 2,
+                "score": 1.0,
+            }
+            for copy, kept in zip(ids[-_REMOVED:], keepers, strict=True)
+        ],
+    )
+    assignments = [
+        {"id": uuid4(), "project_id": project_id, "article_id": i, "phase": TITLE_ABSTRACT}
+        for i in ids
+    ]
+    await db.execute(insert(ScreeningAssignment), assignments)
+    await db.execute(
+        insert(ScreeningDecision),
+        [
+            {
+                "id": uuid4(),
+                "assignment_id": assignment["id"],
+                "reviewer_id": SEED.primary_profile,
+                "decision": "include",
+            }
+            for assignment in assignments[::4]
+        ],
+    )
+    return project_id
+
+
+@pytest.mark.performance
+@pytest.mark.parametrize("group_size", [2, 25])
+async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> None:
+    """What a manager opens is fast and small, whatever the statistics know."""
+    ceilings_ms = {"check": 300, "groups": 1000, "removed": 1000, "removed/ids": 1000}
+    waiting = -(-_WAITING // (group_size - 1))
+
+    async def read(db: AsyncSession, project_id: UUID, path: str) -> tuple[dict[str, Any], str]:
+        """The fastest of three: a full garbage collection of the test process takes 140 ms."""
+        ms = float("inf")
+        async with client_as(str(SEED.primary_profile), db) as client:
+            for _ in range(3):
+                started = time.perf_counter()
+                response = await client.get(f"/api/v1/projects/{project_id}/duplicates/{path}")
+                ms = min(ms, (time.perf_counter() - started) * 1000)
+        kb = len(response.content) / 1024
+        assert response.status_code == 200, response.text
+        slow = f" OVER {ceilings_ms[path]} ms" if ms >= ceilings_ms[path] else ""
+        big = " OVER 200 KB" if path in ("groups", "removed") and kb >= 200 else ""
+        return response.json()["data"], f"{path}: {ms:.0f} ms, {kb:.0f} KB{slow}{big}"
+
+    async def reads(db: AsyncSession, project_id: UUID, statistics: str) -> list[str]:
+        got = {path: await read(db, project_id, path) for path in ceilings_ms}
+        lines = [f"groups of {group_size}, {statistics}, {line}" for _, line in got.values()]
+        print("", *lines, sep="\n")
+        assert (got["check"][0]["groups"], got["check"][0]["removed"]) == (waiting, _REMOVED)
+        assert got["groups"][0]["total"] == waiting
+        assert len(got["groups"][0]["groups"]) == (20 if group_size == 2 else 3)
+        assert (got["removed"][0]["total"], len(got["removed"][0]["items"])) == (_REMOVED, 50)
+        assert len(got["removed/ids"][0]["article_ids"]) == _REMOVED
+        return [line for line in lines if "OVER" in line]
+
+    try:
+        async with _outdated_statistics(_engine, lambda db: _fill_groups(db, group_size)) as (
+            db,
+            project_id,
+        ):
+            await db.execute(text("SET LOCAL statement_timeout = '1s'"))
+            over = await reads(db, project_id, "no table is known")
+            await db.execute(text(f"ANALYZE {_POINTING_TABLES}"))
+            over += await reads(db, project_id, "only the articles are unknown")
+    finally:
+        app.dependency_overrides.clear()
+    assert over == []

@@ -27,6 +27,7 @@ from app.schemas.duplicates import (
 )
 from app.services.article_read_service import owned_articles
 from app.services.duplicate_check_service import CLOSING, DuplicateCheckService, enroll_kept
+from app.services.duplicate_groups import stored_finding
 from app.services.duplicate_rules import (
     BASIS,
     Finding,
@@ -116,7 +117,7 @@ class DuplicateService:
         }
         waiting = waiting_pairs(
             sources,
-            [FoundPair(p.article_id, p.kept_article_id, _stored_finding(p)) for p in stored],
+            [FoundPair(p.article_id, p.kept_article_id, stored_finding(p)) for p in stored],
             removed_into=await self.repo.removed_into(project_id=project_id),
             closed=closed,
         )
@@ -149,7 +150,7 @@ class DuplicateService:
         latest_verdicts = await self.repo.latest_verdicts(project_id=project_id)
         closed = {_ends(v) for v in latest_verdicts if v.verdict in CLOSING}
         waiting, _ = await self._waiting(project_id, pairs, closed)
-        stored = {_ends(p): _stored_finding(p) for p in pairs}
+        stored = {_ends(p): stored_finding(p) for p in pairs}
         shown = {_ends(p): p.finding for p in waiting}
         written = enrolled_kept = 0
         for item in items:
@@ -227,10 +228,6 @@ def _ends(
     pair: LatestVerdict | ArticleDuplicatePair | FoundPair | DuplicateVerdictCreate,
 ) -> frozenset[UUID]:
     return frozenset({pair.article_id, pair.kept_article_id})
-
-
-def _stored_finding(pair: ArticleDuplicatePair) -> Finding:
-    return Finding(pair.certain, cast(MatchLabel, pair.label), pair.score)
 
 
 def _tier(finding: Finding) -> DuplicateTier:

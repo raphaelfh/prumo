@@ -10,10 +10,13 @@ import hashlib
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 from uuid import UUID
 
+from app.models.article_duplicate import ArticleDuplicatePair
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
-from app.services.duplicate_rules import WaitingPair, keep_rank
+from app.schemas.duplicates import MatchLabel
+from app.services.duplicate_rules import Finding, WaitingPair, keep_rank
 
 # For each record, the ones it waits with.
 _Edges = Mapping[UUID, Mapping[UUID, WaitingPair]]
@@ -37,6 +40,11 @@ class Group:
     """The first one is kept."""
     version: str
     """Equal while the group means the same to the person who answers it."""
+
+
+def stored_finding(pair: ArticleDuplicatePair) -> Finding:
+    """What the check found between the two records of a stored pair."""
+    return Finding(pair.certain, cast(MatchLabel, pair.label), pair.score)
 
 
 def groups(
