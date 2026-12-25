@@ -147,6 +147,8 @@ export function prosperoMarkdown(
     block('Risk of bias due to missing results', 'protocol_metadata.reporting_bias'),
     '',
     block('Certainty of evidence', 'protocol_metadata.certainty'),
+    // Only when it holds text: PROSPERO's text stays as it is for who leaves it empty.
+    ...(text('protocol_metadata.planned_ai_use').trim() ? ['', block('Planned use of AI', 'protocol_metadata.planned_ai_use')] : []),
     '',
     '## 5. Timeline & Stage',
     line('Anticipated or actual start date', text('protocol_metadata.start_date')),

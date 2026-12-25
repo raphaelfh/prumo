@@ -109,6 +109,61 @@ describe('buildFlow', () => {
     expect(line.endsWith(': 3')).toBe(true);
   });
 
+  it('names each search source in the box and in the text alternative', () => {
+    const c = {
+      ...BASE,
+      identified: [
+        {source: 'embase', count: 5},
+        {source: 'other', label: 'PsycINFO', count: 4},
+      ],
+    };
+    expect(text(c, 'identification')).toContain('Embase: 5 | PsycINFO: 4 | Total');
+    expect(buildFlow(c).alt[0]).toContain('Embase: 5. PsycINFO: 4');
+  });
+
+  const sourceRows = (name: string) => {
+    const c = {...BASE, identified: [{source: 'other', label: name, count: 3}]};
+    const flow = buildFlow(c);
+    // Every line of the box but its total belongs to the one source.
+    return {flow, rows: byId(c).identification.lines.slice(0, -1)};
+  };
+
+  it('wraps a long source name over as many lines as it needs, in full', () => {
+    const name = 'CINAHL Complete via EBSCOhost with full text, the Cumulative Index to Nursing and Allied Health Literature';
+    const {flow, rows} = sourceRows(name);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.join(' ')).toBe(`${name}: 3`);
+    expect(flow.alt[0]).toContain(`${name}: 3`);
+  });
+
+  it('breaks a 200-character name without spaces inside the box, wide letters too', () => {
+    for (const name of ['abcdefghij'.repeat(20), 'W'.repeat(200)]) {
+      const {rows} = sourceRows(name);
+      expect(rows.join('').replaceAll(' ', '')).toBe(`${name}:3`);
+      // 276px of room at 12px: an Arial W is 11.33px, so at most 24 of them.
+      expect(Math.max(...rows.map((r) => r.length))).toBeLessThanOrEqual(name.startsWith('W') ? 24 : 50);
+    }
+  });
+
+  it('wraps the source of an external selection too', () => {
+    const name = 'x'.repeat(200);
+    const c = {...BASE, externally_selected_groups: [{source: name, selected_on: null, count: 2}]};
+    const lines = byId(c).external.lines;
+    expect(lines.join('')).toContain(`${name}: 2`);
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(56);
+  });
+
+  it('grows the box and moves what hangs below it', () => {
+    const {flow} = sourceRows('W'.repeat(200));
+    const short = buildFlow(BASE);
+    const box = (f: typeof flow, id: string) => f.boxes.find((b) => b.id === id)!;
+    const grown = box(flow, 'identification').h - box(short, 'identification').h;
+    expect(grown).toBeGreaterThan(0);
+    expect(box(flow, 'removed').h).toBe(box(flow, 'identification').h);
+    expect(box(flow, 'screened').y - box(short, 'screened').y).toBe(grown);
+    expect(flow.height - short.height).toBe(grown);
+  });
+
   it('gives every box a sentence in the text alternative', () => {
     const flow = buildFlow(BASE);
     expect(flow.alt).toHaveLength(flow.boxes.length);

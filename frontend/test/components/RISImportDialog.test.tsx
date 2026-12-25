@@ -74,6 +74,7 @@ async function pick(n: number) {
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  server.use(http.get(`${URL}/seen`, () => HttpResponse.json({ok: true, data: {imported_at: null, file_name: null, search: null}})));
 });
 
 /** Lets the digest of a finished read resolve. */

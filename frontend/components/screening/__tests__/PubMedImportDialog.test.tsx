@@ -3,7 +3,7 @@
  * errors, progress polling and the terminal states (spec-gate #33).
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -23,6 +23,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 
 import {PubMedImportDialog} from '@/components/screening/PubMedImportDialog';
 import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/screening/pmidInput';
+import {localToday} from '@/lib/search/sources';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
 import type {components} from '@/types/api/schema';
@@ -77,7 +78,7 @@ function renderDialog(canManage = true) {
 
 async function paste(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.click(screen.getByRole('tab', {name: 'Paste PMIDs'}));
-  await user.click(screen.getByRole('textbox'));
+  await user.click(screen.getByRole('textbox', {name: 'Paste PMIDs'}));
   await user.paste(text);
 }
 
@@ -252,7 +253,7 @@ describe('PubMedImportDialog dry run', () => {
     await user.click(screen.getByRole('button', {name: 'Check'}));
     expect(await screen.findByText('4 PMIDs')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('textbox'), ' 9');
+    await user.type(screen.getByRole('textbox', {name: 'Paste PMIDs'}), ' 9');
     expect(screen.queryByText('4 PMIDs')).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled();
   });
@@ -260,22 +261,12 @@ describe('PubMedImportDialog dry run', () => {
 
 describe('PubMedImportDialog import', () => {
   it('imports, shows progress, then the result', async () => {
-    let startBody: unknown = null;
     serveImport([run({status: 'running', persisted: 1, total_received: 4}), run({status: 'completed', persisted: 2, skipped: 1, failed: 1, not_found: 1})]);
-    server.use(
-      http.post(IMPORT_URL, async ({request}) => {
-        const body = (await request.json()) as {dry_run: boolean};
-        if (body.dry_run) return ok(DRY_RUN);
-        startBody = body;
-        return ok(STARTED, 202);
-      }),
-    );
     const user = userEvent.setup();
     renderDialog();
     await pasteCheckAndImport(user);
 
     expect(await screen.findByText('Importing… 1 of 4')).toBeInTheDocument();
-    expect(startBody).toEqual({pmids: ['1', '2', '2', '3'], dry_run: false});
     expect(await screen.findByText('Imported: 2 new, 0 updated', {}, {timeout: 4000})).toBeInTheDocument();
     expect(screen.getByText('1 not found in PubMed')).toBeInTheDocument();
     // The footer button and the dialog's corner X share the name.
@@ -426,5 +417,109 @@ describe('PubMedImportDialog import', () => {
     await pasteCheckAndImport(memberUser);
     expect(await screen.findByText('A project manager enrolls them for screening.')).toBeInTheDocument();
     expect(screen.queryByText('Enroll the new articles to screen them.')).not.toBeInTheDocument();
+  });
+});
+
+describe('PubMedImportDialog search', () => {
+  /** Serves the dry run and the start, keeping each body sent. */
+  function recordBodies() {
+    const bodies: {dry: unknown[]; start: unknown[]} = {dry: [], start: []};
+    server.use(
+      http.post(IMPORT_URL, async ({request}) => {
+        const body = (await request.json()) as {dry_run: boolean};
+        (body.dry_run ? bodies.dry : bodies.start).push(body);
+        return body.dry_run ? ok(DRY_RUN) : ok(STARTED, 202);
+      }),
+      http.get(RUN_URL, () => ok(run())),
+    );
+    return bodies;
+  }
+
+  async function check(user: ReturnType<typeof userEvent.setup>) {
+    await paste(user, '1 2 2 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    return screen.findByRole('button', {name: 'Import 3 PMIDs'});
+  }
+
+  it('defaults to PubMed, today', async () => {
+    const bodies = recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(await check(user));
+    await waitFor(() => expect(bodies.start).toHaveLength(1));
+    expect(bodies.start[0]).toEqual({
+      pmids: ['1', '2', '2', '3'],
+      dry_run: false,
+      search: {source: 'pubmed', searched_on: localToday()},
+    });
+    // The dry run never names a search.
+    expect(bodies.dry).toEqual([{pmids: ['1', '2', '2', '3'], dry_run: true}]);
+  });
+
+  it('not recorded sends no search key', async () => {
+    const bodies = recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByRole('combobox', {name: 'Where the records came from'}));
+    await user.click(await screen.findByRole('option', {name: 'Several databases / not recorded'}));
+    await user.click(await check(user));
+    await waitFor(() => expect(bodies.start).toHaveLength(1));
+    expect(bodies.start[0]).toEqual({pmids: ['1', '2', '2', '3'], dry_run: false});
+  });
+
+  it('an incomplete draft disables Import and says why', async () => {
+    recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    const importButton = await check(user);
+    await user.clear(screen.getByLabelText('Date of the search'));
+    expect(importButton).toBeDisabled();
+    expect(importButton).toHaveAccessibleDescription('Pick the date of the search.');
+    // Changing the search keeps the counts.
+    expect(screen.getByText('4 PMIDs')).toBeInTheDocument();
+  });
+
+  it('says why Import is disabled beside the buttons, not in the scrolling body', async () => {
+    serveImport([run()]);
+    renderDialog();
+    const user = userEvent.setup();
+    await paste(user, '1, 2, 2, 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await screen.findByRole('button', {name: 'Import 3 PMIDs'});
+    await user.clear(screen.getByLabelText('Date of the search'));
+    const footer = screen.getByRole('button', {name: 'Import 3 PMIDs'}).parentElement;
+    expect(footer).toContainElement(screen.getByText('Pick the date of the search.'));
+    expect(footer).not.toContainElement(screen.getByLabelText('Date of the search'));
+  });
+
+  it('a future date disables Import and says why', async () => {
+    recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    const importButton = await check(user);
+    // Typed past the input's `max`, which only limits the picker.
+    fireEvent.change(screen.getByLabelText('Date of the search'), {target: {value: '2999-01-01'}});
+    expect(importButton).toBeDisabled();
+    expect(importButton).toHaveAccessibleDescription('The date of the search cannot be in the future.');
+  });
+
+  it('Check does not depend on the search, so its problem is not shown yet', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.clear(screen.getByLabelText('Date of the search'));
+    expect(screen.queryByText('Pick the date of the search.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Check'})).not.toHaveAccessibleDescription();
+  });
+
+  it('takes the date of the day it opens: the page mounts it anew each time', () => {
+    vi.useFakeTimers({toFake: ['Date']});
+    vi.setSystemTime(new Date(2026, 0, 10, 12));
+    const {unmount} = renderDialog();
+    expect(screen.getByLabelText('Date of the search')).toHaveValue('2026-01-10');
+    unmount();
+    vi.setSystemTime(new Date(2026, 0, 12, 12));
+    renderDialog();
+    expect(screen.getByLabelText('Date of the search')).toHaveValue('2026-01-12');
+    vi.useRealTimers();
   });
 });

@@ -31,6 +31,8 @@ length: WCAG 2 AAA allows 80 characters. Sizes are opinion unless marked **measu
   padded row, at one fixed inset; that padding does not change, because `RunHeader` uses it. Under
   1024 the left control is today's hamburger, in the header.
 - **Folding** by header width. Under 800: project name (also whenever the sidebar shows it). Under 740: inactive views' counts, Back's word; page actions become icon buttons in the same place and never vanish. Under 600: views become one menu, with counts. Labels fold to `sr-only`; notifications and panel toggle never fold.
+  - Exception, views: on touch (a coarse pointer), and in Screening until PR 3, they are one menu up to 740, because the tabs do not fit.
+  - Exception, Protocol: Connect AI agent and Versions move to More actions while the header is under 384.
 
 **Left sidebar.** As today: 280 (240 to 400), `mod+B`, remembered; a menu drawer under 1024.
 

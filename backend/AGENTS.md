@@ -139,7 +139,9 @@ guard that drifted or was never made.
   answered 404; `protocol_draft_repository._by_id` is the only copy of a draft's
   `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
-  owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
+  owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
+  writers; missing or foreign raise `NotFoundError`, answered 404)
+  and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
@@ -147,6 +149,9 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+  A details or MCP write merges `protocol_metadata` key by key
+  (`project_details_service.merged_metadata`); a new metadata key needs a registry
+  entry, a draft rule and its place in `fields.ts`.
 - **Reading the protocol from another module** → `protocol_facts_service.protocol_facts`
   (`docs/reference/protocol-facts.md`). It checks no membership: the caller has passed
   the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read

@@ -168,18 +168,23 @@ with no AI. Choosing one puts it in the field, at the end if the field has text;
 it is an ordinary unsaved edit. The field's own text is always the person's.
 
 With the review type not chosen, or Other, the menu shows the options that do not
-depend on it and the line "Choose the review type to see more". An insertion that
-would pass the field's limit is refused with that reason.
+depend on it. The line "Choose the review type to see more" stands only in the
+fields where a type adds options (risk of bias, synthesis, databases), so not in
+Study selection and Data extraction. An insertion that would pass the field's
+limit is refused with that reason.
 
 Shortcuts of rapid reviews are options of the same menu, named "Shortcut: …".
-Their text always ends with "Limit: …" (Garritty et al., BMJ 2024;384:e076335).
-None is preselected. They change text only, never the settings of screening.
+Their text always ends with "Limit: …" (Garritty et al., BMJ 2024;384:e076335;
+Nussbaumer-Streit et al. 2023, https://doi.org/10.1136/bmjebm-2022-112185).
+None is preselected. They change text only, never the settings of screening. The
+two-database shortcut adds its databases to Databases and writes its sentence,
+with the limit, to Other sources.
 
 | Field | Options |
 |---|---|
 | Study selection | Two reviewers · Shortcut: one reviewer after a shared sample of at least 20% |
-| Data extraction | Two reviewers · Shortcut: one extracts, one checks the critical data |
-| Risk of bias | by type: RoB 2 and ROBINS-I (intervention), PROBAST+AI (prediction), QUIPS (prognostic), QUADAS-2 (diagnostic), JBI checklist (qualitative), not planned (scoping) |
+| Data extraction | Two reviewers · Shortcut: one extracts, one checks |
+| Risk of bias | by type: RoB 2 and ROBINS-I (intervention), PROBAST+AI (prediction), QUIPS (prognostic), QUADAS-3 and QUADAS-2 (diagnostic), JBI checklist (qualitative), not planned (scoping) |
 | Synthesis | by type: pool if comparable, else describe · describe only · map (scoping) · thematic (qualitative) |
 | Databases | a set by type, inserted as items · Shortcut: two databases |
 
@@ -375,7 +380,8 @@ protocol field.
   leaving it out stores "other".
 - Today a details write or an MCP write erases every metadata key it leaves out.
   From slice `texts` a key left out is kept, for every key, and an explicit empty
-  value clears it. The tool's description says so.
+  value clears it; the review stage is also merged phase by phase, and a phase is
+  cleared by `not_started`. The tool's description says so.
 - `python-docx` becomes a declared dependency (it is only transitive today).
 - Agents never call a real model: stubs and fixtures.
 - Replaced code, copy keys and tests go in the same PR. ROADMAP, `backend/AGENTS.md`,

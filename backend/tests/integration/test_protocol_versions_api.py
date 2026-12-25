@@ -382,6 +382,25 @@ async def test_restoring_only_funding_leaves_the_counter(db_session: AsyncSessio
 
 
 @pytest.mark.asyncio
+async def test_restoring_a_version_from_before_the_field_empties_it(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await _set_column(db_session, pid, "protocol_metadata", {"funding": "A"})
+    # The first save keeps the stored column, which has no such key, as version 1.
+    second = await _edit(db_session, pid, {"protocol_metadata": {"planned_ai_use": "Screening"}})
+
+    response = await _restore(db_session, pid, 1, second["base_version"])
+
+    assert response.status_code == 200, response.text
+    metadata = response.json()["data"]["document"]["protocol_metadata"]
+    assert (metadata["funding"], metadata["planned_ai_use"]) == ("A", "")
+    assert await _column(db_session, pid, "protocol_metadata") == {"funding": "A"}
+    last = (await versions_of(db_session, pid))[-1]
+    assert last["changed_fields"] == ["protocol_metadata.planned_ai_use"]
+
+
+@pytest.mark.asyncio
 async def test_restore_writes_a_legacy_shape_as_it_was_stored(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     legacy = {

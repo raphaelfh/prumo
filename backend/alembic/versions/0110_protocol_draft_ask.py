@@ -19,8 +19,8 @@ migration it does not know, and cannot read the ending ``asked``:
 3. Roll web and worker back. Between 2 and 3 the new API cannot read or start drafts;
    saving works.
 
-Revision ID: 0109_protocol_draft_ask
-Revises: 0108_review_type_scoping
+Revision ID: 0110_protocol_draft_ask
+Revises: 0109_search_runs
 Create Date: 2026-12-24
 """
 
@@ -29,8 +29,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alembic import op
 
-revision = "0109_protocol_draft_ask"
-down_revision = "0108_review_type_scoping"
+revision = "0110_protocol_draft_ask"
+down_revision = "0109_search_runs"
 branch_labels = None
 depends_on = None
 

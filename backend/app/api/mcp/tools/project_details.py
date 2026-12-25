@@ -48,7 +48,9 @@ _DESCRIPTION = (
     "Edit a project's descriptive fields (name, description, review type and the other "
     "whitelisted columns from get_project). `expected` must carry the value of each field "
     "in `fields` exactly as last read via get_project -- the write is refused if any of "
-    "them changed meanwhile. Every applied or refused change is audited. Returns the "
+    "them changed meanwhile. Inside protocol_metadata send only the keys you change: a key "
+    'left out is kept, and an explicit empty value ("", [] or false) clears it. Phases of '
+    "review_stage are kept the same way; not_started clears one. Every applied or refused change is audited. Returns the "
     "before/after values of the changed fields; call get_project next to confirm."
 )
 

@@ -805,6 +805,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/articles/import/ris/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ris File Seen
+         * @description When the project last imported this file to the end, and the search it would join.
+         */
+        get: operations["ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/articles/match-files": {
         parameters: {
             query?: never;
@@ -1759,6 +1779,46 @@ export interface paths {
         get: operations["get_screening_records_api_v1_projects__project_id__screening_records_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct Search Run
+         * @description Change the fields sent; each old value is kept in the search's history.
+         */
+        patch: operations["correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Search Run
+         * @description Take the search out of the figures; its articles stay. Sent again, nothing changes.
+         */
+        post: operations["withdraw_search_run_api_v1_projects__project_id__searches__search_run_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4302,6 +4362,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[RisFileSeen] */
+        ApiResponse_RisFileSeen_: {
+            /** @description Response data */
+            data?: components["schemas"]["RisFileSeen"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[RisImportResult] */
         ApiResponse_RisImportResult_: {
             /** @description Response data */
@@ -4510,6 +4587,23 @@ export interface components {
         ApiResponse_ScreeningRecordsRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningRecordsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SearchRunRead] */
+        ApiResponse_SearchRunRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchRunRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7076,6 +7170,39 @@ export interface components {
             updated: number;
         };
         /**
+         * ImportSearch
+         * @description The search whose records are imported: a new one, or by ``id`` one the project has.
+         */
+        ImportSearch: {
+            /**
+             * Id
+             * @description Join this search. Only ``source`` may come with it, to check that it is the one meant.
+             */
+            id?: string | null;
+            /**
+             * Kind
+             * @description Only and always with ``other``.
+             */
+            kind?: ("database" | "register") | null;
+            /** Query Text */
+            query_text?: string | null;
+            /**
+             * Searched On
+             * @description Required without ``id``; at most tomorrow in UTC.
+             */
+            searched_on?: string | null;
+            /**
+             * Source
+             * @description Required without ``id``.
+             */
+            source?: ("pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other") | null;
+            /**
+             * Source Label
+             * @description The source's name; only and always with ``other``.
+             */
+            source_label?: string | null;
+        };
+        /**
          * InstanceIdentityUpdateRequest
          * @description Rename and/or re-key one extraction instance (the run form's rename
          *     dialog). ``entity_key`` is the identity an AI re-run matches against; the
@@ -7454,33 +7581,16 @@ export interface components {
             full_text_reviewers: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Sources */
-            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Sources
+             * @description The same rows as `counts.identified`.
+             */
+            sources: components["schemas"]["PrismaSourceCount"][];
             /**
              * Title Abstract Reviewers
              * @description Reviewers per record at title/abstract; null when not configured.
              */
             title_abstract_reviewers: number | null;
-        };
-        /** MethodsSource */
-        MethodsSource: {
-            /**
-             * Count
-             * @description Records identified from this source (`counts.identified`).
-             */
-            count: number;
-            /**
-             * First Imported
-             * @description Earliest created_at of the project's articles from this source; null if none.
-             */
-            first_imported: string | null;
-            /**
-             * Last Imported
-             * @description Latest created_at of the project's articles from this source; null if none.
-             */
-            last_imported: string | null;
-            /** Source */
-            source: string;
         };
         /**
          * OAuthConnectionRead
@@ -8395,10 +8505,37 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** PrismaSourceCount */
+        /**
+         * PrismaSourceCount
+         * @description Records identified from one source, with when it was searched and imported.
+         */
         PrismaSourceCount: {
             /** Count */
             count: number;
+            /**
+             * First Imported
+             * @description Earliest import of a record of this source; null when only an import without a logged search matched it.
+             */
+            first_imported?: string | null;
+            /** First Searched On */
+            first_searched_on?: string | null;
+            /**
+             * Kind
+             * @description Null when no logged search names this source.
+             */
+            kind?: ("database" | "register") | null;
+            /**
+             * Label
+             * @description The name the source was given; only with source `other`.
+             */
+            label?: string | null;
+            /**
+             * Last Imported
+             * @description Latest import of a record of this source; null as above.
+             */
+            last_imported?: string | null;
+            /** Last Searched On */
+            last_searched_on?: string | null;
             /** Source */
             source: string;
         };
@@ -8501,6 +8638,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
+            /** @description Merged key by key: a key left out is kept, an explicit empty value clears it. review_stage is merged by phase: not_started clears a phase, and {} changes nothing. */
             protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;
@@ -9304,6 +9442,11 @@ export interface components {
              */
             other_registration_details: string;
             /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
+            /**
              * Publication Plans
              * @default
              */
@@ -9387,7 +9530,7 @@ export interface components {
         };
         /**
          * ProtocolMetadataRead
-         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         * @description ``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.
          */
         ProtocolMetadataRead: {
             /**
@@ -9482,6 +9625,11 @@ export interface components {
              * @default
              */
             other_registration_details: string;
+            /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
             /**
              * Publication Plans
              * @default
@@ -9929,6 +10077,8 @@ export interface components {
             dry_run: boolean;
             /** Pmids */
             pmids: string[];
+            /** @description The search these PMIDs come from; a dry run writes nothing of it. */
+            search?: components["schemas"]["ImportSearch"] | null;
         };
         /**
          * PubmedImportStarted
@@ -10239,6 +10389,18 @@ export interface components {
             volume?: string | null;
         };
         /**
+         * RisFileSeen
+         * @description The last finished import of a file in the project; all null when there is none.
+         */
+        RisFileSeen: {
+            /** File Name */
+            file_name: string | null;
+            /** Imported At */
+            imported_at: string | null;
+            /** @description The search a new import of the file would join; null when it would join none. */
+            search: components["schemas"]["SearchRunRef"] | null;
+        };
+        /**
          * RisImportFailure
          * @description A record that was not imported.
          */
@@ -10301,6 +10463,8 @@ export interface components {
             first_index: number;
             /** Records */
             records: components["schemas"]["RisArticleRecord"][];
+            /** @description The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one. */
+            search?: components["schemas"]["ImportSearch"] | null;
             /** Sync Run Id */
             sync_run_id?: string | null;
         };
@@ -10313,6 +10477,14 @@ export interface components {
             created: number;
             /** Failed */
             failed: components["schemas"]["RisImportFailure"][];
+            /** @description The search the import belongs to; not always the one it named. */
+            search?: components["schemas"]["SearchRunRef"] | null;
+            /**
+             * Search Existed
+             * @description True when ``search`` was there before this import; false when this import made it, or there is none.
+             * @default false
+             */
+            search_existed: boolean;
             /** Skipped */
             skipped: number;
             /**
@@ -11234,6 +11406,138 @@ export interface components {
             reviewer_count: number;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
+        };
+        /**
+         * SearchCorrection
+         * @description What to change in a logged search: only the fields sent change.
+         */
+        SearchCorrection: {
+            /**
+             * Kind
+             * @description Only with ``other``, which needs it; a known source has its own kind.
+             */
+            kind?: ("database" | "register") | null;
+            /** Limits Note */
+            limits_note?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Query Text */
+            query_text?: string | null;
+            /** Reported Count */
+            reported_count?: number | null;
+            /**
+             * Searched On
+             * @description Never null; at most tomorrow in UTC.
+             */
+            searched_on?: string | null;
+            /**
+             * Source
+             * @description Never null.
+             */
+            source?: ("pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other") | null;
+            /**
+             * Source Label
+             * @description The source's name; only with ``other``, which needs it.
+             */
+            source_label?: string | null;
+        };
+        /**
+         * SearchCorrectionEntry
+         * @description One changed field of a search, with the value it had.
+         */
+        SearchCorrectionEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * Format: uuid
+             */
+            by: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "source" | "source_label" | "kind" | "platform" | "searched_on" | "query_text" | "limits_note" | "reported_count";
+            /** Old */
+            old: string | number | null;
+        };
+        /**
+         * SearchRunRead
+         * @description A logged search with everything kept about it.
+         */
+        SearchRunRead: {
+            /** Corrections */
+            corrections: components["schemas"]["SearchCorrectionEntry"][];
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "database" | "register";
+            /** Limits Note */
+            limits_note: string | null;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Query Origin
+             * @enum {string}
+             */
+            query_origin: "run_here" | "as_copied" | "changed" | "pasted" | "not_recorded";
+            /** Query Text */
+            query_text: string | null;
+            /** Reported Count */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawn By */
+            withdrawn_by: string | null;
+        };
+        /**
+         * SearchRunRef
+         * @description The search an import belongs to.
+         */
+        SearchRunRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
         };
         /**
          * SectionCreateRequest
@@ -14230,7 +14534,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a member of the project, or no such project, or no such RIS run of the caller in it */
+            /** @description Not a member of the project, or no such project, or no such RIS run of the caller or search in it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14244,7 +14548,53 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field */
+            /** @description Empty batch, more than 500 records, a batch past the end of the file, an unknown or invalid field, or a search that is withdrawn, was run in prumo or is of another source */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get: {
+        parameters: {
+            query: {
+                /** @description Hash of the file's bytes. */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RisFileSeen_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hash is not 64 lower-case hexadecimal digits */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15324,6 +15674,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponse_Annotated_Union_PubmedDryRunRead__PubmedImportStarted___FieldInfo_annotation_NoneType__required_True__discriminator__kind____"];
                 };
+            };
+            /** @description No such search in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -16654,6 +17011,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A viewer, or a member who neither made the search nor manages the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_search_run_api_v1_projects__project_id__searches__search_run_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A viewer, or a member who neither made the search nor manages the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id that is not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

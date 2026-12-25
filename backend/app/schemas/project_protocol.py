@@ -124,6 +124,7 @@ class ProtocolMetadata(BaseModel):
     subgroups: str = Field(default="", max_length=4000)
     reporting_bias: str = Field(default="", max_length=2000)
     certainty: str = Field(default="", max_length=2000)
+    planned_ai_use: str = Field(default="", max_length=4000)
 
     # 5. Timeline & Stage
     start_date: str = Field(default="", max_length=50)

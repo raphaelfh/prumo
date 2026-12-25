@@ -155,7 +155,7 @@ describe('the questions in the start box', () => {
     let text = page.textContent ?? '';
     for (const candidate of CANDIDATES) for (const own of [candidate.question, candidate.choose_if, candidate.assumes]) text = text.replaceAll(own, '');
     // A review type's own name is not a count of studies.
-    text = text.replaceAll('Qualitative Studies', '');
+    text = text.replaceAll('Qualitative studies', '');
     expect(text).not.toMatch(/score|rank|best|recommended|studies|%/i);
     expect(screen.getByRole('list', {name: TITLE}).tagName).toBe('UL');
   });

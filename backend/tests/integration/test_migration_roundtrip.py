@@ -17,6 +17,7 @@ database, then ``alembic upgrade head``.
 """
 
 import asyncio
+import json
 import os
 import re
 import subprocess
@@ -1387,7 +1388,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0109_protocol_draft_ask"
+    expected_head = "0110_protocol_draft_ask"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3601,8 +3602,155 @@ async def test_0107_duplicate_rules_roundtrip(
     assert await one(_R107_COUNTS) == (1, 1, 1, 1)
 
 
+# --- 0109: search runs --------------------------------------------------------
+_R109_PROFILE = "01090000-0000-4000-8000-000000000001"
+_R109_PROJECT = "01090000-0000-4000-8000-000000000002"
+_R109_SHA = "c" * 64
+_R109_IMPORT = "01090000-0000-4000-8000-000000000003"
+_R109_FILE = {"file": {"name": "a.ris", "sha256": _R109_SHA, "import_id": _R109_IMPORT}}
+_R109_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R109_PROFILE}', 'search-0109@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R109_PROFILE}', 'search-0109@integration-test.prumo.local', 'Search 0109')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R109_PROJECT}', 'Search 0109', '{_R109_PROFILE}', true)",
+)
+# label -> (source, status, total_received, failure_summary), all written at 0108.
+_R109_OLD: dict[str, tuple[str, str, int, dict[str, object] | None]] = {
+    "completed": ("ris", "completed", 1, _R109_FILE),
+    "running": ("ris", "running", 1000, _R109_FILE),
+    "pubmed": ("pubmed", "failed", 0, {"error_code": "NCBI_UNAVAILABLE"}),
+    "zotero": ("zotero", "completed", 0, {"truncated_at": 1000}),
+    "bare": ("ris", "completed", 3, None),
+}
+_R109_COPIED = ("completed", "running")
+_R109_RUN = text(
+    "INSERT INTO public.article_sync_runs "
+    "(id, project_id, requested_by_user_id, started_at, status, source, total_received, "
+    "persisted, updated, skipped, failed, removed_at_source, reactivated, failure_summary) "
+    "VALUES (gen_random_uuid(), :pid, :uid, now(), :status, :source, :total, "
+    "0, 0, 0, 0, 0, 0, CAST(:summary AS jsonb)) RETURNING id"
+)
+_R109_LINK = text(
+    "WITH search AS (INSERT INTO public.search_runs "
+    "(project_id, created_by, source, kind, searched_on, query_origin) "
+    "VALUES (:p, :u, 'embase', 'database', '2026-01-02', 'not_recorded') RETURNING id) "
+    "UPDATE public.article_sync_runs r SET search_run_id = search.id FROM search WHERE r.id = :i"
+)
+_R109_EVENTS = text(
+    "INSERT INTO public.article_sync_events "
+    "(id, project_id, sync_run_id, status, processed_at, event_payload) "
+    "SELECT gen_random_uuid(), :pid, :run, 'inserted', now(), "
+    "jsonb_build_object('position', n) FROM generate_series(0, 499) AS n"
+)
+_R109_STATE = text(
+    "SELECT to_regclass('public.search_runs') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND ((table_name = 'article_sync_runs' "
+    "       AND column_name IN ('search_run_id', 'file_name', 'file_sha256')) "
+    "  OR (table_name = 'article_sync_events' AND column_name = 'source_record_id'))), "
+    "(SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ("
+    " 'ix_article_sync_runs_project_search', 'ix_article_sync_events_article_id', "
+    " 'ix_article_sync_events_project_record'))"
+)
+
+
+@pytest.mark.asyncio
+async def test_0109_search_runs_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The upgrade copies a RIS run's file name and hash into columns and keeps the JSON keys
+    (the old container still reads them); the downgrade puts back into the JSON only what the
+    new code wrote in the columns alone, and drops the table, columns and indexes."""
+    session = migration_session
+    ids: dict[str, UUID] = {}
+
+    async def schema() -> tuple[object, ...]:
+        row = tuple((await session.execute(_R109_STATE)).one())
+        await session.rollback()
+        return row
+
+    async def summaries() -> dict[str, object]:
+        query = text(
+            "SELECT id, failure_summary FROM public.article_sync_runs WHERE project_id = :p"
+        )
+        rows = dict((await session.execute(query, {"p": _R109_PROJECT})).all())
+        await session.rollback()
+        return {label: rows[run_id] for label, run_id in ids.items()}
+
+    async def columns() -> dict[str, tuple[object, object]]:
+        query = text(
+            "SELECT id, file_name, file_sha256 FROM public.article_sync_runs WHERE project_id = :p"
+        )
+        rows = {r[0]: (r[1], r[2]) for r in await session.execute(query, {"p": _R109_PROJECT})}
+        await session.rollback()
+        return {label: rows[run_id] for label, run_id in ids.items()}
+
+    async def add(label: str, source: str, status: str, total: int, summary: object) -> None:
+        ids[label] = (
+            await session.execute(
+                _R109_RUN,
+                {
+                    "pid": _R109_PROJECT,
+                    "uid": _R109_PROFILE,
+                    "source": source,
+                    "status": status,
+                    "total": total,
+                    "summary": None if summary is None else json.dumps(summary),
+                },
+            )
+        ).scalar_one()
+
+    old = {label: row[3] for label, row in _R109_OLD.items()}
+    head = (True, 4, 3)
+    assert await schema() == head
+    try:
+        _run_alembic("downgrade", "0108_review_type_scoping", database_url=migration_db_url)
+        assert await schema() == (False, 0, 0)
+        for stmt in _R109_SEED:
+            await session.execute(text(stmt))
+        for label, row in _R109_OLD.items():
+            await add(label, *row)
+        await session.execute(_R109_EVENTS, {"pid": _R109_PROJECT, "run": ids["running"]})
+        await session.commit()
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await schema() == head
+        assert await summaries() == old
+        assert await columns() == {
+            label: ("a.ris", _R109_SHA) if label in _R109_COPIED else (None, None)
+            for label in _R109_OLD
+        }
+        # What the new code writes: the columns, and only the import id in the JSON.
+        await add("new", "ris", "completed", 1, {"file": {"import_id": _R109_IMPORT}})
+        await session.execute(
+            text(
+                "UPDATE public.article_sync_runs SET file_name = 'a.ris', file_sha256 = :s "
+                "WHERE id = :i"
+            ),
+            {"s": _R109_SHA, "i": ids["new"]},
+        )
+        # The downgrade loses the search, not the run that belongs to it.
+        await session.execute(_R109_LINK, {"p": _R109_PROJECT, "u": _R109_PROFILE, "i": ids["new"]})
+        await session.commit()
+
+        _run_alembic("downgrade", "0108_review_type_scoping", database_url=migration_db_url)
+        assert await schema() == (False, 0, 0)
+        assert await summaries() == {**old, "new": _R109_FILE}
+    finally:
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await session.execute(
+            text("DELETE FROM public.projects WHERE id = :p"), {"p": _R109_PROJECT}
+        )
+        await session.commit()
+    assert await schema() == head
+
+
 # --- protocol draft ask ---------------------------------------------------------
-_ASK_PARENT = "0108_review_type_scoping"
+_ASK_PARENT = "0109_search_runs"
 _ASK_PROFILE = "0a5c0000-0000-4000-8000-000000000001"
 _ASK_PROJECT = "0a5c0000-0000-4000-8000-000000000002"
 _ASK_DONE = "0a5c0000-0000-4000-8000-0000000000d1"

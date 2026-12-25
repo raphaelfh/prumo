@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {protocolReadWith, protocolRead, sampleValue} from '@/test/helpers/protocolFixtures';
+import {protocolReadWith, protocolRead, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
 import {REVIEW_TYPES} from '@/types/project';
 
 import {PROTOCOL_FIELDS, type FieldValue, type ProtocolFieldKey} from './fields';
@@ -48,6 +48,22 @@ describe('prosperoMarkdown', () => {
     expect(text.startsWith('# My project\n')).toBe(true);
     expect(text).toContain('| Pilot work | Not started |');
     expect(text).toContain('_Not specified_');
+  });
+
+  it('writes the planned use of AI when there is one, and no heading when there is none or no key', () => {
+    const written = protocolReadWith({
+      'protocol_metadata.certainty': 'GRADE',
+      'protocol_metadata.planned_ai_use': 'Screening\n# Injected',
+    });
+    expect(prosperoMarkdown(written.document, LABELS, 'P')).toContain(
+      '### Certainty of evidence\n\nGRADE\n\n### Planned use of AI\n\nScreening\n\\# Injected\n\n## 5. Timeline & Stage',
+    );
+    const blank = protocolReadWith({'protocol_metadata.planned_ai_use': '  '});
+    for (const read of [protocolRead(), blank, readBeforeTexts()]) {
+      const text = prosperoMarkdown(read.document, LABELS, 'P');
+      expect(text).not.toContain('Planned use of AI');
+      expect(text).toContain('### Certainty of evidence\n\n_Not specified_\n\n## 5. Timeline & Stage');
+    }
   });
 
   it('does not let a text break the structure', () => {

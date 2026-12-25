@@ -18,6 +18,7 @@ import { loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { adminInsert } from "../_fixtures/supabase-admin";
+import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const CONNECTIONS = "**/api/v1/me/oauth-connections";
@@ -86,10 +87,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
     await page.keyboard.press(key);
   }
   await expect(target, `${key} never reached it`).toBeFocused();
-}
-
-async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
 }
 
 async function setTheme(page: Page, scheme: "light" | "dark"): Promise<void> {
@@ -198,61 +195,12 @@ function longName(): string {
   return `${uniqueName("connect")} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
 }
 
-/** The window set so that the top bar is `target` px wide. */
-async function setBarWidth(page: Page, target: number): Promise<void> {
-  const header = page.locator("header");
-  const measure = () => header.evaluate((element) => ({ bar: element.getBoundingClientRect().width, inner: window.innerWidth }));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const { bar, inner } = await measure();
-    await page.setViewportSize({ width: Math.round(target + inner - bar), height: 800 });
-  }
-  await expect.poll(async () => (await measure()).bar, { message: `bar of ${target}px` }).toBe(target);
-  await settled(page);
-}
-
-/**
- * What is wrong with the bar as painted: it scrolls, a control leaves it, two controls cover each
- * other, or a control's text is cut. The breadcrumb may truncate a long project name.
- */
-async function barFaults(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const header = document.querySelector("header")!;
-    const bar = header.getBoundingClientRect();
-    const painted = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      return box.width > 1 && box.height > 1 && getComputedStyle(element).visibility !== "hidden";
-    };
-    const nameOf = (element: Element) => element.getAttribute("aria-label") || (element.textContent ?? "").trim() || element.tagName;
-    const controls = [...header.querySelectorAll("button, a, [role=tab]")].filter(painted);
-    const faults: string[] = [];
-    if (header.scrollWidth > header.clientWidth) faults.push(`the bar scrolls: ${header.scrollWidth} > ${header.clientWidth}`);
-    controls.forEach((control, at) => {
-      const a = control.getBoundingClientRect();
-      if (a.left < bar.left - 0.5 || a.right > bar.right + 0.5) faults.push(`${nameOf(control)} leaves the bar`);
-      // A button's transparent hit box widens its scroll size: only what clips can cut a name.
-      for (const part of control.closest("nav") ? [] : [control, ...control.querySelectorAll("*")]) {
-        if (getComputedStyle(part).overflowX !== "visible" && painted(part) && part.scrollWidth > part.clientWidth + 1) {
-          faults.push(`${nameOf(control)} is cut`);
-        }
-      }
-      for (const other of controls.slice(at + 1)) {
-        if (control.contains(other) || other.contains(control)) continue;
-        const b = other.getBoundingClientRect();
-        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) {
-          faults.push(`${nameOf(control)} over ${nameOf(other)}`);
-        }
-      }
-    });
-    return faults;
-  });
-}
-
 /** Which of the foldable controls the bar must draw, by the table of the plan. */
 function drawn(width: number, { manager, total }: { manager: boolean; total: boolean }) {
   return {
-    total: total && width >= 400,
-    connect: manager && width >= 1120,
-    versions: width >= (manager ? 1440 : 1088),
+    total: total && width >= 600,
+    connect: manager && width >= 384,
+    versions: width >= 384,
   };
 }
 
@@ -384,7 +332,7 @@ test.describe("Connect AI agent", () => {
     const projectId = await createProject(page, longName());
     await openProtocol(page, projectId);
 
-    const widths = [360, 399, 400, 768, 1088, 1119, 1120, 1408, 1439, 1440, 1600];
+    const widths = [360, 383, 384, 599, 600, 739, 740, 799, 800, 1088, 1440, 1600];
     for (const width of widths) {
       await checkBar(page, width, { name: "start box", manager: true, total: false, versions: false, documentItems: false });
     }
@@ -428,9 +376,9 @@ test.describe("Connect AI agent", () => {
     await openProtocol(finger, projectId);
     expect(await finger.evaluate(() => matchMedia("(pointer: coarse)").matches), "a coarse pointer").toBe(true);
     await finger.getByLabel("Title", { exact: true }).fill("Unsaved title");
-    for (const width of [400, 768, 1120, 1408, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
+    for (const width of [390, 600, 740, 768, 1120, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
 
-    // A reviewer of the same project: Versions from 68rem, no Connect.
+    // A reviewer of the same project: Versions from 24rem as for a manager, no Connect.
     const me = await reviewerId();
     await adminInsert("project_members", [{ project_id: projectId, user_id: me, role: "reviewer" }]);
     const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width: 1600, height: 800 } });
@@ -439,7 +387,7 @@ test.describe("Connect AI agent", () => {
     await loginViaUiAs(reader, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
     await openProtocol(reader, projectId);
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
-    await checkBar(reader, 1088, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
+    for (const width of [383, 384, 740]) await checkBar(reader, width, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
   });
 
   test("a phone: the menu opens it, no sideways scroll, 44px targets", async ({ browser }) => {

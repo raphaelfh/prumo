@@ -40,8 +40,10 @@ import {studies} from './studies';
 import {overview} from './overview';
 import {analysis} from './analysis';
 import {reviewTypes} from './reviewTypes';
+import {search} from './search';
 import {protocolFrames} from './protocolFrames';
 import {protocolAsk} from './protocolAsk';
+import {protocolTexts} from './protocolTexts';
 
 export {
     common,
@@ -92,8 +94,10 @@ const copy = {
     overview,
     analysis,
     reviewTypes,
+    search,
     protocolFrames,
     protocolAsk,
+    protocolTexts,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;
