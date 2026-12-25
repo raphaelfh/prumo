@@ -72,9 +72,9 @@ const LONG_CANDIDATES: Candidate[] = CANDIDATES.map((candidate, index) => ({
   assumes: `that ${LONG_WORD} was measured.`,
 }));
 const LONG_IDEA = `${LONG_WORD} ${"telehealth for diabetes in rural areas, followed for a year. ".repeat(10)}`.trim();
-/** One line or two when wide, more than three on a phone. */
+/** Under three lines when wide and over three on a phone, with room to spare: each system draws its own font. */
 const MIDDLING_IDEA =
-  "telehealth for adults with type 2 diabetes who live far from a clinic, compared with the usual visits to a nurse, over a year of follow up, in public services";
+  "telehealth for adults with type 2 diabetes who live far from a clinic, compared with the usual visits to a nurse, over a year of follow up, in public services where the state pays for every visit";
 
 test.afterEach(removeMade);
 
