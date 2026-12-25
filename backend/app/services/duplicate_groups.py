@@ -16,7 +16,12 @@ from uuid import UUID
 from app.models.article_duplicate import ArticleDuplicatePair
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import MatchLabel
-from app.services.duplicate_rules import Finding, WaitingPair, keep_rank
+from app.services.duplicate_rules import (
+    Finding,
+    WaitingPair,
+    keep_rank,
+    keep_rank_without_answers,
+)
 
 # For each record, the ones it waits with.
 _Edges = Mapping[UUID, Mapping[UUID, WaitingPair]]
@@ -56,10 +61,7 @@ def groups(
 
     ``by_id`` holds every record of ``waiting``; ``latest`` the latest verdict of each pair.
     """
-    edges: defaultdict[UUID, dict[UUID, WaitingPair]] = defaultdict(dict)
-    for edge in waiting:
-        a, b = edge.pair.article_id, edge.pair.kept_article_id
-        edges[a][b] = edges[b][a] = edge
+    edges = _joined(waiting)
     distinct = {
         frozenset({v.article_id, v.kept_article_id}): v for v in latest if v.verdict == "distinct"
     }
@@ -70,6 +72,28 @@ def groups(
         return not certain, -score, min(members)
 
     return [_group(by_id, members, edges, distinct) for members in sorted(_parts(edges), key=order)]
+
+
+def held(by_id: Mapping[UUID, CandidateSource], waiting: Sequence[WaitingPair]) -> set[UUID]:
+    """The copies that wait outside the queue: those that match the kept one of their group directly.
+
+    The kept one is chosen here without looking at answers. Else a colleague's answer would move
+    a record into or out of somebody's queue, and tell them of it.
+    """
+    edges = _joined(waiting)
+    copies: set[UUID] = set()
+    for members in _parts(edges):
+        kept = min(members, key=lambda member: keep_rank_without_answers(by_id[member]))
+        copies |= {member for member, edge in edges[kept].items() if edge.through is None}
+    return copies
+
+
+def _joined(waiting: Sequence[WaitingPair]) -> _Edges:
+    edges: defaultdict[UUID, dict[UUID, WaitingPair]] = defaultdict(dict)
+    for edge in waiting:
+        a, b = edge.pair.article_id, edge.pair.kept_article_id
+        edges[a][b] = edges[b][a] = edge
+    return edges
 
 
 def _parts(edges: _Edges) -> list[set[UUID]]:

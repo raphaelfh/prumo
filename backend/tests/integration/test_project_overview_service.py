@@ -45,6 +45,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.test_duplicate_answers import _articles, _wait
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -343,6 +344,14 @@ async def test_figures_equal_the_records_list_statuses_for_every_role(
     (ta,) = await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
     await add_decision(db_session, ta, scope.reviewer_1, "include")
     await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER, phase=FULL_TEXT)
+    # A possible duplicate at each phase, listed and not in the queue of whoever it waits for.
+    copies = await _articles(db_session, scope.project_id, 2)
+    await enroll_articles(db_session, scope.project_id, copies, by=MANAGER)
+    sent = await _articles(db_session, scope.project_id, 2)
+    for assignment in await enroll_articles(db_session, scope.project_id, sent, by=MANAGER):
+        await add_decision(db_session, assignment, scope.reviewer_1, "include")
+    await enroll_articles(db_session, scope.project_id, sent, by=MANAGER, phase=FULL_TEXT)
+    await _wait(db_session, scope.project_id, (copies[1], copies[0]), (sent[1], sent[0]))
 
     for user in (MANAGER, scope.reviewer_1, scope.reviewer_2, scope.viewer):
         view = await _overview(db_session, user, scope.project_id)
@@ -351,16 +360,17 @@ async def test_figures_equal_the_records_list_statuses_for_every_role(
             ("full_text", view.full_text.progress),
         ):
             assert card is not None
-            counts = Counter(
-                row["status"] for row in await _records(db_session, user, scope.project_id, phase)
-            )
+            rows = await _records(db_session, user, scope.project_id, phase)
+            counts = Counter(row["status"] for row in rows)
+            held = sum(row["held_as_duplicate"] for row in rows)
+            assert held == (0 if user == scope.viewer else 1), (user, phase)
             decided = sum(counts[s] for s in ("included", "excluded", "maybe", "not_retrieved"))
             enrolled = sum(n for status, n in counts.items() if status != "not_enrolled")
             assert (card.team.decided, card.team.enrolled) == (decided, enrolled), (user, phase)
             if card.personal is None:
                 assert user == scope.viewer
                 continue
-            assert card.personal.to_screen == counts["to_screen"], (user, phase)
+            assert card.personal.to_screen == counts["to_screen"] - held, (user, phase)
             assert (card.personal.conflicts_for_you or 0) == counts["conflict"], (user, phase)
 
 

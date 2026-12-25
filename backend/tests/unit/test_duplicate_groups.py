@@ -13,7 +13,7 @@ import pytest
 
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import Work
-from app.services.duplicate_groups import Group, groups
+from app.services.duplicate_groups import Group, groups, held
 from app.services.duplicate_rules import Finding, FoundPair, WaitingPair, waiting_pairs
 
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -298,3 +298,33 @@ def test_a_pair_both_of_whose_records_moved_names_the_one_that_stood_for_the_kep
     )
 
     assert got == [WaitingPair(FoundPair(_id(2), _id(1), POSSIBLE), _id(3))]
+
+
+def _held(sources: Iterable[CandidateSource], edges: Iterable[WaitingPair]) -> set[int]:
+    return {copy.int for copy in held({s.article_id: s for s in sources}, list(edges))}
+
+
+def _edge(a: int, b: int, through: int | None = None) -> WaitingPair:
+    pair = FoundPair(_id(a), _id(b), POSSIBLE)
+    return WaitingPair(pair, _id(through) if through else None)
+
+
+def test_only_a_copy_that_matches_the_kept_one_itself_is_held() -> None:
+    sources = [_source(1, has_pdf=True), *(_source(n) for n in (2, 3, 4))]
+
+    # 3 is joined through 2; 4 waits with 1 only through the removed 9.
+    assert _held(sources, [_edge(2, 1), _edge(3, 2), _edge(4, 1, through=9)]) == {2}
+
+
+@pytest.mark.parametrize("work", ["full_text", "title_abstract"])
+def test_an_answer_does_not_change_which_copy_is_held(work: Work) -> None:
+    answered = _source(2, work=work, protected=True)
+
+    assert _groups([_source(1), answered], [(1, 2)])[0].copies[0].article_id == _id(2)
+    assert _held([_source(1), answered], [_edge(2, 1)]) == {2}
+
+
+def test_the_record_with_extraction_data_is_not_held() -> None:
+    extracted = _source(2, work="extraction", protected=True)
+
+    assert _held([_source(1, has_pdf=True), extracted], [_edge(2, 1)]) == {1}

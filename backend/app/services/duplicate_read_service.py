@@ -11,7 +11,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.duplicate_repository import (
+    CandidateSource,
+    DuplicateRepository,
+    LatestVerdict,
+)
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import (
     DuplicateCopyRead,
@@ -23,8 +27,8 @@ from app.schemas.duplicates import (
     DuplicateStatusRead,
 )
 from app.services.duplicate_check_service import CLOSING, DuplicateCheckService
-from app.services.duplicate_groups import Group, groups, stored_finding
-from app.services.duplicate_rules import FoundPair, live_record, waiting_pairs
+from app.services.duplicate_groups import Group, groups, held, stored_finding
+from app.services.duplicate_rules import FoundPair, WaitingPair, live_record, waiting_pairs
 from app.services.profile_names import profile_names
 
 # What one group sends, and what one page does; the first group is always sent.
@@ -34,10 +38,27 @@ _PAGE_COPIES = 60
 
 async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
     """The groups that wait for a person now, in the order they are asked. The one reader."""
+    return groups(*await _waiting(db, project_id))
+
+
+async def held_copies(db: AsyncSession, project_id: UUID) -> set[UUID]:
+    """The articles that wait outside the queue as possible duplicates. THE hold-out rule.
+
+    It says nothing of any answer, so whoever screens may be told. It blocks nothing: a held
+    record can still be opened and answered.
+    """
+    by_id, waiting, _ = await _waiting(db, project_id)
+    return held(by_id, waiting)
+
+
+async def _waiting(
+    db: AsyncSession, project_id: UUID
+) -> tuple[dict[UUID, CandidateSource], list[WaitingPair], list[LatestVerdict]]:
+    """The live records of the stored pairs, the pairs that wait and every latest verdict."""
     repo = DuplicateRepository(db)
     stored = await repo.stored_pairs(project_id=project_id)
     if not stored:
-        return []
+        return {}, [], []
     latest = await repo.latest_verdicts(project_id=project_id)
     removed_into = await repo.removed_into(project_id=project_id)
     paired = {end for p in stored for end in (p.article_id, p.kept_article_id)}
@@ -53,7 +74,7 @@ async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
             frozenset({v.article_id, v.kept_article_id}) for v in latest if v.verdict in CLOSING
         },
     )
-    return groups(by_id, waiting, latest)
+    return by_id, waiting, latest
 
 
 class DuplicateReadService:

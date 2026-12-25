@@ -157,6 +157,8 @@ class ScreeningRecordRow(BaseModel):
     of a full-text row. ``phase`` is the phase the row's status and decisions
     come from. ``queue_rank`` is the 0-based position in the returned list: the
     phase's queue order, or the merged list's order on a read without ``phase``.
+    ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
+    it waits outside the queue until a manager settles it; it can still be answered.
     """
 
     article_id: UUID
@@ -181,6 +183,7 @@ class ScreeningRecordRow(BaseModel):
     ta_outcome: ScreeningDecisionValue | None
     ta_outcome_kind: ScreeningOutcomeKind | None
     ta_reviewer_count: int | None
+    held_as_duplicate: bool = False
 
 
 class ScreeningRecordsRead(BaseModel):

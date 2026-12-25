@@ -1,10 +1,10 @@
 """The project Overview: one caller-scoped projection over screening, scope and extraction progress.
 
-Every screening figure goes through ``assignment_states`` and ``caller_status``, the rule the
-records list uses, so no figure tells a caller more than ``GET .../screening/records`` tells
-the same role: a conflict shows only to an arbitrator or a reviewer who answered it, only as
-``conflicts_for_you``. Team and personal figures are separate fields, never summed. The read
-succeeds or fails whole: nothing is returned partially.
+Every screening figure goes through ``assignment_states``, ``caller_status`` and
+``held_copies``, the rules the records list uses, so no figure tells a caller more than
+``GET .../screening/records`` tells the same role: a conflict shows only to an arbitrator or a
+reviewer who answered it, only as ``conflicts_for_you``. Team and personal figures are separate
+fields, never summed. The read succeeds or fails whole: nothing is returned partially.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
+from app.services.duplicate_read_service import held_copies
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
@@ -52,24 +53,27 @@ async def _phase_card(
     roles: ScreeningRoles,
     phase: ScreeningPhase,
     policy: ProjectPolicy,
+    held: set[UUID],
 ) -> tuple[OverviewPhase | None, list[UUID]]:
     """One phase's team progress and the caller's own work, with the listed assignment ids;
-    ``(None, [])`` while the phase is off."""
+    ``(None, [])`` while the phase is off. A ``held`` copy is nobody's to screen."""
     if policy.phase(phase).required is None:
         return None, []
     snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
-    status = Counter(
-        caller_status(
+    status = Counter[str]()
+    to_screen = 0
+    for snapshot in snapshots.values():
+        asked = caller_status(
             snapshot.state,
             seated=snapshot.seats(user_id),
             is_arbitrator=roles.can_arbitrate,
             can_review=roles.can_review,
         )
-        for snapshot in snapshots.values()
-    )
+        status[asked] += 1
+        to_screen += asked == "awaiting_me" and snapshot.article_id not in held
     personal = (
         OverviewPersonalWork(
-            to_screen=status["awaiting_me"],
+            to_screen=to_screen,
             conflicts_for_you=status["conflict"],
         )
         if roles.can_review or roles.can_arbitrate
@@ -136,6 +140,7 @@ async def build_overview(
 
     total = await repo.count_project_articles(project_id=project_id)
     removed = await repo.count_removed(project_id=project_id)
+    held = await held_copies(db, project_id) if roles.can_review else set()
     ta, _ = await _phase_card(
         db,
         project_id=project_id,
@@ -143,6 +148,7 @@ async def build_overview(
         roles=roles,
         phase=TITLE_ABSTRACT,
         policy=policy,
+        held=held,
     )
     ft, full_text_ids = await _phase_card(
         db,
@@ -151,6 +157,7 @@ async def build_overview(
         roles=roles,
         phase=FULL_TEXT,
         policy=policy,
+        held=held,
     )
     not_enrolled = await repo.count_unenrolled(project_id=project_id)
 

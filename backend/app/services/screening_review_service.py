@@ -51,10 +51,12 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
+    ScreeningRecordStatus,
     ScreeningUndo,
     ScreeningUndoable,
     ScreeningUndoResult,
 )
+from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
 from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
@@ -249,12 +251,13 @@ def _record_row(
     snapshot: AssignmentSnapshot | None,
     viewer_id: UUID,
     roles: ScreeningRoles,
+    held: set[UUID],
     ta: tuple[Outcome, int] | None = None,
 ) -> ScreeningRecordRow:
     """One records-list row; nothing of another reviewer leaves here but the outcome.
 
     ``ta`` is a full-text row's title/abstract outcome and the number of answers that
-    decided it, else ``None``.
+    decided it, else ``None``. ``held`` are the copies that wait outside the queue.
     """
     mine = (
         next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
@@ -263,6 +266,16 @@ def _record_row(
     )
     outcome = snapshot.state.outcome if snapshot is not None else None
     ta_outcome, ta_reviewer_count = ta if ta is not None else (None, None)
+    status: ScreeningRecordStatus = (
+        "not_enrolled"
+        if snapshot is None
+        else record_status(
+            snapshot.state,
+            seated=snapshot.seats(viewer_id),
+            is_arbitrator=roles.can_arbitrate,
+            can_review=roles.can_review,
+        )
+    )
     return ScreeningRecordRow(
         article_id=source.article_id,
         assignment_id=source.assignment_id if snapshot is not None else None,
@@ -276,16 +289,7 @@ def _record_row(
         doi=source.doi,
         ingestion_source=source.ingestion_source,
         has_pdf=source.has_pdf,
-        status=(
-            "not_enrolled"
-            if snapshot is None
-            else record_status(
-                snapshot.state,
-                seated=snapshot.seats(viewer_id),
-                is_arbitrator=roles.can_arbitrate,
-                can_review=roles.can_review,
-            )
-        ),
+        status=status,
         my_decision=mine.decision if mine is not None else None,
         my_exclusion_reason=mine.exclusion_reason if mine is not None else None,
         outcome=outcome.decision if outcome is not None else None,
@@ -294,6 +298,7 @@ def _record_row(
         ta_outcome=ta_outcome.decision if ta_outcome is not None else None,
         ta_outcome_kind=ta_outcome.kind if ta_outcome is not None else None,
         ta_reviewer_count=ta_reviewer_count,
+        held_as_duplicate=status == "to_screen" and source.article_id in held,
     )
 
 
@@ -332,12 +337,16 @@ class ScreeningReviewService:
         if reviewer_count is None:
             raise _not_configured()
         roles = await screening_roles(self.db, project_id, viewer_id)
-        rows = await self._phase_rows(project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles)
+        # Only who reviews has a queue.
+        held = await held_copies(self.db, project_id) if roles.can_review else set()
+        rows = await self._phase_rows(
+            project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held
+        )
         removed: list[UUID] = []
         if phase is None:
             if policy.has_full_text:
                 full_text_rows = await self._phase_rows(
-                    project_id, viewer_id, FULL_TEXT, policy, roles
+                    project_id, viewer_id, FULL_TEXT, policy, roles, held
                 )
                 rows = _merge_phases(rows, full_text_rows)
             removed = await self.screening.removed_duplicate_ids(project_id=project_id)
@@ -362,6 +371,7 @@ class ScreeningReviewService:
         phase: ScreeningPhase,
         policy: ProjectPolicy,
         roles: ScreeningRoles,
+        held: set[UUID],
     ) -> list[ScreeningRecordRow]:
         """The ``phase`` rows in queue order, from that phase's own snapshots."""
         snapshots = await assignment_states(
@@ -380,6 +390,7 @@ class ScreeningReviewService:
                 snapshots.get(source.assignment_id) if source.assignment_id else None,
                 viewer_id,
                 roles,
+                held,
                 ta_outcomes.get(source.article_id),
             )
             for rank, source in enumerate(sources)

@@ -21735,7 +21735,7 @@
         "type": "object"
       },
       "ScreeningRecordRow": {
-        "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.",
+        "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.",
         "properties": {
           "article_id": {
             "format": "uuid",
@@ -21778,6 +21778,11 @@
           },
           "has_pdf": {
             "title": "Has Pdf",
+            "type": "boolean"
+          },
+          "held_as_duplicate": {
+            "default": false,
+            "title": "Held As Duplicate",
             "type": "boolean"
           },
           "ingestion_source": {

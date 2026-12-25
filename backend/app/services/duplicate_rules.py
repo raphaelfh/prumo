@@ -16,6 +16,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from itertools import combinations
 from typing import cast, get_args
 from uuid import UUID
@@ -286,18 +287,32 @@ def classify(a: CandidateSource, b: CandidateSource) -> Finding | None:
     return _classify(_record(a), _record(b))
 
 
-def keep_rank(source: CandidateSource) -> tuple[int, bool, bool, bool, bool, object, UUID]:
-    """Lower ranks first: work → protected → PDF → abstract → identifier → oldest (then id)."""
+_RecordRank = tuple[bool, bool, bool, datetime, UUID]
+
+
+def _record_rank(source: CandidateSource) -> _RecordRank:
+    """PDF → abstract → identifier → oldest (then id): what the record is, not what was done."""
     has_identifier = source.pmid is not None or source.doi_key is not None
     return (
-        _WORK_RANK[source.work],
-        not source.protected,
         not source.has_pdf,
         not source.has_abstract,
         not has_identifier,
         source.created_at,
         source.article_id,
     )
+
+
+def keep_rank(source: CandidateSource) -> tuple[int, bool, _RecordRank]:
+    """Lower ranks first: work → protected → the record itself."""
+    return _WORK_RANK[source.work], not source.protected, _record_rank(source)
+
+
+def keep_rank_without_answers(source: CandidateSource) -> tuple[bool, _RecordRank]:
+    """``keep_rank`` for a reader who must learn of no answer: extraction data → the record itself.
+
+    ``protected`` stays out of it, because it holds answers.
+    """
+    return source.work != "extraction", _record_rank(source)
 
 
 def suggest_kept(a: CandidateSource, b: CandidateSource) -> UUID:

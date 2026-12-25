@@ -12393,6 +12393,8 @@ export interface components {
          *     of a full-text row. ``phase`` is the phase the row's status and decisions
          *     come from. ``queue_rank`` is the 0-based position in the returned list: the
          *     phase's queue order, or the merged list's order on a read without ``phase``.
+         *     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
+         *     it waits outside the queue until a manager settles it; it can still be answered.
          */
         ScreeningRecordRow: {
             /**
@@ -12408,6 +12410,11 @@ export interface components {
             first_author: string | null;
             /** Has Pdf */
             has_pdf: boolean;
+            /**
+             * Held As Duplicate
+             * @default false
+             */
+            held_as_duplicate: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
             /** Journal Title */
