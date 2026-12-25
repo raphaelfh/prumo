@@ -20,10 +20,12 @@ from sqlalchemy import (
     delete,
     exists,
     func,
+    literal,
     or_,
     select,
     text,
     true,
+    tuple_,
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +39,12 @@ from app.models.article_duplicate import (
 from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
-from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
+from app.models.screening import (
+    TITLE_ABSTRACT,
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+)
 from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import (
@@ -187,6 +194,7 @@ class LatestVerdict:
     basis: str
     decided_by: UUID | None  # None: a rule wrote it
     rule: str | None
+    rule_version: int | None
     score: float | None
     created_at: datetime
 
@@ -240,6 +248,7 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
             verdict.basis,
             verdict.decided_by,
             verdict.rule,
+            verdict.rule_version,
             verdict.score,
             verdict.created_at,
         )
@@ -257,19 +266,20 @@ class DuplicateRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def lock_articles(self, *, project_id: UUID) -> None:
-        """Hold every project article's key, in id order, to the end of the transaction.
+    async def lock_articles(
+        self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
+    ) -> None:
+        """Hold the key of the given project articles (``None``: of every one), in id order, to
+        the end of the transaction.
 
         A deletion takes its articles in the same order and only then reaches the rows that
         point at them, so whoever writes such rows and holds the keys first cannot deadlock
         with it. A record deleted meanwhile is gone from every later read.
         """
-        await self.db.execute(
-            select(Article.id)
-            .where(Article.project_id == project_id)
-            .order_by(Article.id)
-            .with_for_update(read=True, key_share=True)
-        )
+        stmt = select(Article.id).where(Article.project_id == project_id).order_by(Article.id)
+        if article_ids is not None:
+            stmt = stmt.where(any_of(Article.id, article_ids))
+        await self.db.execute(stmt.with_for_update(read=True, key_share=True))
 
     async def article_sources(
         self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
@@ -312,6 +322,34 @@ class DuplicateRepository:
             {article_id, other_article_id},
             ArticleDuplicateVerdict.rule.is_not(None),
         )
+
+    async def pair_verdict_before(
+        self, *, project_id: UUID, verdict: LatestVerdict
+    ) -> LatestVerdict | None:
+        """What stood on the pair when ``verdict`` was written."""
+        row = ArticleDuplicateVerdict
+        return await self._pair_verdict(
+            project_id,
+            {verdict.article_id, verdict.kept_article_id},
+            tuple_(row.created_at, row.id)
+            < tuple_(literal(verdict.created_at), literal(verdict.id)),
+        )
+
+    async def rulings_of(
+        self, *, project_id: UUID, user_id: UUID, verdict_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """Those of the given verdicts by which this person ruled in the project.
+
+        Only ``duplicate_answer_service.owned_verdicts`` asks.
+        """
+        verdict = ArticleDuplicateVerdict
+        stmt = select(verdict.id).where(
+            verdict.id.in_(verdict_ids),
+            verdict.project_id == project_id,
+            verdict.decided_by == user_id,
+            verdict.verdict != "cleared",
+        )
+        return set((await self.db.execute(stmt)).scalars())
 
     async def _pair_verdict(
         self, project_id: UUID, ends: set[UUID], *where: ColumnElement[bool]
@@ -394,6 +432,56 @@ class DuplicateRepository:
         )
         return bool((await self.db.execute(stmt)).scalar_one())
 
+    async def any_answered(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> bool:
+        """Any of the given project articles has a counted answer or a ruling, in any phase."""
+        answered = exists().where(ARTICLE_STILL_IN_PROJECT, answered_or_ruled()).correlate(Article)
+        stmt = select(
+            exists().where(
+                Article.project_id == project_id, any_of(Article.id, article_ids), answered
+            )
+        )
+        return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def gained_work_since(
+        self, *, project_id: UUID, article_id: UUID, since: datetime
+    ) -> bool:
+        """The article got a counted answer, a ruling, extraction work, an external selection or
+        a study link after ``since``, and still has it."""
+
+        def gained(
+            row: type[ExtractionRun | ExtractionInstance | ExternalSelection | StudyReport],
+            *where: ColumnElement[bool],
+        ) -> ColumnElement[bool]:
+            return exists().where(
+                row.project_id == project_id,
+                row.article_id == article_id,
+                row.created_at > since,
+                *where,
+            )
+
+        def answered(
+            row: type[ScreeningDecision | ScreeningArbitration], *where: ColumnElement[bool]
+        ) -> ColumnElement[bool]:
+            return exists().where(
+                ScreeningAssignment.project_id == project_id,
+                ScreeningAssignment.article_id == article_id,
+                row.assignment_id == ScreeningAssignment.id,
+                row.created_at > since,
+                *where,
+            )
+
+        stmt = select(
+            or_(
+                answered(ScreeningDecision, counted_answer()),
+                answered(ScreeningArbitration),
+                gained(ExtractionRun),
+                gained(ExtractionInstance),
+                gained(ExternalSelection, ACTIVE_SELECTION),
+                gained(StudyReport, LIVE_REPORT_LINK),
+            )
+        )
+        return bool((await self.db.execute(stmt)).scalar_one())
+
     async def removed_without_extraction_work(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
     ) -> set[UUID]:
@@ -432,20 +520,29 @@ class DuplicateRepository:
         kept_article_id: UUID,
         verdict: str,
         basis: str,
-        decided_by: UUID,
-    ) -> None:
-        """Append one verdict row (flushed, so the next read in the batch sees it)."""
-        self.db.add(
-            ArticleDuplicateVerdict(
-                project_id=project_id,
-                article_id=article_id,
-                kept_article_id=kept_article_id,
-                verdict=verdict,
-                basis=basis,
-                decided_by=decided_by,
-            )
+        decided_by: UUID | None,
+        rule: str | None = None,
+        rule_version: int | None = None,
+        score: float | None = None,
+    ) -> UUID:
+        """Append one verdict row (flushed, so the next read in the batch sees it): its id.
+
+        By a person, or by a rule whose removal is put back.
+        """
+        row = ArticleDuplicateVerdict(
+            project_id=project_id,
+            article_id=article_id,
+            kept_article_id=kept_article_id,
+            verdict=verdict,
+            basis=basis,
+            decided_by=decided_by,
+            rule=rule,
+            rule_version=rule_version,
+            score=score,
         )
+        self.db.add(row)
         await self.db.flush()
+        return row.id
 
     async def add_rule_verdicts(self, verdicts: Sequence[ArticleDuplicateVerdict]) -> None:
         """Append the removals of one check, in bulk (the project row is locked meanwhile)."""

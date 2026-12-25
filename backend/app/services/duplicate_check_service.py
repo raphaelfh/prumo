@@ -1,5 +1,5 @@
-"""The duplicate check of a whole project (spec 3.3, R11 and R12), and the only writer of a
-rule's removals.
+"""The duplicate check of a whole project (spec 3.3, R11 and R12), and the only one
+who decides a rule's removals.
 
 To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it answered True.
 ``run`` compares every record with no lock held, then applies under the project row lock: every

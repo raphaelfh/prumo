@@ -1,9 +1,11 @@
-"""Duplicate review (managers only): the check, the groups that wait, the removed records, and
-the candidate and resolved pairs with their verdicts."""
+"""Duplicate review (managers only): the check, the groups that wait with their answers, the
+removed records, and the candidate and resolved pairs with their verdicts."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID
 
@@ -13,16 +15,23 @@ from app.api.deps.security import require_project_manager
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.duplicates import (
+    DuplicateAnswerCreate,
+    DuplicateAnswerResult,
     DuplicateCheckRead,
     DuplicateGroupsRead,
     DuplicateRemovedIdsRead,
     DuplicateRemovedRead,
+    DuplicateRestoreCreate,
+    DuplicateRestoreResult,
     DuplicatesRead,
     DuplicateStatusRead,
+    DuplicateUndoCreate,
+    DuplicateUndoResult,
     DuplicateVerdictsCreate,
     DuplicateVerdictsResult,
 )
 from app.services.article_read_service import ArticleNotFoundError
+from app.services.duplicate_answer_service import DuplicateAnswerService
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_read_service import DuplicateReadService
 from app.services.duplicate_service import DuplicateService
@@ -31,6 +40,20 @@ from app.utils.rate_limiter import limiter
 from app.worker.tasks.duplicate_tasks import kick_duplicate_check
 
 router = APIRouter()
+
+
+@contextmanager
+def _missing_is_404() -> Iterator[None]:
+    try:
+        yield
+    except ArticleNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
+        ) from exc
+    except ProjectNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
 
 
 @router.get(
@@ -68,16 +91,8 @@ async def post_duplicate_verdicts(
     user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[DuplicateVerdictsResult]:
     """Record a batch of rulings in order, in one transaction; a refusal writes nothing."""
-    try:
+    with _missing_is_404():
         result = await DuplicateService(db).write_verdicts(project_id, user_sub, body.items)
-    except ArticleNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
-        ) from exc
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
     await db.commit()
     return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
 
@@ -176,3 +191,75 @@ async def get_removed_duplicate_ids(
     """The ids of every removed record."""
     read = await DuplicateReadService(db).removed_ids(project_id)
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/duplicates/answers",
+    responses={
+        403: {"description": "Only project managers settle duplicates"},
+        404: {"description": "A record is not in this project"},
+        409: {
+            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. "
+            "DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
+        },
+    },
+)
+@limiter.limit("120/minute")
+async def post_duplicate_answer(
+    request: Request,
+    project_id: UUID,
+    body: DuplicateAnswerCreate,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[DuplicateAnswerResult]:
+    """Settle copies of one group against its kept record; a refusal writes nothing."""
+    with _missing_is_404():
+        result = await DuplicateAnswerService(db).answer(project_id, user_sub, body)
+    await db.commit()
+    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/duplicates/undo",
+    responses={
+        403: {"description": "Only project managers settle duplicates"},
+        404: {"description": "A ruling is not the caller's in this project"},
+        409: {"description": "DUPLICATE_UNDO_CLOSED: the records changed since"},
+    },
+)
+@limiter.limit("60/minute")
+async def post_duplicate_undo(
+    request: Request,
+    project_id: UUID,
+    body: DuplicateUndoCreate,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[DuplicateUndoResult]:
+    """Take back the caller's own answer or Restore, all of it or nothing."""
+    with _missing_is_404():
+        result = await DuplicateAnswerService(db).undo(project_id, user_sub, body.verdict_ids)
+    await db.commit()
+    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/duplicates/restore",
+    responses={
+        403: {"description": "Only project managers settle duplicates"},
+        404: {"description": "The record is not in this project"},
+        409: {"description": "DUPLICATE_NOT_REMOVED: the record is not removed now"},
+    },
+)
+@limiter.limit("60/minute")
+async def post_duplicate_restore(
+    request: Request,
+    project_id: UUID,
+    body: DuplicateRestoreCreate,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[DuplicateRestoreResult]:
+    """Bring back a record removed as a duplicate, by a rule or by a person."""
+    with _missing_is_404():
+        result = await DuplicateAnswerService(db).restore(project_id, user_sub, body.article_id)
+    await db.commit()
+    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))

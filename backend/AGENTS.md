@@ -137,7 +137,10 @@ guard that drifted or was never made.
   project-scope connection in its project), `pat_service.owned_token` (a
   personal access token or OAuth connection in its owner; `kind` is part
   of the predicate), `screening_review_service.owned_decisions` (screening
-  decisions in their assignment), `external_selection_service.owned_selections`
+  decisions in their assignment), `duplicate_answer_service.owned_verdicts` (duplicate
+  rulings in their author and their project, an Undo's own rows left out; any missing,
+  foreign or another person's raises `NotFoundError`, answered 404),
+  `external_selection_service.owned_selections`
   (ACTIVE external selections of articles in their project; any missing, foreign
   or removed raises `ExternalSelectionNotFoundError`, answered 404),
   `study_service.owned_study` (a study in its project) and
@@ -240,7 +243,8 @@ guard that drifted or was never made.
 - **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
   `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
   (an import: `request_check_after_import`).
-  A rule's removal is written only by `DuplicateCheckService.run`; a new writer that
+  A rule's removal is written only by `DuplicateCheckService.run`, and put back as it was
+  when a Restore is undone (`DuplicateAnswerService.undo`); a new writer that
   protects a record from it takes the project row for share first (ADR 0029).
 
 CI: `scripts/fitness/check_scope_guards.py` — a second implementation of

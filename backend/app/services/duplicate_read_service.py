@@ -83,20 +83,33 @@ class DuplicateReadService:
                 if any(c.article_id == article_id for c in g.copies)
             )
             offset = next(holding, 0)
+        return DuplicateGroupsRead(
+            total=len(waiting),
+            offset=offset,
+            groups=await self._group_reads(project_id, waiting[offset : offset + limit]),
+        )
+
+    async def groups_among(
+        self, project_id: UUID, article_ids: set[UUID]
+    ) -> list[DuplicateGroupRead]:
+        """The groups that hold any of the articles, as many as a page sends."""
+        waiting = await waiting_groups(self.db, project_id)
+        return await self._group_reads(
+            project_id,
+            [g for g in waiting if any(c.article_id in article_ids for c in g.copies)],
+        )
+
+    async def _group_reads(
+        self, project_id: UUID, asked: Sequence[Group]
+    ) -> list[DuplicateGroupRead]:
+        """The first groups of ``asked``, as many as a page has room for."""
         page: list[Group] = []
         room = _PAGE_COPIES
-        for group in waiting[offset : offset + limit]:
+        for group in asked:
             room -= min(len(group.copies), _GROUP_COPIES)
             if room < 0:
                 break
             page.append(group)
-        return DuplicateGroupsRead(
-            total=len(waiting), offset=offset, groups=await self._group_reads(project_id, page)
-        )
-
-    async def _group_reads(
-        self, project_id: UUID, page: Sequence[Group]
-    ) -> list[DuplicateGroupRead]:
         sent = [copy for group in page for copy in group.copies[:_GROUP_COPIES]]
         shown = {c.article_id for c in sent} | {c.joined_through for c in sent if c.joined_through}
         fields = await self.repo.group_fields(project_id=project_id, article_ids=list(shown))

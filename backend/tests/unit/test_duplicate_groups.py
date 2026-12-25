@@ -57,6 +57,7 @@ def _verdict(a: int, b: int, verdict: str = "distinct", **fields: Any) -> Latest
         "basis": "title",
         "decided_by": _id(99),
         "rule": None,
+        "rule_version": None,
         "score": None,
         "created_at": JAN_1,
     }

@@ -171,6 +171,94 @@ class DuplicateRemovedIdsRead(BaseModel):
     article_ids: list[UUID]
 
 
+# The copies of a group sent besides the kept one, so what one answer can rule on.
+_ANSWERED = 19
+
+
+class DuplicateAnswerCreate(BaseModel):
+    """What a person says of the copies of a group; one in neither list is asked again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(description="Of the group that was shown.")
+    kept_article_id: UUID
+    same: list[UUID] = Field(
+        max_length=_ANSWERED, description="Copies of the kept record: they are removed."
+    )
+    different: list[UUID] = Field(
+        max_length=_ANSWERED, description="Not copies of the kept record."
+    )
+    confirmed: list[UUID] = Field(
+        default=[],
+        max_length=_ANSWERED + 1,
+        description="Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.",
+    )
+
+    @model_validator(mode="after")
+    def _each_copy_once(self) -> Self:
+        copies = [*self.same, *self.different]
+        if not 1 <= len(copies) <= _ANSWERED:
+            raise ValueError(f"Between 1 and {_ANSWERED} copies are answered at once")
+        if len({self.kept_article_id, *copies}) != len(copies) + 1:
+            raise ValueError("Each copy is named once, and the kept record is none of them")
+        return self
+
+
+class DuplicateAnswerResult(BaseModel):
+    """What was written, and what is left of the group."""
+
+    verdict_ids: list[UUID] = Field(description="For Undo; empty when nothing new was said.")
+    removed: int
+    enrolled_kept: int = Field(description="Kept records that entered title/abstract screening.")
+    remaining: list[DuplicateGroupRead] = Field(description="What is left of it, to ask next.")
+
+
+class DuplicateConfirmCopy(BaseModel):
+    """A record whose data an answer touches: that the data exists, never what it says."""
+
+    article_id: UUID
+    title: str
+    work: Work | None
+    selected: bool
+    in_study: bool
+
+
+class DuplicateConfirmNeeded(BaseModel):
+    """The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``."""
+
+    copies: list[DuplicateConfirmCopy]
+    kept_may_leave: bool
+    """The kept record, then named first in ``copies``, may leave the included ones."""
+
+
+class DuplicateUndoCreate(BaseModel):
+    """The rulings to take back: those one answer or one Restore returned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verdict_ids: list[UUID] = Field(min_length=1, max_length=_ANSWERED)
+
+
+class DuplicateUndoResult(BaseModel):
+    """Pairs that are again as they were."""
+
+    written: int
+
+
+class DuplicateRestoreCreate(BaseModel):
+    """The removed record to bring back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    article_id: UUID
+
+
+class DuplicateRestoreResult(BaseModel):
+    """The ruling that brought the record back; Undo accepts it."""
+
+    verdict_id: UUID
+
+
 class DuplicateVerdictCreate(BaseModel):
     """One ruling: ``article_id`` is removed (or judged distinct), ``kept_article_id`` stays.
 
