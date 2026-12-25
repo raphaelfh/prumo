@@ -199,6 +199,14 @@ class LatestVerdict:
     created_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class PairVerdict:
+    article_id: UUID
+    kept_article_id: UUID
+    verdict: str
+    created_at: datetime
+
+
 def _sources_stmt(project_id: UUID) -> Select[Any]:
     return select(
         Article.id.label("article_id"),
@@ -374,6 +382,33 @@ class DuplicateRepository:
             .order_by(verdict.created_at, verdict.id)
         )
         return {row.article_id: row.kept_article_id for row in (await self.db.execute(stmt)).all()}
+
+    async def removed_by_person(self, *, project_id: UUID) -> set[UUID]:
+        """The removed project articles that a person removed."""
+        verdict = ArticleDuplicateVerdict
+        stmt = select(verdict.article_id).where(
+            verdict.project_id == project_id,
+            verdict.decided_by.is_not(None),
+            in_project(verdict.article_id, project_id),
+            current_duplicate_verdict(verdict),
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
+
+    async def pair_history(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> list[PairVerdict]:
+        """Every verdict between two of the given articles in the project, oldest first."""
+        verdict = ArticleDuplicateVerdict
+        stmt = (
+            select(verdict.article_id, verdict.kept_article_id, verdict.verdict, verdict.created_at)
+            .where(
+                verdict.project_id == project_id,
+                any_of(verdict.article_id, article_ids),
+                any_of(verdict.kept_article_id, article_ids),
+            )
+            .order_by(verdict.created_at, verdict.id)
+        )
+        return [PairVerdict(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def removed_page(
         self, *, project_id: UUID, offset: int, limit: int

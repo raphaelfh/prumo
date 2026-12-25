@@ -13091,6 +13091,11 @@
             "title": "Decided By Two",
             "type": "integer"
           },
+          "settled_after_merge": {
+            "description": "Records the answers had decided, decided again because a removed copy was answered differently. They are in neither `settled_by_pair` nor `settled_by_other`.",
+            "title": "Settled After Merge",
+            "type": "integer"
+          },
           "settled_by_other": {
             "description": "Records with differing answers, settled by somebody who did not answer.",
             "title": "Settled By Other",
@@ -13113,6 +13118,7 @@
           "waiting",
           "settled_by_pair",
           "settled_by_other",
+          "settled_after_merge",
           "choice_changes"
         ],
         "title": "MethodsPhaseFacts",
@@ -21100,6 +21106,11 @@
             "title": "Can Resolve",
             "type": "boolean"
           },
+          "copies_differ": {
+            "description": "A removed copy of this record was answered differently, so it needs a second look. True only for a caller whose status is `conflict`; it never says what the copy's answer was.",
+            "title": "Copies Differ",
+            "type": "boolean"
+          },
           "exclusion_reasons": {
             "items": {
               "type": "string"
@@ -21166,7 +21177,8 @@
           "exclusion_reasons",
           "ai_suggestion",
           "can_change",
-          "can_resolve"
+          "can_resolve",
+          "copies_differ"
         ],
         "title": "ScreeningAssignmentRead",
         "type": "object"

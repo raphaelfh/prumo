@@ -8431,6 +8431,11 @@ export interface components {
              */
             decided_by_two: number;
             /**
+             * Settled After Merge
+             * @description Records the answers had decided, decided again because a removed copy was answered differently. They are in neither `settled_by_pair` nor `settled_by_other`.
+             */
+            settled_after_merge: number;
+            /**
              * Settled By Other
              * @description Records with differing answers, settled by somebody who did not answer.
              */
@@ -12142,6 +12147,11 @@ export interface components {
              * @description The caller may record what was agreed.
              */
             can_resolve: boolean;
+            /**
+             * Copies Differ
+             * @description A removed copy of this record was answered differently, so it needs a second look. True only for a caller whose status is `conflict`; it never says what the copy's answer was.
+             */
+            copies_differ: boolean;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /**

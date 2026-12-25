@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -71,6 +71,7 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Bad: a record typed by hand is compared at the next check, not when it is saved.
 - Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work started before a check keeps its record; work started after it is refused on a record the check just removed. A removed record that already has a run or an instance still opens.
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
+- Bad: calibration withholds the AI's verdict on a record in a waiting group, because merging a copy that was answered differently reopens it. A copy imported later can still reopen a record whose verdict a manager already read.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
 ## More Information

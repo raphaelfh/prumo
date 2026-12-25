@@ -191,6 +191,7 @@ export const screening = {
 
   // Second look: recording what was agreed
   answersTitle: 'Answers',
+  copiesDiffer: 'A removed copy of this record was answered differently.',
   changeAgreedTitle: 'Change what was agreed',
   answerYou: 'You',
   useYourAnswer: 'Use your answer',

@@ -261,6 +261,11 @@ class ScreeningAssignmentRead(BaseModel):
     ai_suggestion: ScreeningAiSuggestionRead | None
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
+    copies_differ: bool = Field(
+        description="A removed copy of this record was answered differently, so it needs a second "
+        "look. True only for a caller whose status is `conflict`; it never says what the copy's "
+        "answer was."
+    )
 
 
 class ScreeningUndo(BaseModel):

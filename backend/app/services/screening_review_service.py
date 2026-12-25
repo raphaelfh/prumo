@@ -635,8 +635,10 @@ class ScreeningReviewService:
         await self.screening.lock_assignment(ref.id)
 
     async def _answered_at_full_text(self, ref: ScreeningAssignmentRef) -> bool:
-        return await self.screening.answered_at_full_text(
-            project_id=ref.project_id, article_id=ref.article_id
+        return bool(
+            await self.screening.answered_at_full_text(
+                project_id=ref.project_id, article_ids=[ref.article_id]
+            )
         )
 
     async def _read(
@@ -684,16 +686,19 @@ class ScreeningReviewService:
         may_write = roles.can_review and not (
             ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
         )
+        status = caller_status(
+            state,
+            seated=seated,
+            is_arbitrator=roles.can_arbitrate,
+            can_review=roles.can_review,
+        )
         return ScreeningAssignmentRead(
             id=assignment_id,
             project_id=project_id,
             article=ScreeningArticle.model_validate(articles[0][1], from_attributes=True),
-            status=caller_status(
-                state,
-                seated=seated,
-                is_arbitrator=roles.can_arbitrate,
-                can_review=roles.can_review,
-            ),
+            status=status,
+            # Anyone else reads awaiting_others and learns of no disagreement.
+            copies_differ=snapshot.copies_differ and status == "conflict",
             my_decision=_decision_read(mine) if mine is not None else None,
             outcome=(
                 ScreeningOutcomeRead(

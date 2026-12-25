@@ -407,12 +407,12 @@ async def test_a_selected_record_is_never_taken_off_the_enrolment_figure_twice(
     assert view.screening.not_enrolled == 1
 
 
-#: Statements one Overview read may issue. Measured at 31 on a project with TA + full-text screening
-#: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is three
-#: reads at title/abstract and four at full text, never one per article, and the protocol numbers
+#: Statements one Overview read may issue. Measured at 33 on a project with TA + full-text screening
+#: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is four
+#: reads at title/abstract and five at full text, never one per article, and the protocol numbers
 #: are three (latest version, history, project row).
-# 32, not the measured 31: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 32
+# 34, not the measured 33: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 34
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:

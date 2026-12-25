@@ -66,6 +66,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     ai_suggestion: null,
     can_change: false,
     can_resolve: false,
+    copies_differ: false,
     ...overrides,
   };
 }
@@ -135,7 +136,7 @@ function renderView({
 }: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow; fullText?: number | null} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const onNotInPhase = vi.fn();
-  render(
+  const {unmount} = render(
     <QueryClientProvider client={client}>
       <AssignmentView
         assignmentId="a1"
@@ -149,7 +150,7 @@ function renderView({
       />
     </QueryClientProvider>,
   );
-  return {onNotInPhase, client};
+  return {onNotInPhase, client, unmount};
 }
 
 describe('AssignmentView', () => {
@@ -401,6 +402,22 @@ describe('AssignmentView', () => {
     await user.click(screen.getByRole('button', {name: 'Use your answer'}));
 
     await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['d1', 'dB'], selected_decision_id: 'd1'}));
+  });
+
+  it('says why a record is asked again after a merge, to one person and to a pair', async () => {
+    const SENTENCE = 'A removed copy of this record was answered differently.';
+    for (const peers of [[], [{...PEER, decision: 'include' as const}]]) {
+      serveAssignment(assignment({status: 'conflict', can_resolve: true, copies_differ: true, peer_decisions: peers}));
+      const {unmount} = renderView({row: {...ROW, status: 'conflict'}});
+      const sentence = await screen.findByText(SENTENCE);
+      const use = screen.getByRole('button', {name: 'Use your answer'});
+      expect(sentence.compareDocumentPosition(use)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      unmount();
+    }
+    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [PEER]}));
+    renderView({row: {...ROW, status: 'conflict'}});
+    await screen.findByRole('button', {name: 'Use your answer'});
+    expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('offers no ruling to somebody the server does not let resolve', async () => {

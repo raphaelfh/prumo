@@ -310,17 +310,27 @@ class ScreeningRepository:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
-    async def answered_at_full_text(self, *, project_id: UUID, article_id: UUID) -> bool:
-        """A counted answer or a ruling on the article's full-text assignment."""
+    async def answered_assignments(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> dict[UUID, tuple[UUID, ScreeningPhase]]:
+        """The given articles' assignments that hold a counted answer or a ruling, in any phase:
+        assignment id to article id and phase."""
         stmt = select(
-            exists().where(
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAssignment.article_id == article_id,
-                ScreeningAssignment.phase == FULL_TEXT,
-                answered_or_ruled(),
-            )
+            ScreeningAssignment.id, ScreeningAssignment.article_id, ScreeningAssignment.phase
+        ).where(
+            ScreeningAssignment.project_id == project_id,
+            any_of(ScreeningAssignment.article_id, article_ids),
+            answered_or_ruled(),
         )
-        return bool((await self.db.execute(stmt)).scalar_one())
+        return {row[0]: (row[1], row[2]) for row in (await self.db.execute(stmt)).all()}
+
+    async def answered_at_full_text(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> frozenset[UUID]:
+        """THE "answered at full text" rule: those of the given articles whose full-text
+        assignment holds a counted answer or a ruling."""
+        found = await self.answered_assignments(project_id=project_id, article_ids=article_ids)
+        return frozenset(article for article, phase in found.values() if phase == FULL_TEXT)
 
     async def clock(self) -> datetime:
         """The database's time now, the clock answers and choices are dated by."""

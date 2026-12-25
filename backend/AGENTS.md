@@ -102,7 +102,8 @@ guard that drifted or was never made.
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
-  `screening_assignment_states.outcome_is_final`: decided, `may_rule` closed to an
+  `screening_assignment_states.outcome_is_final`: decided, in no waiting group
+  of duplicates, `may_rule` closed to an
   arbitrator, and more than one answer (a single answer may be re-decided whenever one
   person decides, so it is open whatever the current choice). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)
@@ -116,6 +117,10 @@ guard that drifted or was never made.
   and `may_rule` are the only change rules; `may_join` says who may still add an answer.
   `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
   decision id with the caller's newest counted answer, never looks it up.
+- **"A removed copy was answered differently"** → `screening_merged_answers`, asked only by
+  `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
+  while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
+  a caller whose status is `conflict`, and never the copy's answer.
 - **Screening lock order:** project row, then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
   `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one

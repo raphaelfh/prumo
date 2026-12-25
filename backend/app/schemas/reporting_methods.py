@@ -54,6 +54,10 @@ class MethodsPhaseFacts(BaseModel):
     settled_by_other: int = Field(
         description="Records with differing answers, settled by somebody who did not answer."
     )
+    settled_after_merge: int = Field(
+        description="Records the answers had decided, decided again because a removed copy was "
+        "answered differently. They are in neither `settled_by_pair` nor `settled_by_other`."
+    )
     choice_changes: list[datetime] = Field(
         description="When who decides was changed after the first choice, oldest first."
     )

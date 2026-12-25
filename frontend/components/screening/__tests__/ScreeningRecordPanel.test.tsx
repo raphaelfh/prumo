@@ -5,7 +5,7 @@
  * and the read-only body.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -132,6 +132,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     ai_suggestion: null,
     can_change: false,
     can_resolve: false,
+    copies_differ: false,
     ...overrides,
   };
 }
@@ -609,6 +610,30 @@ describe('ScreeningRecordPanel at full text', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     await user.click(screen.getByRole('button', {name: /Include/}));
     await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], decision: 'include'}));
+  });
+
+  it.each([
+    ['one person', []],
+    ['a pair', [{...PEER_B, decision: 'include' as const, exclusion_reason: null}]],
+  ])('says why a report is asked again after a merge: %s', async (_, peers) => {
+    const SENTENCE = 'A removed copy of this record was answered differently.';
+    const mine = {id: 'dA', decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'};
+    const asked = {status: 'conflict', my_decision: mine, peer_decisions: peers, can_resolve: true} as const;
+    const panel = {
+      row: row({...FT_ROW, status: 'conflict', my_decision: 'include'}),
+      config: config({can_review: true, full_text_reviewer_count: 2}),
+      phase: 'full_text' as const,
+    };
+    serveAssignment(assignment({...asked, copies_differ: true}));
+    renderPanel(panel);
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Use your answer'})).toBeInTheDocument();
+
+    cleanup();
+    serveAssignment(assignment(asked));
+    renderPanel(panel);
+    await screen.findByRole('button', {name: 'Use your answer'});
+    expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('not retrieved: a reviewer sees it read-only', async () => {

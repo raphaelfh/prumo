@@ -118,6 +118,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     ai_suggestion: null,
     can_change: false,
     can_resolve: false,
+    copies_differ: false,
     ...overrides,
   };
 }

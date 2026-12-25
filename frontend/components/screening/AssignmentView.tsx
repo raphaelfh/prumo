@@ -237,6 +237,7 @@ export function AssignmentView({
   const ruling = (
     <>
       {read.outcome && <OutcomeSection outcome={read.outcome} />}
+      {read.copies_differ && <p className="text-[13px] text-foreground">{t('screening', 'copiesDiffer')}</p>}
       <Section title={t('screening', rulingTitle)}>
         <ConflictRulingForm
           read={read}
