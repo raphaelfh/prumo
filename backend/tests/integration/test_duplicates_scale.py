@@ -6,6 +6,7 @@ The local timing is printed (run with ``-s``) and recorded in the PR body (spec 
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -14,6 +15,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from coverage import Coverage
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -424,8 +426,21 @@ async def _whole_reads(db: AsyncSession) -> int:
 @pytest.mark.performance
 @pytest.mark.parametrize("group_size", [2, 25])
 async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> None:
-    """What a manager opens is fast and small, whatever the statistics know."""
-    ceilings_ms = {"check": 300, "groups": 1000, "removed": 1000, "removed/ids": 1000}
+    """What a manager opens is fast and small, whatever the statistics know.
+
+    Measured lines and a shared runner slow the Python, not the plan: there a read may take
+    three times as long, and every other bound stays.
+    """
+    slowed = 3 if os.environ.get("CI") or Coverage.current() else 1
+    ceilings_ms = {
+        path: ms * slowed
+        for path, ms in {
+            "check": 300,
+            "groups": 1000,
+            "removed": 1000,
+            "removed/ids": 1000,
+        }.items()
+    }
     waiting = -(-_WAITING // (group_size - 1))
 
     async def read(db: AsyncSession, project_id: UUID, path: str) -> tuple[dict[str, Any], str]:
