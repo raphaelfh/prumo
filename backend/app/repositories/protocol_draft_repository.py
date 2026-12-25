@@ -195,11 +195,13 @@ class ProtocolDraftRepository:
     async def keep_question(
         self, project_id: UUID, draft_id: UUID, question: dict[str, Any]
     ) -> bool:
-        """Store what the question step did on an open draft; ``False`` when it was over."""
-        statement = _by_id(update(ProtocolDraft), project_id, draft_id)
-        return await self._write_open(
-            statement.where(ProtocolDraft.finished_at.is_(None)).values(question=question)
+        """Store what the question step did on an open draft; ``False`` when it was over:
+        closed, or past its deadline."""
+        statement = _by_id(update(ProtocolDraft), project_id, draft_id).where(
+            ProtocolDraft.finished_at.is_(None),
+            ProtocolDraft.deadline > func.clock_timestamp(),
         )
+        return await self._write_open(statement.values(question=question))
 
     async def _write_open(self, statement: Update) -> bool:
         """Run one update of a draft; ``False`` when its conditions match no row.

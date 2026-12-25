@@ -271,8 +271,8 @@ async def _ask_which(
     )
     await db.commit()
     if not kept:
-        # Somebody else closed it, so no write of this run would be taken. Its own request
-        # is never made, and they did not settle that use.
+        # Closed by somebody else, or past its deadline: no write of this run would be taken.
+        # Its own request is never made, and nobody else settles that use.
         await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
         await db.commit()
         raise _GivenUpError("STOPPED")
@@ -302,6 +302,8 @@ async def _question(
         return Asked.without_a_call("skipped")
     if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
         if await locked_full_until(db, request.user_id, kind="question") is not None:
+            # A start locks a draft row, then the person: let go before the row is written.
+            await db.commit()
             return Asked.without_a_call("limit")
         uses = ProtocolDraftUseRepository(db)
         await uses.add(request.user_id, request.draft_id, kind="question")
@@ -353,6 +355,8 @@ async def _draft(
     """The draft's model call, in the ``seconds`` left, with no transaction open."""
     await _still_manager(db, request)  # again: a question may have taken a while
     await db.commit()
+    if seconds <= 0:
+        raise _GivenUpError("TIMEOUT")
     schema = output_model(request.source, prompt_module.FIELD_HINTS)
     user_prompt = prompt_module.render_user_prompt(
         request.text, request.chosen["question"] if request.chosen is not None else None

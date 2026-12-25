@@ -14,8 +14,7 @@ from structlog.testing import capture_logs
 from app.llm import provider
 from app.repositories.protocol_draft_repository import CLAIM_MARGIN_SECONDS
 from app.schemas.llm_target import LlmTarget
-from app.services import engine_credentials, protocol_draft_question, protocol_draft_runner
-from app.services.ai_usage_metering import LEDGER_GRACE_SECONDS
+from app.services import engine_credentials, protocol_draft_runner
 from app.services.llm_connection_service import KeyScope
 from app.worker import _model, _session
 from app.worker.celery_app import celery_app
@@ -85,13 +84,6 @@ def test_the_task_limit_is_above_the_run_and_below_redelivery() -> None:
     window = celery_app.conf.broker_transport_options["visibility_timeout"]
     assert (run, task.time_limit, run + CLAIM_MARGIN_SECONDS, window) == (300, 325, 330, 3600)
     assert task.max_retries == 0
-
-
-def test_the_question_leaves_the_draft_most_of_the_run() -> None:
-    """The question and its ledger row are spent out of the run's one clock."""
-    question = protocol_draft_question.QUESTION_SECONDS
-    assert (question, LEDGER_GRACE_SECONDS) == (30, 10)
-    assert question + LEDGER_GRACE_SECONDS < protocol_draft_runner.RUN_SECONDS / 2
 
 
 def test_a_worker_lost_before_the_claim_gets_its_message_again() -> None:

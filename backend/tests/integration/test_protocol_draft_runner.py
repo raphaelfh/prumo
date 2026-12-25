@@ -1617,6 +1617,29 @@ async def test_the_21st_question_calls_nothing_and_drafts(
     assert await _kinds(session_factory, next_one) == ["draft"]
 
 
+async def test_the_used_up_limit_lets_the_person_go_before_the_row_is_written(
+    session_factory: Sessions,
+    counted: Start,
+    questions_asked: Callable[[int], Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A start locks a draft row, then the person: the run must not hold them the other way."""
+    await questions_asked(20)
+    draft_id = await counted()
+    free: list[bool] = []
+    keep = ProtocolDraftRepository.keep_question
+
+    async def checked(self: ProtocolDraftRepository, *args: Any) -> bool:
+        free.append(await _person_is_free(session_factory))
+        return await keep(self, *args)
+
+    monkeypatch.setattr(ProtocolDraftRepository, "keep_question", checked)
+
+    await _run_counted(session_factory, draft_id, RecordedLlm(draft=_REPLY))
+
+    assert free == [True]
+
+
 @pytest.mark.parametrize("scope", ["user_byok", "project_shared"])
 async def test_an_own_key_takes_no_question_use(
     session_factory: Sessions,
@@ -1832,6 +1855,51 @@ async def test_a_draft_closed_meanwhile_spends_no_second_call(
     assert _names(llm) == [question_prompt.NAME]
     row = await _draft(session_factory, draft_id)
     assert (row["outcome"], row["error_code"], row["question"]) == ("failed", "STOPPED", None)
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+@pytest.mark.parametrize("reply", [_VAGUE, {"answerable": True}], ids=["vague", "clear"])
+async def test_a_question_that_ran_past_the_deadline_is_not_followed_by_a_draft(
+    session_factory: Sessions, counted: Start, reply: dict[str, Any]
+) -> None:
+    draft_id = await counted()
+
+    async def expire(call: Any) -> None:
+        if _is_question(call):
+            await _expire(session_factory, draft_id)
+
+    llm = RecordedLlm(draft=_REPLY, question=reply, during=expire)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"], row["question"]) == ("failed", "STOPPED", None)
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+@pytest.mark.parametrize("spent", [30.0, 45.0], ids=["all_of_it", "more"])
+async def test_no_time_left_makes_no_draft_call(
+    session_factory: Sessions, counted: Start, spent: float
+) -> None:
+    draft_id = await counted()
+    now = [0.0]
+
+    async def spend(call: Any) -> None:
+        if _is_question(call):
+            now[0] = spent
+        else:
+            await asyncio.Event().wait()
+
+    llm = RecordedLlm(during=spend)
+
+    async with asyncio.timeout(10):
+        await _run_counted(session_factory, draft_id, llm, run_seconds=30, clock=lambda: now[0])
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "TIMEOUT")
+    assert row["generation_snapshot"] is None
     assert await _kinds(session_factory, draft_id) == ["question"]
 
 

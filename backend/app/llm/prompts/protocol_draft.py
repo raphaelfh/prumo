@@ -68,12 +68,15 @@ _CHOSEN = (
 _USER_TEMPLATE = "<researcher_text>\n{text}\n</researcher_text>"
 _CHOSEN_TEMPLATE = "<chosen_question>\n{question}\n</chosen_question>"
 
-# What may stand before a fence's name and still read as its tag: "<", "/", white
-# space and the zero-width space. The lookbehind starts the match at the head of
-# such a run only, so a long run is read once.
-_FENCE_MARKS = re.compile(
-    r"(?<![<\s/\u200b])[<\s/\u200b]+(?=researcher_text|chosen_question)", re.IGNORECASE
-)
+# A fence's tag as a reader would see it: its name, or "<" and "/" before it, may hold
+# invisible characters, and "<" and "/" may be their fullwidth look-alikes. The lookbehind
+# starts the match at the head of a run of marks only, so a long run is read once.
+_INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff"
+_OPENERS = "<\uff1c"
+_MARK = rf"[{_OPENERS}/\uff0f\s{_INVISIBLE}]"
+_NAMES = "|".join(f"[{_INVISIBLE}]*".join(name) for name in ("researcher_text", "chosen_question"))
+_FENCE_MARKS = re.compile(rf"(?<!{_MARK}){_MARK}+(?={_NAMES})", re.IGNORECASE)
+_NO_OPENERS = str.maketrans("", "", _OPENERS)
 
 _QUOTE = "Exact quote from the text."
 
@@ -251,7 +254,7 @@ def system_prompt(source: _Source, *, chosen: bool = False) -> str:
 
 def _inert(text: str) -> str:
     """``text`` with the "<" gone from what would open or close a fence."""
-    return _FENCE_MARKS.sub(lambda marks: marks[0].replace("<", ""), text)
+    return _FENCE_MARKS.sub(lambda marks: marks[0].translate(_NO_OPENERS), text)
 
 
 def fenced(text: str) -> str:
