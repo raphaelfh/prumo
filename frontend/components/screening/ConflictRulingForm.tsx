@@ -80,7 +80,8 @@ export function ConflictRulingForm({read, busy, onRule, phase, allowsMaybe}: Con
   };
 
   return (
-    <div className="flex flex-col gap-3" onKeyDown={holdBack}>
+    // Delegated: the presses come from the buttons inside.
+    <div role="presentation" className="flex flex-col gap-3" onKeyDown={holdBack}>
       <ul className="flex flex-col gap-2">
         {answers.map((d) => (
             // A grid, not a wrapping flex row: a long reason wraps inside its
