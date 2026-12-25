@@ -122,15 +122,15 @@ export function EnrollAllButton({projectId, label, disabled = false, size, varia
 }
 
 interface PubMedImportButtonProps {
-  /** Opens the PubMed dialog (owned by ProjectView). */
-  onOpen: () => void;
+  /** Opens the PubMed dialog (owned by ProjectView). Takes the button: Safari does not focus it on a click. */
+  onOpen: (opener: HTMLElement) => void;
   className?: string;
 }
 
 /** Any project member may import (import role is membership); the dialog owns the rest. */
 export function PubMedImportButton({onOpen, className}: PubMedImportButtonProps) {
   return (
-    <Button variant="outline" size="sm" className={className} onClick={onOpen}>
+    <Button variant="outline" size="sm" className={className} onClick={(event) => onOpen(event.currentTarget)}>
       {t('screening', 'importOpen')}
     </Button>
   );

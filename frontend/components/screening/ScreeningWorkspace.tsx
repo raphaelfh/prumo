@@ -116,7 +116,7 @@ export function ScreeningWorkspace({
   projectId: string;
   config: ScreeningConfigRead;
   phase: ScreeningPhase;
-  onOpenPubmedImport: () => void;
+  onOpenPubmedImport: (opener: HTMLElement) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');

@@ -25,6 +25,7 @@ const SIZES = [
 const SECTIONS = [
   ["Overview", "overview"],
   ["Configuration", "settings"],
+  ["Search", "search"],
   ["Articles", "articles"],
   ["Screening", "screening"],
   ["Data extraction", "extraction"],
@@ -514,8 +515,8 @@ test("every sidebar entry opens", async ({ page }) => {
     buttons.map((button) => (button.querySelector("span")?.textContent ?? button.textContent ?? "").trim()),
   );
   const known = new Map<string, string>(SECTIONS);
-  // Seven sections and the five parts of the protocol.
-  expect(labels).toHaveLength(12);
+  // Eight sections and the five parts of the protocol.
+  expect(labels).toHaveLength(13);
   for (const [index, label] of labels.entries()) {
     await nav.locator("button:not([aria-expanded])").nth(index).click();
     const tab = known.get(label) ?? "protocol";

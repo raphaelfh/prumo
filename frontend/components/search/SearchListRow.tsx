@@ -1,0 +1,250 @@
+/** One search: its source, date, count and status, with what was run behind a disclosure. */
+import {ChevronRight, MoreHorizontal} from 'lucide-react';
+import {useEffect, type ReactNode} from 'react';
+
+import {IconButton} from '@/components/patterns/IconButton';
+import {Button} from '@/components/ui/button';
+import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {useIsNarrow} from '@/hooks/use-mobile';
+import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
+import {t} from '@/lib/copy';
+import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
+import {fill} from '@/lib/reporting/fill';
+import {importUnderWay, lastSearched, notReturned, rowStatus} from '@/lib/search/rowStatus';
+import {searchErrorMessage} from '@/lib/search/searchErrors';
+import {localToday, searchSourceLabel} from '@/lib/search/sources';
+import {cn} from '@/lib/utils';
+import type {SearchRow} from '@/services/searchService';
+
+const Detail = ({label, children}: {label: string; children: ReactNode}) => (
+  <div>
+    <p className="text-muted-foreground">{label}</p>
+    {children}
+  </div>
+);
+
+const Text = ({children}: {children: string}) => (
+  <p className="max-h-64 max-w-[36em] overflow-y-auto whitespace-pre-wrap break-words">{children}</p>
+);
+
+function Details({row}: {row: SearchRow}) {
+  return (
+    <div className="space-y-2 pb-1 pt-1">
+      {row.query_text ? (
+        <Detail label={t('search', 'asRun')}>
+          <Text>{row.query_text}</Text>
+        </Detail>
+      ) : (
+        <p className="text-muted-foreground">{t('search', 'noQuery')}</p>
+      )}
+      {row.platform && (
+        <Detail label={t('search', 'detailPlatform')}>
+          <Text>{row.platform}</Text>
+        </Detail>
+      )}
+      {row.limits_note && (
+        <Detail label={t('search', 'detailLimits')}>
+          <Text>{row.limits_note}</Text>
+        </Detail>
+      )}
+      {row.reading && (
+        <Detail label={t('search', 'readAs')}>
+          <Text>{row.reading}</Text>
+        </Detail>
+      )}
+      {row.skipped.length > 0 && (
+        <Detail label={t('search', 'skipped')}>
+          <ul className="max-w-[36em] break-words">
+            {row.skipped.map((phrase, index) => (
+              <li key={index}>{phrase}</li>
+            ))}
+          </ul>
+        </Detail>
+      )}
+      {row.not_found.length > 0 && (
+        <Detail label={notReturned(row.not_found_count)}>
+          <Text>{row.not_found.join(', ')}</Text>
+          {row.not_found_count > row.not_found.length && (
+            <p className="text-muted-foreground">
+              {fill(t('search', 'notReturnedFirst'), {n: row.not_found.length})}
+            </p>
+          )}
+        </Detail>
+      )}
+      {row.created_by_name && (
+        <p className="text-muted-foreground">{fill(t('search', 'loggedBy'), {name: row.created_by_name})}</p>
+      )}
+      {row.corrected_at && (
+        <p className="text-muted-foreground">
+          {fill(t('search', 'correctedOn'), {date: formatLocalDate(row.corrected_at)})}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What the list's rows need to offer their writes. */
+export interface RowActions {
+  projectId: string;
+  /** Absent for who may not run a search. */
+  onRunAgain?: (query: string) => void;
+  /** Absent for who may not log a search. */
+  onAddFile?: (row: SearchRow, opener: HTMLElement) => void;
+  onLogAgain?: (row: SearchRow) => void;
+  /** Offered on a row only when the server says this person may change it. */
+  onCorrect: (row: SearchRow) => void;
+  onWithdraw: (row: SearchRow) => void;
+  /** The row's own answer to a retry replaces what the section said before. */
+  onRetry: () => void;
+}
+
+/**
+ * *Try again* on a failed import, *Run again* on a PubMed query that was kept;
+ * on a search made elsewhere, *Add file* while it takes records and *Log it again*.
+ */
+function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: RowActions & {row: SearchRow}) {
+  const retry = useRetrySearchImport(projectId);
+  const canRetry = row.import_run?.can_retry ?? false;
+  const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
+  // Once the list shows the import under way, the retry's "did not start" is over for good.
+  const underWay = importUnderWay(row);
+  const notStarted = retry.data?.import_status === 'failed';
+  const logged = row.query_origin !== 'run_here';
+  // Zero results take no file: such a search is withdrawn and logged again.
+  const takesFiles =
+    logged && row.withdrawn_at === null && row.not_imported_reason === null && row.reported_count !== 0;
+  const {reset} = retry;
+  useEffect(() => {
+    if (notStarted && underWay) reset();
+  }, [notStarted, underWay, reset]);
+  return (
+    <>
+      {canRetry && (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={retry.isPending}
+          onClick={() => {
+            onRetry();
+            retry.mutate(row.id);
+          }}
+        >
+          {t('search', 'retry')}
+        </Button>
+      )}
+      {query && (
+        <Button variant="ghost" size="xs" onClick={() => onRunAgain?.(query)}>
+          {t('search', 'runAgain')}
+        </Button>
+      )}
+      {takesFiles && onAddFile && (
+        <Button variant="ghost" size="xs" onClick={(event) => onAddFile(row, event.currentTarget)}>
+          {t('search', 'addFile')}
+        </Button>
+      )}
+      {logged && onLogAgain && (
+        <Button variant="ghost" size="xs" onClick={() => onLogAgain(row)}>
+          {t('search', 'logAgain')}
+        </Button>
+      )}
+      {notStarted && !underWay && (
+        <p role="status" className="basis-full text-muted-foreground">
+          {t('search', 'savedNotStarted')}
+        </p>
+      )}
+      {retry.error && (
+        <p role="alert" className="basis-full text-destructive">
+          {searchErrorMessage(retry.error)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A search run here keeps what was run: it can only be withdrawn. */
+function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          size="icon-xs"
+          // Takes the focus back when a dialog of the row closes.
+          data-row-menu
+          label={t('search', 'rowMenu')}
+          icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {row.query_origin !== 'run_here' && (
+          <DropdownMenuItem onSelect={() => onCorrect(row)}>{t('search', 'correct')}</DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => onWithdraw(row)}>{t('search', 'withdraw')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLatest: boolean; actions: RowActions}) {
+  const isNarrow = useIsNarrow();
+  const {text, notes} = rowStatus(row);
+  const withdrawn = row.withdrawn_at !== null;
+  const name = searchSourceLabel(row.source, row.source_label);
+  const date = formatCalendarDate(row.searched_on);
+  const Identity = withdrawn ? 's' : 'div';
+
+  return (
+    <li
+      data-search-id={row.id}
+      // Takes the focus after its search is run.
+      tabIndex={-1}
+      className={cn(
+        'focus-visible:outline-2 focus-visible:outline-ring',
+        isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
+          <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
+            <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
+            <span className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>{date}</span>
+          </Identity>
+          <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
+            {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
+          </span>
+          <div className="min-w-0 max-w-[36em] break-words">
+            <p className={cn(withdrawn && 'text-muted-foreground')}>{text}</p>
+            {notes.map((note, index) => (
+              // Two files of one name make the same line, so the place is the key.
+              <p key={index} className="text-muted-foreground">
+                {note}
+              </p>
+            ))}
+            {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
+          </div>
+        </div>
+        {row.can_change && !withdrawn && (
+          <RowMenu row={row} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
+        )}
+      </div>
+      <Collapsible>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+              <ChevronRight
+                className="transition-transform group-data-[state=open]:rotate-90"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              {t('search', 'showQuery')}
+            </Button>
+          </CollapsibleTrigger>
+          <Writes row={row} {...actions} />
+        </div>
+        <CollapsibleContent>
+          <Details row={row} />
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  );
+}

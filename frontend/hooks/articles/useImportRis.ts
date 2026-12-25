@@ -9,7 +9,9 @@
  * search. Every run refreshes the check of its file (`articleKeys.risSeen`).
  */
 import {useState} from 'react';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
+
+import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 
 import {articleKeys, invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening} from '@/lib/query-keys/screening';
@@ -30,7 +32,7 @@ interface RisImportInput {
 export function useImportRis(projectId: string) {
   const queryClient = useQueryClient();
   const [progress, setProgress] = useState<RisImportProgress | null>(null);
-  const importFile = useMutation<RisImportOutcome, Error, RisImportInput>({
+  const importFile = useSingleFlightMutation<RisImportOutcome, RisImportInput>({
     mutationFn: async ({file, from, search}) => {
       if (from?.sha256 !== file.sha256) setProgress(null);
       const outcome = await importRisFile(projectId, file, from, search, setProgress);

@@ -15,14 +15,16 @@ import {QualityAssessmentInterface} from "@/components/quality/QualityAssessment
 import {ScreeningTab} from "@/components/screening/ScreeningTab";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
-import {useImportRunTracker} from "@/hooks/screening/usePubmedImport";
+import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/usePubmedImport";
 import {ReportingTab} from "@/components/reporting/ReportingTab";
+import {SearchSection} from "@/components/search/SearchSection";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
-import {PubMedImportDialog} from "@/components/screening/PubMedImportDialog";
+import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {t} from "@/lib/copy";
+import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 
@@ -53,6 +55,14 @@ export default function ProjectView() {
     const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
     const closeImportDialog = (open: boolean, method: ImportMethod) =>
         setImportDialog(open ? method : importDialog === method ? null : importDialog);
+    const importOpener = useRef<HTMLElement | null>(null);
+    // The tab's content is always there to take the focus when the opener is not.
+    const content = useRef<HTMLDivElement>(null);
+    const openImportDialog = (method: ImportMethod, opener = focusedOpener()) => {
+        importOpener.current = opener;
+        setImportDialog(method);
+    };
+    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current, () => focusableUntilBlur(content.current));
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -179,8 +189,9 @@ export default function ProjectView() {
 
   // A PubMed import outlives the Screening tab: its run is polled here, for
   // the whole project view, and its end (completed or failed; partial imports
-  // are kept) reloads the article list.
+  // are kept) reloads the article list. A search's import is followed the same way.
   useImportRunTracker(projectId || '', refreshArticles);
+  useSearchImportTracker(projectId || '', refreshArticles);
 
   useEffect(() => {
     if (!projectId) return;
@@ -282,13 +293,16 @@ export default function ProjectView() {
                             onArticleClick={onArticleClick}
                             projectId={projectId || ''}
                             onArticlesChange={refreshArticles}
-                            onOpenImport={setImportDialog}
+                            onOpenImport={openImportDialog}
                             onOpenAddArticle={openArticleEditorAdd}
                         />
                     );
                 }}
             />
         );
+
+      case 'search':
+        return <SearchSection projectId={projectId || ''} />;
 
       case 'extraction':
         return <ExtractionInterface projectId={projectId || ''} />;
@@ -306,13 +320,13 @@ export default function ProjectView() {
         return (
             <OverviewTab
                 projectId={projectId || ''}
-                onOpenImport={setImportDialog}
+                onOpenImport={openImportDialog}
                 onOpenAddArticle={openArticleEditorAdd}
             />
         );
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;
+        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={(opener) => openImportDialog('pubmed', opener)} />;
 
       case 'prisma':
         return <ReportingTab projectId={projectId || ''} />;
@@ -330,25 +344,33 @@ export default function ProjectView() {
 
   return (
       <div className="h-full bg-background flex flex-col">
-      <div className="flex-1 overflow-y-auto">{renderContent()}</div>
+      <div
+          ref={content}
+          className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+          {renderContent()}
+      </div>
 
           {/* Mounted only while open: it reads the member role, which no other tab needs. */}
           {importDialog === 'pubmed' && (
               <PubMedImportDialog
                   open
                   onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
+                  onCloseAutoFocus={focusImportOpener}
                   projectId={projectId || ''}
               />
           )}
           <ZoteroImportDialog
               open={importDialog === 'zotero'}
               onOpenChange={(open) => closeImportDialog(open, 'zotero')}
+              onCloseAutoFocus={focusImportOpener}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />
           <RISImportDialog
               open={importDialog === 'ris'}
               onOpenChange={(open) => closeImportDialog(open, 'ris')}
+              onCloseAutoFocus={focusImportOpener}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />

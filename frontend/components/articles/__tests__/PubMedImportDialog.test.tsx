@@ -21,9 +21,10 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
   }),
 }));
 
-import {PubMedImportDialog} from '@/components/screening/PubMedImportDialog';
-import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/screening/pmidInput';
+import {PubMedImportDialog} from '@/components/articles/PubMedImportDialog';
+import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/search/pmidInput';
 import {localToday} from '@/lib/search/sources';
+import {clickTwice} from '@/test/helpers/searchHarness';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
 import type {components} from '@/types/api/schema';
@@ -259,7 +260,58 @@ describe('PubMedImportDialog dry run', () => {
   });
 });
 
+describe('PubMedImportDialog search text and counts', () => {
+  it('says a search text is too long and keeps Import disabled', async () => {
+    serveImport([run()]);
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1 2 2 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await screen.findByText('4 PMIDs');
+    await user.click(screen.getByLabelText('Search text (optional)'));
+    await user.paste('a'.repeat(50_001));
+
+    expect(screen.getByRole('button', {name: 'Import 3 PMIDs'})).toBeDisabled();
+    expect(screen.getByText(/^This query is longer than 50,000 characters/)).toBeInTheDocument();
+  });
+
+  it('counts one PMID in the singular', async () => {
+    server.use(
+      http.post(IMPORT_URL, () =>
+        ok({...DRY_RUN, received: 1, distinct: 1, already_in_project: 0, new: 1, duplicate_in_request: 0}),
+      ),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+
+    expect(await screen.findByText('1 PMID')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import 1 PMID'})).toBeEnabled();
+  });
+});
+
 describe('PubMedImportDialog import', () => {
+  it('two clicks in one tick start one import', async () => {
+    let starts = 0;
+    server.use(
+      http.post(IMPORT_URL, async ({request}) => {
+        const body = (await request.json()) as {dry_run: boolean};
+        if (body.dry_run) return ok(DRY_RUN);
+        starts += 1;
+        return ok(STARTED, 202);
+      }),
+      http.get(RUN_URL, () => ok(run({status: 'completed'}))),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1 2 2 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await clickTwice(await screen.findByRole('button', {name: 'Import 3 PMIDs'}));
+    await waitFor(() => expect(usePubmedImportRuns.getState().runs.p1).toBeDefined());
+    expect(starts).toBe(1);
+  });
+
   it('imports, shows progress, then the result', async () => {
     serveImport([run({status: 'running', persisted: 1, total_received: 4}), run({status: 'completed', persisted: 2, skipped: 1, failed: 1, not_found: 1})]);
     const user = userEvent.setup();
@@ -325,6 +377,25 @@ describe('PubMedImportDialog import', () => {
     expect(screen.queryByRole('tab', {name: 'Paste PMIDs'})).not.toBeInTheDocument();
   });
 
+  it('lets go of a run whose read keeps failing, and returns to the form', async () => {
+    server.use(http.get(RUN_URL, () => fail(500, 'INTERNAL_ERROR')));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(await screen.findByRole('button', {name: 'Stop following this import'}, {timeout: 4000}));
+    expect(screen.getByRole('tab', {name: 'Paste PMIDs'})).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(usePubmedImportRuns.getState().runs.p1).toBeUndefined();
+  }, 10_000);
+
+  it('offers no such action for a run that is gone', async () => {
+    server.use(http.get(RUN_URL, () => fail(404, 'NOT_FOUND')));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    renderDialog();
+    await screen.findByText('This import is no longer available.');
+    expect(screen.queryByRole('button', {name: 'Stop following this import'})).not.toBeInTheDocument();
+  });
+
   it('records the started run for the project', async () => {
     serveImport([run({status: 'running'})]);
     const user = userEvent.setup();
@@ -344,7 +415,7 @@ describe('PubMedImportDialog import', () => {
     renderDialog();
     await pasteCheckAndImport(user);
     expect(
-      await screen.findByText('PubMed import is not configured on this server. Ask an administrator.'),
+      await screen.findByText('PubMed is not configured on this server. Ask an administrator.'),
     ).toBeInTheDocument();
   });
 
@@ -400,6 +471,20 @@ describe('PubMedImportDialog import', () => {
     renderDialog();
     await pasteCheckAndImport(user);
     expect(await screen.findByText('This import is no longer available.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['keeps tracking a run whose read failed', 500, 'INTERNAL_ERROR', 's1'],
+    ['drops a run that disappeared', 404, 'NOT_FOUND', undefined],
+  ])('closing %s', async (_name, status, code, tracked) => {
+    server.use(http.get(RUN_URL, () => fail(status, code)));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole('alert', {}, {timeout: 3000});
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(usePubmedImportRuns.getState().runs.p1?.runId).toBe(tracked);
   });
 
   it('points a manager to enrollment and a member to the manager', async () => {

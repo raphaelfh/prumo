@@ -1,6 +1,7 @@
 /** The phone drawer says what is left as the sidebar does: registration in its own words. */
 import {render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
+import userEvent from '@testing-library/user-event';
+import {MemoryRouter, useLocation} from 'react-router';
 import {describe, expect, it, onTestFinished, vi} from 'vitest';
 
 import {useProtocolOutline} from '@/stores/protocolOutline';
@@ -10,7 +11,25 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 // The footer pulls in the authed user menu; not under test here.
 vi.mock('./SidebarFooter', () => ({SidebarFooter: () => null}));
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="url">{`${location.pathname}${location.search}`}</output>;
+}
+
 describe('MobileSidebar', () => {
+  it('lists Search and closes after going there', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
+        <MobileSidebar open onOpenChange={onOpenChange} projectId="p1" activeTab="articles" />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'navSearch'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=search');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('counts registration apart from what is left of the protocol', () => {
     useProtocolOutline.setState({active: 'question', left: {question: 0, eligibility: 4, searches: 1, methods: 2, registration: 7}});
     onTestFinished(() => useProtocolOutline.setState({active: null, left: null}));

@@ -79,7 +79,7 @@ function NotSetUp({
 }: {
   config: ScreeningConfigRead;
   onOpenSettings: () => void;
-  onOpenPubmedImport: () => void;
+  onOpenPubmedImport: (opener: HTMLElement) => void;
 }) {
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -101,7 +101,7 @@ function NotSetUp({
   );
 }
 
-export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string; onOpenPubmedImport: () => void}) {
+export function ScreeningTab({projectId, onOpenPubmedImport}: {projectId: string; onOpenPubmedImport: (opener: HTMLElement) => void}) {
   const query = useScreeningConfig(projectId);
   // Here, not in the Duplicates view: a check moves the queue whatever the sub-view.
   const checkRequest = useDuplicateCheck(projectId, query.data?.can_manage === true);

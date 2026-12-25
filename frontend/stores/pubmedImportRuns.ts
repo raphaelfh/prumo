@@ -4,6 +4,9 @@ import {create} from 'zustand';
  * The PubMed import a project is tracking: the dialog starts it, a tracker
  * mounted for the whole project view polls it. `settled` is set once the
  * finished run has refreshed the project, so a remount does not repeat that.
+ *
+ * A search's import is tracked apart, in `searchRuns`: a project may have
+ * several in flight, and the dialog shows none of them.
  */
 interface TrackedImport {
   runId: string;
@@ -18,14 +21,19 @@ interface PubmedImportRunsStore {
   track: (projectId: string, runId: string) => void;
   settle: (projectId: string, runId: string) => void;
   clear: (projectId: string) => void;
+  /** The live search imports of each project. */
+  searchRuns: Record<string, readonly string[]>;
+  trackSearch: (projectId: string, runId: string) => void;
+  settleSearch: (projectId: string, runId: string) => void;
 }
 
 /** Session memory only: a reload drops the tracking, never the import itself. */
 export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => ({
   ownerId: null,
   runs: {},
+  searchRuns: {},
   adoptOwner: (ownerId) => {
-    if (get().ownerId !== ownerId) set({ownerId, runs: {}});
+    if (get().ownerId !== ownerId) set({ownerId, runs: {}, searchRuns: {}});
   },
   track: (projectId, runId) => set((state) => ({runs: {...state.runs, [projectId]: {runId, settled: false}}})),
   settle: (projectId, runId) =>
@@ -38,4 +46,16 @@ export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => (
       delete runs[projectId];
       return {runs};
     }),
+  trackSearch: (projectId, runId) =>
+    set((state) => {
+      const live = state.searchRuns[projectId] ?? [];
+      return live.includes(runId) ? state : {searchRuns: {...state.searchRuns, [projectId]: [...live, runId]}};
+    }),
+  settleSearch: (projectId, runId) =>
+    set((state) => ({
+      searchRuns: {
+        ...state.searchRuns,
+        [projectId]: (state.searchRuns[projectId] ?? []).filter((id) => id !== runId),
+      },
+    })),
 }));

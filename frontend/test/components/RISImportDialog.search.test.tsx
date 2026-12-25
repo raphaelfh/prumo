@@ -3,6 +3,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import type {ComponentProps} from 'react';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -96,12 +97,12 @@ const serveImport = (search: SearchRef | null = null, ...failures: number[]) =>
 /** The import makes this search. */
 const serveNewSearch = (search: SearchRef, ...failures: number[]) => answerImport(search, false, failures);
 
-function setup() {
+function setup(extra: Partial<ComponentProps<typeof RISImportDialog>> = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const dialog = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1"/>
+        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" {...extra}/>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -457,5 +458,65 @@ describe('RISImportDialog going on with a search', () => {
       await waitFor(() => expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled());
       expect(source()).toBeDisabled();
     }
+  });
+});
+
+describe('RISImportDialog for a search that is given', () => {
+  const draft = {source: 'embase', searched_on: '2026-12-01'} as const;
+  const given = (search: components['schemas']['ImportSearch'] = draft) => {
+    const onSearch = vi.fn();
+    const onAnswerLost = vi.fn();
+    setup({forSearch: {search, name: 'Embase', searchedOn: '2026-12-01'}, onSearch, onAnswerLost});
+    return {onSearch, onAnswerLost};
+  };
+
+  it('has no fields, names the search and sends it as given', async () => {
+    const bodies = serveNewSearch(IN_EMBASE);
+    const {onSearch, onAnswerLost} = given();
+    await pick(EMBASE_FILE);
+    expect(noSource()).toBeNull();
+    expect(screen.getByText('These records go to your search in Embase of Dec 1, 2026.')).toBeInTheDocument();
+    await runImport();
+    expect(bodies[0].search).toEqual(draft);
+    expect(onSearch).toHaveBeenCalledWith(IN_EMBASE);
+    expect(onAnswerLost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [500, 1],
+    [422, 0],
+  ])('says an answer was lost only when the server did not refuse (%i)', async (status, lost) => {
+    serveNewSearch(IN_EMBASE, status);
+    const {onSearch, onAnswerLost} = given();
+    await pick(EMBASE_FILE);
+    await userEvent.click(importButton());
+    await screen.findByRole('alert');
+    expect(onAnswerLost).toHaveBeenCalledTimes(lost);
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+
+  it('does not report a search the file was in already', async () => {
+    serveImport({...IN_EMBASE, id: 'other-one', source: 'scopus'});
+    const {onSearch} = given();
+    await pick(EMBASE_FILE);
+    await runImport();
+    expect(onSearch).not.toHaveBeenCalled();
+    expect(screen.getByText(/already belongs to a search in Scopus/)).toBeInTheDocument();
+  });
+
+  it('says nothing of a known file that is in this search', async () => {
+    const check = holdSeen(SEEN, SEEN);
+    given({id: 's1', source: 'embase'});
+    await pick(EMBASE_FILE);
+    await waitFor(() => expect(check.asked()).toBe(1));
+    await check.first();
+    expect(screen.queryByText(SEEN_TEXT)).toBeNull();
+  });
+
+  it('shows the notice when the file is in another search', async () => {
+    serveSeen(SEEN);
+    given({id: 'mine', source: 'embase'});
+    await pick(EMBASE_FILE);
+    expect(await screen.findByText(SEEN_TEXT)).toBeInTheDocument();
   });
 });

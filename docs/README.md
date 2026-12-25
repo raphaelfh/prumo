@@ -36,6 +36,7 @@ tutorial lives here.*
 | [Constitution](./reference/constitution.md) | Non-negotiable architectural principles (layering, typed everything, split migration ownership) |
 | [Extraction + HITL architecture](./reference/extraction-hitl-architecture.md) | Canonical schema, run lifecycle, RLS posture |
 | [Protocol facts](./reference/protocol-facts.md) | How other modules read the protocol and write its first criteria; criterion ids |
+| [Search preview](./reference/search-preview.md) | How other modules count a query in a source without saving anything |
 | [Test strategy](./reference/test-strategy.md) | Load-bearing tests, pyramid layout |
 | [MCP chat eval](./reference/mcp-chat-eval.md) | Chat eval suite for the MCP server: tasks, thresholds, baseline |
 | [Extraction observability](./reference/observability-extraction.md) | Metrics + structured events; debugging extraction latency/errors (browser → API → DB) |
