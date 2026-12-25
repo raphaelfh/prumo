@@ -323,7 +323,7 @@ Rules for this task: no text of a term, query or article in a message or a log. 
 ### Task 4: MeSH lookups (B3)
 
 **Files:**
-- Create: `backend/app/services/mesh_client.py`, `backend/app/services/search/mesh.py`, `backend/app/api/deps/mesh.py`, `backend/tests/fixtures/mesh/{exact,exact_none,details_partial}.json`
+- Create: `backend/app/services/mesh_client.py`, `backend/app/services/search/mesh.py`, `backend/app/api/deps/mesh.py`, `backend/tests/fixtures/mesh/{exact,exact_none,contains,details,details_unknown}.json`
 - Modify: `backend/app/services/search/quotas.py`, `backend/app/api/v1/endpoints/search_strategies.py`, `backend/app/schemas/search_strategy.py`, `backend/app/schemas/common.py` (`MESH_HEADING_UNKNOWN`), generated API types
 - Test: `backend/tests/unit/test_mesh_client.py`, `backend/tests/integration/test_mesh_api.py`, `backend/tests/unit/test_search_strategies_endpoint_unit.py`, `backend/tests/conftest.py` and `backend/tests/unit/test_pubmed_log_privacy.py` (the fixture `logging_set_up` moves from the second to the first)
 
@@ -342,7 +342,7 @@ Requests to NLM, GET, host fixed to `https://id.nlm.nih.gov`, `follow_redirects=
 
 Rules for this task: tests never call NLM. `MeshFetchError` has fixed words, a status or an exception's type, never what was sent. Role read in its own closed session, then quota, then network. The word is in the URL sent to NLM and nowhere else.
 
-- [ ] **Step 1: Write the failing tests.** Client: `test_an_exact_heading` (D006333, "Heart Failure"; path and params asserted); `test_a_made_up_heading_is_none` (`exact_none.json`); `test_the_entry_terms_without_the_preferred_one` (Cardiac Failure, Congestive Heart Failure, Heart Decompensation, Myocardial Failure); `test_an_inverted_entry_term_is_left_out` ("Failure, Heart" added to the answer); `test_contains_keeps_the_order_of_the_answer`; `test_a_redirect_is_a_failure` (302 to another host: one request, `MeshFetchError`); parametrised 429, 500, timeout, not JSON, wrong shape, a `resource` of another host: `MeshFetchError`; `test_nothing_sent_is_in_a_log_or_a_span`: the fixture `logging_set_up` and the assertions of `test_pubmed_log_privacy.py`, INFO and DEBUG, for 200, 500 and timeout.
+- [ ] **Step 1: Write the failing tests.** Client: `test_an_exact_heading` (D006333, "Heart Failure"; path and params asserted); `test_a_made_up_heading_is_none` (`exact_none.json`); `test_the_entry_terms_without_the_preferred_and_the_inverted_ones` (`details.json`: ten terms, one preferred and three inverted; the other six are answered); `test_an_unknown_descriptor_has_no_entry_terms` (`details_unknown.json`); `test_contains_keeps_the_order_of_the_answer`; `test_a_redirect_is_a_failure` (302 to another host: one request, `MeshFetchError`); parametrised 429, 500, timeout, not JSON, wrong shape, a `resource` of another host: `MeshFetchError`; `test_nothing_sent_is_in_a_log_or_a_span`: the fixture `logging_set_up` and the assertions of `test_pubmed_log_privacy.py`, INFO and DEBUG, for 200, 500 and timeout.
 
   API: `test_a_made_up_heading_is_refused` (422, code); `test_a_heading_with_its_synonyms`; `test_who_may_look_up` (stranger 404, viewer 403, and the stub got no call); `test_the_31st_lookup_is_refused` (429, `retry_after`); `test_nlm_is_down` (502); `test_no_transaction_is_open_while_nlm_answers` (as `test_no_connection_waits_on_pubmed` of `test_preview_search.py`).
 
@@ -402,7 +402,7 @@ Rules for this task: the client, gate and opener of slice `sources`, no second p
   - `test_the_whole_query_stands_in_its_own_brackets`, on the exact text sent: a pasted `heart failure OR sepsis` gives `(heart failure OR sepsis) AND (1[uid] OR 2[uid])`; one concept `sepsis` with humans gives `((("sepsis"[tiab])) NOT ("Animals"[mh] NOT "Humans"[mh])) AND (1[uid] OR 2[uid])`; the call of one concept gives `("sepsis"[tiab]) AND (2[uid])`.
   - `test_found_missed_by_one_concept_and_not_in_pubmed`: three PMIDs, two concepts: `found`; `missed` with `missed_by == [second id]`; `not_in_pubmed`.
   - `test_missed_by_the_limits`: both concepts have it, the query with limits does not: `missed_by == []`, `missed_by_limits`.
-  - `test_a_doi_is_looked_up_once_a_day` (`"10.1000/x"[aid]`; exactly one id counts, none or several is `not_in_pubmed`).
+  - `test_only_a_resolved_doi_is_cached` (`"10.1000/x"[aid]`; exactly one id counts, and is looked up once a day; none or several is `not_in_pubmed`, is not cached and is asked again).
   - `test_an_empty_strategy_tests_nothing`: all `not_tested`, no request.
   - `test_text_mode_has_no_concepts`: found or missed, `missed_by == []`, `missed_by_limits` false.
   - `test_a_changed_strategy_is_refused` (409 `STRATEGY_CHANGED`, no request); `test_pubmed_is_down` (502, nothing partial); `test_the_quota_is_over` (429).
@@ -411,7 +411,7 @@ Rules for this task: the client, gate and opener of slice `sources`, no second p
 
   Handlers, called directly: `test_the_counts_are_returned`, `test_the_known_articles_are_returned` (the version is forwarded).
 - [ ] **Step 2: Run red.** `cd "$WT/backend" && pg uv run pytest tests/integration/test_term_counts.py tests/integration/test_known_articles.py tests/integration/test_strategy_privacy.py tests/unit/test_search_strategies_endpoint_unit.py -q`. Expected: import errors.
-- [ ] **Step 3: Implement.** Term counts: cache first, then `spend(TERM_COUNTS, ...)` and one ESearch per term; stop asking after the first failure, a `RateLimitError`, or 25 s. Only `counted` is cached, for 24 hours. `DayCache` catches `RedisError` and logs the exception's type only. Known articles, in the order given above: PMIDs of the DOIs; which exist: `(1[uid] OR 2[uid])`; then `(<whole query>) AND (<ids>)`, the query ALWAYS in a pair of brackets of its own, because PubMed reads AND, OR and NOT from left to right; only when one is missed, in blocks mode, one call per concept with terms, `render_concept(...) AND (<missed ids>)`. At most 32 calls, each one unit of `TERM_COUNTS`, all within `asyncio.timeout(60)`, which becomes the 502.
+- [ ] **Step 3: Implement.** Term counts: cache first, then `spend(TERM_COUNTS, ...)` and one ESearch per term; stop asking after the first failure, a `RateLimitError`, or 25 s. Only `counted` is cached, for 24 hours; of the DOIs only a resolved one is. `DayCache` catches `RedisError` and logs the exception's type only. Known articles, in the order given above: PMIDs of the DOIs; which exist: `(1[uid] OR 2[uid])`; then `(<whole query>) AND (<ids>)`, the query ALWAYS in a pair of brackets of its own, because PubMed reads AND, OR and NOT from left to right; only when one is missed, in blocks mode, one call per concept with terms, `render_concept(...) AND (<missed ids>)`. At most 32 calls, each one unit of `TERM_COUNTS`, all within `asyncio.timeout(60)`, which becomes the 502.
 - [ ] **Step 4: Run green, types, gates, commit.** Commit `feat(search): count terms and test known articles on PubMed`.
 
 ### Task 6: A run keeps its strategy (B9)
@@ -471,7 +471,7 @@ interface StrategyDraft {
 }
 ```
 
-Rules for this task: a draft is only in component state, never in the URL or a browser store. One save at a time; an edit made during a save is saved after it, with the version it answered. `AppShell.tsx` and `Topbar.tsx` are not edited; the five shared files of the Global Constraints are, and the PR names them. Two `useLeaveGuard` calls would overwrite each other: there is one, in `usePanelGuard`.
+Rules for this task: what is not saved (the draft, the documents sent without an answer, a waiting conflict) lives per project in memory, in `frontend/stores/strategyDrafts.ts`, never in the URL or a browser store; it outlives the view and goes at sign-out. One save at a time; an edit made during a save is saved after it, with the version it answered. `AppShell.tsx` and `Topbar.tsx` are not edited; the five shared files of the Global Constraints are, and the PR names them. Two `useLeaveGuard` calls would overwrite each other: there is one, in `usePanelGuard`.
 
 How a save behaves (all in `useStrategyDraft`):
 - **What is sent** is `documentToSave(draft)`, and the draft holds only what the server accepts: an unfinished item stays in its editor's own state, never in the draft, so it does not stop the saving of the rest. In this task that is the query box: blank, or above 50,000 characters, it keeps its text, says why, calls `holdText(true)`, and the last good text stays the document.
