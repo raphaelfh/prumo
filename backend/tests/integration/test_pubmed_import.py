@@ -618,6 +618,27 @@ async def test_same_run_delivered_twice_at_once_writes_each_event_once(
             assert run.status == "completed"
 
 
+async def test_no_transaction_waits_on_ncbi(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    pool = session_factory.kw["bind"].pool
+    seen: list[tuple[bool, int]] = []
+    async with throwaway_project(session_factory) as pid:
+        run_id = await _committed_run(session_factory, pid)
+        async with session_factory() as s:
+
+            def handler(_request: httpx.Request) -> httpx.Response:
+                seen.append((s.in_transaction(), pool.checkedout()))
+                return httpx.Response(200, content=FIXTURE_XML.read_bytes())
+
+            status = await _import(
+                s, run_id, FOUND, fixture_client(handler), project_id=pid, batch_size=1
+            )
+
+    assert status == "completed"
+    assert seen == [(False, 0)] * 3
+
+
 async def test_a_run_failed_mid_import_stays_failed(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

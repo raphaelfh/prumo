@@ -260,6 +260,8 @@ class PubmedImportService:
             to_fetch = [pmid for pmid in batch if pmid not in complete]
             records: dict[str, ET.Element] | None = {}
             if to_fetch:
+                # No transaction stays open while NCBI answers.
+                await self.db.commit()
                 try:
                     records = await client.efetch(to_fetch)
                     failed_in_a_row = 0
