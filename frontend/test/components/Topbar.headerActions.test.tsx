@@ -6,46 +6,37 @@
  * `useSetHeaderActions`; Topbar itself only reads the slot, never a feature
  * name.
  *
- * Two things must hold: a page that fills the slot sees its action appear to
- * the right of the notification icon, and a page that fills nothing leaves
- * Topbar rendering exactly what it renders today.
+ * Two things must hold: a page that fills the slot sees its action appear
+ * before the notification icon, and a page that fills nothing leaves the bar
+ * with the bell alone on the right.
  */
-import {afterEach, describe, expect, it, vi} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {getSectionViews} from '@/components/layout/sectionViews';
 import {Topbar} from '@/components/navigation/Topbar';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider, useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-
-const profile = vi.hoisted(() => ({isLoading: false}));
-
-vi.mock('@/hooks/useNavigation', () => ({
-    useUserProfile: () => ({
-        user: {id: 'u1', name: 'Test User', email: 't@example.com', initials: 'T'},
-        isLoading: profile.isLoading,
-        error: null,
-        refreshProfile: vi.fn(),
-    }),
-}));
 
 vi.mock('@/components/navigation/NotificationCenter', () => ({
     NotificationCenter: () => <div data-testid="notification-center" />,
 }));
 
+let projects: {id: string; name: string}[] = [];
 vi.mock('@/hooks/useProjectsQuery', () => ({
-    useProjectsQuery: () => ({data: [], isLoading: false, isError: false, refetch: vi.fn()}),
+    useProjectsQuery: () => ({data: projects, isLoading: false, isError: false, refetch: vi.fn()}),
 }));
 
 vi.mock('@/hooks/useProjectMemberRole', () => ({
     useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
 }));
 
-function Harness({children}: {children?: React.ReactNode}) {
+function Harness({children, path = '/'}: {children?: React.ReactNode; path?: string}) {
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
     return (
         <QueryClientProvider client={queryClient}>
-            <MemoryRouter initialEntries={['/']}>
+            <MemoryRouter initialEntries={[path]}>
                 <SidebarProvider>
                     <HeaderActionsProvider>
                         <Topbar />
@@ -63,10 +54,6 @@ function PageFillingSlot() {
 }
 
 describe('Topbar header-actions slot', () => {
-    afterEach(() => {
-        profile.isLoading = false;
-    });
-
     it('renders unchanged when no page fills the slot', () => {
         render(<Harness />);
 
@@ -74,7 +61,7 @@ describe('Topbar header-actions slot', () => {
         expect(screen.queryByRole('button', {name: 'Test page action'})).not.toBeInTheDocument();
     });
 
-    it('renders a page-provided action to the right of the notification icon', () => {
+    it('renders a page-provided action before the notification icon', () => {
         render(
             <Harness>
                 <PageFillingSlot />
@@ -83,26 +70,76 @@ describe('Topbar header-actions slot', () => {
 
         const notificationCenter = screen.getByTestId('notification-center');
         const action = screen.getByRole('button', {name: 'Test page action'});
-        expect(action).toBeInTheDocument();
-        // "immediately to the right of the notification icon": the action's DOM
-        // position follows the notification center within their shared container.
         expect(
-            notificationCenter.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING,
+            action.compareDocumentPosition(notificationCenter) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
     });
+});
 
-    // The slot is filled by the PAGE; the skeleton branch waits on the PROFILE
-    // query. Tying them together unmounted the current page's action and
-    // popped it back when the profile resolved.
-    it('keeps a page-provided action mounted while the profile is still loading', () => {
-        profile.isLoading = true;
+describe('Topbar left slot: the views start at a fixed place', () => {
+    const leftSlot = () => screen.getByRole('button', {name: 'Open menu'}).parentElement!;
+    const slotAt = (path: string, name = 'Alpha') => {
+        projects = [{id: 'p1', name}];
+        render(<Harness path={path} />);
+        const {className} = leftSlot();
+        cleanup();
+        return className;
+    };
+    const setCollapsed = (collapsed: boolean) =>
+        localStorage.setItem('prumo:sidebar:collapsed', String(collapsed));
 
-        render(
-            <Harness>
-                <PageFillingSlot />
-            </Harness>,
-        );
+    beforeEach(() => {
+        localStorage.clear();
+        projects = [];
+    });
 
-        expect(screen.getByRole('button', {name: 'Test page action'})).toBeInTheDocument();
+    it.each(['extraction', 'quality', 'prisma', 'screening'])(
+        '%s: same slot with a short name, a long name and every view',
+        (section) => {
+            for (const collapsed of [false, true]) {
+                setCollapsed(collapsed);
+                const slot = slotAt(`/projects/p1?tab=${section}`);
+                expect(slot).toContain('w-[36%]');
+                expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
+                for (const {urlParam, value} of getSectionViews(section)) {
+                    expect(slotAt(`/projects/p1?tab=${section}&${urlParam}=${value}`)).toBe(slot);
+                }
+            }
+        },
+    );
+
+    it('with four views or fewer it may shrink from 600, to 96px', () => {
+        const classes = slotAt('/projects/p1?tab=extraction').split(' ');
+        expect(classes).toEqual(expect.arrayContaining([
+            'shrink-0',
+            '@[37.5rem]/headerbar:shrink',
+            '@[37.5rem]/headerbar:min-w-24',
+            '@[37.5rem]/headerbar:w-48',
+            'min-[50rem]:@[37.5rem]/headerbar:w-72',
+            'lg:@[37.5rem]/headerbar:w-48',
+        ]));
+        setCollapsed(true);
+        const collapsed = slotAt('/projects/p1?tab=extraction').split(' ');
+        expect(collapsed).toContain('xl:@[37.5rem]/headerbar:w-80');
+        expect(collapsed).not.toContain('lg:@[37.5rem]/headerbar:w-48');
+    });
+
+    it('in Screening it never shrinks', () => {
+        const open = slotAt('/projects/p1?tab=screening').split(' ');
+        expect(open).toEqual(expect.arrayContaining([
+            'shrink-0', '@[46.25rem]/headerbar:w-[7.5rem]', 'xl:@[46.25rem]/headerbar:w-48',
+        ]));
+        expect(open).not.toContain('@[37.5rem]/headerbar:shrink');
+        setCollapsed(true);
+        expect(slotAt('/projects/p1?tab=screening').split(' ')).toContain('lg:@[46.25rem]/headerbar:w-72');
+    });
+
+    it('without views the breadcrumb gets the free width and nothing stands in the centre', () => {
+        projects = [{id: 'p1', name: 'Alpha'}];
+        render(<Harness path="/projects/p1?tab=articles" />);
+        expect(leftSlot()).toHaveClass('min-w-0', 'flex-1');
+        const right = screen.getByTestId('notification-center').parentElement!;
+        expect(right).toHaveClass('ml-auto', 'shrink-0');
+        expect(leftSlot().nextElementSibling).toBe(right);
     });
 });

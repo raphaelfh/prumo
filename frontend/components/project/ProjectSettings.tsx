@@ -102,8 +102,8 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
         className="shrink-0"
         title={t('project', 'settingsSaveChanges')}
       >
-        <Save className="h-3.5 w-3.5 @[48rem]/headerbar:mr-1.5" strokeWidth={1.5} />
-        <span className="sr-only @[48rem]/headerbar:not-sr-only">
+        <Save className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} />
+        <span className="sr-only @[46.25rem]/headerbar:not-sr-only">
           {loading ? t('project', 'settingsSaving') : t('project', 'settingsSaveChanges')}
         </span>
       </Button>

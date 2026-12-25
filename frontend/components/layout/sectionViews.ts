@@ -50,6 +50,14 @@ export function getSectionViews(sectionId: string): SectionView[] {
   return sectionViews[sectionId] ?? [];
 }
 
+/**
+ * Tabs too wide for the bar's usual fold: Screening, for every role, so that a
+ * role read that arrives late moves nothing. Goes when Screening has four views.
+ */
+export function hasWideViews(sectionId: string): boolean {
+  return getSectionViews(sectionId).length > 4;
+}
+
 export const sectionDescriptionKey: Record<
   string,
   'sectionDescriptionExtraction' | 'sectionDescriptionQuality' | 'sectionDescriptionReporting'
