@@ -8632,6 +8632,68 @@
         "title": "DuplicateAnswerCreate",
         "type": "object"
       },
+      "DuplicateAnswerRefusalError": {
+        "properties": {
+          "code": {
+            "enum": [
+              "DUPLICATE_GROUP_CHANGED",
+              "DUPLICATE_CONFIRM_NEEDED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateConfirmNeeded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `DUPLICATE_CONFIRM_NEEDED` only."
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DuplicateAnswerRefusalError",
+        "type": "object"
+      },
+      "DuplicateAnswerRefusalResponse": {
+        "description": "The 409 body of an answer, declared so the generated client types ``details``.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DuplicateAnswerRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "DuplicateAnswerRefusalResponse",
+        "type": "object"
+      },
       "DuplicateAnswerResult": {
         "description": "What was written, and what is left of the group.",
         "properties": {
@@ -8724,6 +8786,75 @@
           "outdated"
         ],
         "title": "DuplicateCheckRead",
+        "type": "object"
+      },
+      "DuplicateConfirmCopy": {
+        "description": "A record whose data an answer touches: that the data exists, never what it says.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "in_study": {
+            "title": "In Study",
+            "type": "boolean"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "work": {
+            "anyOf": [
+              {
+                "enum": [
+                  "extraction",
+                  "full_text",
+                  "title_abstract"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "work",
+          "selected",
+          "in_study"
+        ],
+        "title": "DuplicateConfirmCopy",
+        "type": "object"
+      },
+      "DuplicateConfirmNeeded": {
+        "description": "The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``.",
+        "properties": {
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateConfirmCopy"
+            },
+            "title": "Copies",
+            "type": "array"
+          },
+          "kept_may_leave": {
+            "title": "Kept May Leave",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "copies",
+          "kept_may_leave"
+        ],
+        "title": "DuplicateConfirmNeeded",
         "type": "object"
       },
       "DuplicateCopyRead": {
@@ -29123,6 +29254,13 @@
             "description": "A record is not in this project"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateAnswerRefusalResponse"
+                }
+              }
+            },
             "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
           },
           "422": {

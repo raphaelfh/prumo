@@ -24,6 +24,7 @@ from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment
 from app.models.study import Study, StudyReport
+from app.schemas.duplicates import DuplicateAnswerRefusalResponse
 from app.services.duplicate_check_service import DuplicateCheckService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
@@ -540,6 +541,7 @@ async def test_a_copy_that_was_to_be_screened_enrolls_the_kept_one(
 
 
 def _asked(response: Response) -> tuple[list[UUID], bool]:
+    DuplicateAnswerRefusalResponse.model_validate(response.json())  # what the client is told
     details = _refused(response, "DUPLICATE_CONFIRM_NEEDED")["details"]
     return [UUID(c["article_id"]) for c in details["copies"]], details["kept_may_leave"]
 
@@ -962,7 +964,7 @@ async def test_undo_of_a_restore_is_refused_once_the_records_moved_on(
         top = await make_screening_article(db, project_id)
         await _rule(db, project_id, kept, top, "duplicate", by=BOSS)
     elif gained == "removed_elsewhere":
-        other = await make_screening_article(db, project_id, title=TITLE, created_at=JAN_1)
+        (other,) = await _articles(db, project_id, 1, pmid="77")
         await _wait(db, project_id, (copy, other))
         await _answer(db, project_id, same=[copy])
     elif gained == "kept_moved":

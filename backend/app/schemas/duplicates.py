@@ -231,6 +231,22 @@ class DuplicateConfirmNeeded(BaseModel):
     """The kept record, then named first in ``copies``, may leave the included ones."""
 
 
+class DuplicateAnswerRefusalError(BaseModel):
+    code: Literal["DUPLICATE_GROUP_CHANGED", "DUPLICATE_CONFIRM_NEEDED"]
+    message: str
+    details: DuplicateConfirmNeeded | None = Field(
+        default=None, description="Of `DUPLICATE_CONFIRM_NEEDED` only."
+    )
+
+
+class DuplicateAnswerRefusalResponse(BaseModel):
+    """The 409 body of an answer, declared so the generated client types ``details``."""
+
+    ok: bool = False
+    error: DuplicateAnswerRefusalError
+    trace_id: str | None = None
+
+
 class DuplicateUndoCreate(BaseModel):
     """The rulings to take back: those one answer or one Restore returned."""
 

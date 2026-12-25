@@ -16,6 +16,7 @@ from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.duplicates import (
     DuplicateAnswerCreate,
+    DuplicateAnswerRefusalResponse,
     DuplicateAnswerResult,
     DuplicateCheckRead,
     DuplicateGroupsRead,
@@ -199,8 +200,9 @@ async def get_removed_duplicate_ids(
         403: {"description": "Only project managers settle duplicates"},
         404: {"description": "A record is not in this project"},
         409: {
+            "model": DuplicateAnswerRefusalResponse,
             "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. "
-            "DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
+            "DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data",
         },
     },
 )

@@ -6407,6 +6407,32 @@ export interface components {
              */
             version: string;
         };
+        /** DuplicateAnswerRefusalError */
+        DuplicateAnswerRefusalError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
+            details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * DuplicateAnswerRefusalResponse
+         * @description The 409 body of an answer, declared so the generated client types ``details``.
+         */
+        DuplicateAnswerRefusalResponse: {
+            error: components["schemas"]["DuplicateAnswerRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
         /**
          * DuplicateAnswerResult
          * @description What was written, and what is left of the group.
@@ -6455,6 +6481,35 @@ export interface components {
              * @description `failed` also when a check has been pending or running for over 30 minutes.
              */
             status: "never" | ("pending" | "running" | "done" | "failed");
+        };
+        /**
+         * DuplicateConfirmCopy
+         * @description A record whose data an answer touches: that the data exists, never what it says.
+         */
+        DuplicateConfirmCopy: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** In Study */
+            in_study: boolean;
+            /** Selected */
+            selected: boolean;
+            /** Title */
+            title: string;
+            /** Work */
+            work: ("extraction" | "full_text" | "title_abstract") | null;
+        };
+        /**
+         * DuplicateConfirmNeeded
+         * @description The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``.
+         */
+        DuplicateConfirmNeeded: {
+            /** Copies */
+            copies: components["schemas"]["DuplicateConfirmCopy"][];
+            /** Kept May Leave */
+            kept_may_leave: boolean;
         };
         /**
          * DuplicateCopyRead
@@ -16290,7 +16345,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DuplicateAnswerRefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
