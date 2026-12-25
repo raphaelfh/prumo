@@ -1,7 +1,8 @@
-import {act, screen, within} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {focusManager} from '@tanstack/react-query';
 import {http, HttpResponse} from 'msw';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -147,5 +148,94 @@ describe('SearchSection', () => {
     expect(reads.count).toBe(3);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(reads.count).toBe(3);
+  });
+
+  it('a later read that fails keeps the rows and says so, with a retry', async () => {
+    serve(() => [row({})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    server.use(
+      http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),
+    );
+    await refocus();
+
+    const line = await screen.findByRole('alert');
+    expect(line).toHaveTextContent('Could not load the searches');
+    expect(rows('Databases')).toHaveLength(1);
+
+    serve(() => [row({}), row({id: 's2'})]);
+    await userEvent.click(within(line).getByRole('button', {name: 'Try again'}));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(rows('Databases')).toHaveLength(2);
+  });
+
+  it.each([
+    [201, true],
+    [2, false],
+  ])('with %s PMIDs not returned says when only the first are listed', async (count, cut) => {
+    const listed = Array.from({length: Math.min(count, 200)}, (_, index) => String(1000 + index));
+    serve(() => [row({source: 'pubmed', not_found_count: count, not_found: listed})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    await userEvent.click(screen.getByRole('button', {name: 'Show the query'}));
+    expect(screen.getByText(listed.join(', '))).toBeInTheDocument();
+    expect(screen.queryByText('The first 200 are listed.') !== null).toBe(cut);
+  });
+
+  it('counts one record in the singular', async () => {
+    serve(() => [row({source: 'pubmed', imported: 810, refused: 1, not_found_count: 1, not_found: ['111']})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    expect(screen.getByText('1 record was refused')).toBeInTheDocument();
+    expect(screen.getByText('PubMed did not return 1 record')).toBeInTheDocument();
+  });
+});
+
+/** Coming back to the window reads the list again. */
+async function refocus() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+}
+
+describe('SearchSection on a phone', () => {
+  const matchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query) => ({...matchMedia(query), matches: query.includes('max-width: 639px')});
+  });
+  afterEach(() => {
+    window.matchMedia = matchMedia;
+    focusManager.setFocused(undefined);
+  });
+
+  const CARD = ['rounded-lg', 'border', 'p-3'];
+
+  it('shows the skeleton and then the rows as cards, with their writes visible', async () => {
+    const reads = serve(() => [
+      row({source: 'pubmed', query_text: 'asthma'}),
+      row({id: 's2'}),
+    ]);
+    const open = reads.hold();
+    renderSearch();
+    const skeleton = screen.getByTestId('search-list-skeleton');
+    expect(skeleton.children).toHaveLength(4);
+    for (const card of skeleton.children) expect(card).toHaveClass(...CARD);
+
+    open();
+    await screen.findByRole('region', {name: 'Databases'});
+    for (const card of rows('Databases')) expect(card).toHaveClass(...CARD);
+    expect(within(rows('Databases')[0]).getByRole('button', {name: 'Run again'})).toBeInTheDocument();
+  });
+});
+
+describe('SearchSection skeleton on a wide screen', () => {
+  it('is a list of rows, not cards', () => {
+    const reads = serve(() => []);
+    reads.hold();
+    renderSearch();
+    for (const item of screen.getByTestId('search-list-skeleton').children) {
+      expect(item).not.toHaveClass('rounded-lg');
+    }
   });
 });

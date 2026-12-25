@@ -10,10 +10,8 @@ import {useCheckPubmedQuery, useRunPubmedQuery} from '@/hooks/search/usePubmedSe
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import {MAX_QUERY_LENGTH} from '@/lib/search/sources';
 import type {PubmedSearchStarted} from '@/services/searchService';
-
-/** The server's cap. */
-const MAX_QUERY_LENGTH = 50_000;
 
 interface PastePubmedPanelProps {
   projectId: string;
@@ -32,7 +30,10 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
 
   const result = check.data;
   const outdated = result !== undefined && check.variables !== text;
-  const canRun = result !== undefined && !outdated && result.count <= result.limit;
+  // Never cut what was pasted: part of a strategy would run as if it were the whole.
+  // Counted in code points, as the server does.
+  const tooLong = [...text].length > MAX_QUERY_LENGTH;
+  const canRun = result !== undefined && !outdated && !tooLong && result.count <= result.limit;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
   const error = run.error
     ? searchErrorMessage(run.error)
@@ -57,7 +58,7 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
           size="sm"
           className="min-h-24"
           value={text}
-          maxLength={MAX_QUERY_LENGTH}
+          aria-invalid={tooLong}
           placeholder={t('search', 'pastePlaceholder')}
           readOnly={run.isPending}
           onChange={(e) => {
@@ -65,6 +66,11 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
             onTextChange(e.target.value);
           }}
         />
+        {tooLong && (
+          <p role="alert" className="text-destructive">
+            {fill(t('search', 'queryTooLong'), {n: MAX_QUERY_LENGTH.toLocaleString('en-US')})}
+          </p>
+        )}
         <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>
       </div>
 
@@ -79,7 +85,7 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
         <Button
           size="sm"
           variant={canRun ? 'outline' : 'default'}
-          disabled={text.trim() === '' || check.isPending || run.isPending}
+          disabled={text.trim() === '' || tooLong || check.isPending || run.isPending}
           onClick={() => {
             run.reset();
             check.mutate(text);
@@ -98,7 +104,9 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
               ? t('search', 'running')
               : result.count === 0
                 ? t('search', 'runZero')
-                : fill(t('search', 'run'), {n: result.count.toLocaleString('en-US')})}
+                : result.count === 1
+                  ? t('search', 'runOne')
+                  : fill(t('search', 'run'), {n: result.count.toLocaleString('en-US')})}
           </Button>
         )}
       </div>

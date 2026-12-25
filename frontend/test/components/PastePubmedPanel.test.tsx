@@ -1,4 +1,5 @@
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import {focusManager} from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -81,10 +82,10 @@ async function openAndType(text = 'asthma') {
   await userEvent.type(box(), text);
 }
 /** Types a query, checks it and waits for the result. */
-async function check(text = 'asthma') {
+async function check(text = 'asthma', shown = /records on /) {
   await openAndType(text);
   await userEvent.click(button('Check on PubMed'));
-  return screen.findByText(/records on /);
+  return screen.findByText(shown);
 }
 
 describe('opening the panel', () => {
@@ -335,6 +336,162 @@ describe('running', () => {
     await userEvent.click(button('Check on PubMed'));
     expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again.');
     expect(box()).toHaveValue('asthma');
+  });
+});
+
+describe('a query longer than the server takes', () => {
+  const tooLong = 'This query is longer than 50,000 characters, the most one search can take. Shorten it.';
+
+  it('is kept whole, said to be too long, and cannot be checked or run', async () => {
+    serveSearches(() => []);
+    const checks = post(CHECK_URL, () => ok(checked()));
+    renderSearch();
+    await check();
+    expect(box()).not.toHaveAttribute('maxlength');
+
+    fireEvent.change(box(), {target: {value: 'a'.repeat(50_001)}});
+    expect(box()).toHaveValue('a'.repeat(50_001));
+    expect(screen.getByRole('alert')).toHaveTextContent(tooLong);
+    expect(button('Check on PubMed')).toBeDisabled();
+    expect(button('Run and import 12 records')).toBeDisabled();
+    expect(checks.count).toBe(1);
+
+    fireEvent.change(box(), {target: {value: 'a'.repeat(50_000)}});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Check on PubMed')).toBeEnabled();
+  });
+
+  it('counts characters as the server does, not UTF-16 units', async () => {
+    serveSearches(() => []);
+    renderSearch(PANEL_PATH);
+    fireEvent.change(await screen.findByRole('textbox', {name: 'PubMed query'}), {
+      target: {value: '\u{1D6FC}'.repeat(50_000)},
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Check on PubMed')).toBeEnabled();
+  });
+});
+
+describe('a count of one', () => {
+  it('reads as one record and one part', async () => {
+    serveSearches(() => []);
+    post(CHECK_URL, () => ok(checked({count: 1, skipped: ['hea*']})));
+    renderSearch();
+    await check('asthma', /^1 record on /);
+    expect(
+      screen.getByText('PubMed skipped 1 part of the query. It finds nothing until you change it.'),
+    ).toBeInTheDocument();
+    expect(button('Run and import 1 record')).toBeEnabled();
+  });
+});
+
+describe('a search whose import did not start', () => {
+  const run = (status: 'pending' | 'running' | 'completed' | 'failed', id = 'r2') => ({
+    sync_run_id: id,
+    status,
+    error_code: null,
+    done: 0,
+    total: 12,
+    can_retry: status === 'failed',
+  });
+  /** Coming back to the window reads the list again. */
+  const refocus = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+  it.each(['pending', 'running', 'completed'] as const)(
+    'stops saying so once the list shows the import %s, and does not say it again',
+    async (status) => {
+      let rows: SearchRow[] = [];
+      serveSearches(() => rows);
+      post(CHECK_URL, () => ok(checked()));
+      post(RUN_URL, () => {
+        rows = [failedRow()];
+        return ok(started({import_status: 'failed'}), 202);
+      });
+      renderSearch();
+      await check();
+      await userEvent.click(button(/Run and import/));
+      await screen.findByText(/its import did not start/);
+
+      // Someone else pressed Try again.
+      rows = [failedRow({import_run: run(status)})];
+      await refocus();
+      await waitFor(() => expect(screen.queryByText(/its import did not start/)).toBeNull());
+
+      rows = [failedRow({import_run: run('failed')})];
+      await refocus();
+      await screen.findByText('The import stopped at 0 of 12');
+      expect(screen.queryByText(/its import did not start/)).toBeNull();
+    },
+  );
+
+  it('on a retried row stops saying so too', async () => {
+    let rows = [failedRow()];
+    serveSearches(() => rows);
+    post(RETRY_URL, () => ok(started({sync_run_id: 'r2', import_status: 'failed'}), 202));
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    await userEvent.click(button('Try again'));
+    await screen.findByText(/its import did not start/);
+
+    rows = [failedRow({import_run: run('running', 'r3')})];
+    await refocus();
+    await waitFor(() => expect(screen.queryByText(/its import did not start/)).toBeNull());
+  });
+});
+
+describe('from one panel straight to another', () => {
+  const another = () => userEvent.click(button('Go to another panel'));
+  const typeInPasteWith: [string, () => Promise<void>, () => Promise<void>][] = [
+    [
+      'Back',
+      async () => {
+        await another();
+        await userEvent.click(button('Go to the paste panel'));
+        await userEvent.type(box(), 'asthma');
+      },
+      () => back(),
+    ],
+    [
+      'Forward',
+      async () => {
+        await userEvent.click(await headerButton());
+        await another();
+        await back();
+        await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
+      },
+      () => act(async () => window.history.forward()),
+    ],
+  ];
+
+  describe.each(typeInPasteWith)('by %s', (_name, arrive, move) => {
+    async function ask() {
+      serveSearches(() => []);
+      renderSearch();
+      await screen.findByText('No search yet');
+      await arrive();
+      await move();
+    }
+
+    it('asks first, and keeps the panel and its text', async () => {
+      await ask();
+      await userEvent.click(await screen.findByRole('button', {name: 'Keep editing'}));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(panelParam()).toBe('paste');
+      expect(box()).toHaveValue('asthma');
+    });
+
+    it('goes to the other panel once the text is given up', async () => {
+      await ask();
+      await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
+      await waitFor(() => expect(noBox()).toBeNull());
+      expect(panelParam()).toBe('log');
+      await userEvent.click(await headerButton());
+      expect(box()).toHaveValue('');
+    });
   });
 });
 

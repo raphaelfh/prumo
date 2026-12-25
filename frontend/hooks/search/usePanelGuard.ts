@@ -28,8 +28,9 @@ export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
   const [searchParams] = useSearchParams();
 
   // The panel last on screen: the one that stays while the URL is away from it.
+  // Unsaved text is its own, so another panel in the URL does not take its place.
   const [held, setHeld] = useState(panel);
-  if (panel !== null && panel !== held) setHeld(panel);
+  if (panel !== null && panel !== held && !unsaved) setHeld(panel);
 
   const url = (next: string | null) => {
     const params = new URLSearchParams(searchParams);
@@ -65,6 +66,8 @@ export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
     last.current = {key: location.key, panel};
     if (from === null || panel === from) return;
     if (navigationType === 'POP' && unsaved) {
+      // The way back is the hook's own move: it drops nothing when it lands.
+      last.current = {key: location.key, panel: from};
       navigate(url(from));
       guardedNavigate(url(panel), {replace: true}, discard);
     } else {

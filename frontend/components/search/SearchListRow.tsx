@@ -1,6 +1,6 @@
 /** One search: its source, date, count and status, with what was run behind a disclosure. */
 import {ChevronRight} from 'lucide-react';
-import type {ReactNode} from 'react';
+import {useEffect, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -9,7 +9,7 @@ import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
-import {lastSearched, rowStatus} from '@/lib/search/rowStatus';
+import {importUnderWay, lastSearched, notReturned, rowStatus} from '@/lib/search/rowStatus';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, searchSourceLabel} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
@@ -51,8 +51,13 @@ function Details({row}: {row: SearchRow}) {
         </Detail>
       )}
       {row.not_found.length > 0 && (
-        <Detail label={fill(t('search', 'statusNotReturned'), {n: row.not_found_count.toLocaleString('en-US')})}>
+        <Detail label={notReturned(row.not_found_count)}>
           <Text>{row.not_found.join(', ')}</Text>
+          {row.not_found_count > row.not_found.length && (
+            <p className="text-muted-foreground">
+              {fill(t('search', 'notReturnedFirst'), {n: row.not_found.length})}
+            </p>
+          )}
         </Detail>
       )}
     </div>
@@ -73,6 +78,13 @@ function Writes({row, projectId, onRunAgain, onRetry}: RowActions & {row: Search
   const retry = useRetrySearchImport(projectId);
   const canRetry = row.import_run?.can_retry ?? false;
   const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
+  // Once the list shows the import under way, the retry's "did not start" is over for good.
+  const underWay = importUnderWay(row);
+  const notStarted = retry.data?.import_status === 'failed';
+  const {reset} = retry;
+  useEffect(() => {
+    if (notStarted && underWay) reset();
+  }, [notStarted, underWay, reset]);
   return (
     <>
       {canRetry && (
@@ -93,7 +105,7 @@ function Writes({row, projectId, onRunAgain, onRetry}: RowActions & {row: Search
           {t('search', 'runAgain')}
         </Button>
       )}
-      {retry.data?.import_status === 'failed' && (
+      {notStarted && !underWay && (
         <p role="status" className="basis-full text-muted-foreground">
           {t('search', 'savedNotStarted')}
         </p>

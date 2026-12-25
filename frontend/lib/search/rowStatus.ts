@@ -12,6 +12,11 @@ export interface RowStatus {
 
 const number = (n: number) => n.toLocaleString('en-US');
 
+/** The line for the PMIDs PubMed did not return: the row's note and its details say the same. */
+export function notReturned(count: number): string {
+  return count === 1 ? t('search', 'statusNotReturnedOne') : fill(t('search', 'statusNotReturned'), {n: number(count)});
+}
+
 function statusText(row: SearchRow): string {
   const run = row.import_run;
   if (run?.status === 'pending') return t('search', 'statusQueued');
@@ -37,16 +42,23 @@ export function rowStatus(row: SearchRow): RowStatus {
     return {text, notes: []};
   }
   const notes: string[] = [];
-  if (row.refused > 0) notes.push(fill(t('search', 'statusRefused'), {n: number(row.refused)}));
+  if (row.refused > 0) {
+    notes.push(
+      row.refused === 1 ? t('search', 'statusRefusedOne') : fill(t('search', 'statusRefused'), {n: number(row.refused)}),
+    );
+  }
   for (const file of row.files) {
     if (!file.complete) {
       notes.push(fill(t('search', 'statusFileOpen'), {file: file.file_name ?? t('search', 'unnamedFile')}));
     }
   }
-  if (row.not_found_count > 0) {
-    notes.push(fill(t('search', 'statusNotReturned'), {n: number(row.not_found_count)}));
-  }
+  if (row.not_found_count > 0) notes.push(notReturned(row.not_found_count));
   return {text: statusText(row), notes};
+}
+
+/** The row shows its import queued, running or finished. */
+export function importUnderWay(row: SearchRow): boolean {
+  return row.import_run !== null && row.import_run.status !== 'failed';
 }
 
 /** How long ago a source was searched, in whole months; both dates are `YYYY-MM-DD`. */

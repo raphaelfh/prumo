@@ -12,6 +12,7 @@ import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useSearches} from '@/hooks/search/useSearches';
 import {t} from '@/lib/copy';
+import {importUnderWay} from '@/lib/search/rowStatus';
 import type {PubmedSearchStarted} from '@/services/searchService';
 
 /** What is in the paste box. `seed` is the text *Run again* put there; `load` remounts the panel. */
@@ -33,6 +34,10 @@ export function SearchSection({projectId}: {projectId: string}) {
     unsaved,
     discard: () => setBox(({load}) => ({...EMPTY_BOX, load})),
   });
+
+  // Once the list shows that import under way, "did not start" is over for good.
+  const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
+  if (saved && savedRow && importUnderWay(savedRow)) setSaved(null);
 
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
@@ -84,6 +89,15 @@ export function SearchSection({projectId}: {projectId: string}) {
       )}
       {data ? (
         <>
+          {/* The rows on screen are the last good read: say that the latest one failed. */}
+          {isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
+              <p>{t('search', 'loadErrorTitle')}</p>
+              <Button variant="ghost" size="xs" onClick={() => void refetch()}>
+                {t('search', 'retry')}
+              </Button>
+            </div>
+          )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
           {data.searches.length === 0 ? (
             <div className="max-w-[36em] py-6">

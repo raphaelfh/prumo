@@ -6,13 +6,12 @@ import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Textarea} from '@/components/ui/textarea';
 import {t} from '@/lib/copy';
-import {localToday, SEARCH_SOURCES, searchSourceLabel, type SearchDraft, type SearchSource} from '@/lib/search/sources';
+import {localToday, SEARCH_SOURCES, searchSourceLabel, type SearchDraft, MAX_QUERY_LENGTH, type SearchSource} from '@/lib/search/sources';
 
 /** The select takes no empty value. */
 const NOT_RECORDED = 'not_recorded';
 /** The server's caps. */
 const MAX_LABEL_LENGTH = 200;
-const MAX_QUERY_LENGTH = 50_000;
 
 interface ImportSearchFieldsProps {
   value: SearchDraft;

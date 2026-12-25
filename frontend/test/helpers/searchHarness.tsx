@@ -78,6 +78,9 @@ function Shell() {
         <button type="button" onClick={() => go('/projects/p1?tab=prisma')}>
           Go to PRISMA
         </button>
+        <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=paste`)}>
+          Go to the paste panel
+        </button>
         <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=log`)}>
           Go to another panel
         </button>

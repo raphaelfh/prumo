@@ -92,6 +92,12 @@ describe('rowStatus', () => {
       '810 of 812 imported',
       ['PubMed did not return 2 records'],
     ],
+    [
+      'one record refused and one not returned',
+      {imported: 810, refused: 1, not_found_count: 1},
+      '810 of 812 imported',
+      ['1 record was refused', 'PubMed did not return 1 record'],
+    ],
   ])('%s', (_name, over, text, notes) => {
     expect(rowStatus(row(over))).toEqual({text, notes});
   });

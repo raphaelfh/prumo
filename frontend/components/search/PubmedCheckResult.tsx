@@ -27,7 +27,7 @@ export function PubmedCheckResult({result, askedAt, outdated}: PubmedCheckResult
       {outdated && <p className="font-medium text-foreground">{t('search', 'resultOutdated')}</p>}
       <div className={cn('space-y-2', outdated && 'opacity-60')}>
         <p className="font-medium tabular-nums text-foreground">
-          {fill(t('search', 'resultCount'), {
+          {fill(t('search', count === 1 ? 'resultCountOne' : 'resultCount'), {
             n: count.toLocaleString('en-US'),
             date: formatLocalDate(new Date(askedAt).toISOString()),
           })}
@@ -46,7 +46,11 @@ export function PubmedCheckResult({result, askedAt, outdated}: PubmedCheckResult
         ))}
         {skipped.length > 0 && (
           <div>
-            <p className="text-foreground">{fill(t('search', 'resultSkipped'), {n: skipped.length})}</p>
+            <p className="text-foreground">
+              {skipped.length === 1
+                ? t('search', 'resultSkippedOne')
+                : fill(t('search', 'resultSkipped'), {n: skipped.length})}
+            </p>
             <ul className="text-muted-foreground">
               {skipped.map((phrase, index) => (
                 <li key={index}>{phrase}</li>

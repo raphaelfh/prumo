@@ -28,6 +28,9 @@ export function searchSourceLabel(source: SearchSource, label?: string | null): 
   return (source === 'other' && label) || t('search', SOURCE_NAME_KEY[source]);
 }
 
+/** The server's cap on the text of a search. */
+export const MAX_QUERY_LENGTH = 50_000;
+
 export interface SearchDraft {
   /** Null: several databases, or not recorded. */
   source: SearchSource | null;
