@@ -1,8 +1,8 @@
-"""Title/abstract screening: enrollment, reviewer decisions, arbitrations.
+"""Screening: enrollment, reviewer decisions, arbitrations, who decides.
 
 Backend-only tables (RLS deny-all, no PostgREST read path): blind review needs
-the API to decide what each reviewer sees. Decisions and arbitrations are
-append-only; the current one is the latest row per coordinate, ordered by a
+the API to decide what each reviewer sees. Decisions, arbitrations and policies
+are append-only; the current one is the latest row per coordinate, ordered by a
 ``created_at`` that defaults to ``clock_timestamp()`` (the INSERT), not ``now()``
 (the transaction start, which a writer waiting on the assignment lock predates).
 """
@@ -36,7 +36,9 @@ TITLE_ABSTRACT: Final = "title_abstract"
 FULL_TEXT: Final = "full_text"
 
 # SHORT CHECK names: the "ck" convention expands them to ck_<table>_<name>.
-_DECISION_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved')"
+_RULING_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved')"
+# A reviewer may also take an answer back; an arbitrator may not.
+_DECISION_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved', 'withdrawn')"
 _REASON_CHECK = "exclusion_reason IS NULL OR decision = 'exclude'"
 _AI_FLAG_CHECK = "ai_visible_at_decision = (ai_suggestion_id IS NOT NULL)"
 
@@ -93,6 +95,8 @@ class ScreeningDecision(Base, UUIDMixin):
     decision: Mapped[str] = mapped_column(Text, nullable=False)
     exclusion_reason: Mapped[str | None] = mapped_column(Text)
     rationale: Mapped[str | None] = mapped_column(Text)
+    # Set on a ``withdrawn`` row only: the decision of this assignment it takes back.
+    withdraws_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
     # Which AI suggestion was on screen when this was recorded; the flag is derived,
     # never client-supplied (screening_ai_service.visible_suggestion).
     ai_suggestion_id: Mapped[UUID | None] = mapped_column(
@@ -112,8 +116,27 @@ class ScreeningDecision(Base, UUIDMixin):
         CheckConstraint(_DECISION_CHECK, name="decision"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
         CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
-        # Target of the arbitrations' composite FK: a selection stays in its assignment.
+        CheckConstraint(
+            "(decision = 'withdrawn') = (withdraws_id IS NOT NULL)", name="withdrawn_names_one"
+        ),
+        # Target of the composite FKs: a selection or withdrawal stays in its assignment.
         UniqueConstraint("assignment_id", "id", name="uq_screening_decisions_assignment_id_id"),
+        ForeignKeyConstraint(
+            ["assignment_id", "withdraws_id"],
+            ["public.screening_decisions.assignment_id", "public.screening_decisions.id"],
+            name="fk_screening_decisions_withdraws_match",
+            # Deferred NO ACTION, as the arbitrations' selection below.
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        # One withdrawal per decision; it also leads the FK above.
+        Index(
+            "uq_screening_decisions_withdraws",
+            "assignment_id",
+            "withdraws_id",
+            unique=True,
+            postgresql_where=sql_text("withdraws_id IS NOT NULL"),
+        ),
         Index("ix_screening_decisions_reviewer_id", "reviewer_id"),
         Index(
             "ix_screening_decisions_ai_suggestion",
@@ -164,7 +187,7 @@ class ScreeningArbitration(Base, UUIDMixin):
     )
 
     __table_args__ = (
-        CheckConstraint(_DECISION_CHECK, name="decision"),
+        CheckConstraint(_RULING_CHECK, name="decision"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
         CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         ForeignKeyConstraint(
@@ -198,4 +221,43 @@ Index(
     ScreeningArbitration.assignment_id,
     ScreeningArbitration.created_at.desc(),
     ScreeningArbitration.id.desc(),
+)
+
+
+class ScreeningPolicy(Base, UUIDMixin):
+    """One choice of who decides in one phase of a project. Never updated."""
+
+    __tablename__ = "screening_policies"
+
+    project_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.projects.id", ondelete="CASCADE"), nullable=False
+    )
+    phase: Mapped[str] = mapped_column(Text, nullable=False)
+    decides: Mapped[str] = mapped_column(Text, nullable=False)
+    set_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+    __table_args__ = (
+        CheckConstraint("phase IN ('title_abstract', 'full_text')", name="phase"),
+        CheckConstraint("decides IN ('one_person', 'two_people', 'none')", name="decides"),
+        CheckConstraint("decides <> 'none' OR phase = 'full_text'", name="none_is_full_text"),
+        Index(
+            "ix_screening_policies_set_by",
+            "set_by",
+            postgresql_where=sql_text("set_by IS NOT NULL"),
+        ),
+        {"schema": "public"},
+    )
+
+
+Index(
+    "ix_screening_policies_current",
+    ScreeningPolicy.project_id,
+    ScreeningPolicy.phase,
+    ScreeningPolicy.created_at.desc(),
+    ScreeningPolicy.id.desc(),
 )

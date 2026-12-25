@@ -524,6 +524,11 @@
       "authenticated": [],
       "public": []
     },
+    "screening_policies": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "search_runs": {
       "anon": [],
       "authenticated": [

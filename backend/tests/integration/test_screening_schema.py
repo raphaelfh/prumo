@@ -24,12 +24,22 @@ from app.models.article_duplicate import (
     ArticleDuplicatePair,
     ArticleDuplicateVerdict,
 )
-from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening import (
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+    ScreeningPolicy,
+)
 from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_article
 
-SCREENING = ["screening_assignments", "screening_decisions", "screening_arbitrations"]
+SCREENING = [
+    "screening_assignments",
+    "screening_decisions",
+    "screening_arbitrations",
+    "screening_policies",
+]
 SYNC = ["article_sync_runs", "article_sync_events"]
 DEDUP = ["article_duplicate_pairs", "article_duplicate_checks"]
 
@@ -117,6 +127,34 @@ async def _arbitration(
         exclusion_reason=exclusion_reason,
         selected_decision_id=selected_decision_id,
         decided_by=SEED.primary_profile,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def _policy(
+    db: AsyncSession, phase: str = "title_abstract", decides: str = "one_person"
+) -> ScreeningPolicy:
+    row = ScreeningPolicy(
+        project_id=SEED.primary_project,
+        phase=phase,
+        decides=decides,
+        set_by=SEED.primary_profile,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def _withdrawal(
+    db: AsyncSession, assignment_id: UUID, withdraws_id: UUID | None, decision: str = "withdrawn"
+) -> ScreeningDecision:
+    row = ScreeningDecision(
+        assignment_id=assignment_id,
+        reviewer_id=SEED.primary_profile,
+        decision=decision,
+        withdraws_id=withdraws_id,
     )
     db.add(row)
     await db.flush()
@@ -211,23 +249,34 @@ async def test_deny_all_policy_hides_rows_even_with_grant(db_session: AsyncSessi
 
 
 @pytest.mark.parametrize(
-    "table", ["screening_decisions", "screening_arbitrations", "article_duplicate_verdicts"]
+    "table",
+    [
+        "screening_decisions",
+        "screening_arbitrations",
+        "screening_policies",
+        "article_duplicate_verdicts",
+    ],
 )
 @pytest.mark.parametrize("op", ["update", "delete"])
 async def test_append_only_trigger_refuses_non_owner(
     db_session: AsyncSession, table: str, op: str
 ) -> None:
     assignment = await _assignment(db_session)
-    row: ScreeningDecision | ScreeningArbitration | ArticleDuplicateVerdict
+    row: ScreeningDecision | ScreeningArbitration | ScreeningPolicy | ArticleDuplicateVerdict
     if table == "screening_decisions":
         row = await _decision(db_session, assignment.id)
     elif table == "screening_arbitrations":
         row = await _arbitration(db_session, assignment.id)
+    elif table == "screening_policies":
+        row = await _policy(db_session)
     else:
         row = await _verdict(db_session)
     await db_session.commit()
+    column = {"article_duplicate_verdicts": "basis", "screening_policies": "decides"}.get(
+        table, "rationale"
+    )
     sql = (
-        f"UPDATE public.{table} SET {'basis' if table == 'article_duplicate_verdicts' else 'rationale'} = 'x' WHERE id = :id"
+        f"UPDATE public.{table} SET {column} = 'x' WHERE id = :id"
         if op == "update"
         else f"DELETE FROM public.{table} WHERE id = :id"
     )
@@ -400,6 +449,7 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
                     "AND c.conrelid IN ('public.screening_assignments'::regclass, "
                     "'public.screening_decisions'::regclass, "
                     "'public.screening_arbitrations'::regclass, "
+                    "'public.screening_policies'::regclass, "
                     "'public.article_duplicate_verdicts'::regclass, "
                     "'public.article_duplicate_pairs'::regclass, "
                     "'public.article_duplicate_checks'::regclass) "
@@ -413,6 +463,87 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
         .all()
     )
     assert unindexed == []
+
+
+# --- Who decides and withdrawn answers (migration 0110) ------------------------
+
+
+@pytest.mark.parametrize(
+    ("phase", "decides", "constraint"),
+    [
+        ("other", "one_person", "phase"),
+        ("full_text", "ai_only", "decides"),
+        ("title_abstract", "none", "none_is_full_text"),
+    ],
+)
+async def test_policy_checks(
+    db_session: AsyncSession, phase: str, decides: str, constraint: str
+) -> None:
+    with pytest.raises(IntegrityError, match=f"ck_screening_policies_{constraint}"):
+        async with db_session.begin_nested():
+            await _policy(db_session, phase, decides)
+
+
+async def test_full_text_may_be_none_and_each_choice_has_its_own_time(
+    db_session: AsyncSession,
+) -> None:
+    first = await _policy(db_session, "full_text", "none")
+    second = await _policy(db_session, "full_text", "two_people")
+    await db_session.refresh(first)
+    await db_session.refresh(second)
+    assert first.created_at < second.created_at
+
+
+async def test_withdrawn_is_not_a_ruling(db_session: AsyncSession) -> None:
+    assignment = await _assignment(db_session)
+    with pytest.raises(IntegrityError, match="ck_screening_arbitrations_decision"):
+        async with db_session.begin_nested():
+            await _arbitration(db_session, assignment.id, "withdrawn")
+
+
+@pytest.mark.parametrize(("decision", "names_one"), [("withdrawn", False), ("include", True)])
+async def test_only_a_withdrawn_row_names_a_decision_and_it_must(
+    db_session: AsyncSession, decision: str, names_one: bool
+) -> None:
+    assignment = await _assignment(db_session)
+    first = await _decision(db_session, assignment.id)
+    with pytest.raises(IntegrityError, match="ck_screening_decisions_withdrawn_names_one"):
+        async with db_session.begin_nested():
+            await _withdrawal(db_session, assignment.id, first.id if names_one else None, decision)
+
+
+async def test_a_decision_is_withdrawn_once(db_session: AsyncSession) -> None:
+    assignment = await _assignment(db_session)
+    first = await _decision(db_session, assignment.id)
+    await _withdrawal(db_session, assignment.id, first.id)
+    with pytest.raises(IntegrityError, match="uq_screening_decisions_withdraws"):
+        async with db_session.begin_nested():
+            await _withdrawal(db_session, assignment.id, first.id)
+
+
+async def test_a_withdrawal_stays_in_its_assignment(db_session: AsyncSession) -> None:
+    a1 = await _assignment(db_session)
+    a2 = await _assignment(db_session)
+    other = await _decision(db_session, a2.id)
+    await db_session.execute(
+        text("SET CONSTRAINTS fk_screening_decisions_withdraws_match IMMEDIATE")
+    )
+    with pytest.raises(IntegrityError, match="fk_screening_decisions_withdraws_match"):
+        async with db_session.begin_nested():
+            await _withdrawal(db_session, a1.id, other.id)
+
+
+async def test_deleting_an_article_with_a_withdrawn_answer_cascades(
+    db_session: AsyncSession,
+) -> None:
+    assignment = await _assignment(db_session)
+    first = await _decision(db_session, assignment.id)
+    await _withdrawal(db_session, assignment.id, first.id)
+    await db_session.execute(
+        text("DELETE FROM public.articles WHERE id = :id"), {"id": str(assignment.article_id)}
+    )
+    await db_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await _count_for(db_session, "screening_decisions", "assignment_id", assignment.id) == 0
 
 
 # --- Duplicate verdicts (migration 0095) ---------------------------------------

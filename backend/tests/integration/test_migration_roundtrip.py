@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 from uuid import UUID, uuid4
@@ -1387,7 +1388,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0109_search_runs"
+    expected_head = "0110_screening_policies"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3746,3 +3747,217 @@ async def test_0109_search_runs_roundtrip(
         )
         await session.commit()
     assert await schema() == head
+
+
+# --- 0110: screening policies -------------------------------------------------
+_R110_PROFILE = "01100000-0000-4000-8000-00000000000a"
+# label -> (settings.screening, (title/abstract, full text) rows the upgrade writes)
+_R110_PROJECTS: dict[str, tuple[dict[str, object], tuple[str, str] | None]] = {
+    "production": ({"reviewer_count": 1}, ("one_person", "none")),
+    "two": ({"reviewer_count": 2, "full_text_reviewer_count": 1}, ("two_people", "one_person")),
+    "three": ({"reviewer_count": 3, "full_text_reviewer_count": 3}, ("two_people", "two_people")),
+    "bad_full_text": ({"reviewer_count": 1, "full_text_reviewer_count": 4}, ("one_person", "none")),
+    "absent": ({"full_text_reviewer_count": 2}, None),
+    "bool": ({"reviewer_count": True}, None),
+    "string": ({"reviewer_count": "2"}, None),
+    "four": ({"reviewer_count": 4}, None),
+    "unset": ({}, None),
+}
+_R110_IDS = {
+    label: f"01100000-0000-4000-8000-{n:012d}" for n, label in enumerate(_R110_PROJECTS, start=1)
+}
+_R110_ENROLLED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+_R110_PROJECT_IDS = "(" + ", ".join(f"'{pid}'" for pid in _R110_IDS.values()) + ")"
+_R110_SETTINGS = text(
+    f"SELECT id::text, settings FROM public.projects WHERE id IN {_R110_PROJECT_IDS}"
+)
+_R110_ROWS = text(
+    "SELECT project_id::text, phase, decides, set_by, created_at FROM public.screening_policies "
+    f"WHERE project_id IN {_R110_PROJECT_IDS} ORDER BY project_id, phase DESC"
+)
+# The production rows as JSON text, without the column the upgrade adds.
+_R110_ANSWERS = text(
+    "SELECT to_jsonb(a)::text FROM public.screening_assignments a WHERE project_id = :pid "
+    "UNION ALL SELECT (to_jsonb(d) - 'withdraws_id')::text FROM public.screening_decisions d "
+    "JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :pid "
+    "ORDER BY 1"
+)
+_R110_STATE = text(
+    "SELECT to_regclass('public.screening_policies') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'screening_decisions' AND column_name = 'withdraws_id'), "
+    "(SELECT pg_get_constraintdef(oid) LIKE '%withdrawn%' FROM pg_constraint "
+    " WHERE conname = 'ck_screening_decisions_decision')"
+)
+_R110_CHOICE = text(
+    "INSERT INTO public.screening_policies (project_id, phase, decides) VALUES (:pid, :phase, :d)"
+)
+
+
+@pytest.mark.asyncio
+async def test_0110_screening_policies_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The upgrade turns valid reviewer counts into dated choices and touches nothing else;
+    the downgrade writes the current choices back to the count keys, and refuses to run
+    while an answer is withdrawn."""
+    session = migration_session
+    production = _R110_IDS["production"]
+
+    async def rows(statement: object, **params: object) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in await session.execute(statement, params)]
+        await session.rollback()
+        return found
+
+    async def settings_by_label() -> dict[str, object]:
+        found = dict(await rows(_R110_SETTINGS))
+        return {label: found[pid] for label, pid in _R110_IDS.items()}
+
+    head = [(True, 1, True)]
+    assert await rows(_R110_STATE) == head
+    try:
+        _run_alembic("downgrade", "0109_search_runs", database_url=migration_db_url)
+        assert await rows(_R110_STATE) == [(False, 0, False)]
+
+        email = "policy-0110@integration-test.prumo.local"
+        await session.execute(
+            text(
+                "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES (:id, :email, "
+                "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')"
+            ),
+            {"id": _R110_PROFILE, "email": email},
+        )
+        await session.execute(
+            text("INSERT INTO public.profiles (id, email) VALUES (:id, :email)"),
+            {"id": _R110_PROFILE, "email": email},
+        )
+        for label, (screening, _) in _R110_PROJECTS.items():
+            await session.execute(
+                text(
+                    "INSERT INTO public.projects (id, name, created_by_id, is_active, settings) "
+                    "VALUES (:id, :name, :uid, true, CAST(:settings AS jsonb))"
+                ),
+                {
+                    "id": _R110_IDS[label],
+                    "name": f"Policy 0110 {label}",
+                    "uid": _R110_PROFILE,
+                    "settings": json.dumps({"screening": {**screening, "ai_visible": False}}),
+                },
+            )
+        assignments = []
+        for n in range(12):
+            article = (
+                await session.execute(
+                    text(
+                        "INSERT INTO public.articles (id, project_id, title) "
+                        "VALUES (gen_random_uuid(), :pid, :title) RETURNING id"
+                    ),
+                    {"pid": production, "title": f"Record {n}"},
+                )
+            ).scalar_one()
+            assignments.append(
+                (
+                    await session.execute(
+                        text(
+                            "INSERT INTO public.screening_assignments "
+                            "(project_id, article_id, enrolled_at) "
+                            "VALUES (:pid, :article, :at) RETURNING id"
+                        ),
+                        {
+                            "pid": production,
+                            "article": article,
+                            "at": _R110_ENROLLED + timedelta(minutes=n),
+                        },
+                    )
+                ).scalar_one()
+            )
+        for assignment, decision in zip(assignments, ("include", "exclude"), strict=False):
+            await session.execute(
+                text(
+                    "INSERT INTO public.screening_decisions "
+                    "(assignment_id, reviewer_id, decision) VALUES (:a, :r, :d)"
+                ),
+                {"a": assignment, "r": _R110_PROFILE, "d": decision},
+            )
+        await session.commit()
+        before = await rows(_R110_ANSWERS, pid=production)
+        settings_before = await settings_by_label()
+        assert len(before) == 14
+
+        started = datetime.now(UTC) - timedelta(seconds=5)
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R110_STATE) == head
+        assert await rows(_R110_ANSWERS, pid=production) == before
+        assert await settings_by_label() == settings_before
+        written = await rows(_R110_ROWS)
+        assert [row[:4] for row in written] == [
+            (_R110_IDS[label], phase, decides, None)
+            for label, (_, expected) in _R110_PROJECTS.items()
+            if expected is not None
+            for phase, decides in zip(("title_abstract", "full_text"), expected, strict=True)
+        ]
+        for project_id, *_, created_at in written:
+            if project_id == production:
+                assert created_at == _R110_ENROLLED
+            else:  # no assignment: dated at the upgrade
+                assert started < created_at < datetime.now(UTC) + timedelta(seconds=5)
+
+        _run_alembic("downgrade", "0109_search_runs", database_url=migration_db_url)
+        assert await rows(_R110_ANSWERS, pid=production) == before
+        assert await settings_by_label() == settings_before
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        for label, phase, decides in (
+            ("production", "title_abstract", "two_people"),
+            ("production", "full_text", "one_person"),
+            ("two", "title_abstract", "one_person"),
+            ("three", "title_abstract", "two_people"),
+            ("three", "full_text", "none"),
+            ("unset", "title_abstract", "one_person"),
+            ("unset", "full_text", "none"),
+        ):
+            await session.execute(
+                _R110_CHOICE, {"pid": _R110_IDS[label], "phase": phase, "d": decides}
+            )
+        await session.commit()
+        _run_alembic("downgrade", "0109_search_runs", database_url=migration_db_url)
+        changed = {
+            "production": {"reviewer_count": 2, "full_text_reviewer_count": 1},
+            "two": {"reviewer_count": 1, "full_text_reviewer_count": 1},
+            "three": {"reviewer_count": 3},  # 3 stays under two people; none drops the key
+            "unset": {"reviewer_count": 1},
+        }
+        assert await settings_by_label() == {
+            **settings_before,
+            **{
+                label: {"screening": {**keys, "ai_visible": False}}
+                for label, keys in changed.items()
+            },
+        }
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await session.execute(
+            text(
+                "INSERT INTO public.screening_decisions "
+                "(assignment_id, reviewer_id, decision, withdraws_id) "
+                "SELECT assignment_id, reviewer_id, 'withdrawn', id "
+                "FROM public.screening_decisions WHERE assignment_id = :a"
+            ),
+            {"a": assignments[0]},
+        )
+        await session.commit()
+        with pytest.raises(RuntimeError, match="1 withdrawn answer"):
+            _run_alembic("downgrade", "0109_search_runs", database_url=migration_db_url)
+        assert await rows(_R110_STATE) == head
+    finally:
+        await session.rollback()
+        # The scratch database is shared by the whole session: a withdrawn answer
+        # left behind would refuse every later downgrade.
+        await session.execute(text(f"DELETE FROM public.projects WHERE id IN {_R110_PROJECT_IDS}"))
+        await session.execute(
+            text("DELETE FROM public.profiles WHERE id = :id"), {"id": _R110_PROFILE}
+        )
+        await session.execute(text("DELETE FROM auth.users WHERE id = :id"), {"id": _R110_PROFILE})
+        await session.commit()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await rows(_R110_STATE) == head
