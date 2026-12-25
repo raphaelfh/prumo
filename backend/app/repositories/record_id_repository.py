@@ -31,7 +31,7 @@ from sqlalchemy.sql.expression import CollectionAggregate
 from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import RUN_FILE_SHA256, StoredArticle, doi_match_key
+from app.repositories.article_repository import StoredArticle, doi_match_key
 from app.repositories.duplicate_repository import DuplicateRepository
 
 #: Starts an id made here from the row's own text, where the source gave none.
@@ -131,7 +131,7 @@ class RecordIdRepository:
             .join(Article, Article.id == ArticleSyncEvent.article_id)
             .where(
                 ArticleSyncRun.project_id == project_id,
-                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+                ArticleSyncRun.file_sha256 == sha256,
                 ArticleSyncRun.total_received == total,
                 Article.project_id == project_id,
                 _POSITION.between(first, last),

@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import NotFoundError, ValidationError
 from app.models.article_author import ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import RUN_FILE_NAME, RUN_FILE_SHA256
 from app.repositories.record_id_repository import RecordIdRepository
 from app.schemas.search_run import ImportSearch, RisFileSeen, SearchRunRef
 from app.services.search.record_ids import renamed_ids
@@ -116,7 +115,7 @@ async def _search_of_file(
         .join(ArticleSyncRun, ArticleSyncRun.search_run_id == SearchRun.id)
         .where(
             ArticleSyncRun.project_id == project_id,
-            RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+            ArticleSyncRun.file_sha256 == sha256,
             SearchRun.withdrawn_at.is_(None),
         )
         .order_by(ArticleSyncRun.created_at, ArticleSyncRun.id)
@@ -172,10 +171,10 @@ async def search_for_file(
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.id != run.id,
-            RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+            ArticleSyncRun.file_sha256 == sha256,
             ArticleSyncRun.search_run_id.is_(None),
         )
-        .values(search_run_id=search.id, file_name=RUN_FILE_NAME, file_sha256=RUN_FILE_SHA256)
+        .values(search_run_id=search.id)
         .returning(ArticleSyncRun.id)
         .execution_options(synchronize_session=False)
     )
@@ -220,10 +219,10 @@ async def seen_file(db: AsyncSession, *, project_id: UUID, sha256: str) -> RisFi
     """When this file was last imported to the end, and the search importing it again joins."""
     row = (
         await db.execute(
-            select(ArticleSyncRun.completed_at, RUN_FILE_NAME)
+            select(ArticleSyncRun.completed_at, ArticleSyncRun.file_name)
             .where(
                 ArticleSyncRun.project_id == project_id,
-                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+                ArticleSyncRun.file_sha256 == sha256,
                 ArticleSyncRun.status == "completed",
             )
             .order_by(ArticleSyncRun.completed_at.desc(), ArticleSyncRun.id)

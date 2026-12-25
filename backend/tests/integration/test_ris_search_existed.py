@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import date
 from uuid import uuid4
-
-import pytest
 
 from app.models.article_author import ArticleSyncRun
 from app.schemas.search_run import ImportSearch
-from tests.integration.conftest import SEED
 from tests.integration.helpers.ris_import import (
     OTHER_SHA,
-    SHA,
     Factory,
     import_file,
     ris_batch,
@@ -114,41 +110,3 @@ async def test_the_first_batch_of_a_completed_run_sent_again_answers_as_before(
         assert first.search is not None and resent.search is not None
         assert (resent.sync_run_id, resent.search.id) == (first.sync_run_id, first.search.id)
         assert (first.search_existed, resent.search_existed) == (False, False)
-
-
-@pytest.mark.parametrize("joined", [False, True])
-async def test_a_run_of_the_old_code_resumed_with_a_search(
-    session_factory: Factory, joined: bool
-) -> None:
-    """Its file's name and hash are in the JSON only: they stay there beside the flag's key."""
-    async with throwaway_project(session_factory) as pid:
-        search = SEARCH
-        if joined:
-            [other] = await import_file(session_factory, pid, RECORDS, sha=OTHER_SHA, search=SEARCH)
-            assert other.search is not None
-            search = ImportSearch(id=other.search.id)
-        import_id = uuid4()
-        file = {"name": "search.ris", "sha256": SHA, "import_id": str(import_id)}
-        async with session_factory() as session:
-            old = ArticleSyncRun(
-                project_id=pid,
-                requested_by_user_id=SEED.primary_profile,
-                started_at=datetime.now(UTC),
-                status="running",
-                source="ris",
-                total_received=len(RECORDS),
-                failure_summary={"file": file},
-            )
-            session.add(old)
-            await session.commit()
-
-        answers = await import_file(
-            session_factory, pid, RECORDS, size=2, import_id=import_id, search=search
-        )
-
-        assert [a.sync_run_id for a in answers] == [old.id, old.id]
-        assert [a.search_existed for a in answers] == [joined, joined]
-        async with session_factory() as session:
-            run = await session.get(ArticleSyncRun, old.id)
-        assert run is not None and run.status == "completed"
-        assert (run.failure_summary or {})["file"] == file

@@ -20,7 +20,6 @@ from sqlalchemy.orm import defer
 
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import RUN_FILE_NAME, RUN_FILE_SHA256
 from app.schemas.reporting_methods import MethodsSearchWithoutRecords
 from app.schemas.search_run import (
     SearchFileRead,
@@ -68,12 +67,12 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
 
     A file is read from its run with the most rows read, the newest on a tie.
     """
-    file = (ArticleSyncRun.search_run_id, RUN_FILE_SHA256)
+    file = (ArticleSyncRun.search_run_id, ArticleSyncRun.file_sha256)
     imported = ArticleSyncRun.persisted + ArticleSyncRun.updated + ArticleSyncRun.skipped
     query = (
         select(
             ArticleSyncRun.search_run_id,
-            RUN_FILE_NAME,
+            ArticleSyncRun.file_name,
             imported,
             ArticleSyncRun.failed,
             ArticleSyncRun.status,
@@ -83,7 +82,7 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.search_run_id.is_not(None),
-            RUN_FILE_SHA256.is_not(None),
+            ArticleSyncRun.file_sha256.is_not(None),
         )
         .distinct(*file)
         .order_by(
@@ -122,7 +121,7 @@ async def _records_without_a_file(db: AsyncSession, project_id: UUID) -> dict[UU
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.search_run_id.is_not(None),
-            RUN_FILE_SHA256.is_(None),
+            ArticleSyncRun.file_sha256.is_(None),
             ArticleSyncEvent.status.in_(PROOF_STATUSES),
         )
         .group_by(ArticleSyncRun.search_run_id)
