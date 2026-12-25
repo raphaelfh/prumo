@@ -48,6 +48,7 @@ import {t} from '@/lib/copy';
 interface ZoteroImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   projectId: string;
   onImportComplete?: () => void;
 }
@@ -57,6 +58,7 @@ type Step = 'select-collection' | 'configure-options' | 'importing';
 export function ZoteroImportDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   projectId,
   onImportComplete,
 }: ZoteroImportDialogProps) {
@@ -240,7 +242,7 @@ export function ZoteroImportDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent size="lg">
+        <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{t('articles', 'zoteroTitle')}</DialogTitle>
           <DialogDescription>

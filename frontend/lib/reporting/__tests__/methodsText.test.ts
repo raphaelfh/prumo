@@ -1,4 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+// Import days are the reader's own: pin the zone before the date formatters are made.
+vi.hoisted(() => {
+  process.env.TZ = 'UTC';
+});
 
 import {buildMethodsText, type MethodsFacts} from '@/lib/reporting/methodsText';
 
@@ -251,5 +256,37 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
       ].join('\n'),
     );
     expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe('Records identified: 10.');
+  });
+});
+
+describe('import days in the reader\'s time zone', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** 01:30 UTC on Dec 25 is still the evening of Dec 24 in Sao Paulo. */
+  async function inSaoPaulo(first: string, last: string): Promise<string> {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    vi.resetModules();
+    const {buildMethodsText: build} = await import('@/lib/reporting/methodsText');
+    const source = {source: 'embase', count: 3, first_searched_on: '2026-12-24', last_searched_on: '2026-12-24',
+      first_imported: first, last_imported: last};
+    return build({...FACTS, sources: [source]} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+  }
+
+  it('dates the import and keeps the searched day as written', async () => {
+    expect(await inSaoPaulo('2026-12-25T01:30:00Z', '2026-12-25T01:30:00Z')).toContain(
+      'searched Dec 24, 2026, imported Dec 24, 2026)',
+    );
+  });
+
+  it('compares the two import days there too', async () => {
+    // Two UTC days, one day there.
+    expect(await inSaoPaulo('2026-12-24T23:00:00Z', '2026-12-25T01:30:00Z')).toContain('imported Dec 24, 2026)');
+    // One UTC day, two days there.
+    expect(await inSaoPaulo('2026-12-25T01:30:00Z', '2026-12-25T12:00:00Z')).toContain(
+      'imported Dec 24, 2026 to Dec 25, 2026)',
+    );
   });
 });

@@ -7,7 +7,7 @@
  * read: it says when the history does not reach back that far.
  */
 import {t} from '@/lib/copy';
-import {formatCalendarDate} from '@/lib/format-date';
+import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {MethodsFactsRead} from '@/services/reportingService';
@@ -44,16 +44,12 @@ function sourceItem(s: MethodsFacts['sources'][number]): string {
   if (!s.first_imported || !s.last_imported) {
     return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched});
   }
-  const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);
-  return sameDay
-    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: formatCalendarDate(s.first_imported)})
-    : fill(t('reporting', 'mSourceItem'), {
-        source,
-        n: s.count,
-        searched,
-        from: formatCalendarDate(s.first_imported),
-        to: formatCalendarDate(s.last_imported),
-      });
+  // Imports are moments, so their days are the reader's own; a searched day is already a date.
+  const from = formatLocalDate(s.first_imported);
+  const to = formatLocalDate(s.last_imported);
+  return from === to
+    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from})
+    : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to});
 }
 
 function reports(n: number): string {

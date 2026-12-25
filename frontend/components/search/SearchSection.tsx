@@ -18,6 +18,7 @@ import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useSearches} from '@/hooks/search/useSearches';
 import {t} from '@/lib/copy';
+import {returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
@@ -216,12 +217,10 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           forSearch={files.forSearch}
           onCloseAutoFocus={(event) => {
-            event.preventDefault();
             const {opener, fromPanel, searchId} = files;
             // A saved search replaces the panel's Add file, a lost answer disables it, a withdrawal removes a row's.
-            const usable = opener?.isConnected && !opener.matches(':disabled');
             const fallback = fromPanel ? '[data-log-heading]' : `[data-search-id="${searchId}"]`;
-            (usable ? opener : root.current?.querySelector<HTMLElement>(fallback))?.focus();
+            returnFocus(event, opener, () => root.current?.querySelector<HTMLElement>(fallback));
           }}
           onSearch={(search) => {
             if (!files.fromPanel) return;

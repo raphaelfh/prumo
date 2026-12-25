@@ -24,6 +24,7 @@ import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {t} from "@/lib/copy";
+import {focusedOpener, returnFocus} from "@/lib/dialogOpener";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 
@@ -54,6 +55,12 @@ export default function ProjectView() {
     const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
     const closeImportDialog = (open: boolean, method: ImportMethod) =>
         setImportDialog(open ? method : importDialog === method ? null : importDialog);
+    const importOpener = useRef<HTMLElement | null>(null);
+    const openImportDialog = (method: ImportMethod) => {
+        importOpener.current = focusedOpener();
+        setImportDialog(method);
+    };
+    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current);
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -284,7 +291,7 @@ export default function ProjectView() {
                             onArticleClick={onArticleClick}
                             projectId={projectId || ''}
                             onArticlesChange={refreshArticles}
-                            onOpenImport={setImportDialog}
+                            onOpenImport={openImportDialog}
                             onOpenAddArticle={openArticleEditorAdd}
                         />
                     );
@@ -311,13 +318,13 @@ export default function ProjectView() {
         return (
             <OverviewTab
                 projectId={projectId || ''}
-                onOpenImport={setImportDialog}
+                onOpenImport={openImportDialog}
                 onOpenAddArticle={openArticleEditorAdd}
             />
         );
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => setImportDialog('pubmed')} />;
+        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => openImportDialog('pubmed')} />;
 
       case 'prisma':
         return <ReportingTab projectId={projectId || ''} />;
@@ -342,18 +349,21 @@ export default function ProjectView() {
               <PubMedImportDialog
                   open
                   onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
+                  onCloseAutoFocus={focusImportOpener}
                   projectId={projectId || ''}
               />
           )}
           <ZoteroImportDialog
               open={importDialog === 'zotero'}
               onOpenChange={(open) => closeImportDialog(open, 'zotero')}
+              onCloseAutoFocus={focusImportOpener}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />
           <RISImportDialog
               open={importDialog === 'ris'}
               onOpenChange={(open) => closeImportDialog(open, 'ris')}
+              onCloseAutoFocus={focusImportOpener}
               projectId={projectId || ''}
               onImportComplete={onImportComplete}
           />

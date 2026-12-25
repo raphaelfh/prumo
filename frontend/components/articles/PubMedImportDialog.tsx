@@ -36,6 +36,7 @@ type InputTab = 'csv' | 'paste';
 interface PubMedImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   projectId: string;
 }
 
@@ -190,6 +191,7 @@ function RunProgress({run, error, canManage, total, onStopFollowing}: {
 export function PubMedImportDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   projectId,
 }: PubMedImportDialogProps) {
   const {isManager: canManage} = useProjectMemberRole(projectId);
@@ -282,6 +284,7 @@ export function PubMedImportDialog({
     <AppDialog
       open={open}
       onOpenChange={changeOpen}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('pubmedImport', 'importTitle')}
       description={t('pubmedImport', 'importDescription')}
       confirmLabel={confirmLabel}
