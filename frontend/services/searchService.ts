@@ -5,6 +5,7 @@
 
 import {apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {localToday} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
 
 export type SearchListRead = components['schemas']['SearchListRead'];
@@ -40,7 +41,7 @@ export function runPubmedQuery(projectId: string, query: string): Promise<ErrorR
     () =>
       apiClient<PubmedSearchStarted>(`/api/v1/projects/${projectId}/searches/pubmed`, {
         method: 'POST',
-        body: {query_text: query},
+        body: {query_text: query, searched_on: localToday()},
       }),
     'searchService.runPubmedQuery',
   );

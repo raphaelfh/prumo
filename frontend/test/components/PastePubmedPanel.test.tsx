@@ -1,3 +1,4 @@
+import {localToday} from '@/lib/search/sources';
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import {focusManager} from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
@@ -242,7 +243,8 @@ describe('running', () => {
     await userEvent.dblClick(button('Run and import 12 records'));
     await waitFor(() => expect(noBox()).toBeNull());
     expect(runs.count).toBe(1);
-    expect(runs.body).toEqual({query_text: 'asthma\nchild'});
+    // The person's own day: the server's UTC day can be tomorrow in the evening.
+    expect(runs.body).toEqual({query_text: 'asthma\nchild', searched_on: localToday()});
     expect(panelParam()).toBeNull();
     expect(usePubmedImportRuns.getState().searchRuns.p1).toEqual(['r1']);
     const row = screen.getByRole('region', {name: 'Databases'}).querySelector('[data-search-id="new"]');

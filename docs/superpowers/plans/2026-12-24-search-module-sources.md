@@ -244,7 +244,7 @@ async def enqueue_import(db, *, project_id: UUID, sync_run_id: UUID, pmids: list
 `SEARCH_TOO_LARGE`: message "PubMed found 12,345 records and prumo can bring in 9,999 per search. Split it by publication date and run each part.", `details = {"count": 12345, "limit": 9999}`.
 
 - [ ] **Step 1: Write the failing tests** (`session_factory`, stub client, `import_pubmed_task.delay` patched; the import itself is run with `PubmedImportService.run_import`).
-  - `test_a_run_stores_the_search_and_queues_its_ids`: one row with `source='pubmed'`, `query_origin='run_here'`, `query_text` byte for byte, `reported_count`, `found_ids`, `source_detail == {"reading", "skipped", "warnings"}`, `searched_on` the UTC date; one `pending` run linked to it; `delay` gets the ids after the commit.
+  - `test_a_run_stores_the_search_and_queues_its_ids`: one row with `source='pubmed'`, `query_origin='run_here'`, `query_text` byte for byte, `reported_count`, `found_ids`, `source_detail == {"reading", "skipped", "warnings"}`, `searched_on` the day the client sends, else the UTC date; one `pending` run linked to it; `delay` gets the ids after the commit.
   - `test_ten_thousand_is_refused_and_writes_nothing` (10,000 → 422 with the count, no row in either table, no `delay`); 9,999 passes.
   - `test_a_short_id_list_is_refused_and_writes_nothing` (count 300, 200 ids → 502).
   - `test_zero_results_are_logged_without_an_import`: `reported_count` 0, no sync run, `sync_run_id` null, no `delay`.
