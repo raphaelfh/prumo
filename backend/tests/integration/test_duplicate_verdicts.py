@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
@@ -430,6 +430,23 @@ async def test_undo_of_a_rule_removal_reopens_the_pair_and_stands(
     assert not await _is_removed(db, b)
     assert await _open(db, project_id) == [(b, a)]
     assert len(await _rows(db, project_id)) == 2
+
+
+async def test_undo_of_a_rule_removal_reopens_a_pair_whose_records_no_longer_match(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await make_screening_article(db, project_id, title="A", pmid="77", created_at=JAN_1)
+    b = await make_screening_article(db, project_id, title="B", pmid="77")
+    await _check(db, project_id)
+    await db.execute(update(Article).where(Article.id == b).values(pmid="78"))
+
+    await _write(db, project_id, [_item(b, a, "cleared")])
+
+    assert not await _is_removed(db, b)
+    assert await _waiting(db, project_id) == [(b, a, True, "pmid")]
+    assert await _open(db, project_id) == [(b, a)]
 
 
 async def test_a_ruling_leaves_the_stored_pair_and_the_read_follows_the_ruling(

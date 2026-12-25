@@ -128,6 +128,14 @@ def test_the_neighbour_named_is_the_lowest_numbered_one() -> None:
     assert _shape(group) == [(1, True, None), (3, True, None), (2, True, None), (4, False, 3)]
 
 
+def test_a_direct_copy_comes_before_a_better_ranked_one_joined_through_it() -> None:
+    kept = _source(1, has_pdf=True, has_abstract=True)
+
+    (group,) = _groups([kept, _source(2), _source(3, has_abstract=True)], [(1, 2), (2, 3)])
+
+    assert _shape(group) == [(1, True, None), (2, True, None), (3, False, 2)]
+
+
 def test_two_and_two_joined_by_one_edge_are_one_group() -> None:
     (group,) = _groups(4, [(1, 2), (3, 4), (2, 3)])
 
@@ -177,6 +185,14 @@ def test_a_pair_that_moved_twice_names_the_record_it_looked_like() -> None:
     (group,) = _groups(4, [(3, 4)], removed_into={3: 2, 2: 1})
 
     assert _shape(group) == [(1, True, None), (4, False, 3)]
+
+
+def test_the_removed_record_named_does_not_depend_on_the_order_of_the_pairs() -> None:
+    edges: list[Edge] = [(2, 4), (3, 4)]
+
+    for order in (edges, edges[::-1]):
+        (group,) = _groups(4, order, removed_into={2: 1, 3: 1})
+        assert _shape(group) == [(1, True, None), (4, False, 2)]
 
 
 @pytest.mark.parametrize("own", [POSSIBLE, CERTAIN])
