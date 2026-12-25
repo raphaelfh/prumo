@@ -1,6 +1,6 @@
 /**
- * The starting texts for the methods and their menu. A methodologist checked every sentence:
- * change none without a new check. English only.
+ * The starting texts for the methods and their menu. The wording follows the sources named in the
+ * plan of slice `texts` (methods review of 2026-12-24): change none without a new check. English only.
  */
 export const protocolTexts = {
     insert: 'Insert a starting text',

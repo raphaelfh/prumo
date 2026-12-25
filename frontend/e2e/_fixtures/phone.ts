@@ -1,12 +1,9 @@
 /** What the protocol flows measure on a phone, once nothing is moving. */
 import { expect, type Page } from "@playwright/test";
 
-/** Nothing is moving or fading; a spinner that never ends does not count. */
-export async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
-  );
-}
+import { settled } from "./settled";
+
+export { settled };
 
 /**
  * Nothing scrolls sideways, the project view's scroller included, and every visible button's,

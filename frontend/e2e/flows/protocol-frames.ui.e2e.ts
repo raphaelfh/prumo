@@ -14,6 +14,7 @@ import { authHeaders } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { arrowDownTo } from "../_fixtures/keyboard";
 import { expectFitsPhone, settled } from "../_fixtures/phone";
 import { adminSelect, adminUpdate } from "../_fixtures/supabase-admin";
 
@@ -87,18 +88,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
     await page.keyboard.press(key);
   }
   await expect(target, `${key} never reached it`).toBeFocused();
-}
-
-/** ArrowDown in an open list until the option has the focus; the list moves it in a timer. */
-async function arrowTo(page: Page, option: Locator): Promise<void> {
-  await expect(page.locator('[role="option"]:focus')).toBeVisible();
-  for (let presses = 0; presses < 10; presses++) {
-    if (await option.evaluate((element) => element === document.activeElement)) return;
-    const before = await page.evaluateHandle(() => document.activeElement);
-    await page.keyboard.press("ArrowDown");
-    await page.waitForFunction((last) => document.activeElement !== last, before, { timeout: 10_000 });
-  }
-  await expect(option, "ArrowDown never reached it").toBeFocused();
 }
 
 async function save(page: Page): Promise<void> {
@@ -239,7 +228,7 @@ test.describe("Review frames", () => {
 
     await tabTo(page, typeField(page));
     await page.keyboard.press("Enter");
-    await arrowTo(page, page.getByRole("option", { name: "Scoping review", exact: true }));
+    await arrowDownTo(page, page.getByRole("option", { name: "Scoping review", exact: true }));
     await page.keyboard.press("Enter");
     await expect(typeField(page)).toBeFocused();
     await expect(page.getByText(ON_SAVE)).toBeVisible();
