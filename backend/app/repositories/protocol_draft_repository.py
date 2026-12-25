@@ -46,6 +46,8 @@ class LatestDraft:
     expired: bool  # its deadline has passed
     recent: bool  # by less than TEXT_KEPT_FOR, or not at all
     skipped: list[dict[str, str]]
+    unasked: bool  # the question step has stored nothing
+    chosen_from: UUID | None  # the asked draft it was chosen from
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +84,8 @@ class ProtocolDraftRepository:
 
         An open one is the newest.
 
-        The large columns stay in the database: a page polls this.
+        The large columns stay in the database: a page polls this. Of ``question`` it reads
+        only whether it is null, of ``choice`` only the draft it names.
         """
         statement = (
             select(
@@ -90,6 +93,8 @@ class ProtocolDraftRepository:
                 ProtocolDraft.deadline <= func.clock_timestamp(),
                 ProtocolDraft.deadline > func.clock_timestamp() - TEXT_KEPT_FOR,
                 ProtocolDraft.result["skipped"],
+                ProtocolDraft.question.is_(None),
+                ProtocolDraft.choice["draft_id"].astext,
             )
             .options(
                 *(
@@ -117,7 +122,14 @@ class ProtocolDraftRepository:
         row = (await self.db.execute(statement)).first()
         if row is None:
             return None
-        return LatestDraft(draft=row[0], expired=row[1], recent=row[2], skipped=row[3] or [])
+        return LatestDraft(
+            draft=row[0],
+            expired=row[1],
+            recent=row[2],
+            skipped=row[3] or [],
+            unasked=row[4],
+            chosen_from=None if row[5] is None else UUID(row[5]),
+        )
 
     async def input_text(self, project_id: UUID, draft_id: UUID) -> str:
         statement = _by_id(select(ProtocolDraft.input_text), project_id, draft_id)

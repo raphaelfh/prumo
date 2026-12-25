@@ -131,12 +131,28 @@ class ProtocolDraftSkipped(BaseModel):
     )
 
 
+class ProtocolDraftAsk(BaseModel):
+    """The questions an idea was asked, for its author to choose from."""
+
+    draft_id: UUID = Field(description="The draft that asked: what a choice names.")
+    candidates: list[ProtocolDraftCandidate]
+    version: int = Field(description="The protocol version they were made at; 0: none.")
+
+
 class ProtocolDraftRead(BaseModel):
     """One AI draft of the protocol, as one caller sees it."""
 
     id: UUID
     request_id: UUID | None = Field(description="The id its author sent; null for anybody else.")
-    status: Literal["running", "done", "nothing", "failed"]
+    status: Literal["running", "done", "nothing", "failed", "asked"]
+    # A factory, here and below: the previous API sends none of these keys, so the generated
+    # client type must not require them.
+    kind: DraftKind = Field(default_factory=lambda: "draft")
+    reading: bool = Field(
+        default_factory=lambda: False,
+        description="The caller's own draft is still deciding whether to ask which question "
+        "is meant. False for anybody else's.",
+    )
     source: Literal["idea", "protocol"]
     mine: bool
     author_name: str | None
@@ -146,6 +162,11 @@ class ProtocolDraftRead(BaseModel):
     filled: list[str]
     skipped: list[ProtocolDraftSkipped]
     input_text: str | None
+    ask: ProtocolDraftAsk | None = Field(
+        default_factory=lambda: None,
+        description="The caller's own questions, while nothing was saved since they were "
+        "made; also on a draft chosen from them that gave back nothing.",
+    )
 
 
 class ProtocolDraftEngine(BaseModel):
@@ -161,6 +182,11 @@ class ProtocolDraftEngine(BaseModel):
 class ProtocolDraftState(BaseModel):
     """Whether the caller can start a draft, the latest one, and their own unused text."""
 
+    asks: bool = Field(
+        default_factory=lambda: True,
+        description="This API can ask which question is meant: a start may send ``kind`` and "
+        "``choice``. Always true.",
+    )
     engine_problem: EngineProblem | None = Field(
         description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
         "used all of theirs on the deployment's key; ``limit_until`` says when the next is free. "

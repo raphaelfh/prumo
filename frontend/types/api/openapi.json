@@ -14597,6 +14597,98 @@
         "title": "ProtocolDocument",
         "type": "object"
       },
+      "ProtocolDraftAsk": {
+        "description": "The questions an idea was asked, for its author to choose from.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ProtocolDraftCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "draft_id": {
+            "description": "The draft that asked: what a choice names.",
+            "format": "uuid",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "version": {
+            "description": "The protocol version they were made at; 0: none.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_id",
+          "candidates",
+          "version"
+        ],
+        "title": "ProtocolDraftAsk",
+        "type": "object"
+      },
+      "ProtocolDraftCandidate": {
+        "additionalProperties": false,
+        "description": "A question offered to choose from. It carries no claim, score or rank.",
+        "properties": {
+          "assumes": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Assumes",
+            "type": "string"
+          },
+          "choose_if": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Choose If",
+            "type": "string"
+          },
+          "condition": {
+            "maxLength": 120,
+            "title": "Condition",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "review_type": {
+            "enum": [
+              "interventional",
+              "predictive_model",
+              "diagnostic",
+              "prognostic",
+              "qualitative",
+              "other",
+              "scoping"
+            ],
+            "title": "Review Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "review_type",
+          "choose_if",
+          "assumes",
+          "condition",
+          "keywords"
+        ],
+        "title": "ProtocolDraftCandidate",
+        "type": "object"
+      },
       "ProtocolDraftChoice": {
         "additionalProperties": false,
         "description": "One of the questions a draft ended with.",
@@ -14653,6 +14745,17 @@
       "ProtocolDraftRead": {
         "description": "One AI draft of the protocol, as one caller sees it.",
         "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftAsk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing."
+          },
           "author_name": {
             "anyOf": [
               {
@@ -14713,8 +14816,22 @@
             ],
             "title": "Input Text"
           },
+          "kind": {
+            "enum": [
+              "ask",
+              "draft",
+              "suggest"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "mine": {
             "title": "Mine",
+            "type": "boolean"
+          },
+          "reading": {
+            "description": "The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.",
+            "title": "Reading",
             "type": "boolean"
           },
           "request_id": {
@@ -14750,7 +14867,8 @@
               "running",
               "done",
               "nothing",
-              "failed"
+              "failed",
+              "asked"
             ],
             "title": "Status",
             "type": "string"
@@ -14867,6 +14985,11 @@
       "ProtocolDraftState": {
         "description": "Whether the caller can start a draft, the latest one, and their own unused text.",
         "properties": {
+          "asks": {
+            "description": "This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.",
+            "title": "Asks",
+            "type": "boolean"
+          },
           "draft": {
             "anyOf": [
               {

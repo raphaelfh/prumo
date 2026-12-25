@@ -509,3 +509,84 @@ async def test_an_outsider_and_a_reviewer_cannot_choose(
 
     assert response.status_code == 403
     assert (await _stored(db_session, project_id), kicked) == (0, [])
+
+
+_CANDIDATE_MARKER = "CANDIDATE-MARKER-9b1c"
+_VAGUE = {
+    "answerable": False,
+    "candidates": [
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} Does walking help?"},
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} How is walking measured?"},
+    ],
+}
+
+
+async def _asked(db: AsyncSession, pid: UUID, kicked: list[UUID]) -> None:
+    """The primary manager's idea, run until it ends with questions."""
+    body = {**_body(), "kind": "ask"}
+    started = await _request(db, "POST", f"{pid}/protocol/draft", json=body)
+    assert started.status_code == 202, started.text
+
+    async def model_for(*_args: Any, **_kwargs: Any) -> Any:
+        return TestModel(), "user_byok"
+
+    await run_protocol_draft(
+        db,
+        kicked[-1],
+        llm=RecordedLlm(question=_VAGUE),
+        sink=RecordingUsageSink(),
+        model_for=model_for,
+    )
+
+
+def _holds_no_marker(response: Response) -> bool:
+    return _MARKER not in response.text and _CANDIDATE_MARKER not in response.text
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_another_manager_sees_that_nothing_runs(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    await _asked(db_session, project_id, kicked)
+    mine = await _get(db_session, project_id)
+    assert _MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+
+    before = await _get(db_session, project_id, profile=other)
+
+    assert (before.json()["data"]["draft"], before.json()["data"]["kept"]) == (None, None)
+    assert _holds_no_marker(before)
+
+    choice = {"draft_id": str(kicked[0]), "index": 1}
+    chosen = await _request(
+        db_session,
+        "POST",
+        f"{project_id}/protocol/draft",
+        json={"choice": choice, "request_id": str(uuid4())},
+    )
+    assert chosen.status_code == 202, chosen.text
+    await ProtocolDraftRepository(db_session).finish(
+        project_id, kicked[1], outcome="failed", error_code="TIMEOUT", seen_version=0
+    )
+    offered = (await _get(db_session, project_id)).json()["data"]["draft"]["ask"]
+    assert offered["draft_id"] == str(kicked[0])
+
+    after = await _get(db_session, project_id, profile=other)
+
+    draft = after.json()["data"]["draft"]
+    assert (draft["status"], draft["kind"], draft["mine"]) == ("failed", "draft", False)
+    assert (draft["reading"], draft["ask"], draft["input_text"]) == (False, None, None)
+    assert after.json()["data"]["kept"] is None
+    assert _holds_no_marker(after)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_outsider_gets_403_and_no_text(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await _asked(db_session, project_id, kicked)
+
+    response = await _get(db_session, project_id, profile=SEED.outsider_profile)
+
+    assert response.status_code == 403
+    assert _holds_no_marker(response)

@@ -28,6 +28,7 @@ from app.core.error_handler import (
     request_validation_error_handler,
 )
 from app.llm.prompts import protocol_draft as prompt
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
@@ -39,7 +40,9 @@ from app.schemas.protocol_draft import (
 from app.services import protocol_draft_service as service
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
+from app.services.project_protocol import write_project_columns
 from app.services.protocol_draft_engine import DraftEngine
+from app.services.protocol_version_service import VersionActor, versioned_write
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 from tests.integration.conftest import SEED
@@ -113,19 +116,26 @@ async def _expire(db: AsyncSession, draft_id: UUID) -> None:
     )
 
 
-async def _add_version(db: AsyncSession, pid: UUID, number: int) -> None:
-    """A colleague's save, as far as a draft sees one: a newer version number."""
+async def _add_version(
+    db: AsyncSession, pid: UUID, number: int, *, ago: timedelta = timedelta(0)
+) -> None:
+    """A colleague's save, as far as a draft sees one: a newer version number, ``ago`` old.
+
+    The date is set at the insert: a trigger refuses to update ``protocol_versions``.
+    """
     await db.execute(
         text(
             "INSERT INTO public.protocol_versions (id, project_id, number, origin, author_id, "
-            "protocol_revision, snapshot, changed_fields) VALUES (gen_random_uuid(), :p, :n, "
-            ":origin, :author, 1, '{}'::jsonb, '{}')"
+            "protocol_revision, snapshot, changed_fields, created_at) VALUES (gen_random_uuid(), "
+            ":p, :n, :origin, :author, 1, '{}'::jsonb, '{}', "
+            "clock_timestamp() - CAST(:ago AS interval))"
         ),
         {
             "p": str(pid),
             "n": number,
             "origin": "baseline" if number == 1 else "edit",
             "author": None if number == 1 else str(_OTHER),
+            "ago": ago,
         },
     )
 
@@ -643,20 +653,29 @@ async def test_a_poll_loads_the_text_only_when_it_returns_it(db_session: AsyncSe
         await _finish(db_session, pid, draft_id, "nothing")
         theirs = await poll(_OTHER)
         mine = await poll(_USER)
+        asked_id = await _asked(db_session, pid)
+        theirs_of_asked = await poll(_OTHER)
+        await _choose(db_session, pid, asked_id)
+        choosing = await poll(_USER)
     finally:
         event.remove(connection, "before_cursor_execute", record)
 
+    others = running + theirs + theirs_of_asked + choosing
     for unread in (
         "prompt",
         "generation_snapshot",
         "engine",
         "result,",
         "result AS",
-        "question",
-        "choice",
+        "question,",
+        "question AS",
+        "question ->",
+        "choice,",
+        "choice AS",
     ):
-        assert f"protocol_drafts.{unread}" not in running + theirs + mine, unread
-    assert "protocol_drafts.input_text" not in running + theirs
+        assert f"protocol_drafts.{unread}" not in others + mine, unread
+    assert "protocol_drafts.question IS NULL" in running
+    assert "protocol_drafts.input_text" not in others
     assert "protocol_drafts.input_text" in mine
 
 
@@ -1051,3 +1070,268 @@ async def test_two_choices_at_once_make_one_draft(
     assert refused == ["PROTOCOL_DRAFT_ACTIVE"]
     async with session_factory() as db:
         assert [row["kind"] for row in await _rows(db, project_id)] == ["ask", "draft"]
+
+
+# =================== THE QUESTIONS ON THE STATE READ ===================
+
+_IDEA = "a vague idea"
+_DAY = timedelta(days=1)
+
+
+async def _state(db: AsyncSession, pid: UUID, user: UUID = _USER) -> Any:
+    return await service.draft_state(db, pid, user_id=user)
+
+
+def _offered(asked_id: UUID, version: int) -> dict[str, Any]:
+    return {"draft_id": asked_id, "candidates": _CANDIDATES, "version": version}
+
+
+def _shown(read: ProtocolDraftRead | None) -> tuple[Any, ...]:
+    assert read is not None
+    ask = None if read.ask is None else read.ask.model_dump()
+    return read.status, read.error_code, read.input_text, ask
+
+
+async def _save_as(db: AsyncSession, pid: UUID, user: UUID, origin: str) -> None:
+    """A real save: the writer of ``origin`` changes the title, which cuts a version."""
+    agent = {"agent_connection_id": uuid4(), "agent_name": "Agent"} if origin == "agent" else {}
+
+    async def write() -> None:
+        project = await ProjectRepository(db).lock_for_update(pid)
+        assert project is not None
+        await write_project_columns(db, project, columns={"review_title": "Saved"})
+
+    actor = VersionActor(user_id=user, origin=origin, **agent)  # type: ignore[arg-type]
+    await versioned_write(db, pid, actor=actor, write=write)
+
+
+@pytest.mark.asyncio
+async def test_the_author_reads_the_questions_until_a_save(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _add_version(db_session, pid, 1)
+    asked_id = await _asked(db_session, pid)
+
+    for age in (timedelta(0), 8 * _DAY):
+        await _age(db_session, asked_id, age)
+        state = await _state(db_session, pid)
+
+        assert state.asks is True
+        assert _shown(state.draft) == ("asked", None, _IDEA, _offered(asked_id, 1))
+        assert (state.draft.id, state.draft.kind, state.draft.reading) == (asked_id, "ask", False)
+        assert state.kept is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("user", "origin"),
+    [(_USER, "edit"), (_OTHER, "edit"), (_OTHER, "ai_draft"), (_USER, "agent")],
+    ids=["own", "colleague", "colleagues_draft", "agent"],
+)
+async def test_a_save_ends_them_and_gives_the_idea_back(
+    db_session: AsyncSession, user: UUID, origin: str
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    assert await _read(db_session, pid, _OTHER) is None
+
+    await _save_as(db_session, pid, user, origin)
+
+    read = await _read(db_session, pid)
+    assert _shown(read) == ("asked", None, _IDEA, None)
+    assert read is not None and read.id == asked_id
+    assert await _read(db_session, pid, _OTHER) is None
+    assert await _kept(db_session, pid, _OTHER) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("saved", "kept"), [(6 * _DAY, True), (8 * _DAY, False)], ids=["6_days", "8_days"]
+)
+@pytest.mark.parametrize("beside_a_colleagues", [False, True], ids=["alone", "beside"])
+async def test_the_seven_days_begin_at_the_save(
+    db_session: AsyncSession, saved: timedelta, kept: bool, beside_a_colleagues: bool
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    if beside_a_colleagues:
+        await _start(db_session, pid, "their words", _OTHER)
+    await _age(db_session, asked_id, 30 * _DAY)
+    await _add_version(db_session, pid, 1, ago=saved)
+
+    for later_save in (False, True):
+        if later_save:  # moves nothing: the days count from the first
+            await _add_version(db_session, pid, 2)
+
+        read = await (_kept if beside_a_colleagues else _read)(db_session, pid)
+
+        if kept:
+            assert _shown(read) == ("asked", None, _IDEA, None)
+        else:
+            assert read is None
+
+
+@pytest.mark.asyncio
+async def test_the_answer_to_a_repeated_ask_follows_the_same_rules(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    request_id = uuid4()
+    asked_id = await _asked(db_session, pid)
+    await db_session.execute(
+        text("UPDATE public.protocol_drafts SET request_id = :r WHERE id = :id"),
+        {"r": str(request_id), "id": str(asked_id)},
+    )
+    await _add_version(db_session, pid, 1, ago=8 * _DAY)
+
+    state = await service.draft_state(db_session, pid, user_id=_USER, request_id=request_id)
+
+    assert state.draft is None
+    assert _shown(state.kept) == ("asked", None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_a_new_start_of_the_author_ends_them(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _asked(db_session, pid)
+
+    new_id = await _start(db_session, pid, "new words")
+
+    for outcome in (None, "failed"):
+        if outcome:
+            await _finish(db_session, pid, new_id, outcome)
+        state = await _state(db_session, pid)
+        assert state.draft is not None and state.draft.id == new_id
+        assert (state.draft.ask, state.kept) == (None, None)
+
+
+async def _end(db: AsyncSession, pid: UUID, draft_id: UUID, outcome: str) -> None:
+    """``failed``, ``nothing``, or ``expired`` in the queue."""
+    if outcome == "expired":
+        await _expire(db, draft_id)
+    else:
+        assert await _finish(db, pid, draft_id, outcome)
+
+
+_ENDINGS = {
+    "failed": ("failed", "TIMEOUT"),
+    "nothing": ("nothing", None),
+    "expired": ("failed", "STOPPED"),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("beside_a_colleagues", [False, True], ids=["latest", "kept"])
+@pytest.mark.parametrize("outcome", _GAVE_NOTHING)
+async def test_a_failed_choice_brings_them_back(
+    db_session: AsyncSession, outcome: str, beside_a_colleagues: bool
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    uses = text(
+        "SELECT count(*) FROM public.protocol_draft_uses WHERE user_id = :u AND kind = 'question'"
+    )
+    questions = await db_session.scalar(uses, {"u": str(_USER)})
+    engine = replace(_ENGINE, deployment_key=True)
+    draft_id = await _choose(db_session, pid, asked_id, engine=engine)
+    assert draft_id is not None
+    running = await _state(db_session, pid)
+    assert _shown(running.draft) == ("running", None, None, None)
+    assert (running.draft.reading, running.kept) == (False, None)
+
+    await _end(db_session, pid, draft_id, outcome)
+    if beside_a_colleagues:
+        await _start(db_session, pid, "their words", _OTHER)
+
+    for age in (timedelta(0), 8 * _DAY):
+        await _age(db_session, draft_id, age)
+        read = await (_kept if beside_a_colleagues else _read)(db_session, pid)
+
+        assert _shown(read) == (*_ENDINGS[outcome], _IDEA, _offered(asked_id, 0))
+        assert read is not None and (read.id, read.kind) == (draft_id, "draft")
+    assert await db_session.scalar(uses, {"u": str(_USER)}) == questions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("saved", "deadline", "kept"),
+    [
+        (timedelta(0), 8 * _DAY, True),
+        (8 * _DAY, _DAY, True),
+        (8 * _DAY, 8 * _DAY, False),
+    ],
+    ids=["the_save_is_later", "the_deadline_is_later", "both_over"],
+)
+@pytest.mark.parametrize("outcome", _GAVE_NOTHING)
+async def test_a_failed_choice_after_a_save_gives_the_idea_only(
+    db_session: AsyncSession,
+    outcome: str,
+    saved: timedelta,
+    deadline: timedelta,
+    kept: bool,
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    draft_id = await _choose(db_session, pid, asked_id)
+    assert draft_id is not None
+    await _end(db_session, pid, draft_id, outcome)
+    await _age(db_session, draft_id, deadline)
+    await _add_version(db_session, pid, 1, ago=saved)
+
+    read = await _read(db_session, pid)
+
+    if kept:
+        assert _shown(read) == (*_ENDINGS[outcome], _IDEA, None)
+    else:
+        assert read is None
+
+
+@pytest.mark.asyncio
+async def test_mine_wait_beside_a_colleagues_failed_draft(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    theirs_id = await _start(db_session, pid, "their words", _OTHER)
+
+    for outcome in (None, "failed"):
+        if outcome:
+            await _finish(db_session, pid, theirs_id, outcome)
+        mine, theirs = await _state(db_session, pid), await _state(db_session, pid, _OTHER)
+
+        assert mine.draft is not None and mine.kept is not None
+        assert (mine.draft.id, mine.draft.ask, mine.draft.input_text) == (theirs_id, None, None)
+        assert _shown(mine.kept) == ("asked", None, _IDEA, _offered(asked_id, 0))
+        assert theirs.draft is not None and (theirs.draft.id, theirs.kept) == (theirs_id, None)
+
+
+@pytest.mark.asyncio
+async def test_reading_is_over_when_the_question_is(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    draft_id = await _ask(db_session, pid, uuid4(), _IDEA, kind="ask")
+    assert draft_id is not None
+
+    mine, theirs = await _read(db_session, pid), await _read(db_session, pid, _OTHER)
+    assert mine is not None and theirs is not None
+    assert (mine.status, mine.kind, mine.reading) == ("running", "ask", True)
+    assert (theirs.status, theirs.kind, theirs.reading) == ("running", "ask", False)
+
+    assert await ProtocolDraftRepository(db_session).keep_question(
+        pid, draft_id, {"ending": "clear"}
+    )
+
+    read = await _read(db_session, pid)
+    assert read is not None and (read.status, read.reading) == ("running", False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["draft", "long_text", "expired"])
+async def test_nothing_else_is_reading(db_session: AsyncSession, case: str) -> None:
+    pid = await make_project(db_session)
+    kind = "draft" if case == "draft" else "ask"
+    body = "word " * 300 if case == "long_text" else _IDEA
+    draft_id = await _ask(db_session, pid, uuid4(), body, kind=kind)
+    assert draft_id is not None
+    if case == "expired":
+        await _expire(db_session, draft_id)
+
+    read = await _read(db_session, pid)
+
+    assert read is not None and (read.kind, read.reading) == (kind, False)

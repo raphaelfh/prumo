@@ -8812,6 +8812,46 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftAsk
+         * @description The questions an idea was asked, for its author to choose from.
+         */
+        ProtocolDraftAsk: {
+            /** Candidates */
+            candidates: components["schemas"]["ProtocolDraftCandidate"][];
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description The draft that asked: what a choice names.
+             */
+            draft_id: string;
+            /**
+             * Version
+             * @description The protocol version they were made at; 0: none.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolDraftCandidate
+         * @description A question offered to choose from. It carries no claim, score or rank.
+         */
+        ProtocolDraftCandidate: {
+            /** Assumes */
+            assumes: string;
+            /** Choose If */
+            choose_if: string;
+            /** Condition */
+            condition: string;
+            /** Keywords */
+            keywords: string[];
+            /** Question */
+            question: string;
+            /**
+             * Review Type
+             * @enum {string}
+             */
+            review_type: "interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping";
+        };
+        /**
          * ProtocolDraftChoice
          * @description One of the questions a draft ended with.
          */
@@ -8849,6 +8889,8 @@ export interface components {
          * @description One AI draft of the protocol, as one caller sees it.
          */
         ProtocolDraftRead: {
+            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. */
+            ask?: components["schemas"]["ProtocolDraftAsk"] | null;
             /** Author Name */
             author_name: string | null;
             /**
@@ -8867,8 +8909,18 @@ export interface components {
             id: string;
             /** Input Text */
             input_text: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind?: "ask" | "draft" | "suggest";
             /** Mine */
             mine: boolean;
+            /**
+             * Reading
+             * @description The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.
+             */
+            reading?: boolean;
             /**
              * Request Id
              * @description The id its author sent; null for anybody else.
@@ -8885,7 +8937,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "done" | "nothing" | "failed";
+            status: "running" | "done" | "nothing" | "failed" | "asked";
             /** Version */
             version: number | null;
         };
@@ -8931,6 +8983,11 @@ export interface components {
          * @description Whether the caller can start a draft, the latest one, and their own unused text.
          */
         ProtocolDraftState: {
+            /**
+             * Asks
+             * @description This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.
+             */
+            asks?: boolean;
             draft: components["schemas"]["ProtocolDraftRead"] | null;
             /** @description Null while a problem with the engine stops a draft. */
             engine: components["schemas"]["ProtocolDraftEngine"] | null;
