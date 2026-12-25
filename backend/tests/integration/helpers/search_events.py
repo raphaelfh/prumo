@@ -1,0 +1,107 @@
+"""Searches, import runs and their events, written row by row; flush only.
+
+The PRISMA counting rule reads only these rows, so a test states a history
+directly instead of driving an importer into it.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tests.integration.conftest import SEED
+
+_REGISTERS = ("ictrp", "clinicaltrials")
+
+
+async def add_search(
+    db: AsyncSession,
+    project_id: UUID,
+    source: str,
+    *,
+    label: str | None = None,
+    withdrawn: bool = False,
+    searched_on: date = date(2026, 1, 2),
+) -> UUID:
+    """A search of ``source``; an ``other`` one needs its ``label``."""
+    search_id = uuid4()
+    await db.execute(
+        text(
+            "INSERT INTO public.search_runs (id, project_id, created_by, source, kind,"
+            " source_label, searched_on, query_origin)"
+            " VALUES (:id, :pid, :uid, :source, :kind, :label, :on, 'not_recorded')"
+        ),
+        {
+            "id": search_id,
+            "pid": project_id,
+            "uid": SEED.primary_profile,
+            "source": source,
+            "kind": "register" if source in _REGISTERS else "database",
+            "label": label,
+            "on": searched_on,
+        },
+    )
+    if withdrawn:
+        await withdraw_search(db, search_id)
+    return search_id
+
+
+async def withdraw_search(db: AsyncSession, search_id: UUID) -> None:
+    await db.execute(
+        text("UPDATE public.search_runs SET withdrawn_at = now(), withdrawn_by = :u WHERE id = :s"),
+        {"u": SEED.primary_profile, "s": search_id},
+    )
+
+
+async def add_run(
+    db: AsyncSession, project_id: UUID, channel: str, *, search: UUID | None = None
+) -> UUID:
+    """An import run on ``channel`` (pubmed, ris, zotero), linked to ``search`` when given."""
+    run_id = uuid4()
+    await db.execute(
+        text(
+            "INSERT INTO public.article_sync_runs (id, project_id, requested_by_user_id,"
+            " started_at, status, source, search_run_id, total_received, persisted, updated,"
+            " skipped, failed, removed_at_source, reactivated)"
+            " VALUES (:id, :pid, :uid, now(), 'completed', :channel, :search, 0, 0, 0, 0, 0, 0, 0)"
+        ),
+        {
+            "id": run_id,
+            "pid": project_id,
+            "uid": SEED.primary_profile,
+            "channel": channel,
+            "search": search,
+        },
+    )
+    return run_id
+
+
+async def add_event(
+    db: AsyncSession,
+    run: UUID,
+    article: UUID | None,
+    status: str,
+    rid: str | None = None,
+    pmid: str | None = None,
+) -> None:
+    """One event of ``run``, later than every event added before it."""
+    await db.execute(
+        text(
+            "INSERT INTO public.article_sync_events (id, project_id, sync_run_id, article_id,"
+            " status, source_record_id, event_payload, processed_at)"
+            " SELECT gen_random_uuid(), r.project_id, r.id, :article, :status, :rid,"
+            " CAST(:payload AS jsonb), :at FROM public.article_sync_runs r WHERE r.id = :run"
+        ),
+        {
+            "run": run,
+            "article": article,
+            "status": status,
+            "rid": rid,
+            "payload": None if pmid is None else json.dumps({"pmid": pmid}),
+            "at": datetime.now(UTC),
+        },
+    )

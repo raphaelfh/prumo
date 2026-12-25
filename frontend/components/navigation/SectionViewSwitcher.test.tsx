@@ -121,4 +121,43 @@ describe('SectionViewSwitcher', () => {
     renderWith('screening');
     expect(screen.getByRole('tablist', { name: 'viewsScreeningAria' })).toBeInTheDocument();
   });
+
+  /** From 600 with a mouse, from 740 on touch. */
+  const mouse600 = (then: string) => `not-[@media(pointer:coarse)]:@[37.5rem]/headerbar:${then}`;
+  const from740 = (then: string) => `@[46.25rem]/headerbar:${then}`;
+  const controls = () => {
+    const tabs = screen.getByRole('tablist');
+    const trigger = screen.getByRole('button');
+    return { tabs, trigger, menu: trigger.parentElement!, wrapper: tabs.parentElement! };
+  };
+
+  it.each(['extraction', 'quality', 'prisma'])('%s: tabs from 600, from 740 on touch, one menu under that', (section) => {
+    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+    renderWith(section);
+    const { tabs, menu, wrapper } = controls();
+    expect(tabs).toHaveClass('hidden', mouse600('flex'), from740('flex'));
+    expect(menu).toHaveClass(mouse600('hidden'), from740('hidden'));
+    // The menu may be cut; the tabs may not.
+    expect(wrapper).toHaveClass('min-w-0', mouse600('shrink-0'), from740('shrink-0'));
+  });
+
+  it.each([true, false])('Screening: tabs from 740 for everyone (manager: %s)', (isManager) => {
+    roleMock.mockReturnValue({ isManager, role: isManager ? 'manager' : 'reviewer', loading: false });
+    renderWith('screening');
+    const { tabs, menu, wrapper } = controls();
+    for (const [node, then] of [[tabs, 'flex'], [menu, 'hidden'], [wrapper, 'shrink-0']] as const) {
+      expect(node).toHaveClass(from740(then));
+      expect(node).not.toHaveClass(mouse600(then));
+    }
+  });
+
+  it('the menu button gives way and cuts its label', () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
+    renderWith('quality');
+    const { trigger, menu } = controls();
+    expect(menu).toHaveClass('min-w-0');
+    expect(trigger).toHaveClass('min-w-0', 'max-w-full');
+    expect(trigger.querySelector('span')).toHaveClass('truncate');
+    expect(trigger).toHaveAccessibleName('tabAssessment');
+  });
 });

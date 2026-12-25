@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {renderHook, waitFor} from '@testing-library/react';
+import {act, renderHook, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -8,7 +8,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {useImportRun, useImportRunTracker} from '@/hooks/screening/usePubmedImport';
+import {useImportRun, useImportRunTracker, useStartPubmedImport} from '@/hooks/screening/usePubmedImport';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
@@ -141,5 +141,26 @@ describe('useImportRun', () => {
     const {result} = renderHook(() => useImportRun('p1', null), {wrapper});
     expect(result.current.fetchStatus).toBe('idle');
     expect(reads).not.toHaveBeenCalled();
+  });
+});
+
+describe('useStartPubmedImport', () => {
+  const search = {source: 'pubmed', searched_on: '2026-12-01'} as const;
+
+  it.each([
+    ['with a search', search, {pmids: ['1'], dry_run: false, search}],
+    ['without one', null, {pmids: ['1'], dry_run: false}],
+  ])('starts an import %s', async (_name, sent, expected) => {
+    let body: unknown = null;
+    server.use(
+      http.post('*/api/v1/projects/:projectId/imports/pubmed', async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: {kind: 'started', status: 'pending', sync_run_id: 's2'}});
+      }),
+    );
+    const {wrapper} = setup();
+    const {result} = renderHook(() => useStartPubmedImport('p1'), {wrapper});
+    await act(() => result.current.mutateAsync({pmids: ['1'], search: sent}));
+    expect(body).toStrictEqual(expected);
   });
 });

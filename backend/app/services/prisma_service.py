@@ -17,16 +17,15 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.search_run import SearchRun
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.prisma import (
     PrismaCountsRead,
     PrismaExternalGroup,
     PrismaReasonCount,
-    PrismaSourceCount,
 )
 from app.services import study_service
 from app.services.external_selection_service import never_enrolled_groups
@@ -34,12 +33,11 @@ from app.services.prisma_invariants import invariant_violations
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_review_service import assignment_states, full_text_candidates
 from app.services.screening_settings import reviewer_count_of
+from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
-_MANUAL = "manual"
-# Events that mean the PMID was found: a repeat inside one request still names a
-# record, and ``unchanged`` matched an article it had nothing to fill on.
-_IDENTIFIED_STATUSES = ("inserted", "updated", "unchanged", "duplicate_in_request")
+# Events that mean the PMID was found: ``unchanged`` matched an article it had
+# nothing to fill on.
 _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 
 
@@ -131,66 +129,22 @@ def _reason_counts(by_reason: dict[str, int]) -> list[PrismaReasonCount]:
     ]
 
 
-async def _pubmed_identified(db: AsyncSession, project_id: UUID) -> int:
-    """Distinct PMIDs the project's PubMed imports found for an article in the project,
-    plus PubMed-sourced project articles no such event links by a PMID (each counted
-    once: an article linked only by events without a PMID counts here)."""
-    pmid = ArticleSyncEvent.event_payload["pmid"].astext
-    found = (
-        select(ArticleSyncEvent)
-        .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
-        .where(
-            ArticleSyncRun.project_id == project_id,
-            ArticleSyncRun.source == PUBMED,
-            ArticleSyncEvent.status.in_(_IDENTIFIED_STATUSES),
-            ArticleSyncEvent.article_id.in_(
-                select(Article.id).where(Article.project_id == project_id)
-            ),
-            pmid.is_not(None),
-        )
-    )
-    pmids = found.with_only_columns(func.count(func.distinct(pmid)))
-    unlinked = (
-        select(func.count())
-        .select_from(Article)
-        .where(
-            Article.project_id == project_id,
-            func.lower(Article.ingestion_source) == PUBMED,
-            Article.id.not_in(found.with_only_columns(ArticleSyncEvent.article_id)),
-        )
-    )
-    return int((await db.execute(pmids)).scalar_one()) + int(
-        (await db.execute(unlinked)).scalar_one()
-    )
-
-
-async def _other_sources(db: AsyncSession, project_id: UUID) -> list[PrismaSourceCount]:
-    """Project articles not ingested from PubMed, by lower-cased ingestion source."""
-    source = func.lower(func.coalesce(Article.ingestion_source, _MANUAL))
-    stmt = (
-        select(source.label("source"), func.count().label("n"))
-        .select_from(Article)
-        .where(Article.project_id == project_id, source != PUBMED)
-        .group_by(source)
-        .order_by(source)
-    )
-    rows = (await db.execute(stmt)).all()
-    return [PrismaSourceCount(source=row.source, count=row.n) for row in rows]
-
-
 async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
     """Distinct PMIDs of the project's PubMed imports that never found an article.
 
-    Status-based: deleting an article later does not turn its PMID into one.
+    Status-based: deleting an article later does not turn its PMID into one. The
+    imports of a withdrawn search do not count, neither as found nor as not found.
     """
     pmid = ArticleSyncEvent.event_payload["pmid"].astext
     per_pmid = (
         select(pmid.label("pmid"))
         .select_from(ArticleSyncEvent)
         .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
+        .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.source == PUBMED,
+            SearchRun.withdrawn_at.is_(None),
             pmid.is_not(None),
         )
         .group_by(pmid)
@@ -238,20 +192,17 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
     + externally_selected + screened`` and
-    ``screened_decided == excluded + sought_for_retrieval``. Invariant: identified >= total - removed while no PMID is
-    linked by PubMed sync events to two project articles (``articles`` has no
-    unique (project_id, pmid)), so ``duplicates_removed`` is never negative;
-    it is not clamped, so a break of the invariant shows.
+    ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
+    counts every project article at least once, so identified >= total always and
+    ``duplicates_removed`` is never negative; it is not clamped, so a break of
+    that rule shows.
     """
     screening = ScreeningRepository(db)
     enrolled = await screening.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
     total = await screening.count_project_articles(project_id=project_id)
     removed = await screening.count_removed(project_id=project_id)
 
-    identified = await _other_sources(db, project_id)
-    pubmed = await _pubmed_identified(db, project_id)
-    if pubmed:
-        identified.insert(0, PrismaSourceCount(source=PUBMED, count=pubmed))
+    identified = await identified_by_source(db, project_id)
     identified_total = sum(item.count for item in identified)
 
     project = await ProjectRepository(db).get_by_id(project_id)

@@ -37,7 +37,6 @@ export const common = {
     errorContextUserSettings: 'User settings',
     errors_userNotAuthenticated: 'User not authenticated',
     errors_templateNotFound: 'Global template not found',
-    errors_loadProfileFailed: 'Error loading user profile',
     errorBoundaryTitle: 'Something went wrong',
     errorBoundaryDescContext: 'An unexpected error occurred in {{context}}.',
     errorBoundaryDescApp: 'An unexpected error occurred in the application.',

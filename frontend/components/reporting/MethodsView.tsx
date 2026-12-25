@@ -71,7 +71,7 @@ export function MethodsView({projectId}: {projectId: string}) {
         {t('reporting', 'methodsTitle')}
       </h2>
       <p className="text-[13px] text-muted-foreground">{t('reporting', 'methodsDraftNote')}</p>
-      <p className="select-text whitespace-pre-wrap rounded-md border border-border/50 p-3 text-[13px] text-foreground">{text}</p>
+      <p className="select-text whitespace-pre-wrap wrap-anywhere rounded-md border border-border/50 p-3 text-[13px] text-foreground">{text}</p>
       <div>
         <Button size="sm" variant="outline" onClick={() => copy(text)}>
           {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
