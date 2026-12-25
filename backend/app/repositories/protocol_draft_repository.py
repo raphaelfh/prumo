@@ -35,7 +35,7 @@ TEXT_KEPT_FOR = timedelta(days=7)
 
 
 class ProtocolDraftWriteError(Exception):
-    """The database refused to close a draft. Carries no cause: its error quotes the row."""
+    """The database refused to write a draft. Carries no cause: its error quotes the row."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +180,31 @@ class ProtocolDraftRepository:
         await self.db.flush()
         return draft
 
+    async def keep_question(
+        self, project_id: UUID, draft_id: UUID, question: dict[str, Any]
+    ) -> bool:
+        """Store what the question step did on an open draft; ``False`` when it was over."""
+        statement = _by_id(update(ProtocolDraft), project_id, draft_id)
+        return await self._write_open(
+            statement.where(ProtocolDraft.finished_at.is_(None)).values(question=question)
+        )
+
+    async def _write_open(self, statement: Update) -> bool:
+        """Run one update of a draft; ``False`` when its conditions match no row.
+
+        A database error is raised as :class:`ProtocolDraftWriteError`, without the
+        original: it quotes the row.
+        """
+        try:
+            found = await self.db.execute(
+                statement.returning(ProtocolDraft.id).execution_options(synchronize_session=False)
+            )
+            return found.first() is not None
+        except DBAPIError as error:
+            refused = type(error).__name__
+        # Raised out here, so the original is not even its context.
+        raise ProtocolDraftWriteError(refused)
+
     async def claim(self, draft_id: UUID, run_seconds: float) -> ProtocolDraft | None:
         """Take a waiting draft, once, and give it its one deadline; ``None`` for any other."""
         return (
@@ -235,8 +260,7 @@ class ProtocolDraftRepository:
     ) -> bool:
         """Close an open draft; ``False`` when it was already over.
 
-        ``unclaimed`` closes it only while no worker has taken it. A database error is
-        raised as :class:`ProtocolDraftWriteError`, without the original.
+        ``unclaimed`` closes it only while no worker has taken it.
         """
         where = [ProtocolDraft.finished_at.is_(None)]
         if unclaimed:
@@ -253,12 +277,5 @@ class ProtocolDraftRepository:
                 result=result,
                 generation_snapshot=snapshot,
             )
-            .returning(ProtocolDraft.id)
-            .execution_options(synchronize_session=False)
         )
-        try:
-            return (await self.db.execute(statement)).first() is not None
-        except DBAPIError as error:
-            refused = type(error).__name__
-        # Raised out here, so the original is not even its context.
-        raise ProtocolDraftWriteError(refused)
+        return await self._write_open(statement)

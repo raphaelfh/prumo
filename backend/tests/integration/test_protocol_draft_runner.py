@@ -1,4 +1,4 @@
-"""The run of an AI protocol draft: one call, one version, only what is still empty."""
+"""The run of an AI protocol draft: perhaps a question, one version, only what is still empty."""
 
 from __future__ import annotations
 
@@ -23,13 +23,16 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RequestUsage
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
 from app.core.config import settings
 from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extract_structured
 from app.llm.prompts import protocol_draft as prompt
+from app.llm.prompts import protocol_question as question_prompt
 from app.llm.provider import MissingLLMKeyError
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import (
     ProtocolDraftRepository,
     ProtocolDraftWriteError,
@@ -38,18 +41,25 @@ from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepos
 from app.schemas.llm_connection import ProjectConnectionCreateRequest
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldsWrite
-from app.schemas.protocol_draft import ProtocolDraftRead
+from app.schemas.protocol_draft import DraftKind, ProtocolDraftRead
 from app.services import protocol_draft_runner as runner
 from app.services import protocol_draft_service as service
+from app.services import protocol_draft_uses
 from app.services.llm_connection_service import (
     ConnectionUnavailableError,
     LlmConnectionService,
 )
 from app.services.llm_engine_service import EngineRetiredError
+from app.services.project_protocol import write_project_columns
 from app.services.protocol_draft_engine import draft_model_for
 from app.services.protocol_draft_fields import source_of
+from app.services.protocol_draft_question import QUESTION_LIMITS, QuestionReply
 from app.services.protocol_page_service import ProtocolConflictError, read_protocol, save_protocol
-from app.services.protocol_version_service import latest_version_number
+from app.services.protocol_version_service import (
+    VersionActor,
+    latest_version_number,
+    versioned_write,
+)
 from app.worker.tasks import protocol_draft_tasks
 from app.worker.tasks.protocol_draft_tasks import run_protocol_draft_task
 from tests.fakes.recorded_llm import RecordedLlm
@@ -107,8 +117,10 @@ async def _start(
     *,
     engine: LlmTarget = _ENGINE,
     deployment_key: bool = False,
+    kind: DraftKind = "draft",
+    choice: dict[str, Any] | None = None,
 ) -> UUID:
-    source = source_of(body)
+    source = "idea" if choice else source_of(body)
     async with sessions() as db:
         draft = await ProtocolDraftRepository(db).add(
             project_id=pid,
@@ -120,11 +132,11 @@ async def _start(
             prompt={
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
-                "system_prompt": prompt.system_prompt(source),
+                "system_prompt": prompt.system_prompt(source, chosen=choice is not None),
             },
             deployment_key=deployment_key,
-            kind="draft",
-            choice=None,
+            kind=kind,
+            choice=choice,
             seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )
@@ -133,7 +145,7 @@ async def _start(
 
 
 def _model_for(
-    error: BaseException | None = None, *, promised: bool = False
+    error: BaseException | None = None, *, promised: bool = False, scope: str = "user_byok"
 ) -> Callable[..., Awaitable[Any]]:
     async def model_for(
         target: LlmTarget, *, user_id: UUID, project_id: UUID, deployment_key: bool
@@ -142,7 +154,7 @@ def _model_for(
         assert (target, user_id, deployment_key) == (_ENGINE, _USER, promised)
         if error is not None:
             raise error
-        return TestModel(), "user_byok"
+        return TestModel(), scope
 
     return model_for
 
@@ -156,6 +168,8 @@ async def _run(
     engine_error: BaseException | None = None,
     promised: bool = False,
     run_seconds: float = 30,
+    scope: str = "user_byok",
+    clock: Callable[[], float] = lambda: 0.0,  # still: what is left is all of it
 ) -> RecordingUsageSink:
     sink = sink or RecordingUsageSink()
     async with sessions() as db:
@@ -164,8 +178,9 @@ async def _run(
             draft_id,
             llm=llm,
             sink=sink,
-            model_for=_model_for(engine_error, promised=promised),
+            model_for=_model_for(engine_error, promised=promised, scope=scope),
             run_seconds=run_seconds,
+            clock=clock,
         )
     return sink
 
@@ -1332,3 +1347,719 @@ async def test_a_draft_that_was_closed_before_its_worker_noticed_keeps_its_use(
 
     assert (await _draft(session_factory, draft_id))["error_code"] == "STOPPED"
     assert await uses(draft_id) == 1
+
+
+# =================== THE QUESTION STEP ===================
+
+_GLOBAL = "global_service"
+_CANDIDATE_MARKER = "CANDIDATE-MARKER-9b1c"
+
+
+def _candidate(question: str, review_type: str = "diagnostic") -> dict[str, Any]:
+    return {
+        "question": question,
+        "review_type": review_type,
+        "choose_if": "whether it helps",
+        "assumes": "That you mean adults.",
+        "condition": "Stroke",
+        "keywords": ["walking"],
+    }
+
+
+_VAGUE: dict[str, Any] = {
+    "answerable": False,
+    "candidates": [
+        _candidate("Does walking training help after a stroke?", "interventional"),
+        _candidate(f"How accurate are walking tests after a stroke? {_CANDIDATE_MARKER}"),
+    ],
+}
+
+
+def _is_question(call: Any) -> bool:
+    return call.prompt_name == question_prompt.NAME
+
+
+def _names(llm: RecordedLlm) -> list[str]:
+    return [call.prompt_name for call in llm.calls]
+
+
+_BOTH_CALLS = [question_prompt.NAME, prompt.NAME]
+
+Start = Callable[..., Awaitable[UUID]]
+
+
+@pytest_asyncio.fixture
+async def counted(session_factory: Sessions, project_id: UUID) -> AsyncGenerator[Start, None]:
+    """Start an ``ask`` draft as one on the deployment's key starts: its draft use taken."""
+    taken: list[UUID] = []
+
+    async def start(body: str = _QUESTION, **kwargs: Any) -> UUID:
+        kwargs.setdefault("kind", "ask")
+        draft_id = await _start(session_factory, project_id, body, deployment_key=True, **kwargs)
+        taken.append(draft_id)
+        async with session_factory() as db:
+            await ProtocolDraftUseRepository(db).add(_USER, draft_id, kind="draft")
+            await db.commit()
+        return draft_id
+
+    yield start
+    for draft_id in taken:
+        await _sql(
+            session_factory,
+            "DELETE FROM public.protocol_draft_uses WHERE draft_id = :d",
+            d=str(draft_id),
+        )
+
+
+async def _run_counted(
+    sessions: Sessions, draft_id: UUID, llm: RecordedLlm, **kwargs: Any
+) -> RecordingUsageSink:
+    return await _run(sessions, draft_id, llm, promised=True, scope=_GLOBAL, **kwargs)
+
+
+async def _kinds(sessions: Sessions, draft_id: UUID) -> list[str]:
+    """The uses this draft holds."""
+    async with sessions() as db:
+        rows = await db.execute(
+            text("SELECT kind FROM public.protocol_draft_uses WHERE draft_id = :d ORDER BY kind"),
+            {"d": str(draft_id)},
+        )
+        return list(rows.scalars())
+
+
+@pytest_asyncio.fixture
+async def questions_asked(
+    session_factory: Sessions,
+) -> AsyncGenerator[Callable[[int], Awaitable[None]], None]:
+    """Give the requester that many question uses of today."""
+    seeded: list[str] = []
+
+    async def seed(count: int) -> None:
+        for _ in range(count):
+            draft_id = uuid4()
+            seeded.append(str(draft_id))
+            async with session_factory() as db:
+                await ProtocolDraftUseRepository(db).add(_USER, draft_id, kind="question")
+                await db.commit()
+
+    yield seed
+    for draft_id in seeded:
+        await _sql(
+            session_factory,
+            "DELETE FROM public.protocol_draft_uses WHERE draft_id = :d",
+            d=draft_id,
+        )
+
+
+async def test_a_vague_idea_ends_asked(
+    session_factory: Sessions, project_id: UUID, counted: Start
+) -> None:
+    draft_id = await counted()
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE)
+
+    with capture_logs() as logs:
+        sink = await _run_counted(session_factory, draft_id, llm)
+
+    (call,) = llm.calls
+    assert call.prompt_name == question_prompt.NAME
+    assert call.system_prompt == question_prompt.system_prompt()
+    assert call.user_prompt == question_prompt.render_user_prompt(_QUESTION)
+    assert call.output_model is QuestionReply
+    assert call.options == CallOptions(
+        max_output_tokens=6_000,
+        timeout_seconds=30,
+        private=True,
+        sdk_retries=False,
+        complete_only=True,
+        effort="low",
+    )
+    assert (QUESTION_LIMITS.request_limit, QUESTION_LIMITS.total_tokens_limit) == (2, 30_000)
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"], row["filled"]) == ("asked", None, [])
+    assert (row["result"], row["generation_snapshot"]) == (None, None)
+    record = row["question"]
+    assert record["ending"] == "vague"
+    assert record["candidates"] == _VAGUE["candidates"]
+    assert record["prompt"] == {
+        "name": question_prompt.NAME,
+        "version": question_prompt.VERSION,
+        "system_prompt": question_prompt.system_prompt(),
+    }
+    assert record["engine"]["model"] == "gpt-test"
+    assert record["params"] == {
+        "temperature": 0.1,
+        "max_output_tokens": 6_000,
+        "output_retries": 2,
+        "request_limit": 2,
+        "total_tokens_limit": 30_000,
+        "timeout_seconds": 30,
+        "run_seconds": 30,
+    }
+    assert record["inputs_sha256"] == hashlib.sha256(call.user_prompt.encode()).hexdigest()
+    schema = json.dumps(QuestionReply.model_json_schema(), sort_keys=True, separators=(",", ":"))
+    assert record["schema_sha256"] == hashlib.sha256(schema.encode()).hexdigest()
+    assert record["usage"]["prompt_tokens"] == 10
+    assert "error_type" not in record
+    assert _MARKER not in json.dumps(record)
+    assert await _kinds(session_factory, draft_id) == ["question"]
+    assert await _versions(session_factory, project_id) == []
+    (entry,) = sink.entries
+    assert (entry.pass_kind, entry.outcome) == ("draft", "ok")
+    assert entry.ctx.key_scope == _GLOBAL
+    (event,) = [line for line in logs if line["event"] == "protocol_draft.asked"]
+    assert (event["draft_id"], event["ending"], event["candidates"]) == (str(draft_id), "vague", 2)
+
+
+async def test_a_clear_idea_goes_on(session_factory: Sessions, counted: Start) -> None:
+    draft_id = await counted()
+    llm = RecordedLlm(draft=_REPLY)
+
+    sink = await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == _BOTH_CALLS
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["filled"]) == ("done", _FILLED)
+    assert (row["question"]["ending"], row["question"]["candidates"]) == ("clear", [])
+    assert row["question"]["usage"]["request_ids"] == ["recorded-1"]
+    assert row["generation_snapshot"]["usage"]["request_ids"] == ["recorded-2"]
+    assert [entry.outcome for entry in sink.entries] == ["ok", "ok"]
+    assert await _kinds(session_factory, draft_id) == ["draft", "question"]
+
+
+class _LedgerDownOnce(RecordingUsageSink):
+    failed = False
+
+    async def record(self, *args: Any, **kwargs: Any) -> None:
+        if not self.failed:
+            self.failed = True
+            raise TimeoutError("ledger")
+        await super().record(*args, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("why", "ending", "error_type"),
+    [
+        ("provider", "failed", "ModelAPIError"),
+        ("slow", "timeout", "TimeoutError"),
+        ("unusable", "unusable", None),
+        ("one_candidate", "unusable", None),
+        ("ledger", "failed", "UsageLedgerWriteError"),
+        ("limit", "limit", None),
+    ],
+)
+async def test_whatever_goes_wrong_the_draft_goes_on(
+    session_factory: Sessions,
+    counted: Start,
+    questions_asked: Callable[[int], Awaitable[None]],
+    monkeypatch: pytest.MonkeyPatch,
+    why: str,
+    ending: str,
+    error_type: str | None,
+) -> None:
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE)
+    if why == "provider":
+        llm.fail = {question_prompt.NAME: ModelAPIError("m", f"cannot read: {_MARKER}")}
+    elif why == "slow":  # the bound is the step's ``seconds``, shortened here
+        monkeypatch.setattr(runner, "QUESTION_SECONDS", 0.05)
+
+        async def hang(call: Any) -> None:
+            if _is_question(call):
+                await asyncio.Event().wait()
+
+        llm.during = hang
+    elif why == "unusable":
+        llm.question = {"answerable": False, "candidates": []}
+    elif why == "one_candidate":
+        llm.question = {"answerable": False, "candidates": _VAGUE["candidates"][:1]}
+    elif why == "limit":
+        await questions_asked(20)
+    draft_id = await counted()
+
+    async with asyncio.timeout(10):
+        await _run_counted(
+            session_factory,
+            draft_id,
+            llm,
+            sink=_LedgerDownOnce() if why == "ledger" else None,
+        )
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["filled"]) == ("done", _FILLED)
+    assert _names(llm) == ([prompt.NAME] if why == "limit" else _BOTH_CALLS)
+    record = row["question"]
+    assert (record["ending"], record.get("error_type")) == (ending, error_type)
+    assert record.get("candidates", []) == []
+    assert _MARKER not in json.dumps(record)
+    taken = ["draft"] if why == "limit" else ["draft", "question"]
+    assert await _kinds(session_factory, draft_id) == taken
+
+
+async def test_the_21st_question_calls_nothing_and_drafts(
+    session_factory: Sessions,
+    counted: Start,
+    questions_asked: Callable[[int], Awaitable[None]],
+) -> None:
+    await questions_asked(19)
+    twentieth = await counted()
+    llm = RecordedLlm(draft={}, question=_VAGUE)
+    llm.question = {"answerable": True}
+    await _run_counted(session_factory, twentieth, llm)
+    assert _names(llm) == _BOTH_CALLS
+    assert await _kinds(session_factory, twentieth) == ["draft", "question"]
+
+    next_one = await counted()
+    again = RecordedLlm(draft=_REPLY, question=_VAGUE)
+    await _run_counted(session_factory, next_one, again)
+
+    assert _names(again) == [prompt.NAME]
+    row = await _draft(session_factory, next_one)
+    assert (row["outcome"], row["question"]) == ("done", {"ending": "limit"})
+    assert await _kinds(session_factory, next_one) == ["draft"]
+
+
+@pytest.mark.parametrize("scope", ["user_byok", "project_shared"])
+async def test_an_own_key_takes_no_question_use(
+    session_factory: Sessions,
+    project_id: UUID,
+    questions_asked: Callable[[int], Awaitable[None]],
+    scope: str,
+) -> None:
+    await questions_asked(20)  # the limit is the deployment key's alone
+    draft_id = await _start(session_factory, project_id, kind="ask")
+    llm = RecordedLlm(question=_VAGUE)
+
+    await _run(session_factory, draft_id, llm, scope=scope)
+
+    assert (await _draft(session_factory, draft_id))["outcome"] == "asked"
+    assert await _kinds(session_factory, draft_id) == []
+
+
+async def test_the_question_use_stays_when_the_draft_fails(
+    session_factory: Sessions, counted: Start
+) -> None:
+    draft_id = await counted()
+    llm = RecordedLlm(fail={prompt.NAME: ModelAPIError("m", "down")})
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "DRAFT_FAILED")
+    assert row["question"]["ending"] == "clear"
+    assert await _kinds(session_factory, draft_id) == ["draft", "question"]
+
+
+@pytest.mark.parametrize(
+    "case", ["long_text", "protocol_with_a_title", "kind_draft", "choice", "previous_api"]
+)
+async def test_nothing_is_asked(
+    session_factory: Sessions, project_id: UUID, counted: Start, case: str
+) -> None:
+    if case == "long_text":
+        draft_id = await counted("x" * 1_000)
+    elif case == "protocol_with_a_title":
+        await _save(session_factory, project_id, 1, {"review_title": "Theirs"})
+        draft_id = await counted()
+    elif case == "kind_draft":
+        draft_id = await counted(kind="draft")
+    elif case == "choice":
+        draft_id = await counted(kind="draft", choice=_CHOICE)
+    else:  # a row of the previous API names no kind and no choice
+        draft_id = uuid4()
+        await _sql(
+            session_factory,
+            "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, "
+            "source, input_text, engine, prompt, seen_version, deadline) VALUES (:id, :p, :u, "
+            "gen_random_uuid(), 'idea', :t, CAST(:e AS jsonb), CAST(:r AS jsonb), 0, "
+            "clock_timestamp() + interval '5 minutes')",
+            id=str(draft_id),
+            p=str(project_id),
+            u=str(_USER),
+            t=_QUESTION,
+            e=_ENGINE.model_dump_json(),
+            r=json.dumps(
+                {
+                    "name": prompt.NAME,
+                    "version": prompt.VERSION,
+                    "system_prompt": prompt.system_prompt("idea"),
+                }
+            ),
+        )
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE)
+
+    await _run(
+        session_factory,
+        draft_id,
+        llm,
+        scope=_GLOBAL,
+        promised=case != "previous_api",
+    )
+
+    assert _names(llm) == [prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert row["outcome"] == "done"
+    skipped = {"ending": "skipped"}
+    assert row["question"] == (skipped if case in ("long_text", "protocol_with_a_title") else None)
+    assert "question" not in await _kinds(session_factory, draft_id)
+
+
+async def _agent_writes(sessions: Sessions, pid: UUID) -> None:
+    async with sessions() as db:
+
+        async def write() -> None:
+            project = await ProjectRepository(db).lock_for_update(pid)
+            assert project is not None
+            await write_project_columns(db, project, columns={"review_title": "Theirs"})
+
+        actor = VersionActor(user_id=_COLLEAGUE, origin="agent", agent_connection_id=uuid4())
+        await versioned_write(db, pid, actor=actor, write=write)
+        await db.commit()
+
+
+async def _colleague_writes(sessions: Sessions, pid: UUID) -> None:
+    await _save(sessions, pid, 1, {"review_title": "Theirs"})
+
+
+@pytest.mark.parametrize("who", [_colleague_writes, _agent_writes], ids=["colleague", "agent"])
+async def test_text_that_came_meanwhile_is_never_asked(
+    session_factory: Sessions,
+    project_id: UUID,
+    counted: Start,
+    who: Callable[[Sessions, UUID], Awaitable[None]],
+) -> None:
+    draft_id = await counted()
+
+    async def meanwhile(call: Any) -> None:
+        if _is_question(call):
+            await who(session_factory, project_id)
+
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE, during=meanwhile)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == _BOTH_CALLS
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["filled"]) == ("done", _FILLED[1:])
+    assert row["question"]["ending"] == "vague"
+    assert (await _page(session_factory, project_id)).document.review_title == "Theirs"
+    assert await _kinds(session_factory, draft_id) == ["draft", "question"]
+
+
+async def test_the_draft_gets_what_is_left_of_the_time(
+    session_factory: Sessions, counted: Start
+) -> None:
+    draft_id = await counted()
+    now = [0.0]
+
+    async def spend(call: Any) -> None:
+        if _is_question(call):
+            now[0] = 29.95  # of 30
+        else:
+            await asyncio.Event().wait()
+
+    async with asyncio.timeout(10):
+        await _run_counted(
+            session_factory,
+            draft_id,
+            RecordedLlm(during=spend),
+            run_seconds=30,
+            clock=lambda: now[0],
+        )
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "TIMEOUT")
+    assert row["generation_snapshot"]["params"]["run_seconds"] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("reply", [_VAGUE, {"answerable": True}], ids=["vague", "clear"])
+async def test_a_lost_membership_spends_nothing_more(
+    session_factory: Sessions, project_id: UUID, counted: Start, reply: dict[str, Any]
+) -> None:
+    draft_id = await counted()
+
+    async def demote(_call: Any) -> None:
+        await _demote(session_factory, project_id)
+
+    llm = RecordedLlm(draft=_REPLY, question=reply, during=demote)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "ACCESS_LOST")
+    assert row["generation_snapshot"] is None
+    assert row["question"]["ending"] == ("vague" if reply is _VAGUE else "clear")
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+async def test_a_vague_draft_that_ran_out_of_time_is_stopped_not_asked(
+    session_factory: Sessions, counted: Start
+) -> None:
+    draft_id = await counted()
+
+    async def expire(_call: Any) -> None:
+        await _expire(session_factory, draft_id)
+
+    llm = RecordedLlm(question=_VAGUE, during=expire)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"]) == ("failed", "STOPPED")
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+async def _project_is_free(sessions: Sessions, pid: UUID) -> bool:
+    async with sessions() as db:
+        try:
+            await db.execute(
+                text("SELECT 1 FROM public.projects WHERE id = :id FOR UPDATE NOWAIT"),
+                {"id": str(pid)},
+            )
+        except DBAPIError:
+            return False
+        return True
+
+
+async def _person_is_free(sessions: Sessions) -> bool:
+    async with sessions() as db:
+        await db.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        try:
+            await protocol_draft_uses.locked_full_until(db, _USER, kind="question")
+        except DBAPIError:
+            return False
+        return True
+
+
+@pytest.mark.parametrize("path", ["clear", "own_key", "filled_meanwhile"])
+async def test_no_call_holds_a_lock(
+    session_factory: Sessions,
+    project_id: UUID,
+    counted: Start,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+) -> None:
+    if path == "own_key":
+        draft_id = await _start(session_factory, project_id, kind="ask")
+    else:
+        draft_id = await counted()
+    seen: list[tuple[bool, bool, bool]] = []
+    free_at_each_check: list[bool] = []
+    manager = runner.viewer_is_manager
+
+    async def checked(db: AsyncSession, pid: UUID, user_id: UUID) -> bool:
+        free_at_each_check.append(await _project_is_free(session_factory, pid))
+        return await manager(db, pid, user_id)
+
+    monkeypatch.setattr(runner, "viewer_is_manager", checked)
+
+    async with session_factory() as db:
+
+        async def observe(call: Any) -> None:
+            seen.append(
+                (
+                    db.in_transaction(),
+                    await _project_is_free(session_factory, project_id),
+                    await _person_is_free(session_factory),
+                )
+            )
+            if path == "filled_meanwhile" and _is_question(call):
+                await _colleague_writes(session_factory, project_id)
+
+        llm = RecordedLlm(
+            draft=_REPLY,
+            question=_VAGUE if path == "filled_meanwhile" else {"answerable": True},
+            during=observe,
+        )
+        own = path == "own_key"
+        await runner.run_protocol_draft(
+            db,
+            draft_id,
+            llm=llm,
+            sink=RecordingUsageSink(),
+            model_for=_model_for(promised=not own, scope="user_byok" if own else _GLOBAL),
+        )
+
+    assert _names(llm) == _BOTH_CALLS
+    assert seen == [(False, True, True)] * 2
+    # The start, (the end as asked, which holds it,) the draft call, the write, which holds it.
+    end_as_asked = [False] if path == "filled_meanwhile" else []
+    assert free_at_each_check == [True, *end_as_asked, True, False]
+    assert (await _draft(session_factory, draft_id))["outcome"] == "done"
+
+
+async def test_a_question_waits_for_no_project_lock(
+    session_factory: Sessions, project_id: UUID, counted: Start
+) -> None:
+    draft_id = await counted()
+    held: list[str] = []
+
+    async with session_factory() as holder:
+        await holder.execute(
+            text("SELECT 1 FROM public.projects WHERE id = :id FOR UPDATE"),
+            {"id": str(project_id)},
+        )
+
+        async def look_then_let_go(call: Any) -> None:
+            if _is_question(call):
+                held.extend(await _kinds(session_factory, draft_id))
+                await holder.rollback()
+
+        async with asyncio.timeout(10):
+            await _run_counted(
+                session_factory, draft_id, RecordedLlm(draft=_REPLY, during=look_then_let_go)
+            )
+
+    assert held == ["draft", "question"]
+
+
+async def test_a_cancelled_question_ends_the_run(
+    session_factory: Sessions, project_id: UUID, counted: Start
+) -> None:
+    draft_id = await counted()
+    asked = asyncio.Event()
+
+    async def hang(_call: Any) -> None:
+        asked.set()
+        await asyncio.Event().wait()
+
+    llm = RecordedLlm(draft=_REPLY, during=hang)
+    run = asyncio.create_task(_run_counted(session_factory, draft_id, llm))
+    async with asyncio.timeout(10):
+        await asked.wait()
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"], row["question"]) == (None, None, None)
+    assert await _versions(session_factory, project_id) == []
+    assert await _kinds(session_factory, draft_id) == ["draft", "question"]
+
+
+async def test_a_second_delivery_asks_nothing(session_factory: Sessions, counted: Start) -> None:
+    draft_id = await counted()
+    second = RecordedLlm(question=_VAGUE)
+
+    async def again(_call: Any = None) -> None:
+        await _run_counted(session_factory, draft_id, second)
+
+    first = RecordedLlm(question=_VAGUE, during=again)
+    await _run_counted(session_factory, draft_id, first)
+    await again()
+
+    assert (len(first.calls), second.calls) == (1, [])
+    assert (await _draft(session_factory, draft_id))["outcome"] == "asked"
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+_CHOSEN_QUESTION = "How accurate are walking tests after a stroke?"
+_CHOICE: dict[str, Any] = {
+    "draft_id": str(uuid4()),
+    "index": 1,
+    "candidate": _candidate(_CHOSEN_QUESTION, "diagnostic"),
+}
+_OTHERWISE: dict[str, Any] = {
+    **_REPLY,
+    "protocol_metadata__review_question": "x" * 4_001,
+}
+
+
+async def test_a_choice_writes_its_question_and_type(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    draft_id = await _start(session_factory, project_id, choice=_CHOICE)
+    llm = RecordedLlm(draft=_OTHERWISE)  # it says another type, and no storable question
+
+    await _run(session_factory, draft_id, llm)
+
+    (call,) = llm.calls
+    assert call.user_prompt == prompt.render_user_prompt(_QUESTION, _CHOSEN_QUESTION)
+    assert call.system_prompt == prompt.system_prompt("idea", chosen=True)
+    document = (await _page(session_factory, project_id)).document
+    assert document.review_type == "diagnostic"
+    assert document.protocol_metadata.review_question == _CHOSEN_QUESTION
+    row = await _draft(session_factory, draft_id)
+    assert row["result"]["skipped"] == []
+    assert "protocol_metadata.review_question" in row["filled"]
+
+
+async def test_a_choice_after_a_save_fills_empty_fields_only(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _save(
+        session_factory,
+        project_id,
+        1,
+        {"review_title": "Mine", "protocol_metadata": {"review_question": "My question?"}},
+    )
+    draft_id = await _start(session_factory, project_id, choice=_CHOICE)
+
+    await _run(session_factory, draft_id, RecordedLlm(draft=_REPLY))
+
+    document = (await _page(session_factory, project_id)).document
+    assert document.review_title == "Mine"
+    assert document.protocol_metadata.review_question == "My question?"
+    assert (document.review_type, document.condition_studied) == ("diagnostic", "Stroke")
+
+
+async def test_a_choice_with_an_empty_reply_writes_nothing(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    draft_id = await _start(session_factory, project_id, choice=_CHOICE)
+
+    await _run(session_factory, draft_id, RecordedLlm(draft={}))
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["result"]["values"]) == ("nothing", {})
+    assert await _versions(session_factory, project_id) == []
+
+
+@pytest.mark.parametrize("answer", ["error", "not_json", "vague"])
+async def test_a_failed_question_keeps_the_text_out_of_logs(
+    session_factory: Sessions,
+    project_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capfire: CaptureLogfire,
+    answer: str,
+) -> None:
+    """The real task, call, spans and ledger; only the provider is a stand-in."""
+    caplog.set_level(logging.DEBUG)
+    asked: list[int] = []
+
+    async def respond(_messages: Any, _info: AgentInfo) -> ModelResponse:
+        asked.append(1)
+        if len(asked) == 1 and answer == "error":
+            raise ModelAPIError("gpt-test", f"cannot read: {_QUESTION}")
+        if answer == "vague":
+            reply: str = json.dumps(_VAGUE)
+        elif answer == "not_json":
+            reply = f"I cannot do {_QUESTION}"
+        else:
+            reply = json.dumps({})
+        return ModelResponse(parts=[TextPart(reply)])
+
+    def model_for(_db: AsyncSession) -> Any:
+        async def build(*_args: Any, **_kwargs: Any) -> Any:
+            return FunctionModel(respond), "user_byok"
+
+        return build
+
+    monkeypatch.setattr(protocol_draft_tasks, "draft_model_for", model_for)
+    draft_id = await _start(session_factory, project_id, kind="ask")
+
+    with capture_logs() as logs:
+        await asyncio.to_thread(run_protocol_draft_task.apply, args=[str(draft_id)])
+
+    row = await _draft(session_factory, draft_id)
+    ending = {"error": "failed", "not_json": "failed", "vague": "vague"}[answer]
+    assert row["question"]["ending"] == ending
+    assert [line["ending"] for line in logs if line["event"] == "protocol_draft.asked"] == [ending]
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans
+    said = repr(spans) + repr(logs) + caplog.text
+    assert _MARKER not in said
+    assert _CANDIDATE_MARKER not in said
+    assert _MARKER not in json.dumps(row["question"])

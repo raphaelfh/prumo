@@ -30,13 +30,17 @@ _PORTUGUESE = {"de", "em", "que", "os", "com", "se", "da", "do", "você", "como"
 @pytest.mark.parametrize("name", _NAMES)
 async def test_live_question(name: str):
     import pydantic_ai.models as pai_models
-    from pydantic_ai import UsageLimits
 
     from app.core.config import settings
-    from app.llm.extractor import CallOptions, extract_structured
+    from app.llm.extractor import extract_structured
     from app.llm.prompts import protocol_question as prompt
     from app.llm.provider import build_model
-    from app.services.protocol_draft_question import QuestionReply, read_reply
+    from app.services.protocol_draft_question import (
+        QUESTION_LIMITS,
+        QUESTION_OPTIONS,
+        QuestionReply,
+        read_reply,
+    )
 
     fixture = json.loads((_FOLDER / f"{name}.json").read_text(encoding="utf-8"))
 
@@ -50,15 +54,8 @@ async def test_live_question(name: str):
             model=build_model(settings.LLM_PROVIDER, settings.LLM_DEFAULT_MODEL),
             prompt_name=prompt.NAME,
             prompt_version=prompt.VERSION,
-            usage_limits=UsageLimits(request_limit=2, total_tokens_limit=30_000),
-            options=CallOptions(
-                max_output_tokens=6_000,
-                timeout_seconds=30,
-                private=True,
-                sdk_retries=False,
-                complete_only=True,
-                effort=settings.PROTOCOL_DRAFT_EFFORT,
-            ),
+            usage_limits=QUESTION_LIMITS,
+            options=QUESTION_OPTIONS,
         )
     finally:
         pai_models.ALLOW_MODEL_REQUESTS = previous
