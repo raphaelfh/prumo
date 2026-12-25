@@ -321,6 +321,15 @@ describe('the questions above the document', () => {
     expect(screen.getByText(WAITING)).toBeInTheDocument();
   });
 
+  // jsdom lays nothing out: the measured proof is in e2e/flows/protocol-ask.ui.e2e.ts.
+  it('the opened panel is capped at 60% of the window, and lower in a short one', async () => {
+    mountDraft({state: {draft: asked()}});
+    await openDocument();
+    await more();
+    const id = screen.getByRole('button', {name: 'Hide the questions'}).getAttribute('aria-controls');
+    expect(document.getElementById(id!)).toHaveClass('max-h-[60vh]', '[@media(max-height:500px)]:max-h-[35vh]', 'overflow-y-auto');
+  });
+
   it('change my idea from there goes back to the start box with the idea', async () => {
     mountDraft({state: {draft: asked()}});
     await openDocument();

@@ -217,8 +217,9 @@ function QuestionsLine({doc, asked, state, start, busy, open, onToggle}: Questio
         </Button>
       </div>
       {open && (
-        // Three questions are taller than a phone: they scroll here, and the document stays in reach.
-        <div id={panel} className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-border/40 px-4 py-3">
+        // Three questions are taller than a phone: they scroll here, and the document stays in reach. In a
+        // short window the lines above take most of the rest, so the panel takes less.
+        <div id={panel} className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-border/40 px-4 py-3 [@media(max-height:500px)]:max-h-[35vh]">
           <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} busy={busy} onChangeIdea={dirty ? undefined : change} />
         </div>
       )}
