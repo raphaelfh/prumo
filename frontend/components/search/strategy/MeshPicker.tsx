@@ -1,6 +1,6 @@
 /** Finds a MeSH heading by name. Typing sends nothing: Enter or the button does. */
 import {Search} from 'lucide-react';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {Button} from '@/components/ui/button';
@@ -34,6 +34,7 @@ export function MeshPicker({projectId, disabled, inputRef: boxRef, onPick}: Mesh
   const [text, setText] = useState('');
   const [headings, setHeadings] = useState<string[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const find = useFindHeadings(projectId);
   const lookup = useMeshHeading(projectId);
 
@@ -47,9 +48,12 @@ export function MeshPicker({projectId, disabled, inputRef: boxRef, onPick}: Mesh
     setMessage(null);
   };
   const fail = (error: Error) => setMessage(meshError(error));
+  // A button that starts a lookup is disabled while it runs and drops the focus: the box, which
+  // is only read-only then, holds it.
+  const holdFocus = () => boxRef.current?.focus();
   const close = () => {
     clear();
-    boxRef.current?.focus();
+    holdFocus();
   };
 
   const closeOnEscape = (event: React.KeyboardEvent) => {
@@ -65,6 +69,7 @@ export function MeshPicker({projectId, disabled, inputRef: boxRef, onPick}: Mesh
       setMessage(t('strategy', problem === 'long' ? 'termLong' : problem === 'empty' ? 'termEmpty' : 'termCharacters'));
       return;
     }
+    holdFocus();
     if ([...wanted].length < SEARCHABLE) {
       lookup.mutate(wanted, {onSuccess: (found) => setHeadings([found.heading]), onError: fail});
       return;
@@ -80,18 +85,22 @@ export function MeshPicker({projectId, disabled, inputRef: boxRef, onPick}: Mesh
 
   const pick = (heading: string) => {
     setMessage(null);
+    holdFocus();
     lookup.mutate(heading, {
       onSuccess: (found) => {
         onPick(found);
         setText('');
-        close();
+        // Not from somebody who went elsewhere while MeSH answered.
+        const stayed = document.activeElement === document.body || root.current?.contains(document.activeElement);
+        clear();
+        if (stayed) holdFocus();
       },
       onError: fail,
     });
   };
 
   return (
-    <div className="grid gap-1">
+    <div ref={root} className="grid gap-1">
       <form
         className="flex items-center gap-1"
         onSubmit={(event) => {

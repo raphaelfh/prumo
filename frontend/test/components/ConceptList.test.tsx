@@ -360,7 +360,36 @@ describe('ConceptList', () => {
     await userEvent.type(meshBox(people), 'heart failure{Enter}');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     await userEvent.type(wordBox(people), 'sepsis{Enter}');
+    await userEvent.type(wordBox(people), 'half a wo');
     answer();
     await saved(api, [{terms: [word('sepsis'), HEART]}]);
+    expect(wordBox(people)).toHaveFocus();
+    expect(wordBox(people)).toHaveValue('half a wo');
+  });
+
+  it('a lookup started with the find button keeps the focus in the picker', async () => {
+    const asked = serveMesh();
+    start(blocks(['People', []]));
+    const people = await findConcept('People');
+    await userEvent.type(meshBox(people), 'heart failure');
+    await press('Find a MeSH heading', people);
+    expect(await people.findByRole('button', {name: 'Heart Failure'})).toBeInTheDocument();
+    expect(asked).toHaveLength(1);
+    expect(meshBox(people)).toHaveFocus();
+  });
+
+  it('a heading lookup that fails leaves the focus in the picker', async () => {
+    serveMesh();
+    server.use(
+      http.post(MESH_HEADING, () =>
+        HttpResponse.json({ok: false, error: {code: 'EXTERNAL_SERVICE_ERROR', message: 'x'}}, {status: 502}),
+      ),
+    );
+    start(blocks(['People', []]));
+    const people = await findConcept('People');
+    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
+    expect(await people.findByText(/MeSH did not answer/)).toBeInTheDocument();
+    expect(meshBox(people)).toHaveFocus();
   });
 });
