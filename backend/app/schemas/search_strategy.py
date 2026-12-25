@@ -7,16 +7,28 @@ No validation message repeats the text it refuses.
 import re
 import unicodedata
 from datetime import date, datetime
-from typing import Annotated, Literal, Self, TypeVar
+from typing import Annotated, Any, Literal, Self, TypeVar, cast
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    GetCoreSchemaHandler,
+    StringConstraints,
+    model_validator,
+)
+from pydantic_core import CoreSchema
 
 from app.schemas.common import KnownKeysOnly
 from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.search_run import Label, Note, QueryText
+from app.utils.opaque_cursor import INT4_MAX
 
 # Above the largest document the bounds allow (about 1.1 MB).
 MAX_STRATEGY_BODY_BYTES = 2_000_000
+# The years a date limit may name; PubMed text uses them as the open ends of a range.
+FIRST_YEAR = 1800
+LAST_YEAR = 3000
 
 _PMID = re.compile(r"[1-9][0-9]{0,8}")
 _DOI = re.compile(r'10\.[0-9]{4,9}/[^\s"\[\]]{1,200}')
@@ -70,6 +82,28 @@ def _distinct(values: list[_Value]) -> list[_Value]:
     return values
 
 
+class _UnnamedTagError:
+    """A union's error for an unknown or missing tag, without the tag that was sent.
+
+    Goes after ``Field(discriminator=...)``. ``pydantic.Discriminator`` drops a custom
+    error when it names a field, and a callable one drops the mapping from OpenAPI.
+    """
+
+    def __init__(self, message: str) -> None:
+        self._message = message
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        schema = handler(source)
+        # A union built before is handed back as a reference to it. One whose choices are not
+        # built yet is still a plain union, which hands its custom error on when it is tagged.
+        union = cast(dict[str, Any], handler.resolve_ref_schema(schema))
+        union["custom_error_type"] = "unknown_tag"
+        union["custom_error_message"] = self._message
+        return schema
+
+
 TermText = Annotated[str, AfterValidator(_searchable)]
 Heading = TermText
 Reason = Annotated[str, AfterValidator(_reason)]
@@ -98,7 +132,11 @@ class NearbyTerm(KnownKeysOnly):
     text: Annotated[TermText, AfterValidator(_nearby_words)]
 
 
-Term = Annotated[MeshTerm | WordTerm | NearbyTerm, Field(discriminator="kind")]
+Term = Annotated[
+    MeshTerm | WordTerm | NearbyTerm,
+    Field(discriminator="kind"),
+    _UnnamedTagError("The kind of a term is mesh, word or nearby"),
+]
 
 
 class Concept(KnownKeysOnly):
@@ -123,6 +161,9 @@ class DateLimit(KnownKeysOnly):
             raise ValueError("Send from_date, to_date or both")
         if self.from_date and self.to_date and self.from_date > self.to_date:
             raise ValueError("from_date is after to_date")
+        for day in (self.from_date, self.to_date):
+            if day and not FIRST_YEAR <= day.year <= LAST_YEAR:
+                raise ValueError(f"A date is in the years {FIRST_YEAR} to {LAST_YEAR}")
         return self
 
 
@@ -198,10 +239,12 @@ class KnownArticle(KnownKeysOnly):
     @model_validator(mode="after")
     def _an_identifier_of_its_kind(self) -> Self:
         pattern = _PMID if self.kind == "pmid" else _DOI
-        if _has_control(self.value) or not pattern.fullmatch(self.value):
+        # A DOI has no case; one spelling is stored, and it is the one checked: lower-casing
+        # can lengthen a text, and what is stored must be read back.
+        value = self.value.lower()
+        if _has_control(value) or not pattern.fullmatch(value):
             raise ValueError("Not a PMID or DOI of the kind sent")
-        # A DOI has no case; one spelling is stored.
-        self.value = self.value.lower()
+        self.value = value
         return self
 
 
@@ -248,14 +291,20 @@ class TextStrategy(KnownKeysOnly):
     reused: list[ReusedSource] = Field(max_length=10)
 
 
-StrategyDocument = Annotated[BlocksStrategy | TextStrategy, Field(discriminator="mode")]
+StrategyDocument = Annotated[
+    BlocksStrategy | TextStrategy,
+    Field(discriminator="mode"),
+    _UnnamedTagError("The mode of a strategy is blocks or text"),
+]
 
 
 class StrategySave(KnownKeysOnly):
     """A save of the whole document."""
 
     row_version: int | None = Field(
-        ge=1, description="The version this edit started from; null for the first save."
+        ge=1,
+        le=INT4_MAX,
+        description="The version this edit started from; null for the first save.",
     )
     document: StrategyDocument
 

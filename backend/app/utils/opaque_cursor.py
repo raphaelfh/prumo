@@ -62,7 +62,7 @@ def cursor_uuid(value: str | int) -> UUID:
 # `integer` columns (page, block index) and the `real` a search rank is
 # compared as. `_REAL_MIN` is the smallest normal float4 -- a smaller nonzero
 # rank underflows the CAST; ts_rank never yields one (its floor is 1e-20).
-INT4_MAX: Final = 2**31 - 1  # also bounds the MCP page arguments
+INT4_MAX: Final = 2**31 - 1  # the bound of every int4 argument
 _REAL_MAX = 3.4028234663852886e38
 _REAL_MIN = 1.1754943508222875e-38
 

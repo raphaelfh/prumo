@@ -153,6 +153,8 @@ _ACCEPTED: dict[str, dict[str, Any]] = {
     "20 known articles": _known(*[("pmid", str(n)) for n in range(1, 21)]),
     "10 reused": _blocks(reused=[_reused()] * 10),
     "reused strategy": _text(reused=[_reused(kind="strategy")]),
+    "dates from 1800": _dates(from_date="1800-01-01"),
+    "dates to 3000": _dates(to_date="3000-12-31"),
 }
 
 _REFUSED: dict[str, dict[str, Any]] = {
@@ -195,6 +197,10 @@ _REFUSED: dict[str, dict[str, Any]] = {
     "unknown element": _with_concept(element="other"),
     "no dates": _dates(),
     "dates out of order": _dates(from_date="2011-01-01", to_date="2010-01-01"),
+    "from before 1800": _dates(from_date="1799-12-31"),
+    "from after 3000": _dates(from_date="3001-01-01"),
+    "to before 1800": _dates(to_date="1799-12-31"),
+    "to after 3000": _dates(to_date="3001-01-01"),
     "no language": _languages(),
     "unknown language": _languages("latin"),
     "a language twice": _languages("english", "english"),
@@ -222,6 +228,7 @@ _REFUSED: dict[str, dict[str, Any]] = {
     "pmid of other digits": _known(("pmid", "1\u0662")),
     "doi without a prefix": _known(("doi", "abc")),
     "doi suffix of 201": _known(("doi", "10.1000/" + "a" * 201)),
+    "doi suffix that grows past 200 in lower case": _known(("doi", "10.1000/" + "\u0130" * 101)),
     "doi with a space": _known(("doi", "10.1000/a b")),
     "doi with a quote": _known(("doi", '10.1000/a"b')),
     "doi with a bracket": _known(("doi", "10.1000/a[b")),
@@ -277,6 +284,13 @@ def test_a_doi_is_stored_lower_case() -> None:
     assert document.known_articles[0].value == "10.1000/abc"
 
 
+def test_a_doi_that_grows_in_lower_case_is_read_back_as_stored() -> None:
+    saved = _ADAPTER.validate_python(_known(("doi", "10.1000/" + "\u0130" * 100)))
+
+    assert saved.known_articles[0].value == "10.1000/" + "i\u0307" * 100
+    assert _ADAPTER.validate_python(saved.model_dump(mode="json")) == saved
+
+
 def test_spaces_of_a_term_and_a_reason_are_trimmed() -> None:
     document = _ADAPTER.validate_python(
         _blocks(
@@ -307,6 +321,8 @@ def test_spaces_of_a_term_and_a_reason_are_trimmed() -> None:
         _known(("doi", "zz-marker")),
         _text(query_text="zz-marker\x00"),
         _with_concept(name="zz-marker\x00"),
+        _with_term({"kind": "zz-marker", "text": "sepsis"}),
+        _blocks(mode="zz-marker"),
     ],
 )
 def test_no_message_repeats_the_text(document: dict[str, Any]) -> None:
@@ -314,3 +330,20 @@ def test_no_message_repeats_the_text(document: dict[str, Any]) -> None:
         _ADAPTER.validate_python(document)
 
     assert not [error for error in refused.value.errors() if "zz-marker" in error["msg"]]
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        _dates(from_date="1234-05-06"),
+        _dates(to_date="4321-05-06"),
+    ],
+    ids=["from", "to"],
+)
+def test_a_refused_year_is_not_repeated(document: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError) as refused:
+        _ADAPTER.validate_python(document)
+
+    message = refused.value.errors()[0]["msg"]
+    assert "1800 to 3000" in message
+    assert "1234" not in message and "4321" not in message

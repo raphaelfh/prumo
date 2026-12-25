@@ -23042,6 +23042,7 @@
           "row_version": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -32059,7 +32060,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "Another version is stored (STRATEGY_CHANGED); the details hold it"
+            "description": "Another version is stored (STRATEGY_CHANGED); the details hold it, and are null when no strategy is stored"
           },
           "413": {
             "description": "A request body over 2,000,000 bytes"

@@ -18235,7 +18235,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Another version is stored (STRATEGY_CHANGED); the details hold it */
+            /** @description Another version is stored (STRATEGY_CHANGED); the details hold it, and are null when no strategy is stored */
             409: {
                 headers: {
                     [name: string]: unknown;

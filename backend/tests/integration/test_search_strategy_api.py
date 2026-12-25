@@ -140,6 +140,25 @@ async def test_a_text_with_a_nul_is_a_422(api: _Api, fields: bytes) -> None:
     assert await api.stored() == 0
 
 
+@pytest.mark.parametrize(
+    "document",
+    [
+        {**blocks("sepsis"), "mode": _MARKER},
+        {
+            **blocks("sepsis"),
+            "concepts": [{"id": "c1", "name": "P", "terms": [{"kind": _MARKER}]}],
+        },
+    ],
+    ids=["mode", "kind"],
+)
+async def test_an_unknown_tag_is_not_repeated(api: _Api, document: dict[str, Any]) -> None:
+    response = await api.save(document)
+
+    assert response.status_code == 422, response.text
+    assert _MARKER not in response.text
+    assert await api.stored() == 0
+
+
 async def test_an_oversized_body_is_a_413(api: _Api) -> None:
     response = await api.send(b"{" + b"x" * MAX_STRATEGY_BODY_BYTES)
 
@@ -178,3 +197,11 @@ async def test_a_conflict_is_not_logged(api: _Api, caplog: pytest.LogCaptureFixt
     assert [e["code"] for e in events if e["event"] == "app_error"] == ["STRATEGY_CHANGED"]
     assert _MARKER not in repr(events)
     assert _MARKER not in caplog.text + repr([record.__dict__ for record in caplog.records])
+
+
+async def test_a_row_version_above_int4_is_a_422(api: _Api) -> None:
+    response = await api.save(blocks("sepsis"), 2**31)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert await api.stored() == 0

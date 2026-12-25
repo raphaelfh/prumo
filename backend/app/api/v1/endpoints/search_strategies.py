@@ -65,7 +65,8 @@ async def read_search_strategy(
             "description": "Not a member of the project, or no such project"
         },
         status.HTTP_409_CONFLICT: {
-            "description": "Another version is stored (STRATEGY_CHANGED); the details hold it"
+            "description": "Another version is stored (STRATEGY_CHANGED); the details hold it, "
+            "and are null when no strategy is stored"
         },
         status.HTTP_413_CONTENT_TOO_LARGE: {"description": "A request body over 2,000,000 bytes"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {

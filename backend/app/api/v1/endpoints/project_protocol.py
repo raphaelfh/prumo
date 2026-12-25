@@ -35,11 +35,10 @@ from app.services.protocol_page_service import (
     save_protocol,
 )
 from app.services.protocol_version_service import list_versions, version_detail
+from app.utils.opaque_cursor import INT4_MAX
 from app.utils.rate_limiter import limiter
 
 router = APIRouter()
-
-_INT4_MAX = 2147483647
 
 
 @router.get(
@@ -146,7 +145,7 @@ async def read_protocol_facts(
     version: int | None = Query(
         default=None,
         ge=1,
-        le=_INT4_MAX,
+        le=INT4_MAX,
         description="A saved version; the live text when left out.",
     ),
 ) -> ApiResponse[ProtocolFacts]:
@@ -200,7 +199,7 @@ async def list_protocol_versions(
     project_id: UUID,
     request: Request,
     db: DbSession,
-    before: int | None = Query(default=None, ge=1, le=_INT4_MAX),
+    before: int | None = Query(default=None, ge=1, le=INT4_MAX),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> ApiResponse[ProtocolVersionPage]:
     """The versions of the protocol, newest first: who, how, what fields, and when."""
@@ -225,7 +224,7 @@ async def read_protocol_version(
     project_id: UUID,
     request: Request,
     db: DbSession,
-    number: int = Path(ge=1, le=_INT4_MAX),
+    number: int = Path(ge=1, le=INT4_MAX),
 ) -> ApiResponse[ProtocolVersionDetail]:
     """One version: its text as it stood and the fields it changed."""
     detail = await version_detail(db, project_id, number)
@@ -253,7 +252,7 @@ async def restore_protocol_version(
     request: Request,
     body: ProtocolRestore,
     db: DbSession,
-    number: int = Path(ge=1, le=_INT4_MAX),
+    number: int = Path(ge=1, le=INT4_MAX),
     manager: UUID = Depends(require_project_manager),
 ) -> ApiResponse[ProtocolRead]:
     """Bring a version back as a new one: the text, the AI marks and the switch."""

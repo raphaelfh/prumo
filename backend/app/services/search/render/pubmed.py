@@ -7,6 +7,8 @@ would lose the records that are not indexed yet.
 from datetime import date
 
 from app.schemas.search_strategy import (
+    FIRST_YEAR,
+    LAST_YEAR,
     BlocksStrategy,
     Concept,
     Limits,
@@ -18,9 +20,6 @@ from app.schemas.search_strategy import (
 )
 
 _HUMANS = '("Animals"[mh] NOT "Humans"[mh])'
-# The open ends of a date range.
-_FIRST_DATE = "1800"
-_LAST_DATE = "3000"
 
 
 def render_term(term: Term) -> str:
@@ -58,8 +57,8 @@ def _restrictions(limits: Limits) -> list[str]:
     """The limits that are joined by AND; humans is not one of them."""
     found: list[str] = []
     if dates := limits.dates:
-        start = _day(dates.from_date) if dates.from_date else _FIRST_DATE
-        end = _day(dates.to_date) if dates.to_date else _LAST_DATE
+        start = _day(dates.from_date) if dates.from_date else FIRST_YEAR
+        end = _day(dates.to_date) if dates.to_date else LAST_YEAR
         found.append(f"{start}:{end}[dp]")
     if limits.languages:
         found.append(_any_of([f"{language}[la]" for language in limits.languages.languages]))
