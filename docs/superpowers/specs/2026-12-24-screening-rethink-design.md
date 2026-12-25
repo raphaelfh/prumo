@@ -11,8 +11,8 @@ owner: '@raphaelfh'
 > header and side-panel standard: `2026-12-24-layout-standard-design.md` · Owner: @raphaelfh · Ceiling: prod
 >
 > **Amended 2026-12-25** at the owner's request: groups of more than two possible duplicates
-> (3.3), the sides and soft colours of the answers (3.2), "One person, AI first" (3.4). One point
-> waits for the owner before `ai_match`: whether that mode may also suggest an answer (3.4).
+> (3.3), the sides and soft colours of the answers (3.2), "One person, AI first" (3.4), where the
+> AI also suggests whether to include, with its 0 to 100 score.
 >
 > Our own design. Once approved it supersedes, for screening and deduplication,
 > `2026-05-03-screening-and-imports-design.md`,
@@ -108,7 +108,7 @@ places, whether the panel is open or not and also in Look again, where the curre
 - **Look again**, also any answered record: the same screen with the AI open (3.5).
 - **Second look** is the one place for everything that needs another reading, and says why:
   "You and Ana differ", "AI findings do not fit your answer", "Your maybe". The AI has findings,
-  never an opinion: "The AI found no reason to exclude. Randomised trial: unclear." or "The
+  never an opinion there: "The AI found no reason to exclude. Randomised trial: unclear." or "The
   AI found a criterion that is not met: randomised trial."
 - **All records:** search, one row per record with the answer and, once answered, the match.
 - **Keys** are printed only on the answers and on Enter; the rest is in the **Keys** panel (`?`): `U` undo,
@@ -118,8 +118,8 @@ places, whether the panel is open or not and also in Look again, where the curre
   ignored until 350 ms of quiet after a new record appears, and no answer key works while Setup,
   key terms, keys, a menu or a slider is open (the bar says so; Criteria does not pause them): in the prototypes a fast double press answered a record nobody had read.
 - **Soft colours [owner].** Exclude, Maybe and Include carry tints of equal strength from the
-  app's danger, warning and success hues (8% at rest, 14% on hover, 20% pressed), so none is
-  suggested. The word stays in the text colour; the hue is on a fixed icon and the border, and
+  app's danger, warning and success hues (8% at rest, 14% on hover, 20% pressed), so the
+  buttons favour none, also when the AI suggests one. The word stays in the text colour; the hue is on a fixed icon and the border, and
   the place is fixed, so colour is never the only sign. The recorded answer has 16% and a solid
   2 px border in its own colour. The same small icon and hue marks an answer in lists and in the
   last record; rows are never tinted. An AI result is never green or red. The rule of
@@ -208,12 +208,18 @@ person never shows it, whatever the setting is changed to. The test agents, the 
 owner's role included, all ended at "after", so that is what the tick means.
 
 **One person, AI first.** On screen: the text; Criteria open with Met, Not met or Unclear and the
-quote of each; the match; the AI's own sentence folded; then the three equal answers, none
-chosen, and no button that accepts what the AI found. Records come by match, those not scored in
+quote of each; the AI's suggestion with the match, "AI suggests: Exclude. Match 18"; its own
+sentence folded; then the three equal answers, none chosen. Records come by match, those not scored in
 their own group after. A record without a reading can be answered at once: "The AI has not read
-this record. You can answer now." Nothing is decided without the person. **Open, for the owner,
-before `ai_match`:** the mode shows findings and a match and never suggests Include or Exclude
-(recommended, built this way unless the owner decides otherwise).
+this record. You can answer now." Nothing is decided without the person.
+
+**The suggestion [owner].** Under AI first, and only there, the AI says Include or Exclude
+together with its score from 0 to 100. Both come from the same reading and must agree with the
+findings **[call]**: Exclude needs a criterion that speaks against the record, with its quote;
+when score, findings and suggestion do not fit together, or the criteria are mostly Unclear, it
+says "AI is unsure" and gives no side. It is labelled as the AI's, in neutral colours, never on an
+answer button, and there is no key or button that accepts it or answers several records at once
+**[call]**. Methods counts how many answers followed the suggestion and how many did not.
 
 ### 3.5 AI
 
@@ -223,7 +229,8 @@ before `ai_match`:** the mode shows findings and a match and never suggests Incl
   people, each order comes from that person's answers only. Methods says the list was sorted.
 - **AI match** (the tick, one per phase). The AI reads the text against the written criteria
   and returns, for each criterion, Met, Not met or Unclear with a literal quote, and then one
-  rating from 0 to 100 of how well the text fits. It never says include or exclude. Shown as
+  rating from 0 to 100 of how well the text fits. It says include or exclude only
+  under AI first (3.4). Shown as
   `72`, with "How well the text fits your criteria, 0 to 100. Not a probability" and its place
   among the records read so far, "Higher than 88% of the 1,648 records read by the AI". Never a percentage, confidence or accuracy.
 - **Reasons.** Quotes first; a click lights the passage (page number at full text). The AI's
@@ -492,7 +499,7 @@ wave. The rest run one after the other: they share the screening page, the Metho
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
 | sorting | Classifier (named in the plan, its dependency declared) and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
 | key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record; a colleague's term is not served before both answered |
-| ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; with the tick nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
+| ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; a suggestion is served only under AI first, always with its score, and never one the findings contradict; with the tick nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
 
@@ -511,6 +518,10 @@ Each slice updates its own steps of `screening.ui.e2e.ts` in the same PR, and te
 - **Reading cost of the AI.** Consent per phase with the count; cancel; today's per-call limits.
 - **The match steers later answers**, even when shown only after each one. The mark, the counts
   in Methods make it visible; they do not remove it.
+- **The suggestion steers the person.** In a reader study of mammograms, very experienced readers
+  were right 82% of the time when the AI was right and 45.5% when it was wrong (RSNA, 2 May 2023).
+  The owner chose it for AI first; the guidance under that line, the quotes and the counts in
+  Methods make it visible, they do not remove it.
 - **The rating itself is not validated on prumo's users.** One overall rating against the mean
   of the criteria is compared on public labelled sets before `ai_match` ships; the screen claims
   nothing beyond counts of this review's own answers.
