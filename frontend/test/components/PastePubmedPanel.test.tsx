@@ -276,7 +276,8 @@ describe('running', () => {
 
     const saved = 'The search is saved, but its import did not start. Press Try again on its row.';
     expect(await screen.findByText(saved)).toHaveAttribute('role', 'status');
-    expect(noBox()).toBeNull();
+    // The router commits the URL in a transition, which may land after the notice.
+    await waitFor(() => expect(noBox()).toBeNull());
     expect(screen.getByText('The import stopped at 0 of 12')).toBeInTheDocument();
     expect(usePubmedImportRuns.getState().searchRuns.p1).toBeUndefined();
     expect(screen.queryByText(/Nothing was saved/)).toBeNull();

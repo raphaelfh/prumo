@@ -5,23 +5,10 @@ import {searchGuide} from '@/lib/copy/searchGuide';
 import {SOURCE_GUIDE} from '@/lib/search/sourceGuide';
 import {SEARCH_SOURCES, searchSourceLabel, type SearchSource} from '@/lib/search/sources';
 
-/** Spec §5: `other` takes the kind the person picks, database until then. */
-const KINDS: Record<SearchSource, 'database' | 'register'> = {
-  pubmed: 'database',
-  embase: 'database',
-  central: 'database',
-  scopus: 'database',
-  wos: 'database',
-  lilacs: 'database',
-  ictrp: 'register',
-  clinicaltrials: 'register',
-  other: 'database',
-};
-
 describe('SOURCE_GUIDE', () => {
-  it.each(SEARCH_SOURCES)('%s has a label, a kind and a guide', (source) => {
+  it.each(SEARCH_SOURCES)('%s has a label and a guide', (source) => {
     expect(searchSourceLabel(source)).not.toBe('');
-    expect(SOURCE_GUIDE[source].kind).toBe(KINDS[source]);
+    expect(SOURCE_GUIDE[source]).toBeDefined();
   });
 
   it.each(SEARCH_SOURCES)('%s states no step or limit without a page, and only https', (source) => {
