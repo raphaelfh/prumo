@@ -10,25 +10,38 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import TextClause, func, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.protocol_draft import ProtocolDraft
 from app.services import project_delete_service
 from tests.integration.conftest import SEED
 from tests.integration.helpers.shared_fixtures import make_project
 
 _TABLE = "public.protocol_drafts"
 
-_INSERT = text(
-    "INSERT INTO public.protocol_drafts "
-    "(id, project_id, created_by, request_id, source, input_text, engine, prompt, seen_version, deadline, "
-    "finished_at, outcome, error_code, result, generation_snapshot) "
-    "VALUES (gen_random_uuid(), :project_id, :created_by, :request_id, :source, :input_text, "
-    "'{}'::jsonb, '{}'::jsonb, 0, clock_timestamp(), "
-    "CASE WHEN :finished THEN clock_timestamp() END, :outcome, :error_code, "
-    "CAST(:result AS jsonb), CAST(:snapshot AS jsonb))"
-)
+#: Columns the previous API does not know; a row names one only when its test gives it.
+_NEW_COLUMNS = {
+    "kind": ":kind",
+    "question": "CAST(:question AS jsonb)",
+    "choice": "CAST(:choice AS jsonb)",
+}
+
+
+def _insert_of(new: list[str]) -> TextClause:
+    """The previous API's insert, plus the ``new`` columns."""
+    names = "".join(f", {column}" for column in new)
+    values = "".join(f", {_NEW_COLUMNS[column]}" for column in new)
+    return text(
+        "INSERT INTO public.protocol_drafts "
+        "(id, project_id, created_by, request_id, source, input_text, engine, prompt, "
+        f"seen_version, deadline, finished_at, outcome, error_code, result, generation_snapshot{names}) "
+        "VALUES (gen_random_uuid(), :project_id, :created_by, :request_id, :source, :input_text, "
+        "'{}'::jsonb, '{}'::jsonb, 0, clock_timestamp(), "
+        "CASE WHEN :finished THEN clock_timestamp() END, :outcome, :error_code, "
+        f"CAST(:result AS jsonb), CAST(:snapshot AS jsonb){values})"
+    )
 
 
 async def _insert(db: AsyncSession, project_id: UUID, **over: Any) -> None:
@@ -46,7 +59,7 @@ async def _insert(db: AsyncSession, project_id: UUID, **over: Any) -> None:
         "snapshot": None,
     }
     params.update(over)
-    await db.execute(_INSERT, params)
+    await db.execute(_insert_of([c for c in _NEW_COLUMNS if c in over]), params)
     await db.flush()
 
 
@@ -58,6 +71,7 @@ async def _count(db: AsyncSession, project_id: UUID) -> int:
 
 
 _DONE = {"finished": True, "outcome": "done", "result": "{}", "snapshot": "{}"}
+_ASKED = {"finished": True, "outcome": "asked", "kind": "ask", "question": "{}"}
 
 
 @pytest.mark.asyncio
@@ -75,6 +89,14 @@ _DONE = {"finished": True, "outcome": "done", "result": "{}", "snapshot": "{}"}
         ({"error_code": "TIMEOUT"}, "ck_protocol_drafts_error_shape"),
         ({**_DONE, "result": None}, "ck_protocol_drafts_trace_shape"),
         ({**_DONE, "outcome": "nothing", "snapshot": None}, "ck_protocol_drafts_trace_shape"),
+        ({"kind": "maybe"}, "ck_protocol_drafts_kind"),
+        ({**_ASKED, "question": None}, "ck_protocol_drafts_trace_shape"),
+        (
+            {**_ASKED, **_DONE, "outcome": "asked", "question": None},
+            "ck_protocol_drafts_trace_shape",
+        ),
+        ({**_ASKED, "kind": "draft"}, "ck_protocol_drafts_ask_shape"),
+        ({"kind": "ask", "choice": "{}"}, "ck_protocol_drafts_choice_shape"),
     ],
     ids=[
         "source",
@@ -88,6 +110,11 @@ _DONE = {"finished": True, "outcome": "done", "result": "{}", "snapshot": "{}"}
         "code_on_open",
         "done_without_result",
         "nothing_without_snapshot",
+        "kind",
+        "asked_without_question",
+        "asked_with_result_without_question",
+        "asked_of_a_draft",
+        "choice_on_an_ask",
     ],
 )
 async def test_each_check_refuses_its_bad_row(
@@ -165,6 +192,83 @@ async def test_a_client_role_reads_nothing(db_session: AsyncSession, role: str) 
         async with db_session.begin_nested():
             await db_session.execute(text(f"SET LOCAL ROLE {role}"))
             await db_session.execute(text(f"SELECT count(*) FROM {_TABLE}"))
+
+
+async def test_a_row_of_the_previous_api_is_a_plain_draft(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await _insert(db_session, project_id)
+    await _use(db_session, SEED.primary_profile)
+
+    row = await db_session.execute(
+        text(
+            "SELECT kind, may_replace, question IS NULL, choice IS NULL "
+            f"FROM {_TABLE} WHERE project_id = :p"
+        ),
+        {"p": str(project_id)},
+    )
+    assert tuple(row.one()) == ("draft", False, True, True)
+    kinds = await db_session.execute(
+        text("SELECT kind FROM public.protocol_draft_uses WHERE user_id = :u"),
+        {"u": str(SEED.primary_profile)},
+    )
+    assert set(kinds.scalars()) == {"draft"}
+
+
+async def test_an_asked_draft_needs_its_question_and_no_result(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+
+    await _insert(db_session, project_id, **_ASKED)
+    await _insert(db_session, project_id, **{**_ASKED, "kind": "suggest"})
+    await _insert(db_session, project_id, **_DONE, kind="draft", choice="{}")
+
+    assert await _count(db_session, project_id) == 3
+
+
+async def test_the_model_stores_no_question_and_no_choice_as_sql_null(
+    db_session: AsyncSession,
+) -> None:
+    """A JSON ``null`` would pass the ``IS NOT NULL`` of ``trace_shape``."""
+    project_id = await make_project(db_session)
+    db_session.add(
+        ProtocolDraft(
+            project_id=project_id,
+            created_by=SEED.primary_profile,
+            request_id=uuid4(),
+            source="idea",
+            input_text="a question",
+            engine={},
+            prompt={},
+            seen_version=0,
+            deadline=func.clock_timestamp(),
+            question=None,
+            choice=None,
+        )
+    )
+    await db_session.flush()
+
+    row = await db_session.execute(
+        text(f"SELECT question IS NULL, choice IS NULL FROM {_TABLE} WHERE project_id = :p"),
+        {"p": str(project_id)},
+    )
+    assert tuple(row.one()) == (True, True)
+
+
+async def test_one_draft_has_one_use_of_each_kind(db_session: AsyncSession) -> None:
+    draft_id = uuid4()
+    insert = text(
+        "INSERT INTO public.protocol_draft_uses (draft_id, user_id, kind) VALUES (:d, :u, :k)"
+    )
+    row = {"d": str(draft_id), "u": str(SEED.primary_profile)}
+    await db_session.execute(insert, {**row, "k": "draft"})
+    await db_session.execute(insert, {**row, "k": "question"})
+
+    for kind, constraint in (
+        ("question", "protocol_draft_uses_pkey"),
+        ("maybe", "ck_protocol_draft_uses_kind"),
+    ):
+        with pytest.raises(IntegrityError, match=constraint):
+            async with db_session.begin_nested():
+                await db_session.execute(insert, {**row, "k": kind})
 
 
 async def _use(db: AsyncSession, user_id: UUID) -> None:
