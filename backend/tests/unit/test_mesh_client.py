@@ -1,7 +1,8 @@
 """The NLM MeSH lookup client, on recorded answers. No test reaches NLM.
 
-No complete ``details`` answer, ``match=contains`` answer, error or redirect of NLM was
-recorded: those pin what prumo sends and how it reads the known shape.
+The ``exact``, ``contains`` and ``details`` answers are recorded ones, of the public
+heading "Heart Failure". No error or redirect of NLM was recorded: those pin what prumo
+sends and how it reads the known shape.
 """
 
 from __future__ import annotations
@@ -78,30 +79,63 @@ async def test_a_made_up_heading_is_none() -> None:
     assert await client.exact("Heart Failurez") is None
 
 
-async def test_the_entry_terms_without_the_preferred_one() -> None:
+async def test_the_entry_terms_without_the_preferred_and_the_inverted_ones() -> None:
     seen: list[httpx.Request] = []
-    client = _client(_answers(_fixture("details_partial.json")), seen)
+    client = _client(_answers(_fixture("details.json")), seen)
 
     terms = await client.entry_terms("D006333")
 
+    # Ten terms recorded: one preferred, three inverted ("Heart Failure, Congestive").
     assert terms == [
         "Cardiac Failure",
         "Congestive Heart Failure",
         "Heart Decompensation",
+        "Left-Sided Heart Failure",
         "Myocardial Failure",
+        "Right-Sided Heart Failure",
     ]
     assert [_sent(request)[3:] for request in seen] == [
         ("/mesh/lookup/details", {"descriptor": "D006333"})
     ]
 
 
-async def test_an_inverted_entry_term_is_left_out() -> None:
-    details = json.loads(_fixture("details_partial.json"))
-    details["terms"].insert(1, {"label": "Failure, Heart"})
+async def test_an_unknown_descriptor_has_no_entry_terms() -> None:
+    client = _client(_answers(_fixture("details_unknown.json")))
 
-    terms = await _client(_answers(json.dumps(details).encode())).entry_terms("D006333")
+    assert await client.entry_terms("D999999999") == []
 
-    assert "Failure, Heart" not in terms and len(terms) == 4
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _answers(b"{}", 429),
+        _answers(b"{}", 500),
+        _answers(b"<html>zz-marker-word</html>"),
+        _answers(b"{}"),
+        _answers(b'[{"label": "zz-marker-word"}]'),
+        _answers(b'{"terms": "zz-marker-word"}'),
+        _answers(b'{"terms": [{"preferred": true}]}'),
+    ],
+    ids=["429", "500", "not-json", "no-terms", "a-list", "terms-not-a-list", "no-label"],
+)
+async def test_a_details_answer_it_cannot_use_is_a_failure(
+    answer: Callable[[httpx.Request], httpx.Response],
+) -> None:
+    with pytest.raises(MeshFetchError) as failed:
+        await _client(answer).entry_terms("D006333")
+
+    assert _MARKER not in str(failed.value)
+    assert failed.value.__context__ is None or failed.value.__suppress_context__
+
+
+async def test_the_headings_that_contain_a_word() -> None:
+    client = _client(_answers(_fixture("contains.json")))
+
+    assert await client.search("heart failure") == [
+        _HEART_FAILURE,
+        MeshHeading(descriptor="D054144", heading="Heart Failure, Diastolic"),
+        MeshHeading(descriptor="D054143", heading="Heart Failure, Systolic"),
+    ]
 
 
 async def test_contains_keeps_the_order_of_the_answer() -> None:

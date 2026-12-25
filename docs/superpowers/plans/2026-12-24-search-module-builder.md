@@ -72,11 +72,15 @@ Tests that commit use `session_factory` with `throwaway_project`; one service ca
 
 ## Recorded answers, and what has none
 
-Recorded in `backend/tests/fixtures/pubmed/`: `esearch_ok`, `esearch_skipped`, `esearch_nothing`, `esearch_short_wildcard`, `esearch_error`, `rate_limited`. New files in `backend/tests/fixtures/mesh/`, copied from the facts of 2026-12-24:
+Recorded in `backend/tests/fixtures/pubmed/`: `esearch_ok`, `esearch_skipped`, `esearch_nothing`, `esearch_short_wildcard`, `esearch_error`, `rate_limited`. Files in `backend/tests/fixtures/mesh/`, real answers for the public heading "Heart Failure" (`exact` from 2026-12-24; `contains`, `details` and `details_unknown` from 2026-12-25):
 
 - `exact.json`: `[{"resource":"http://id.nlm.nih.gov/mesh/D006333","label":"Heart Failure"}]`
 - `exact_none.json`: `[]` (asked for "Heart Failurez")
-- `details_partial.json`: `{"terms":[{"label":"Heart Failure","preferred":true},{"label":"Cardiac Failure"},{"label":"Congestive Heart Failure"},{"label":"Heart Decompensation"},{"label":"Myocardial Failure"}],"qualifiers":[]}`. The real answer is longer; the note kept these.
+- `contains.json`: the `match=contains` answer for "heart failure", three headings with their literal labels (D006333, D054144, D054143).
+- `details.json`: the full `details` answer for D006333: 10 terms, one preferred, three inverted; its qualifiers.
+- `details_unknown.json`: `details` of D999999999, which answers 200 with empty `terms`.
+
+Also seen on 2026-12-25, through a PubMed connector (ids and translation, not a raw answer): ESearch with `[uid]` and with `[aid]`.
 
 **Confirmed on PubMed on 2026-12-25** with a public example, through a PubMed connector: the count and PubMed's reading were seen, not the raw ESearch JSON.
 
@@ -88,7 +92,7 @@ Recorded in `backend/tests/fixtures/pubmed/`: `esearch_ok`, `esearch_skipped`, `
 
 So both open-ended dates, languages, types, the humans clause and `[tiab:~0]` are accepted as the renderer writes them. The counts change every day: no test pins them.
 
-**No recording exists of:** a complete MeSH `details` answer, the literal labels of a `match=contains` answer (built in the test with the shape of `exact.json`), a MeSH error, redirect or 429, an ESearch with `[uid]` or `[aid]`. Tests for these pin what prumo SENDS and how it reads the known shape; the PR body says that they were not seen live. No agent makes the call to fill the gap.
+**No recording exists of:** a MeSH error, redirect or 429. Tests for these pin what prumo SENDS and how it reads the known shape; the PR body says that they were not seen live. No agent makes the call to fill the gap.
 
 ## The document, version 1
 

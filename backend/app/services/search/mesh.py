@@ -7,6 +7,7 @@ whatever NLM answers, and is not retried.
 
 from __future__ import annotations
 
+import asyncio
 from uuid import UUID
 
 from fastapi import status
@@ -18,6 +19,9 @@ from app.schemas.search_strategy import MeshHeadingRead
 from app.services.mesh_client import MeshClient, MeshFetchError, MeshHeading
 from app.services.search.preview import ensure_can_search
 from app.services.search.quotas import LOOKUPS, spend
+
+#: The longest the two requests of a heading lookup take together.
+_HEADING_DEADLINE_S = 10
 
 
 class MeshHeadingUnknownError(AppError):
@@ -58,10 +62,11 @@ async def known_heading(
     """The heading of this name with its synonyms, or ``MeshHeadingUnknownError``."""
     await _spend_a_lookup(db, project_id, user_id)
     try:
-        found = await client.exact(heading)
-        if found is None:
-            raise MeshHeadingUnknownError()
-        synonyms = await client.entry_terms(found.descriptor)
-    except MeshFetchError as exc:
+        async with asyncio.timeout(_HEADING_DEADLINE_S):
+            found = await client.exact(heading)
+            if found is None:
+                raise MeshHeadingUnknownError()
+            synonyms = await client.entry_terms(found.descriptor)
+    except (MeshFetchError, TimeoutError) as exc:
         raise _no_answer() from exc
     return MeshHeadingRead(descriptor=found.descriptor, heading=found.heading, synonyms=synonyms)

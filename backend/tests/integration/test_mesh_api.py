@@ -5,6 +5,7 @@ The role is read in a session of its own, so every project here is committed.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +20,7 @@ from httpx import AsyncClient
 from app.api.deps.mesh import mesh_client
 from app.main import app
 from app.services.mesh_client import MeshClient
+from app.services.search import mesh
 from app.services.search.mesh import find_headings, known_heading
 from app.services.search.quotas import LOOKUPS
 from tests.integration.helpers.engine_setup import client_as
@@ -34,9 +36,11 @@ _MARKER = "zz-marker-word"
 class _Nlm:
     """NLM's recorded answers; ``during`` runs while it "answers"."""
 
-    def __init__(self, *, fails: bool = False, during: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self, *, fails: str | None = None, during: Callable[[], None] | None = None
+    ) -> None:
         self.calls: list[str] = []
-        self._fails = fails
+        self._fails = fails  # every request whose path holds it times out
         self._during = during
         self.client = MeshClient(transport=httpx.MockTransport(self._answer))
 
@@ -44,14 +48,14 @@ class _Nlm:
         self.calls.append(request.url.path)
         if self._during:
             self._during()
-        if self._fails:
+        if self._fails is not None and self._fails in request.url.path:
             raise httpx.ReadTimeout("timed out", request=request)
         if request.url.path.endswith("details"):
-            name = "details_partial.json"
+            name = "details.json"
         elif request.url.params["label"].casefold() == "heart failurez":
             name = "exact_none.json"
         else:
-            name = "exact.json"
+            name = f"{request.url.params['match']}.json"
         return httpx.Response(200, content=(_FIXTURES / name).read_bytes())
 
 
@@ -95,7 +99,11 @@ async def test_the_headings_that_contain_a_text(session_factory: Factory) -> Non
 
     assert response.status_code == 200, response.text
     assert response.json()["data"] == {
-        "headings": [{"descriptor": "D006333", "heading": "Heart Failure"}]
+        "headings": [
+            {"descriptor": "D006333", "heading": "Heart Failure"},
+            {"descriptor": "D054144", "heading": "Heart Failure, Diastolic"},
+            {"descriptor": "D054143", "heading": "Heart Failure, Systolic"},
+        ]
     }
 
 
@@ -111,7 +119,9 @@ async def test_a_heading_with_its_synonyms(session_factory: Factory) -> None:
             "Cardiac Failure",
             "Congestive Heart Failure",
             "Heart Decompensation",
+            "Left-Sided Heart Failure",
             "Myocardial Failure",
+            "Right-Sided Heart Failure",
         ],
     }
     assert len(api.nlm.calls) == 2
@@ -178,7 +188,7 @@ async def test_the_31st_lookup_is_refused(session_factory: Factory) -> None:
 
 async def test_nlm_is_down(session_factory: Factory) -> None:
     async with _api(session_factory) as api:
-        api.nlm = _Nlm(fails=True)
+        api.nlm = _Nlm(fails="/mesh/")
         responses = [
             await api.search({"text": _MARKER}),
             await api.heading(_MARKER),
@@ -187,6 +197,39 @@ async def test_nlm_is_down(session_factory: Factory) -> None:
     for response in responses:
         assert _error(response) == (502, "EXTERNAL_SERVICE_ERROR", "MeSH: did not answer.")
         assert _MARKER not in response.text
+
+
+async def test_a_failing_details_request_is_no_heading_without_synonyms(
+    session_factory: Factory,
+) -> None:
+    async with _api(session_factory) as api:
+        api.nlm = _Nlm(fails="details")
+        response = await api.heading("Heart Failure")
+
+    assert _error(response) == (502, "EXTERNAL_SERVICE_ERROR", "MeSH: did not answer.")
+    assert response.json().get("data") is None
+    assert api.nlm.calls == ["/mesh/lookup/descriptor", "/mesh/lookup/details"]
+
+
+async def test_one_deadline_holds_for_both_requests_of_a_heading(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mesh, "_HEADING_DEADLINE_S", 1.0)
+    calls: list[str] = []
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        # Each request is within the deadline; the two together are not.
+        await asyncio.sleep(0.6)
+        name = "details.json" if request.url.path.endswith("details") else "exact.json"
+        return httpx.Response(200, content=(_FIXTURES / name).read_bytes())
+
+    async with _api(session_factory) as api:
+        api.nlm.client = MeshClient(transport=httpx.MockTransport(slow))
+        response = await api.heading("Heart Failure")
+
+    assert _error(response) == (502, "EXTERNAL_SERVICE_ERROR", "MeSH: did not answer.")
+    assert calls == ["/mesh/lookup/descriptor", "/mesh/lookup/details"]
 
 
 @pytest.mark.parametrize("call", ["search", "heading"])
