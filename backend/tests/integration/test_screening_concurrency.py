@@ -40,15 +40,12 @@ from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import FoundPair
 from app.services.duplicate_service import DuplicateService
 from app.services.run_lifecycle_service import RunLifecycleService
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy
 from app.services.screening_policy_service import ScreeningPolicyService
-from app.services.screening_review_service import (
-    AssignmentNotFoundError,
-    ScreeningReviewService,
-    assignment_states,
-)
+from app.services.screening_review_service import AssignmentNotFoundError, ScreeningReviewService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (

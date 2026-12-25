@@ -24,8 +24,8 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningAssignment,
 )
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
-from app.services.screening_review_service import assignment_states
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (

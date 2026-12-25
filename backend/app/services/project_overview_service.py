@@ -38,9 +38,9 @@ from app.services.current_run import CurrentRunResolver
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import caller_status
 from app.services.screening_policy import ProjectPolicy, load_policy
-from app.services.screening_review_service import assignment_states
 from app.services.screening_settings import ScreeningRoles, screening_roles
 
 

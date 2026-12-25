@@ -23,7 +23,8 @@ from app.schemas.screening import (
     ScreeningAssignmentRef,
     ScreeningDecisionCreate,
 )
-from app.services.screening_review_service import AssignmentNotFoundError, assignment_states
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_review_service import AssignmentNotFoundError
 
 PROJECT = uuid4()
 CALLER = uuid4()

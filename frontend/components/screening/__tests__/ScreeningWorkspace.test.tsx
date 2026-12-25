@@ -424,7 +424,6 @@ function pairs(n: number) {
     journal_title: null,
     pmid: null,
     publication_year: 2020,
-    screening_decisions: 0,
     title: `Title ${id}`,
   });
   return Array.from({length: n}, (_, i) => ({

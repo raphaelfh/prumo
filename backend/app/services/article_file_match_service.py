@@ -18,8 +18,8 @@ from app.schemas.article_file_match import (
     MatchFilesResult,
 )
 from app.services.article_source_normalization import normalize_doi
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
-from app.services.screening_review_service import assignment_states
 
 _DOI_URL_PREFIXES = ("http://dx.doi.org/", "https://dx.doi.org/", "http://doi.org/")
 

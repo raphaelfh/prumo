@@ -21,9 +21,10 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
 )
+from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
-from app.services.screening_review_service import included_among, load_assignments
+from app.services.screening_review_service import included_among
 
 _PHASES: tuple[ScreeningPhase, ...] = (TITLE_ABSTRACT, FULL_TEXT)
 _WAITING = ("pending", "held")

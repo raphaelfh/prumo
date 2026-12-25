@@ -22,9 +22,10 @@ from app.schemas.screening import (
 )
 from app.services.article_read_service import owned_articles
 from app.services.project_ai_context import load_exclusion_reasons
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy
-from app.services.screening_review_service import assignment_states, full_text_candidates
+from app.services.screening_review_service import full_text_candidates
 from app.services.screening_settings import (
     SCREENING_SETTINGS_KEY,
     ai_visible_since_of,

@@ -18,14 +18,10 @@ from app.schemas.article_file_match import FileMatchItem
 from app.schemas.screening import ScreeningPhase, ScreeningPolicyChange
 from app.services.article_file_match_service import ArticleFileMatchService
 from app.services.project_overview_service import build_overview
+from app.services.screening_assignment_states import AssignmentSnapshot, assignment_states
 from app.services.screening_policy import load_policy
 from app.services.screening_policy_service import ScreeningPolicyService
-from app.services.screening_review_service import (
-    AssignmentSnapshot,
-    ScreeningReviewService,
-    assignment_states,
-    included_article_ids,
-)
+from app.services.screening_review_service import ScreeningReviewService, included_article_ids
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import run_in_extract_at

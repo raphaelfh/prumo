@@ -8369,10 +8369,6 @@
             ],
             "title": "Publication Year"
           },
-          "screening_decisions": {
-            "title": "Screening Decisions",
-            "type": "integer"
-          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -8389,7 +8385,6 @@
           "ingestion_source",
           "has_pdf",
           "has_abstract",
-          "screening_decisions",
           "has_review_work",
           "has_refusing_work"
         ],

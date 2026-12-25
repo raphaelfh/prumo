@@ -174,3 +174,10 @@ def test_every_action_key_has_one_href_and_every_href_names_a_valid_tab() -> Non
         assert parse_qs(href[1:])["tab"][0] in _TABS, href
     assert HREFS["enroll_references"] == HREFS["send_to_full_text"]
     assert len(set(every)) == len(every) - 1
+
+
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+def test_a_plain_reviewer_is_offered_their_own_conflict(phase: str) -> None:
+    mine = facts(can_manage=False, can_arbitrate=False, **{f"conflicts_{phase}": 1})
+    action = choose_next_action(mine)
+    assert action is not None and action.label_key == "resolve_conflicts"

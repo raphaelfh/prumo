@@ -28,7 +28,10 @@ from app.services.screening_policy import PhasePolicy
 # ``HOLD`` old, or followed by its author's next answer on another record of the phase. Until
 # then its author may undo it, and nothing they read tells whether the colleague answered.
 # Accepted limit: after a change to one person during a hold, for at most ``HOLD`` the record
-# reads decided when the colleague has not answered and waiting when they have.
+# reads decided when the colleague has not answered and waiting when they have. PRISMA's
+# ``screened`` does not count a held record, so after an undo it tells that the colleague
+# answered, not what. A released record is held again if the next answer's record is deleted
+# within ``HOLD``.
 HOLD = timedelta(minutes=5)
 
 

@@ -6098,8 +6098,6 @@ export interface components {
             pmid: string | null;
             /** Publication Year */
             publication_year: number | null;
-            /** Screening Decisions */
-            screening_decisions: number;
             /** Title */
             title: string;
         };

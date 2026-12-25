@@ -79,12 +79,12 @@ guard that drifted or was never made.
   the ORM row. Decision and arbitration routes then run
   `ensure_project_reviewer` / `ensure_project_arbitrator` on
   `ref.project_id`. Assignment state and articles are read only through
-  `screening_review_service.assignment_states` and
+  `screening_assignment_states.assignment_states` and
   `screening_repository.live_assignments`, whose article join also matches
   `articles.project_id`.
 - **An article in the project's review scope** →
   `screening_review_service.included_article_ids` (the ONE included-set rule,
-  built on `assignment_states`; `article_scope_service.resolve_scope` wraps it
+  built on `screening_assignment_states.assignment_states`; `article_scope_service.resolve_scope` wraps it
   for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
@@ -100,7 +100,7 @@ guard that drifted or was never made.
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
-  `screening_review_service.outcome_is_final`: decided, more than one answer (a single
+  `screening_assignment_states.outcome_is_final`: decided, more than one answer (a single
   one may be redecided while one person decides, `may_redecide`) and `may_rule` closed
   (the `arbitrate` guard: conflict, re-ruling, full-text PDF found later). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)

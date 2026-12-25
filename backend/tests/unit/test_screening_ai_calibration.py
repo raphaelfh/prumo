@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 
 from app.services.screening_ai_calibration import confusion, hidden_outcome, wilson_interval
+from app.services.screening_assignment_states import AssignmentSnapshot
 from app.services.screening_outcome import AssignmentState, CurrentDecision, CurrentRuling, Outcome
-from app.services.screening_review_service import AssignmentSnapshot
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -108,7 +108,7 @@ def test_an_arbitrated_outcome_is_judged_by_the_ruling_alone() -> None:
 
 
 def test_an_outcome_is_final_only_when_neither_write_path_is_open() -> None:
-    from app.services.screening_review_service import outcome_is_final
+    from app.services.screening_assignment_states import outcome_is_final
 
     two = (_decision(visible=False), _decision(visible=False))
     assert outcome_is_final(_snapshot(two), "title_abstract") is True

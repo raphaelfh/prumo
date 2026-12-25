@@ -7,7 +7,8 @@ even after the outcome: there is no manager bypass.
 
 A manager who can review (every manager can) and has never answered the
 record is blinded like a reviewer, which keeps their decisions valid calibration data.
-A manager-arbitrator is never seated, so a ruling of theirs is stored hidden.
+A ruling by someone who never answered the record is therefore stored hidden; one by
+someone who did (a seated manager too) is flagged like their answers.
 """
 
 from __future__ import annotations

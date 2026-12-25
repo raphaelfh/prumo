@@ -611,4 +611,4 @@ async def test_a_withdrawn_answer_is_no_review_work(db_session: AsyncSession) ->
         project_id=project_id, article_ids=[article]
     )
 
-    assert (sides[article].screening_decisions, sides[article].has_review_work) == (0, False)
+    assert sides[article].has_review_work is False

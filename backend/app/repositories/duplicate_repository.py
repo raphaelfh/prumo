@@ -389,23 +389,7 @@ class DuplicateRepository:
     async def compare_fields(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
     ) -> dict[UUID, DuplicateSide]:
-        """The compare fields of the given project articles.
-
-        ``screening_decisions`` counts the current title/abstract decisions (one
-        per reviewer) on the article's assignment, joined by article and project
-        but not by removal: a removed record still shows the decisions kept as audit.
-        """
-        decisions = (
-            select(func.count(func.distinct(ScreeningDecision.reviewer_id)))
-            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
-            .where(
-                ScreeningAssignment.phase == TITLE_ABSTRACT,
-                ARTICLE_STILL_IN_PROJECT,
-                counted_answer(),
-            )
-            .correlate(Article)
-            .scalar_subquery()
-        )
+        """The compare fields of the given project articles."""
         stmt = select(
             Article.id.label("article_id"),
             Article.title,
@@ -417,7 +401,6 @@ class DuplicateRepository:
             Article.ingestion_source,
             has_main_pdf(Article).label("has_pdf"),
             _has_abstract(Article).label("has_abstract"),
-            decisions.label("screening_decisions"),
             review_work(Article).label("has_review_work"),
             refusing_work(Article).label("has_refusing_work"),
         ).where(Article.project_id == project_id, Article.id.in_(article_ids))

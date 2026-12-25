@@ -33,6 +33,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.test_duplicates_read import _wait
 from tests.integration.test_screening_rethink import CHOICES, _extraction
 
 MANAGER = SEED.primary_profile
@@ -273,6 +274,12 @@ async def test_records_say_what_can_be_undone_for_their_phase(db_session: AsyncS
 
     assert phased["undoable"] == {"decision_id": answer, "assignment_id": str(assignment)}
     assert unphased["undoable"] is None
+    await db.execute(
+        text("UPDATE public.project_members SET role = 'viewer' WHERE user_id = :u"),
+        {"u": str(reviewer)},
+    )
+    demoted = await _get(db, reviewer, project_id, "screening/records?phase=title_abstract")
+    assert demoted["undoable"] is None
 
 
 # --- the hold ---------------------------------------------------------------
@@ -334,6 +341,26 @@ async def test_each_persons_next_answer_releases_and_undoing_it_holds_nothing_ag
     assert not await _held(db, a, assignment)
 
 
+async def test_an_answer_in_another_project_releases_nothing(db_session: AsyncSession) -> None:
+    db = db_session
+    _, a, b, assignment = await _pair(db)
+    other = await _project(db, "one_person")
+    await db.execute(
+        text(
+            "INSERT INTO public.project_members (project_id, user_id, role) "
+            "VALUES (:p, :u, 'reviewer')"
+        ),
+        {"p": str(other), "u": str(a)},
+    )
+    _, elsewhere = await _record(db, other)
+    await add_decision(db, assignment, b, "include", created_at=_ago(minutes=10))
+    await _answer(db, a, assignment, "include")
+
+    await _answer(db, a, elsewhere, "include")
+
+    assert await _held(db, a, assignment)
+
+
 async def test_a_third_person_finds_a_held_record_in_review(db_session: AsyncSession) -> None:
     db = db_session
     project_id, a, b, assignment = await _pair(db)
@@ -387,7 +414,8 @@ async def _held_world(
     project_id = await _project(db, *choice)
     colleague = await add_member(db, project_id, "reviewer")
     article, assignment = await _record(db, project_id, "Held")
-    await _record(db, project_id, "Open")
+    other, _ = await _record(db, project_id, "Open")
+    await _wait(db, project_id, (other, article))  # an open duplicate group with the record
     if phase == FULL_TEXT:
         for member in (MANAGER, colleague):
             await add_decision(db, assignment, member, "include")
@@ -426,6 +454,7 @@ async def _reads(db: AsyncSession, world: Held) -> dict[str, tuple[int, str]]:
                 "overview",
                 "articles/scope",
                 "reporting/methods",
+                "duplicates",
             )
         ],
         *[
@@ -455,6 +484,8 @@ async def test_reads_of_a_held_record_do_not_tell_whether_the_colleague_answered
     db = db_session
     world, _ = await _held_world(db, phase)
     before = await _reads(db, world)
+    duplicates = before[f"GET /api/v1/projects/{world.project_id}/duplicates None"]
+    assert json.loads(duplicates[1])["data"]["open"]
 
     await _answer(db, world.colleague, world.assignment, theirs)
 

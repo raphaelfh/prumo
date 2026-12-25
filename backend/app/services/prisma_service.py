@@ -30,9 +30,10 @@ from app.schemas.prisma import (
 from app.services import study_service
 from app.services.external_selection_service import active_ids, unanswered_groups
 from app.services.prisma_invariants import invariant_violations
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_policy import ProjectPolicy, load_policy
-from app.services.screening_review_service import assignment_states, full_text_candidates
+from app.services.screening_review_service import full_text_candidates
 from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
