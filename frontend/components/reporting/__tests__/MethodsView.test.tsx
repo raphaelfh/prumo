@@ -112,6 +112,8 @@ describe('MethodsView', () => {
     view();
     expect(await screen.findByText(/Each title and abstract was screened by 2 reviewers/)).toBeInTheDocument();
     expect(screen.getByText(/Full-text retrieval: not recorded/)).toBeInTheDocument();
+    // A long source name without spaces stays inside the box.
+    expect(screen.getByText(/Full-text retrieval: not recorded/)).toHaveClass('wrap-anywhere');
     expect(screen.getByText(/No AI pre-screening is recorded/)).toBeInTheDocument();
     expect(screen.getByText(/draft/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Copy methods text'}));

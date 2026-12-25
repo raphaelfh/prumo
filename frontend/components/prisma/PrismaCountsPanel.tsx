@@ -42,13 +42,13 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
               <th
                 scope="row"
                 className={cn(
-                  'py-1.5 text-left font-normal',
+                  'wrap-anywhere py-1.5 text-left font-normal',
                   line.nested ? 'pl-4 text-muted-foreground' : 'text-foreground',
                 )}
               >
                 {line.label}
               </th>
-              <td className="py-1.5 text-right font-medium tabular-nums text-foreground">{line.count}</td>
+              <td className="whitespace-nowrap py-1.5 pl-3 text-right font-medium tabular-nums text-foreground">{line.count}</td>
             </tr>
           ))}
         </tbody>
@@ -80,7 +80,12 @@ function externalLines(counts: PrismaCountsRead): Line[] {
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: prismaSourceLabel(source), count, nested: true})),
+    ...counts.identified.map(({source, label, count}) => ({
+      id: `source:${source}:${label ?? ''}`,
+      label: prismaSourceLabel(source, label),
+      count,
+      nested: true,
+    })),
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},

@@ -19,6 +19,7 @@ from fastapi import HTTPException
 
 from app.api.v1.endpoints import zotero_import as ep
 from app.core.error_handler import AuthorizationError
+from app.schemas.search_run import ImportSearch
 
 _handler = ep.zotero_action.__wrapped__
 
@@ -26,6 +27,7 @@ PROJECT = uuid4()
 CALLER = str(uuid4())
 SOURCE_RUN = uuid4()
 NEW_RUN = uuid4()
+SEARCH = uuid4()
 
 IMPORT_ACTIONS = [
     (
@@ -50,7 +52,10 @@ class _Harness:
             create_sync_run=AsyncMock(return_value=SimpleNamespace(id=NEW_RUN)),
             get_sync_status=AsyncMock(
                 return_value=SimpleNamespace(
-                    id=SOURCE_RUN, project_id=PROJECT, source_collection_key="ABC"
+                    id=SOURCE_RUN,
+                    project_id=PROJECT,
+                    source_collection_key="ABC",
+                    search_run_id=SEARCH,
                 )
             ),
         )
@@ -109,6 +114,31 @@ async def test_a_reviewer_reaches_the_task(
     assert response.status_code == 202
     harness.is_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
     harness.tasks[task].delay.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "search", [None, {"source": "embase", "searched_on": "2026-03-01"}], ids=["none", "named"]
+)
+async def test_a_sync_passes_its_search_to_the_run(
+    harness: _Harness, search: dict[str, str] | None
+) -> None:
+    body = {"projectId": str(PROJECT), "collectionKey": "ABC", "search": search}
+
+    await harness.call(ep.ZoteroAction.SYNC_COLLECTION, body)
+
+    harness.service.create_sync_run.assert_awaited_once_with(
+        project_id=PROJECT,
+        collection_key="ABC",
+        search=None if search is None else ImportSearch.model_validate(search),
+    )
+
+
+async def test_a_retry_passes_the_search_of_its_source_run(harness: _Harness) -> None:
+    await harness.call(ep.ZoteroAction.SYNC_RETRY_FAILED, {"syncRunId": str(SOURCE_RUN)})
+
+    harness.service.create_sync_run.assert_awaited_once_with(
+        project_id=PROJECT, collection_key="ABC", search_run_id=SEARCH
+    )
 
 
 @pytest.mark.parametrize(

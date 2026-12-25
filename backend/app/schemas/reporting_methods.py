@@ -11,18 +11,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup
-
-
-class MethodsSource(BaseModel):
-    source: str
-    count: int = Field(description="Records identified from this source (`counts.identified`).")
-    first_imported: datetime | None = Field(
-        description="Earliest created_at of the project's articles from this source; null if none."
-    )
-    last_imported: datetime | None = Field(
-        description="Latest created_at of the project's articles from this source; null if none."
-    )
+from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
 
 
 class MethodsDedupBasis(BaseModel):
@@ -45,7 +34,7 @@ class MethodsEligibilityChanges(BaseModel):
 
 
 class MethodsFactsRead(BaseModel):
-    sources: list[MethodsSource]
+    sources: list[PrismaSourceCount] = Field(description="The same rows as `counts.identified`.")
     dedup_bases: list[MethodsDedupBasis] = Field(
         description="Removed duplicates by decision basis, plus a `matched_at_import` "
         "remainder when the diagram removes more than the verdicts explain. A remainder "

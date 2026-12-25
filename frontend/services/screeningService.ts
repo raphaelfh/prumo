@@ -7,6 +7,7 @@
 
 import {apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
+import type {ImportSearch} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
 
 export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'];
@@ -86,12 +87,13 @@ export function dryRunPubmedImport(
 export function startPubmedImport(
   projectId: string,
   pmids: string[],
+  search: ImportSearch | null,
 ): Promise<ErrorResult<PubmedImportStarted>> {
   return toResult(
     () =>
       apiClient<PubmedImportStarted>(`/api/v1/projects/${projectId}/imports/pubmed`, {
         method: 'POST',
-        body: {pmids, dry_run: false},
+        body: {pmids, dry_run: false, ...(search && {search})},
       }),
     'screeningService.startPubmedImport',
   );
