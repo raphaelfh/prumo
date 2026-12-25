@@ -1,13 +1,15 @@
 /** One search: its source, date, count and status, with what was run behind a disclosure. */
-import {ChevronRight} from 'lucide-react';
+import {ChevronRight, MoreHorizontal} from 'lucide-react';
 import {useEffect, type ReactNode} from 'react';
 
+import {IconButton} from '@/components/patterns/IconButton';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
-import {formatCalendarDate} from '@/lib/format-date';
+import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {importUnderWay, lastSearched, notReturned, rowStatus} from '@/lib/search/rowStatus';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
@@ -36,6 +38,16 @@ function Details({row}: {row: SearchRow}) {
       ) : (
         <p className="text-muted-foreground">{t('search', 'noQuery')}</p>
       )}
+      {row.platform && (
+        <Detail label={t('search', 'detailPlatform')}>
+          <Text>{row.platform}</Text>
+        </Detail>
+      )}
+      {row.limits_note && (
+        <Detail label={t('search', 'detailLimits')}>
+          <Text>{row.limits_note}</Text>
+        </Detail>
+      )}
       {row.reading && (
         <Detail label={t('search', 'readAs')}>
           <Text>{row.reading}</Text>
@@ -60,6 +72,14 @@ function Details({row}: {row: SearchRow}) {
           )}
         </Detail>
       )}
+      {row.created_by_name && (
+        <p className="text-muted-foreground">{fill(t('search', 'loggedBy'), {name: row.created_by_name})}</p>
+      )}
+      {row.corrected_at && (
+        <p className="text-muted-foreground">
+          {fill(t('search', 'correctedOn'), {date: formatLocalDate(row.corrected_at)})}
+        </p>
+      )}
     </div>
   );
 }
@@ -72,6 +92,9 @@ export interface RowActions {
   /** Absent for who may not log a search. */
   onAddFile?: (row: SearchRow) => void;
   onLogAgain?: (row: SearchRow) => void;
+  /** Offered on a row only when the server says this person may change it. */
+  onCorrect: (row: SearchRow) => void;
+  onWithdraw: (row: SearchRow) => void;
   /** The row's own answer to a retry replaces what the section said before. */
   onRetry: () => void;
 }
@@ -139,6 +162,29 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
   );
 }
 
+/** A search run here keeps what was run: it can only be withdrawn. */
+function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          size="icon-xs"
+          // Takes the focus back when a dialog of the row closes.
+          data-row-menu
+          label={t('search', 'rowMenu')}
+          icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {row.query_origin !== 'run_here' && (
+          <DropdownMenuItem onSelect={() => onCorrect(row)}>{t('search', 'correct')}</DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => onWithdraw(row)}>{t('search', 'withdraw')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLatest: boolean; actions: RowActions}) {
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
@@ -157,24 +203,29 @@ export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLates
         isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
       )}
     >
-      <div className={cn('flex gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
-        <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
-          <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
-          <span className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>{date}</span>
-        </Identity>
-        <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
-          {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
-        </span>
-        <div className="min-w-0 max-w-[36em] break-words">
-          <p className={cn(withdrawn && 'text-muted-foreground')}>{text}</p>
-          {notes.map((note, index) => (
-            // Two files of one name make the same line, so the place is the key.
-            <p key={index} className="text-muted-foreground">
-              {note}
-            </p>
-          ))}
-          {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
+      <div className="flex items-start gap-2">
+        <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
+          <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
+            <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
+            <span className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>{date}</span>
+          </Identity>
+          <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
+            {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
+          </span>
+          <div className="min-w-0 max-w-[36em] break-words">
+            <p className={cn(withdrawn && 'text-muted-foreground')}>{text}</p>
+            {notes.map((note, index) => (
+              // Two files of one name make the same line, so the place is the key.
+              <p key={index} className="text-muted-foreground">
+                {note}
+              </p>
+            ))}
+            {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
+          </div>
         </div>
+        {row.can_change && !withdrawn && (
+          <RowMenu row={row} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
+        )}
       </div>
       <Collapsible>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2">

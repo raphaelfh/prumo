@@ -7,10 +7,12 @@ import {useSearchParams} from 'react-router';
 
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
 import {SearchList} from '@/components/search/SearchList';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
+import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
@@ -43,6 +45,13 @@ interface Files {
   fromPanel: boolean;
 }
 
+/** A row being corrected or withdrawn, as it was when asked. `load` remounts the dialogs. */
+interface Change {
+  row: SearchRow;
+  dialog: 'correct' | 'withdraw' | null;
+  load: number;
+}
+
 export function SearchSection({projectId}: {projectId: string}) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
@@ -50,6 +59,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   const [box, setBox] = useState(EMPTY_BOX);
   const [log, setLog] = useState(EMPTY_LOG);
   const [files, setFiles] = useState<Files | null>(null);
+  // Held here: a correction can move its row to the other group, which remounts it.
+  const [change, setChange] = useState<Change | null>(null);
   const form = useForm<LogSearchForm>({resolver: zodResolver(logSearchSchema), defaultValues: emptyLogValues()});
   const {isDirty} = useFormState({control: form.control});
   // The last search run here: said when its import did not start, and focused.
@@ -113,6 +124,19 @@ export function SearchSection({projectId}: {projectId: string}) {
       row.id,
       false,
     );
+
+  const openChange = (row: SearchRow, dialog: Change['dialog']) =>
+    setChange((current) => ({row, dialog, load: (current?.load ?? 0) + 1}));
+  const closeChange = () => setChange((current) => current && {...current, dialog: null});
+
+  /** A dialog of a row closes onto the row's menu, or onto the row once a withdrawal removed it. */
+  const focusChanged = (event: Event) => {
+    event.preventDefault();
+    // *Withdraw*, offered by the correction, took over.
+    if (!change || document.querySelector('[role="alertdialog"]')) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${change.row.id}"]`);
+    (row?.querySelector<HTMLElement>('[data-row-menu]') ?? row)?.focus();
+  };
 
   useSetHeaderActions(
     canReview ? (
@@ -211,6 +235,27 @@ export function SearchSection({projectId}: {projectId: string}) {
           }}
         />
       )}
+      {change && (
+        <>
+          <CorrectSearchDialog
+            key={`correct-${change.load}`}
+            projectId={projectId}
+            row={change.row}
+            open={change.dialog === 'correct'}
+            onClose={closeChange}
+            onCloseAutoFocus={focusChanged}
+            onWithdraw={() => openChange(change.row, 'withdraw')}
+          />
+          <WithdrawSearchDialog
+            key={`withdraw-${change.load}`}
+            projectId={projectId}
+            searchId={change.row.id}
+            open={change.dialog === 'withdraw'}
+            onClose={closeChange}
+            onCloseAutoFocus={focusChanged}
+          />
+        </>
+      )}
       {saved?.import_status === 'failed' && (
         <p role="status" className="max-w-[36em] text-foreground">
           {t('search', 'savedNotStarted')}
@@ -251,6 +296,8 @@ export function SearchSection({projectId}: {projectId: string}) {
                 onRunAgain: data.can_review ? runAgain : undefined,
                 onAddFile: data.can_review ? addFile : undefined,
                 onLogAgain: data.can_review ? logAgain : undefined,
+                onCorrect: (row) => openChange(row, 'correct'),
+                onWithdraw: (row) => openChange(row, 'withdraw'),
                 onRetry: () => setSaved(null),
               }}
             />

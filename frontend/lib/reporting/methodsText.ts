@@ -66,6 +66,29 @@ function sourcesLine(facts: MethodsFacts): string {
     : fill(t('reporting', 'mSources'), {list: facts.sources.map(sourceItem).join('; ')});
 }
 
+function noRecordsItem(s: MethodsFacts['searches_without_records'][number]): string {
+  const n = s.reported_count;
+  const found =
+    n === null
+      ? t('reporting', 'mNoRecordsUnknown')
+      : n === 1
+        ? t('reporting', 'mNoRecordsCountOne')
+        : fill(t('reporting', 'mNoRecordsCount'), {n});
+  return fill(t('reporting', 'mNoRecordsItem'), {
+    source: prismaSourceLabel(s.source, s.label),
+    found,
+    date: formatCalendarDate(s.searched_on),
+    reason: s.reason ? fill(t('reporting', 'mNoRecordsReason'), {reason: s.reason}) : '',
+  });
+}
+
+function noRecordsLines(facts: MethodsFacts): string[] {
+  // An older server sends no such field.
+  const searches = facts.searches_without_records ?? [];
+  if (searches.length === 0) return [];
+  return [fill(t('reporting', 'mNoRecords'), {list: searches.map(noRecordsItem).join('; ')})];
+}
+
 function dedupLine(facts: MethodsFacts): string {
   const removed = facts.counts.duplicates_removed;
   if (removed === 0) return t('reporting', 'mDedupNone');
@@ -142,6 +165,7 @@ function externalLines(facts: MethodsFacts): string[] {
 export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
+    ...noRecordsLines(facts),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),

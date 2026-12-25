@@ -85,6 +85,12 @@ export const reporting = {
   mSourceItemUndated: '{{source}} (n = {{n}}{{searched}})',
   mSearched: 'searched {{date}}',
   mSearchedRange: 'searched {{from}} to {{to}}',
+  mNoRecords: 'Also searched, with no record imported: {{list}}.',
+  mNoRecordsItem: '{{source}} ({{found}}, searched {{date}}{{reason}})',
+  mNoRecordsCount: '{{n}} results',
+  mNoRecordsCountOne: '1 result',
+  mNoRecordsUnknown: 'number of results not recorded',
+  mNoRecordsReason: '; not imported: {{reason}}',
   mDedup: 'Deduplication: {{n}} duplicates were removed ({{bases}}).',
   mDedupOne: 'Deduplication: 1 duplicate was removed ({{bases}}).',
   mDedupByRule:

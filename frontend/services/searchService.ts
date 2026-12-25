@@ -13,6 +13,7 @@ export type PubmedCheckRead = components['schemas']['PubmedCheckRead'];
 export type PubmedSearchStarted = components['schemas']['PubmedSearchStarted'];
 export type QueryWarning = components['schemas']['QueryWarning'];
 export type SearchLog = components['schemas']['SearchLog'];
+export type SearchCorrection = components['schemas']['SearchCorrection'];
 type SearchRunRead = components['schemas']['SearchRunRead'];
 
 export function fetchSearches(projectId: string): Promise<ErrorResult<SearchListRead>> {
@@ -58,5 +59,25 @@ export function logSearch(projectId: string, body: SearchLog): Promise<ErrorResu
   return toResult(
     () => apiClient<SearchRunRead>(`/api/v1/projects/${projectId}/searches`, {method: 'POST', body}),
     'searchService.logSearch',
+  );
+}
+
+/** Changes the fields sent; the server keeps the old values. */
+export function correctSearch(
+  projectId: string,
+  searchId: string,
+  body: SearchCorrection,
+): Promise<ErrorResult<SearchRunRead>> {
+  return toResult(
+    () => apiClient<SearchRunRead>(`/api/v1/projects/${projectId}/searches/${searchId}`, {method: 'PATCH', body}),
+    'searchService.correctSearch',
+  );
+}
+
+/** Takes the search out of the figures; its articles stay. */
+export function withdrawSearch(projectId: string, searchId: string): Promise<ErrorResult<SearchRunRead>> {
+  return toResult(
+    () => apiClient<SearchRunRead>(`/api/v1/projects/${projectId}/searches/${searchId}/withdraw`, {method: 'POST'}),
+    'searchService.withdrawSearch',
   );
 }

@@ -36,3 +36,9 @@ export function searchErrorMessage(error: unknown): string {
 export function tooLargeMessage(count: number, limit: number): string {
   return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
+
+/** A refused correction or withdrawal says why in the server's own words. */
+export function changeErrorMessage(error: unknown): string {
+  const refused = error instanceof ApiError && [403, 404, 422].includes(error.status);
+  return refused ? error.message : searchErrorMessage(error);
+}

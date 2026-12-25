@@ -1,6 +1,15 @@
 import {describe, expect, it} from 'vitest';
 
-import {emptyLogValues, logSearchSchema, logValuesOf, toFileSearch, toSearchLog} from '@/lib/search/searchForm';
+import {
+  correctSearchSchema,
+  correctValuesOf,
+  emptyLogValues,
+  logSearchSchema,
+  logValuesOf,
+  toFileSearch,
+  toSearchCorrection,
+  toSearchLog,
+} from '@/lib/search/searchForm';
 import {localToday} from '@/lib/search/sources';
 import {searchRow} from '@/test/helpers/searchHarness';
 
@@ -74,5 +83,56 @@ describe('what is sent', () => {
     const row = searchRow({source: 'other', source_label: 'PsycINFO', kind: 'register', query_text: 'x'});
     expect(logValuesOf(row)).toEqual({...emptyLogValues(), source: 'other', name: 'PsycINFO', kind: 'register', query: 'x'});
     expect(logValuesOf(searchRow({query_text: null}))).toMatchObject({query: '', notKept: true});
+  });
+});
+
+describe('a correction', () => {
+  const row = searchRow({platform: 'Ovid', limits_note: 'English', query_text: 'asthma'});
+  const values = correctValuesOf(row);
+  const problems = (over: object) => {
+    const result = correctSearchSchema.safeParse({...values, ...over});
+    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  it('starts from what the row kept', () => {
+    expect(values).toEqual({
+      source: 'embase', name: '', kind: 'database', platform: 'Ovid', date: '2026-12-01',
+      query: 'asthma', limits: 'English', count: '812',
+    });
+    expect(correctValuesOf(searchRow({reported_count: null}))).toMatchObject({platform: '', query: '', count: ''});
+  });
+
+  it('takes an empty count and 0, and refuses what is no count', () => {
+    expect(problems({count: ''})).toEqual([]);
+    expect(problems({count: '0'})).toEqual([]);
+    for (const count of ['-1', '1.5', 'abc', '2147483648']) expect(problems({count})).toEqual(['count']);
+  });
+
+  it('asks the name of an other source, a source and a date', () => {
+    expect(problems({source: 'other'})).toEqual(['name']);
+    expect(problems({source: '', date: ''})).toEqual(['source', 'date']);
+  });
+
+  it('sends only the changed fields, and null for an emptied one', () => {
+    expect(toSearchCorrection(values, {})).toEqual({});
+    expect(toSearchCorrection({...values, date: '2026-11-30'}, {date: true})).toEqual({searched_on: '2026-11-30'});
+    expect(
+      toSearchCorrection(
+        {...values, platform: ' ', limits: '', query: '  ', count: ''},
+        {platform: true, limits: true, query: true, count: true},
+      ),
+    ).toEqual({platform: null, limits_note: null, query_text: null, reported_count: null});
+    expect(toSearchCorrection({...values, count: '0'}, {count: true})).toEqual({reported_count: 0});
+  });
+
+  it('sends name and kind on entering other, only what changed while in it, and neither on leaving', () => {
+    const entered = {...values, source: 'other' as const, name: ' PsycINFO '};
+    expect(toSearchCorrection(entered, {source: true, name: true})).toEqual({
+      source: 'other', source_label: 'PsycINFO', kind: 'database',
+    });
+    expect(toSearchCorrection({...entered, kind: 'register'}, {kind: true})).toEqual({kind: 'register'});
+    expect(toSearchCorrection({...values, source: 'central'}, {source: true, name: true, kind: true})).toEqual({
+      source: 'central',
+    });
   });
 });

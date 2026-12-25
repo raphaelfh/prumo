@@ -1,10 +1,10 @@
-/** The form of a search made elsewhere: its rules, and the two requests it becomes. */
+/** The forms of a search: its rules, and the requests they become. */
 import {z} from 'zod';
 
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {localToday, MAX_QUERY_LENGTH, SEARCH_SOURCES, type ImportSearch} from '@/lib/search/sources';
-import type {SearchLog, SearchRow} from '@/services/searchService';
+import type {SearchCorrection, SearchLog, SearchRow} from '@/services/searchService';
 
 /** The server's caps. */
 export const MAX_LABEL_LENGTH = 200;
@@ -23,6 +23,12 @@ export const searchFields = {
     .refine((date) => date <= localToday(), {error: () => t('search', 'futureDate')}),
 };
 
+/** Counted in code points, as the server does; a pasted strategy is never cut. */
+const queryTooLong = (query: string) =>
+  [...query].length > MAX_QUERY_LENGTH
+    ? fill(t('search', 'queryTooLong'), {n: MAX_QUERY_LENGTH.toLocaleString('en-US')})
+    : null;
+
 export const logSearchSchema = z
   .object({
     ...searchFields,
@@ -39,10 +45,8 @@ export const logSearchSchema = z
     if (values.source === 'other' && !values.name.trim()) refuse('name', t('search', 'needName'));
     if (!values.notKept) {
       if (!values.query.trim()) refuse('query', t('search', 'logNeedQuery'));
-      // Counted in code points, as the server does; a pasted strategy is never cut.
-      else if ([...values.query].length > MAX_QUERY_LENGTH) {
-        refuse('query', fill(t('search', 'queryTooLong'), {n: MAX_QUERY_LENGTH.toLocaleString('en-US')}));
-      }
+      const tooLong = queryTooLong(values.query);
+      if (tooLong) refuse('query', tooLong);
     }
     const count = Number(values.count);
     if (values.outcome !== 'zero' && values.count && !(Number.isInteger(count) && count >= 1 && count <= MAX_COUNT)) {
@@ -102,4 +106,60 @@ export function toSearchLog(values: LogSearchForm): SearchLog {
 /** The search the first file makes. */
 export function toFileSearch(values: LogSearchForm): ImportSearch {
   return {...identity(values), ...(values.count && {reported_count: Number(values.count)})};
+}
+
+/** The eight fields the server lets a logged search change. Empty text stands for no value. */
+export const correctSearchSchema = z
+  .object({
+    ...searchFields,
+    platform: z.string().max(MAX_LABEL_LENGTH),
+    query: z.string(),
+    limits: z.string().max(MAX_REASON_LENGTH),
+    count: z.string(),
+  })
+  .superRefine((values, context) => {
+    const refuse = (path: string, message: string) => context.addIssue({code: 'custom', path: [path], message});
+    if (values.source === 'other' && !values.name.trim()) refuse('name', t('search', 'needName'));
+    const tooLong = queryTooLong(values.query);
+    if (tooLong) refuse('query', tooLong);
+    const count = Number(values.count);
+    if (values.count.trim() && !(Number.isInteger(count) && count >= 0 && count <= MAX_COUNT)) {
+      refuse('count', t('search', 'correctBadCount'));
+    }
+  });
+
+export type CorrectSearchForm = z.infer<typeof correctSearchSchema>;
+
+export function correctValuesOf(row: SearchRow): CorrectSearchForm {
+  return {
+    source: row.source,
+    name: row.source_label ?? '',
+    kind: row.kind,
+    platform: row.platform ?? '',
+    date: row.searched_on,
+    query: row.query_text ?? '',
+    limits: row.limits_note ?? '',
+    count: row.reported_count === null ? '' : String(row.reported_count),
+  };
+}
+
+/** Only what was changed. The name and kind go with `other` alone, both when it is entered. */
+export function toSearchCorrection(
+  values: CorrectSearchForm,
+  dirty: Partial<Record<keyof CorrectSearchForm, boolean>>,
+): SearchCorrection {
+  const other = values.source === 'other';
+  const entering = other && dirty.source;
+  const orNull = (text: string) => text.trim() || null;
+  return {
+    ...(dirty.source && {source: values.source as SearchCorrection['source']}),
+    ...(other && (entering || dirty.name) && {source_label: values.name.trim()}),
+    ...(other && (entering || dirty.kind) && {kind: values.kind}),
+    ...(dirty.platform && {platform: orNull(values.platform)}),
+    ...(dirty.date && {searched_on: values.date}),
+    // Kept as it was pasted.
+    ...(dirty.query && {query_text: values.query.trim() ? values.query : null}),
+    ...(dirty.limits && {limits_note: orNull(values.limits)}),
+    ...(dirty.count && {reported_count: values.count.trim() ? Number(values.count) : null}),
+  };
 }

@@ -225,4 +225,31 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
     expect(sentence?.replace(/Recording of changes began during [^;]+;/, '')).not.toContain('Nov 20, 2026');
     expect(sentence).not.toMatch(/decision|reviewer|record(s)? screened|by /i);
   });
+
+  it('searches without records get their own sentence', () => {
+    const without = [
+      {source: 'ictrp', label: null, searched_on: '2026-12-24', reported_count: 37, reason: 'no format prumo reads'},
+      {source: 'lilacs', label: null, searched_on: '2026-12-20', reported_count: 0, reason: null},
+      {source: 'other', label: 'PsycINFO', searched_on: '2026-12-02', reported_count: null, reason: 'no export'},
+      {source: 'embase', label: null, searched_on: '2026-12-03', reported_count: 1, reason: 'print only'},
+    ];
+    const facts = {...FACTS, searches_without_records: without} as unknown as MethodsFacts;
+    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe(
+      'Also searched, with no record imported: ICTRP (37 results, searched Dec 24, 2026; not imported: no format prumo reads); ' +
+        'LILACS (0 results, searched Dec 20, 2026); ' +
+        'PsycINFO (number of results not recorded, searched Dec 2, 2026; not imported: no export); ' +
+        'Embase (1 result, searched Dec 3, 2026; not imported: print only).',
+    );
+  });
+
+  it.each([[{searches_without_records: []}], [{}]])('adds nothing for %o', (without) => {
+    const facts = {...FACTS, ...without} as unknown as MethodsFacts;
+    expect(buildMethodsText(facts, NO_AI, null)).toBe(
+      [
+        'Sources and import dates: PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026).',
+        ...buildMethodsText(FACTS, NO_AI, null).split('\n').slice(1),
+      ].join('\n'),
+    );
+    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe('Records identified: 10.');
+  });
 });
