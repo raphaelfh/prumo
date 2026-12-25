@@ -192,10 +192,12 @@ export function RISImportDialog({
         (stopped.progress.syncRunId !== null || !wasRefused(stopped.error) || started?.mayBeSaved === true);
     const searchLocked = importing || mayBeSaved;
     const searchProblem = asksSearch ? searchDraftProblem(draft) : null;
-    // A new given search whose first answer was lost may be saved: another file would make a second one.
+    // A new given search may be saved by an attempt whose answer was lost, this one or one before a
+    // refusal: another file would make a second one.
     const otherFileOfLost =
         forSearch !== undefined && !forSearch.search.id && risFile !== null &&
-        answer?.error != null && !answer.progress.search && !wasRefused(answer.error) &&
+        answer?.error != null && !answer.progress.search &&
+        (!wasRefused(answer.error) || sent?.mayBeSaved === true) &&
         answer.progress.sha256 !== risFile.sha256;
     /** Whether the file is in another search than the given one, so the given one did not take it. */
     const isElsewhere = (progressNow: RisImportProgress) => {

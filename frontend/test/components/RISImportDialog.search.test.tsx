@@ -504,10 +504,12 @@ describe('RISImportDialog for a search that is given', () => {
     expect(screen.getByText(/already belongs to a search in Scopus/)).toBeInTheDocument();
   });
 
-  it('says a known file is elsewhere, and nothing when it is in this search', async () => {
-    serveSeen(SEEN);
+  it('says nothing of a known file that is in this search', async () => {
+    const check = holdSeen(SEEN, SEEN);
     given({id: 's1', source: 'embase'});
     await pick(EMBASE_FILE);
+    await waitFor(() => expect(check.asked()).toBe(1));
+    await check.first();
     expect(screen.queryByText(SEEN_TEXT)).toBeNull();
   });
 

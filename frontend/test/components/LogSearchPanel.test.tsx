@@ -433,6 +433,38 @@ describe('the files of a logged search', () => {
     expect(bodies).toHaveLength(1);
   });
 
+  it('a refusal after a lost answer keeps the way to a second search closed', async () => {
+    const bodies = serveImport({failures: {1: 504, 2: 429}});
+    await open();
+    await toFiles();
+    await importFile();
+    await userEvent.click(await screen.findByRole('button', {name: 'Continue'}));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled());
+    await userEvent.upload(
+      document.getElementById('ris-file-input') as HTMLInputElement,
+      new File([FILE.replace('Study 1', 'Study 2')], 'b.ris'),
+    );
+    expect(await screen.findByRole('button', {name: /^Import \d/})).toBeDisabled();
+    expect(screen.getByText(/^No answer came back/, {selector: '[role="dialog"] *'})).toBeInTheDocument();
+  });
+
+  it('once the list is read without the lost search, another file can be imported', async () => {
+    const bodies = serveImport({failures: {1: 504}});
+    await open();
+    await toFiles();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await importFile();
+    await screen.findByText(/Broke\./);
+    await closeDialog();
+    await waitFor(() => expect(button('Add file')).toBeEnabled());
+    await userEvent.click(button('Add file'));
+    await screen.findByRole('dialog');
+    await importFile('b.ris', FILE.replace('Study 1', 'Study 2'));
+    await screen.findByText('1 imported');
+    expect(bodies[1].search).toEqual({source: 'embase', searched_on: TODAY, query_text: MARKER});
+  });
+
   it('a file of another search leaves the panel open and says where it is', async () => {
     serveImport({joins: {id: 'old', source: 'scopus', source_label: null, searched_on: '2026-12-01'}});
     await open();

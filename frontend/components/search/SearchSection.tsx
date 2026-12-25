@@ -30,8 +30,10 @@ const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null 
 type LoggedSearch = {id: string; source: NonNullable<ImportSearch['source']>; name: string; searchedOn: string};
 
 /**
- * The file dialog and the search it brings files to. `key` changes only with the
- * search, so a file that stopped goes on wherever it is opened from.
+ * The file dialog and the search it brings files to. `key` changes with the
+ * search, so a file that stopped goes on wherever it is opened from. A search
+ * not made yet also gets a new one after a lost answer: the panel reopens its
+ * dialog only once the list has been read, so nothing stays locked in it.
  */
 interface Files {
   open: boolean;
@@ -93,7 +95,10 @@ export function SearchSection({projectId}: {projectId: string}) {
   const openFiles = (forSearch: Files['forSearch'], searchId: string | null, fromPanel: boolean) =>
     setFiles((current) => ({
       open: true,
-      key: current && current.searchId === searchId && searchId ? current.key : (searchId ?? `new-${log.session}`),
+      key:
+        current && current.searchId === searchId && searchId
+          ? current.key
+          : (searchId ?? `new-${log.session}-${log.lostAt ?? 0}`),
       searchId,
       forSearch,
       fromPanel,
