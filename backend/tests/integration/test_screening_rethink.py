@@ -345,7 +345,9 @@ async def test_an_article_with_only_an_instance_is_affected(db_session: AsyncSes
 
 #: ``preview``: the choices, the clock, two assignment reads, answers, rulings, titles.
 PREVIEW_STATEMENTS = 7
-PREVIEW_BUDGET_S = 3.0
+#: About 1 s on a laptop and up to 4 s on a CI runner, linear in the records. The budget is
+#: for a read that grows faster than that, not for a slow runner.
+PREVIEW_BUDGET_S = 10.0
 
 
 @pytest.mark.parametrize("age", [3600, 0], ids=["settled", "in_the_hold"])
