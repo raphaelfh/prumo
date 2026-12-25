@@ -30,6 +30,8 @@ import {
   MANAGER,
   ok,
   panel,
+  records,
+  RECORDS_URL,
   renderWorkspace,
   row,
   search,
@@ -433,5 +435,32 @@ describe('ScreeningWorkspace — auto-advance', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved what was agreed'));
     expect(search().get('article')).toBe('art7');
     expect(liveRegion()).toHaveTextContent('');
+  });
+});
+
+describe('ScreeningWorkspace — after "Undo last answer"', () => {
+  const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
+  const serveUndo = () => {
+    serveAssignments([ALPHA, BETA, GAMMA]);
+    server.use(
+      http.get(RECORDS_URL, () =>
+        ok({...records([ALPHA, BETA, GAMMA]), undoable: {decision_id: 'd1', assignment_id: BETA.assignment_id}}),
+      ),
+      http.post(UNDO_URL, () => ok({assignment: assignmentFor(BETA), undoable: null})),
+    );
+  };
+
+  it.each([
+    ['another record is open', '/projects/p1?tab=screening&article=art1'],
+    ['the record is already open', '/projects/p1?tab=screening&article=art2'],
+    ['no record is open', '/projects/p1?tab=screening'],
+  ])('focus goes to the reopened record heading when %s', async (_, path) => {
+    const user = userEvent.setup();
+    serveUndo();
+    renderWorkspace({cfg: config(MANAGER), path});
+
+    await user.click(await screen.findByRole('button', {name: 'Undo last answer'}));
+
+    await waitFor(() => expect(screen.getByRole('heading', {name: 'Beta cohort'})).toHaveFocus());
   });
 });

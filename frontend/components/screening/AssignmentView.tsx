@@ -12,7 +12,7 @@
  * beside the pane). Answers, rulings and undo never run at the same time.
  */
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
-import {useEffect, type ReactNode} from 'react';
+import {useEffect, useRef, type ReactNode} from 'react';
 import {toast} from 'sonner';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -133,6 +133,7 @@ interface AssignmentViewProps {
   maximized: boolean;
   onDecided: (row: ScreeningRecordRow) => void;
   onNotInPhase: () => void;
+  onHeadingFocused?: () => void;
 }
 
 export function AssignmentView({
@@ -144,6 +145,7 @@ export function AssignmentView({
   maximized,
   onDecided,
   onNotInPhase,
+  onHeadingFocused,
 }: AssignmentViewProps) {
   const query = useScreeningAssignment(assignmentId);
   const projectId = query.data?.project_id ?? '';
@@ -162,6 +164,15 @@ export function AssignmentView({
   useEffect(() => {
     if (readGone) onNotInPhase();
   }, [readGone, onNotInPhase]);
+
+  // Every commit: the heading is not there until the read is. After the layout
+  // effects, so the shell's own focus on an opening panel does not take it back.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!onHeadingFocused || !headingRef.current) return;
+    headingRef.current.focus();
+    onHeadingFocused();
+  });
 
   if (query.isPending || readGone) return <LoadingState />;
   if (query.isError) {
@@ -263,24 +274,25 @@ export function AssignmentView({
         maximized={maximized}
         readOnly={isReadOnly(config)}
         decisionPane={pane}
+        headingRef={headingRef}
       />
     );
   }
 
   const body = canDecide ? (
     <div className="flex flex-col gap-4">
-      <RecordBody article={read.article} />
+      <RecordBody article={read.article} headingRef={headingRef} />
       {aiPanel}
     </div>
   ) : canRule ? (
     <div className="flex flex-col gap-4">
-      <RecordBody article={read.article} />
+      <RecordBody article={read.article} headingRef={headingRef} />
       {aiPanel}
       {ruling}
     </div>
   ) : (
     <div className="flex flex-col gap-4">
-      <RecordBody article={read.article} />
+      <RecordBody article={read.article} headingRef={headingRef} />
       {aiPanel}
       <AssignmentDecisions read={read} />
     </div>

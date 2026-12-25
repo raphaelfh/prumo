@@ -20,7 +20,7 @@
  * the next To screen row in queue order, announces it and prefetches the two
  * after it (wrapping like the advance); a ruling or a changed answer stays on
  * its record (§4.4 advances after a To screen decision only). "Undo last answer"
- * shows while the records read names one, and opens that record again.
+ * shows while the records read names one, and opens that record again, with the focus on its heading.
  */
 import {FileText} from 'lucide-react';
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
@@ -144,6 +144,8 @@ export function ScreeningWorkspace({
   const [keepArticleIds, setKeepArticleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [rangeAnchorId, setRangeAnchorId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  // The record an undo reopened, until its heading has taken the focus.
+  const [reopenedId, setReopenedId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const undo = useUndoAnswer(projectId);
   const answerKey = screeningKeys.answer(projectId);
@@ -299,6 +301,7 @@ export function ScreeningWorkspace({
           updateParams((params) => params.set('article', id));
           setListCursor(id);
           setPanelOpen(true);
+          setReopenedId(id);
         },
         onError: (error) => toast.error(screeningErrorMessage(error)),
       },
@@ -491,6 +494,9 @@ export function ScreeningWorkspace({
             maximized={maximized}
             onDecided={onDecided}
             onNotInPhase={onNotInPhase}
+            onHeadingFocused={
+              reopenedId !== null && selectedRow?.article_id === reopenedId ? () => setReopenedId(null) : undefined
+            }
           />
         </div>
       }
