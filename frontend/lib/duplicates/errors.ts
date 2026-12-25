@@ -12,6 +12,10 @@ type DuplicatesCopyKey = keyof typeof duplicates;
 const CODE_TO_KEY: Record<string, DuplicatesCopyKey> = {
   DUPLICATE_HAS_REVIEW_WORK: 'errHasReviewWork',
   DUPLICATE_KEPT_IS_REMOVED: 'errKeptIsRemoved',
+  DUPLICATE_GROUP_CHANGED: 'errGroupChanged',
+  DUPLICATE_CONFIRM_NEEDED: 'errConfirmNeeded',
+  DUPLICATE_UNDO_CLOSED: 'errUndoClosed',
+  DUPLICATE_NOT_REMOVED: 'errNotRemoved',
   VALIDATION_ERROR: 'errGeneric',
 };
 

@@ -21,6 +21,7 @@ import {server} from '@/test/mocks/server';
 
 const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
 const VERDICTS_URL = '*/api/v1/projects/:projectId/duplicates/verdicts';
+// The status read (GET) and the request for a check (POST) share the path.
 const CHECK_URL = '*/api/v1/projects/:projectId/duplicates/check';
 
 type Check = DuplicatesRead['check'];
@@ -28,6 +29,8 @@ const DONE: Check = {status: 'done', finished_at: '2026-10-01T10:00:00Z', record
 const NEVER: Check = {...DONE, status: 'never', finished_at: null};
 const PENDING: Check = {...DONE, status: 'pending', finished_at: null};
 const READ: DuplicatesRead = {check: DONE, open: [], resolved: []};
+const status = (check: Check) => HttpResponse.json({ok: true, data: {check, groups: 0, removed: 0}});
+const broken = (code = 500) => HttpResponse.json({ok: false, error: {code: 'X', message: 'X'}}, {status: code});
 
 describe('useDuplicates', () => {
   it('returns the read', async () => {
@@ -86,11 +89,11 @@ describe('useDuplicateCheck', () => {
 
   /** `state.check` is what the next read answers; a POST answers `answer`. */
   function setup(check: Check, enabled = true, answer: () => Response = () => HttpResponse.json({ok: true, data: PENDING}, {status: 202})) {
-    const state = {check, reads: 0, posts: 0};
+    const state = {check, reads: 0, posts: 0, failing: 0};
     server.use(
-      http.get(DUPLICATES_URL, () => {
+      http.get(CHECK_URL, () => {
         state.reads += 1;
-        return HttpResponse.json({ok: true, data: {...READ, check: state.check}});
+        return state.failing ? broken(state.failing) : status(state.check);
       }),
       http.post(CHECK_URL, () => {
         state.posts += 1;
@@ -100,14 +103,13 @@ describe('useDuplicateCheck', () => {
     const {wrapper, queryClient} = createQueryWrapper();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const hook = renderHook(
-      ({projectId}: {projectId: string}) => ({
-        check: useDuplicateCheck(projectId, enabled),
-        read: useDuplicates(projectId, enabled),
-      }),
+      ({projectId}: {projectId: string}) => ({check: useDuplicateCheck(projectId, enabled)}),
       {wrapper, initialProps: {projectId: 'p1'}},
     );
-    const poll = () => act(async () => void (await vi.advanceTimersByTimeAsync(CHECK_POLL_MS + 50)));
-    return {state, invalidate, hook, poll, queryClient};
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const poll = () => wait(CHECK_POLL_MS + 50);
+    const read = () => waitFor(() => expect(hook.result.current.check.status).toBeDefined());
+    return {state, invalidate, hook, poll, wait, read, queryClient};
   }
 
   it.each([
@@ -128,8 +130,8 @@ describe('useDuplicateCheck', () => {
     ['failed', {...DONE, status: 'failed' as const}],
     ['on its way with the old rules', {...PENDING, outdated: true}],
   ])('asks for nothing when it is %s', async (_name, check) => {
-    const {state, hook, poll} = setup(check);
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    const {state, poll, read} = setup(check);
+    await read();
     await poll();
     expect(state.posts).toBe(0);
   });
@@ -143,9 +145,9 @@ describe('useDuplicateCheck', () => {
   it('reads again and asks once when it is enabled over a read still fresh in the cache', async () => {
     const state = {reads: 0, posts: 0};
     server.use(
-      http.get(DUPLICATES_URL, () => {
+      http.get(CHECK_URL, () => {
         state.reads += 1;
-        return HttpResponse.json({ok: true, data: {...READ, check: NEVER}});
+        return status(NEVER);
       }),
       http.post(CHECK_URL, () => {
         state.posts += 1;
@@ -155,7 +157,7 @@ describe('useDuplicateCheck', () => {
     const {wrapper, queryClient} = createQueryWrapper();
     // The app's own defaults: under them a read made by another screen stays fresh for minutes.
     queryClient.setDefaultOptions(queryDefaultOptions);
-    queryClient.setQueryData(screeningKeys.duplicates('p1'), {...READ, check: NEVER});
+    queryClient.setQueryData(screeningKeys.duplicateStatus('p1'), {check: NEVER, groups: 0, removed: 0});
     // The tab learns that the caller is a manager only after it mounts.
     const {rerender} = renderHook(({enabled}) => useDuplicateCheck('p1', enabled), {
       wrapper,
@@ -167,33 +169,60 @@ describe('useDuplicateCheck', () => {
     expect(state.reads).toBeGreaterThan(0);
   });
 
-  it.each([403, 404])('stops polling when the read is refused (%s)', async (status) => {
-    const {state, hook, poll} = setup({...PENDING, status: 'running'});
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
-    server.use(
-      http.get(DUPLICATES_URL, () => {
-        state.reads += 1;
-        return HttpResponse.json({ok: false, error: {code: 'X', message: 'X'}}, {status});
-      }),
-    );
+  it.each([403, 404])('stops polling at once when the read is refused (%s)', async (code) => {
+    const {state, hook, poll, wait, read} = setup({...PENDING, status: 'running'});
+    await read();
+    state.failing = code;
     await poll();
-    await waitFor(() => expect(hook.result.current.read.isError).toBe(true));
-    const after = state.reads;
-    await poll();
-    await poll();
-    expect(state.reads).toBe(after);
+    await waitFor(() => expect(state.reads).toBe(2));
+    await wait(120_000);
+    expect(state.reads).toBe(2);
+    expect(hook.result.current.check.stopped).toBe(false);
   });
 
-  it('keeps polling after a read that merely failed', async () => {
-    const {state, hook, poll} = setup({...PENDING, status: 'running'});
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
-    server.use(http.get(DUPLICATES_URL, () => HttpResponse.json({ok: false}, {status: 500}), {once: true}));
+  it('waits 6, 12, 24 and 30 s after failures and stops after the fifth, until Retry', async () => {
+    const {state, hook, poll, wait, read} = setup({...PENDING, status: 'running'});
+    await read();
+    state.failing = 500;
     await poll();
-    await waitFor(() => expect(hook.result.current.read.isError).toBe(true));
-    const after = state.reads;
+    await waitFor(() => expect(state.reads).toBe(2));
+    let reads = 2;
+    for (const delay of [6000, 12_000, 24_000, 30_000]) {
+      await wait(delay - 1000);
+      expect(state.reads).toBe(reads);
+      await wait(1100);
+      reads += 1;
+      await waitFor(() => expect(state.reads).toBe(reads));
+    }
+    await waitFor(() => expect(hook.result.current.check.stopped).toBe(true));
+    await wait(120_000);
+    expect(state.reads).toBe(6);
+
+    state.failing = 0;
+    act(() => hook.result.current.check.retry());
+    await waitFor(() => expect(state.reads).toBe(7));
+    await waitFor(() => expect(hook.result.current.check.stopped).toBe(false));
     await poll();
-    await waitFor(() => expect(state.reads).toBeGreaterThan(after));
-    await waitFor(() => expect(hook.result.current.read.isError).toBe(false));
+    await waitFor(() => expect(state.reads).toBe(8));
+  });
+
+  it('goes back to 3 s after a success', async () => {
+    const {state, poll, wait, read} = setup({...PENDING, status: 'running'});
+    await read();
+    state.failing = 500;
+    await poll();
+    await waitFor(() => expect(state.reads).toBe(2));
+    state.failing = 0;
+    await wait(6100);
+    await waitFor(() => expect(state.reads).toBe(3));
+    await poll();
+    await waitFor(() => expect(state.reads).toBe(4));
+    // One failure again waits 6 s, not the next step.
+    state.failing = 500;
+    await poll();
+    await waitFor(() => expect(state.reads).toBe(5));
+    await wait(6100);
+    await waitFor(() => expect(state.reads).toBe(6));
   });
 
   it('asks once for each project it is given', async () => {
@@ -204,8 +233,8 @@ describe('useDuplicateCheck', () => {
   });
 
   it('polls while the check is on its way, and refetches the screening family once when it ends', async () => {
-    const {state, invalidate, hook, poll, queryClient} = setup(PENDING);
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    const {state, invalidate, poll, read, queryClient} = setup(PENDING);
+    await read();
     const first = state.reads;
     state.check = {...PENDING, status: 'running'};
     await poll();
@@ -226,18 +255,18 @@ describe('useDuplicateCheck', () => {
   });
 
   it('refetches the family when the check fails too', async () => {
-    const {state, invalidate, hook, poll} = setup({...PENDING, status: 'running'});
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    const {state, invalidate, poll, read} = setup({...PENDING, status: 'running'});
+    await read();
     state.check = {...DONE, status: 'failed'};
     await poll();
     await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
   });
 
   it('refetches the family for a check that began and ended between two reads', async () => {
-    const {state, invalidate, hook} = setup(DONE);
-    await waitFor(() => expect(hook.result.current.read.isSuccess).toBe(true));
+    const {state, invalidate, read, queryClient} = setup(DONE);
+    await read();
     state.check = {...DONE, finished_at: '2026-10-02T10:00:00Z'};
-    await act(async () => void (await hook.result.current.read.refetch()));
+    await act(() => queryClient.refetchQueries({queryKey: screeningKeys.duplicateStatus('p1')}));
     await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
   });
 

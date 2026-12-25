@@ -38,6 +38,7 @@ const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
 const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
+// The status read (GET) and the request for a check (POST) share the path.
 const CHECK_URL = '*/api/v1/projects/:projectId/duplicates/check';
 const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
 const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
@@ -93,6 +94,9 @@ const fail = (status: number, code: string) =>
 function duplicates(check: Partial<DuplicatesRead['check']> = {}): DuplicatesRead {
   return {check: {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 2, outdated: false, ...check}, open: [], resolved: []};
 }
+
+const checkStatus = (check: Partial<DuplicatesRead['check']> = {}) =>
+  ok({check: duplicates(check).check, groups: 0, removed: 0});
 
 function serveConfig(read: ConfigRead) {
   server.use(http.get(CONFIG_URL, () => ok(read)));
@@ -150,7 +154,10 @@ beforeEach(() => {
   vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
   // A manager's tab reads the duplicate check whatever the sub-view.
-  server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
+  server.use(
+    http.get(DUPLICATES_URL, () => ok(duplicates())),
+    http.get(CHECK_URL, () => checkStatus()),
+  );
   // Settings reads who decides; nothing is stored, so it previews the defaults.
   server.use(
     http.get(POLICY_URL, () =>
@@ -381,10 +388,12 @@ describe('ScreeningTab', () => {
       const calls = {reads: 0, posts: 0, records: 0};
       const state = {status: first};
       server.use(
-        http.get(DUPLICATES_URL, () => {
+        http.get(CHECK_URL, () => {
           calls.reads += 1;
-          return ok(duplicates({status: state.status, finished_at: state.status === 'done' ? '2026-10-02T10:00:00Z' : null}));
+          return checkStatus({status: state.status, finished_at: state.status === 'done' ? '2026-10-02T10:00:00Z' : null});
         }),
+        // The list on the Duplicates view still reads the pairs.
+        http.get(DUPLICATES_URL, () => ok(duplicates({status: state.status}))),
         http.post(CHECK_URL, () => {
           calls.posts += 1;
           return HttpResponse.json({ok: true, data: duplicates({status: 'pending', finished_at: null}).check}, {status: 202});
@@ -444,7 +453,10 @@ describe('ScreeningTab', () => {
       await user.click(retry);
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Try again.'));
       expect(posts).toBe(1);
-      expect(await screen.findByText('The duplicate check did not finish.')).toBeInTheDocument();
+      // The line says it, and the one live region reads it.
+      const said = await screen.findAllByText('The duplicate check did not finish.');
+      expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
+      expect(said).toHaveLength(2);
     });
   });
 

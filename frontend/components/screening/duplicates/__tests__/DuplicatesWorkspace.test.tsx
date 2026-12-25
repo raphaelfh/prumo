@@ -118,7 +118,13 @@ function LocationProbe() {
 }
 const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
 
-const IDLE: DuplicateCheckRequest = {requesting: false, requestFailed: false, request: () => {}};
+const IDLE: DuplicateCheckRequest = {
+  requesting: false,
+  requestFailed: false,
+  request: () => {},
+  stopped: false,
+  retry: () => {},
+};
 
 function renderWorkspace(query = '', checkRequest: DuplicateCheckRequest = IDLE) {
   const {wrapper: Wrapper, queryClient} = createQueryWrapper();

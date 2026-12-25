@@ -28,6 +28,26 @@ export const duplicates = {
   checkingOne: 'Checking 1 record for duplicates.',
   checkFailed: 'The duplicate check did not finish.',
   checkRetry: 'Retry',
+  checkUnreachable: 'Could not read the duplicate check.',
+
+  // Said once by the screen reader announcer
+  newsCheckDone: 'Check finished. {{n}} groups to compare.',
+  newsCheckDoneOne: 'Check finished. 1 group to compare.',
+  newsCheckDoneNone: 'Check finished. No duplicates to compare.',
+  newsRemoved: '{{n}} removed.',
+  newsSaved: 'Saved.',
+  newsNext: 'Next: {{title}}, {{n}} copies.',
+
+  // A group of copies
+  sameRecord: 'Same record',
+  sameRecordRemove: 'Same record: remove {{n}}',
+  sameRecordMore: '{{label}}. {{n}} more to compare',
+  whyYouSaidDifferent: 'You said different on {{date}}',
+  whySaidDifferent: '{{name}} said different on {{date}}',
+  whyMarkedDifferent: 'Marked different on {{date}}',
+  whyLooksLikeCopy: 'Looks like copy {{n}}, not like the kept one',
+  whyLooksLikeRemoved: "Looks like '{{title}}', already removed, not like the kept one",
+  whyLooksLike: "Looks like '{{title}}', not like the kept one",
 
   // Compare panel
   fieldTitle: 'Title',
@@ -58,6 +78,10 @@ export const duplicates = {
   errHasReviewWork: 'This record already has full-text or extraction work, so keep it instead.',
   bothHaveReviewWork: 'Both records have review work: mark them Not duplicates or leave the pair open.',
   errKeptIsRemoved: 'The record you chose to keep was already removed as a duplicate.',
+  errGroupChanged: 'This group changed. Nothing was saved.',
+  errConfirmNeeded: 'Confirm what this removes, then answer again.',
+  errUndoClosed: 'This can no longer be undone: something changed since.',
+  errNotRemoved: 'This record is not removed anymore.',
   errForbidden: 'Only project managers can do this',
   errGeneric: 'Something went wrong. Try again.',
 

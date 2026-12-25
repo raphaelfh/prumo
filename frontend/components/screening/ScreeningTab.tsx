@@ -29,6 +29,7 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {CalibrationView} from './calibration/CalibrationView';
+import {DuplicateAnnouncer} from './duplicates/DuplicateAnnouncer';
 import {DuplicatesWorkspace} from './duplicates/DuplicatesWorkspace';
 import {LoadingState, NoRecords, Notice} from './ScreeningParts';
 import {ScreeningSettings} from './ScreeningSettings';
@@ -157,7 +158,14 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   if (tab === 'settings' && config.can_manage) {
     return <ScreeningSettings projectId={projectId} config={config} />;
   }
-  if (tab === 'duplicates') return <DuplicatesWorkspace projectId={projectId} checkRequest={checkRequest} />;
+  if (tab === 'duplicates') {
+    return (
+      <>
+        <DuplicateAnnouncer key={projectId} check={checkRequest} />
+        <DuplicatesWorkspace projectId={projectId} checkRequest={checkRequest} />
+      </>
+    );
+  }
   if (config.reviewer_count === null) {
     return <NotSetUp config={config} onOpenSettings={() => setTab('settings')} />;
   }
