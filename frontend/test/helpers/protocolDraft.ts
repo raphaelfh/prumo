@@ -23,11 +23,15 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
     filled: [],
     skipped: [],
     input_text: null,
+    kind: 'ask',
+    reading: false,
+    ask: null,
     ...over,
   };
 }
 
 export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraftState => ({
+  asks: true,
   engine_problem: null,
   engine: {model: 'Claude Sonnet 5.6', daily_limit: 5},
   limit_until: null,
@@ -35,6 +39,19 @@ export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraf
   kept: null,
   ...over,
 });
+
+/** A draft as the previous API sends it. */
+function previousDraft(draft: ProtocolDraft | null): ProtocolDraft | null {
+  if (!draft) return null;
+  const {kind: _kind, reading: _reading, ask: _ask, ...rest} = draft;
+  return rest;
+}
+
+/** The state of the previous API: no key of the questions. */
+export function previousDraftState(over: Partial<ProtocolDraftState> = {}): ProtocolDraftState {
+  const {asks: _asks, ...state} = draftState(over);
+  return {...state, draft: previousDraft(state.draft), kept: previousDraft(state.kept)};
+}
 
 export type PostAnswer = {status: number; code?: string} | 'offline';
 
@@ -70,7 +87,10 @@ export function serveDraft(initial: Partial<ProtocolDraftState> = {}) {
         return HttpResponse.json({ok: false, error: {code, message: code}}, {status});
       }
       const known = [fake.state.draft, fake.state.kept].some((draft) => draft?.request_id === body.request_id);
-      if (!known) fake.state = {...fake.state, draft: aDraft({request_id: body.request_id}), kept: null};
+      if (!known) {
+        const made = aDraft({request_id: body.request_id, kind: body.kind ?? 'draft'});
+        fake.state = {...fake.state, draft: fake.state.asks ? made : previousDraft(made), kept: null};
+      }
       return HttpResponse.json({ok: true, data: fake.state}, {status: 202});
     }),
   );

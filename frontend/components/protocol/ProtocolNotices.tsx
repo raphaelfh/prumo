@@ -212,7 +212,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   const limit = draftable && data.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? engineSentence(data) : null;
   const ask = () => {
     setWantsFocus(true);
-    start.mutate(undefined, {
+    // Over written fields no question could be acted on: the draft is not told to ask.
+    start.mutate(doc.ledger.read.is_empty ? undefined : {own: true}, {
       onSuccess: (answer) => {
         if (answer?.draft?.status === 'running') return;
         // Already over: no wait line comes, so nothing later may take the focus.
