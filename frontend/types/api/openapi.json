@@ -4736,6 +4736,54 @@
         "title": "ApiResponse[ScreeningEnrollResult]",
         "type": "object"
       },
+      "ApiResponse_ScreeningPolicyRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPolicyRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningPolicyRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningRecordsRead_": {
         "properties": {
           "data": {
@@ -19715,6 +19763,138 @@
         "title": "ScreeningOutcomeRead",
         "type": "object"
       },
+      "ScreeningPhaseChoice": {
+        "properties": {
+          "decides": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Decides",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "decides"
+        ],
+        "title": "ScreeningPhaseChoice",
+        "type": "object"
+      },
+      "ScreeningPolicyRead": {
+        "description": "The current choices; a phase is null until the first save.",
+        "properties": {
+          "can_remove_full_text": {
+            "title": "Can Remove Full Text",
+            "type": "boolean"
+          },
+          "full_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPhaseChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewer_capable": {
+            "title": "Reviewer Capable",
+            "type": "integer"
+          },
+          "title_abstract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPhaseChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text",
+          "reviewer_capable",
+          "can_remove_full_text"
+        ],
+        "title": "ScreeningPolicyRead",
+        "type": "object"
+      },
+      "ScreeningPolicyWrite": {
+        "additionalProperties": false,
+        "description": "A new choice, with the choices the person saw (null: there was none).",
+        "properties": {
+          "confirmed_affected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Affected"
+          },
+          "expected_full_text_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Full Text Id"
+          },
+          "expected_title_abstract_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Title Abstract Id"
+          },
+          "full_text": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Full Text",
+            "type": "string"
+          },
+          "title_abstract": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Title Abstract",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text",
+          "expected_title_abstract_id",
+          "expected_full_text_id"
+        ],
+        "title": "ScreeningPolicyWrite",
+        "type": "object"
+      },
       "ScreeningRecordRow": {
         "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.",
         "properties": {
@@ -29407,6 +29587,113 @@
           }
         ],
         "summary": "Enroll Screening",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/policy": {
+      "get": {
+        "operationId": "get_screening_policy_api_v1_projects__project_id__screening_policy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningPolicyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Policy",
+        "tags": [
+          "screening"
+        ]
+      },
+      "put": {
+        "operationId": "put_screening_policy_api_v1_projects__project_id__screening_policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningPolicyWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningPolicyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), or full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put Screening Policy",
         "tags": [
           "screening"
         ]

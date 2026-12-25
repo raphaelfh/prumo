@@ -1760,6 +1760,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Screening Policy */
+        get: operations["get_screening_policy_api_v1_projects__project_id__screening_policy_get"];
+        /** Put Screening Policy */
+        put: operations["put_screening_policy_api_v1_projects__project_id__screening_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/records": {
         parameters: {
             query?: never;
@@ -4569,6 +4587,23 @@ export interface components {
         ApiResponse_ScreeningEnrollResult_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningEnrollResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningPolicyRead] */
+        ApiResponse_ScreeningPolicyRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningPolicyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -11222,6 +11257,53 @@ export interface components {
             /** Reasons Differ */
             reasons_differ: boolean;
         };
+        /** ScreeningPhaseChoice */
+        ScreeningPhaseChoice: {
+            /**
+             * Decides
+             * @enum {string}
+             */
+            decides: "one_person" | "two_people" | "none";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * ScreeningPolicyRead
+         * @description The current choices; a phase is null until the first save.
+         */
+        ScreeningPolicyRead: {
+            /** Can Remove Full Text */
+            can_remove_full_text: boolean;
+            full_text: components["schemas"]["ScreeningPhaseChoice"] | null;
+            /** Reviewer Capable */
+            reviewer_capable: number;
+            title_abstract: components["schemas"]["ScreeningPhaseChoice"] | null;
+        };
+        /**
+         * ScreeningPolicyWrite
+         * @description A new choice, with the choices the person saw (null: there was none).
+         */
+        ScreeningPolicyWrite: {
+            /** Confirmed Affected */
+            confirmed_affected?: number | null;
+            /** Expected Full Text Id */
+            expected_full_text_id: string | null;
+            /** Expected Title Abstract Id */
+            expected_title_abstract_id: string | null;
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
         /**
          * ScreeningRecordRow
          * @description One project article in a screening phase as the caller may see it.
@@ -16870,6 +16952,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_screening_policy_api_v1_projects__project_id__screening_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_screening_policy_api_v1_projects__project_id__screening_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
+                };
+            };
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), or full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

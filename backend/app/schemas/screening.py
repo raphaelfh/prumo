@@ -24,6 +24,8 @@ ScreeningRecordStatus = Literal[
     "not_retrieved",
 ]
 
+Decides = Literal["one_person", "two_people", "none"]
+
 MAX_ENROLL_ARTICLES = 10_000
 
 
@@ -52,6 +54,43 @@ class ScreeningConfigUpdate(BaseModel):
 
     reviewer_count: int = Field(ge=1, le=3)
     full_text_reviewer_count: int | None = Field(default=None, ge=1, le=3)
+
+
+class ScreeningPolicyChange(BaseModel):
+    """Who decides in each phase; ``none`` (no full-text step) is a full-text choice only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title_abstract: Decides
+    full_text: Decides
+
+    @model_validator(mode="after")
+    def _title_abstract_is_decided(self) -> Self:
+        if self.title_abstract == "none":
+            raise ValueError("title_abstract cannot be 'none'")
+        return self
+
+
+class ScreeningPolicyWrite(ScreeningPolicyChange):
+    """A new choice, with the choices the person saw (null: there was none)."""
+
+    expected_title_abstract_id: UUID | None
+    expected_full_text_id: UUID | None
+    confirmed_affected: int | None = None
+
+
+class ScreeningPhaseChoice(BaseModel):
+    id: UUID
+    decides: Decides
+
+
+class ScreeningPolicyRead(BaseModel):
+    """The current choices; a phase is null until the first save."""
+
+    title_abstract: ScreeningPhaseChoice | None
+    full_text: ScreeningPhaseChoice | None
+    reviewer_capable: int
+    can_remove_full_text: bool
 
 
 class ScreeningEnrollRequest(BaseModel):

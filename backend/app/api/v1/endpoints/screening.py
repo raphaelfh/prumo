@@ -26,10 +26,13 @@ from app.schemas.screening import (
     ScreeningEnrollRequest,
     ScreeningEnrollResult,
     ScreeningPhase,
+    ScreeningPolicyRead,
+    ScreeningPolicyWrite,
     ScreeningRecordsRead,
 )
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
+from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
     DecisionNotFoundError,
@@ -80,6 +83,43 @@ async def put_screening_config(
         ) from exc
     await db.commit()
     return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.get("/projects/{project_id}/screening/policy")
+@limiter.limit("60/minute")
+async def get_screening_policy(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    _manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningPolicyRead]:
+    policy = await ScreeningPolicyService(db).read(project_id)
+    return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.put(
+    "/projects/{project_id}/screening/policy",
+    responses={
+        409: {
+            "description": (
+                "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
+                "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), or full text "
+                "already has answers, so the step stays (SCREENING_CONFIG_FROZEN)"
+            )
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def put_screening_policy(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningPolicyWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningPolicyRead]:
+    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body)
+    await db.commit()
+    return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.post(
