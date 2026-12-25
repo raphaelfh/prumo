@@ -5216,6 +5216,102 @@
         "title": "ApiResponse[SectionRead]",
         "type": "object"
       },
+      "ApiResponse_StrategyPageRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPageRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[StrategyPageRead]",
+        "type": "object"
+      },
+      "ApiResponse_StrategyRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[StrategyRead]",
+        "type": "object"
+      },
       "ApiResponse_StudiesRead_": {
         "properties": {
           "data": {
@@ -7331,6 +7427,59 @@
         "title": "AuditPageRead",
         "type": "object"
       },
+      "BlocksStrategy": {
+        "additionalProperties": false,
+        "description": "A strategy built from concepts: PubMed text is printed from it.",
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/Concept"
+            },
+            "maxItems": 10,
+            "title": "Concepts",
+            "type": "array"
+          },
+          "known_articles": {
+            "items": {
+              "$ref": "#/components/schemas/KnownArticle"
+            },
+            "maxItems": 20,
+            "title": "Known Articles",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits",
+            "default": {}
+          },
+          "mode": {
+            "const": "blocks",
+            "title": "Mode",
+            "type": "string"
+          },
+          "reused": {
+            "items": {
+              "$ref": "#/components/schemas/ReusedSource"
+            },
+            "maxItems": 10,
+            "title": "Reused",
+            "type": "array"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "concepts",
+          "known_articles",
+          "reused"
+        ],
+        "title": "BlocksStrategy",
+        "type": "object"
+      },
       "CalibrationFigure": {
         "description": "A proportion with its 95% Wilson interval; ``n`` is the denominator.",
         "properties": {
@@ -7624,6 +7773,116 @@
           "created"
         ],
         "title": "CloneTemplateResponse",
+        "type": "object"
+      },
+      "Concept": {
+        "additionalProperties": false,
+        "description": "One block of the strategy: its terms are alternatives of each other.",
+        "properties": {
+          "element": {
+            "anyOf": [
+              {
+                "enum": [
+                  "population",
+                  "index_models",
+                  "comparator_models",
+                  "outcomes",
+                  "timing",
+                  "setting_and_intended_use"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element"
+          },
+          "id": {
+            "pattern": "^[a-z0-9-]{1,36}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "terms": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "mesh": "#/components/schemas/MeshTerm",
+                  "nearby": "#/components/schemas/NearbyTerm",
+                  "word": "#/components/schemas/WordTerm"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MeshTerm"
+                },
+                {
+                  "$ref": "#/components/schemas/WordTerm"
+                },
+                {
+                  "$ref": "#/components/schemas/NearbyTerm"
+                }
+              ]
+            },
+            "maxItems": 100,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "terms"
+        ],
+        "title": "Concept",
+        "type": "object"
+      },
+      "ConceptProposal": {
+        "description": "A concept the protocol suggests; it has no terms until a person adds them.",
+        "properties": {
+          "description": {
+            "description": "The protocol's own text, empty when it has none.",
+            "title": "Description",
+            "type": "string"
+          },
+          "element": {
+            "enum": [
+              "population",
+              "index_models",
+              "comparator_models",
+              "outcomes",
+              "timing",
+              "setting_and_intended_use"
+            ],
+            "title": "Element",
+            "type": "string"
+          },
+          "name": {
+            "description": "The element's name for the review type.",
+            "title": "Name",
+            "type": "string"
+          },
+          "suggested": {
+            "description": "Whether the concept starts switched on.",
+            "title": "Suggested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "element",
+          "name",
+          "description",
+          "suggested"
+        ],
+        "title": "ConceptProposal",
         "type": "object"
       },
       "ConfirmUploadRequest": {
@@ -8038,6 +8297,45 @@
           "project_template_id"
         ],
         "title": "CreateRunRequest",
+        "type": "object"
+      },
+      "DateLimit": {
+        "additionalProperties": false,
+        "description": "A limit on the publication date, open on one side at most.",
+        "properties": {
+          "from_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Date"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DateLimit",
         "type": "object"
       },
       "DiffStatus": {
@@ -10896,6 +11194,21 @@
         "title": "HitlConfigRead",
         "type": "object"
       },
+      "HumansLimit": {
+        "additionalProperties": false,
+        "description": "Leaves out the records that are about animals only.",
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "HumansLimit",
+        "type": "object"
+      },
       "ImportRunRead": {
         "description": "One import run's status and counts.\n\nFor a PubMed run ``failed`` is the stored total of ``not_found`` plus\n``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0\nfor the other sources. ``unchanged`` matched an article and filled nothing.",
         "properties": {
@@ -11174,6 +11487,117 @@
           "templateId"
         ],
         "title": "InstanceIdentityUpdateRequest",
+        "type": "object"
+      },
+      "KnownArticle": {
+        "additionalProperties": false,
+        "description": "An article the search is expected to find.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "pmid",
+              "doi"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "KnownArticle",
+        "type": "object"
+      },
+      "LanguageLimit": {
+        "additionalProperties": false,
+        "description": "A limit on the language of publication.",
+        "properties": {
+          "languages": {
+            "items": {
+              "enum": [
+                "english",
+                "portuguese",
+                "spanish",
+                "french",
+                "german",
+                "italian",
+                "chinese",
+                "japanese",
+                "korean",
+                "russian",
+                "polish",
+                "turkish"
+              ],
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Languages",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "languages",
+          "reason"
+        ],
+        "title": "LanguageLimit",
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "The limits of the strategy, each with the reason for it.",
+        "properties": {
+          "dates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "humans": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumansLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LanguageLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "types": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypeLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "Limits",
         "type": "object"
       },
       "ListCollectionsResponse": {
@@ -11837,6 +12261,38 @@
         "title": "MatchFilesResult",
         "type": "object"
       },
+      "MeshTerm": {
+        "additionalProperties": false,
+        "description": "A MeSH heading; ``narrower`` also searches the headings below it.",
+        "properties": {
+          "descriptor": {
+            "pattern": "^D[0-9]{6,9}$",
+            "title": "Descriptor",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "kind": {
+            "const": "mesh",
+            "title": "Kind",
+            "type": "string"
+          },
+          "narrower": {
+            "default": true,
+            "title": "Narrower",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "heading",
+          "descriptor"
+        ],
+        "title": "MeshTerm",
+        "type": "object"
+      },
       "MethodsDedupBasis": {
         "properties": {
           "basis": {
@@ -12143,6 +12599,27 @@
           "reason"
         ],
         "title": "MethodsSearchWithoutRecords",
+        "type": "object"
+      },
+      "NearbyTerm": {
+        "additionalProperties": false,
+        "description": "Words searched next to each other, in any order.",
+        "properties": {
+          "kind": {
+            "const": "nearby",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "NearbyTerm",
         "type": "object"
       },
       "OAuthConnectionRead": {
@@ -17927,6 +18404,41 @@
         "title": "RestoreVersionResponse",
         "type": "object"
       },
+      "ReusedSource": {
+        "additionalProperties": false,
+        "description": "A published strategy or filter that this one builds on.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "strategy",
+              "filter"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Note",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "note",
+          "reference"
+        ],
+        "title": "ReusedSource",
+        "type": "object"
+      },
       "ReviewStage": {
         "additionalProperties": false,
         "description": "PROSPERO 2025/2026 review stage progress matrix (6 stages).",
@@ -22406,6 +22918,148 @@
         "title": "SkippedFileEntry",
         "type": "object"
       },
+      "StrategyPageRead": {
+        "description": "What the strategy page starts from.",
+        "properties": {
+          "can_review": {
+            "description": "Whether the caller may save.",
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptProposal"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "strategy",
+          "concepts",
+          "keywords",
+          "can_review"
+        ],
+        "title": "StrategyPageRead",
+        "type": "object"
+      },
+      "StrategyRead": {
+        "description": "The saved strategy.",
+        "properties": {
+          "document": {
+            "discriminator": {
+              "mapping": {
+                "blocks": "#/components/schemas/BlocksStrategy",
+                "text": "#/components/schemas/TextStrategy"
+              },
+              "propertyName": "mode"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlocksStrategy"
+              },
+              {
+                "$ref": "#/components/schemas/TextStrategy"
+              }
+            ],
+            "title": "Document"
+          },
+          "query_text": {
+            "description": "The PubMed query; \"\" when there is nothing to search.",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
+          }
+        },
+        "required": [
+          "row_version",
+          "document",
+          "query_text",
+          "updated_at",
+          "updated_by_name"
+        ],
+        "title": "StrategyRead",
+        "type": "object"
+      },
+      "StrategySave": {
+        "additionalProperties": false,
+        "description": "A save of the whole document.",
+        "properties": {
+          "document": {
+            "discriminator": {
+              "mapping": {
+                "blocks": "#/components/schemas/BlocksStrategy",
+                "text": "#/components/schemas/TextStrategy"
+              },
+              "propertyName": "mode"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlocksStrategy"
+              },
+              {
+                "$ref": "#/components/schemas/TextStrategy"
+              }
+            ],
+            "title": "Document"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version this edit started from; null for the first save.",
+            "title": "Row Version"
+          }
+        },
+        "required": [
+          "row_version",
+          "document"
+        ],
+        "title": "StrategySave",
+        "type": "object"
+      },
       "StudiesRead": {
         "properties": {
           "overlap_flags": {
@@ -24829,6 +25483,107 @@
         "title": "TestConnectionResponse",
         "type": "object"
       },
+      "TextStrategy": {
+        "additionalProperties": false,
+        "description": "A strategy written as PubMed text.",
+        "properties": {
+          "known_articles": {
+            "items": {
+              "$ref": "#/components/schemas/KnownArticle"
+            },
+            "maxItems": 20,
+            "title": "Known Articles",
+            "type": "array"
+          },
+          "limits_note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Note"
+          },
+          "mode": {
+            "const": "text",
+            "title": "Mode",
+            "type": "string"
+          },
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "reused": {
+            "items": {
+              "$ref": "#/components/schemas/ReusedSource"
+            },
+            "maxItems": 10,
+            "title": "Reused",
+            "type": "array"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "query_text",
+          "known_articles",
+          "reused"
+        ],
+        "title": "TextStrategy",
+        "type": "object"
+      },
+      "TypeLimit": {
+        "additionalProperties": false,
+        "description": "A limit on the publication type.",
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "enum": [
+                "Randomized Controlled Trial",
+                "Controlled Clinical Trial",
+                "Clinical Trial",
+                "Multicenter Study",
+                "Comparative Study",
+                "Observational Study",
+                "Validation Study",
+                "Systematic Review",
+                "Meta-Analysis",
+                "Review",
+                "Case Reports",
+                "Guideline"
+              ],
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types",
+          "reason"
+        ],
+        "title": "TypeLimit",
+        "type": "object"
+      },
       "UpdateTemplateActiveRequest": {
         "properties": {
           "is_active": {
@@ -25055,6 +25810,27 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WordTerm": {
+        "additionalProperties": false,
+        "description": "A word or phrase searched in titles and abstracts.",
+        "properties": {
+          "kind": {
+            "const": "word",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "WordTerm",
         "type": "object"
       },
       "ZoteroAction": {
@@ -31183,6 +31959,126 @@
         "summary": "Post Screening Undo",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy": {
+      "get": {
+        "description": "The saved strategy, the concepts and keywords the protocol proposes.",
+        "operationId": "read_search_strategy_api_v1_projects__project_id__search_strategy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StrategyPageRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The strategy was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Search Strategy",
+        "tags": [
+          "searches"
+        ]
+      },
+      "put": {
+        "description": "Save the whole document over the version it started from.",
+        "operationId": "save_search_strategy_api_v1_projects__project_id__search_strategy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_StrategyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "409": {
+            "description": "Another version is stored (STRATEGY_CHANGED); the details hold it"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "An unknown or invalid field, or a query longer than 50,000 characters"
+          },
+          "503": {
+            "description": "The strategy was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Save Search Strategy",
+        "tags": [
+          "searches"
         ]
       }
     },

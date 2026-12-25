@@ -1,6 +1,6 @@
 """Every route of the search module has a rate limit of its own."""
 
-from app.api.v1.endpoints import pubmed_searches, search_runs
+from app.api.v1.endpoints import pubmed_searches, search_runs, search_strategies
 from app.services.search.quotas import CHECKS, RUNS
 from app.utils.rate_limiter import limiter
 
@@ -10,7 +10,11 @@ def _name(endpoint) -> str:  # type: ignore[no-untyped-def]
 
 
 def test_every_search_route_has_a_limit() -> None:
-    routes = [*search_runs.router.routes, *pubmed_searches.router.routes]
+    routes = [
+        *search_runs.router.routes,
+        *pubmed_searches.router.routes,
+        *search_strategies.router.routes,
+    ]
     assert routes
     unlimited = [
         route.path  # type: ignore[attr-defined]

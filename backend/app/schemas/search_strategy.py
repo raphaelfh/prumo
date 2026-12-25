@@ -6,10 +6,10 @@ No validation message repeats the text it refuses.
 
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal, Self, TypeVar
 
-from pydantic import AfterValidator, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from app.schemas.common import KnownKeysOnly
 from app.schemas.project_protocol import PicotsSlotKey
@@ -249,3 +249,40 @@ class TextStrategy(KnownKeysOnly):
 
 
 StrategyDocument = Annotated[BlocksStrategy | TextStrategy, Field(discriminator="mode")]
+
+
+class StrategySave(KnownKeysOnly):
+    """A save of the whole document."""
+
+    row_version: int | None = Field(
+        ge=1, description="The version this edit started from; null for the first save."
+    )
+    document: StrategyDocument
+
+
+class StrategyRead(BaseModel):
+    """The saved strategy."""
+
+    row_version: int
+    document: StrategyDocument
+    query_text: str = Field(description='The PubMed query; "" when there is nothing to search.')
+    updated_at: datetime
+    updated_by_name: str | None
+
+
+class ConceptProposal(BaseModel):
+    """A concept the protocol suggests; it has no terms until a person adds them."""
+
+    element: PicotsSlotKey
+    name: str = Field(description="The element's name for the review type.")
+    description: str = Field(description="The protocol's own text, empty when it has none.")
+    suggested: bool = Field(description="Whether the concept starts switched on.")
+
+
+class StrategyPageRead(BaseModel):
+    """What the strategy page starts from."""
+
+    strategy: StrategyRead | None
+    concepts: list[ConceptProposal]
+    keywords: list[str]
+    can_review: bool = Field(description="Whether the caller may save.")
