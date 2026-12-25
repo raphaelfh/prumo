@@ -12643,7 +12643,7 @@ export interface components {
             source_label: string | null;
             /**
              * Strategy
-             * @description Whether the strategy it ran still gives the same query; null for a search made without one.
+             * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
              */
             strategy: ("current" | "earlier") | null;
             /** Withdrawn At */

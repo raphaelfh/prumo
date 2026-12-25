@@ -242,7 +242,10 @@ class SearchRow(SearchRunRef):
     withdrawn_at: datetime | None
     withdrawn_by_name: str | None
     strategy: Literal["current", "earlier"] | None = Field(
-        description="Whether the strategy it ran still gives the same query; null for a search made without one."
+        description=(
+            "Whether the strategy it ran still gives the same query; null for a search made "
+            "without one, or when the saved strategy cannot be read."
+        )
     )
     can_change: bool = Field(description="Whether the caller may correct or withdraw it.")
 

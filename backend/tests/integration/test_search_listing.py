@@ -514,8 +514,18 @@ async def _statements(factory: Factory, project_id: UUID) -> list[str]:
 async def test_the_list_makes_a_fixed_number_of_statements(session_factory: Factory) -> None:
     async def of(count: int) -> list[str]:
         async with throwaway_project(session_factory) as pid:
+            raw = blocks("sepsis")
+            version = await saved_strategy(session_factory, pid, SEED.primary_profile, raw)
             for _ in range(count):
                 await _run_here(session_factory, pid, events={"1": "inserted"})
+            async with _writing(session_factory) as session:
+                await session.execute(
+                    update(SearchRun)
+                    .where(SearchRun.project_id == pid)
+                    .values(strategy_snapshot={"row_version": version, "document": raw})
+                )
+            rows = (await _list(session_factory, pid)).searches
+            assert [row.strategy for row in rows] == ["earlier"] * count
             return await _statements(session_factory, pid)
 
     one, many = await of(1), await of(30)
