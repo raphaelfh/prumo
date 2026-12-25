@@ -80,9 +80,11 @@ function OwnerProbe() {
   );
 }
 
+const openSwitcher = vi.fn();
+
 function ShellLike({children}: {children?: ReactNode}) {
   const {projectId, activeSection} = useShellLocation();
-  useNavigationShortcuts({projectId, onToggleSidebar: () => {}, onOpenProjectSwitcher: () => {}});
+  useNavigationShortcuts({projectId, onToggleSidebar: () => {}, onOpenProjectSwitcher: openSwitcher});
   return (
     <>
       <ProjectSidebar projectId={projectId} activeTab={activeSection ?? ''} />
@@ -131,6 +133,18 @@ describe('project section navigation', () => {
     await userEvent.keyboard('ge');
     expect(await screen.findByTestId('section')).toHaveTextContent('extraction');
     expect(search().get('tab')).toBe('extraction');
+  });
+
+  it('G then F reaches Search, and G then S still opens the switcher', async () => {
+    renderProjectRoute('/projects/p1?tab=articles');
+    await userEvent.keyboard('gf');
+    expect(await screen.findByTestId('section')).toHaveTextContent('search');
+    expect(search().get('tab')).toBe('search');
+    expect(openSwitcher).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('gs');
+    expect(openSwitcher).toHaveBeenCalledTimes(1);
+    expect(search().get('tab')).toBe('search');
   });
 
   it('a cold deep link keeps tab and section', () => {

@@ -1,0 +1,111 @@
+import {describe, expect, it} from 'vitest';
+
+import type {SearchRow} from '@/services/searchService';
+import {lastSearched, rowStatus} from './rowStatus';
+
+const row = (over: Partial<SearchRow> = {}): SearchRow => ({
+  id: 's1',
+  source: 'embase',
+  source_label: null,
+  searched_on: '2026-12-01',
+  kind: 'database',
+  platform: null,
+  query_text: null,
+  query_origin: 'pasted',
+  limits_note: null,
+  reported_count: 812,
+  not_imported_reason: null,
+  reading: null,
+  skipped: [],
+  imported: 812,
+  refused: 0,
+  files: [],
+  import_run: null,
+  not_found_count: 0,
+  not_found: [],
+  created_at: '2026-12-01T10:00:00Z',
+  created_by_name: 'Ana',
+  corrected_at: null,
+  withdrawn_at: null,
+  withdrawn_by_name: null,
+  can_change: false,
+  ...over,
+});
+
+const run = (over: Partial<NonNullable<SearchRow['import_run']>>): SearchRow['import_run'] => ({
+  sync_run_id: 'r1',
+  status: 'completed',
+  error_code: null,
+  done: 1200,
+  total: 4310,
+  can_retry: false,
+  ...over,
+});
+
+const file = (over: Partial<SearchRow['files'][number]>): SearchRow['files'][number] => ({
+  file_name: 'embase-2.ris',
+  imported: 500,
+  refused: 0,
+  complete: true,
+  last_import: '2026-12-01T10:00:00Z',
+  ...over,
+});
+
+describe('rowStatus', () => {
+  it.each<[string, Partial<SearchRow>, string, string[]]>([
+    [
+      'withdrawn',
+      {withdrawn_at: '2026-12-10T12:00:00Z', withdrawn_by_name: 'Bia', not_found_count: 2},
+      'Withdrawn by Bia on Dec 10, 2026',
+      [],
+    ],
+    [
+      'withdrawn by someone without a name',
+      {withdrawn_at: '2026-12-10T12:00:00Z'},
+      'Withdrawn by someone on Dec 10, 2026',
+      [],
+    ],
+    [
+      'not imported with a reason',
+      {reported_count: 37, imported: 0, not_imported_reason: 'no format prumo reads'},
+      'Not imported: no format prumo reads',
+      [],
+    ],
+    ['zero results', {reported_count: 0, imported: 0}, '0 results', []],
+    ['queued', {imported: 0, import_run: run({status: 'pending', done: 0})}, 'Waiting to import', []],
+    ['importing', {import_run: run({status: 'running'})}, 'Importing 1,200 of 4,310', []],
+    ['stalled', {import_run: run({status: 'failed', error_code: 'IMPORT_STALE'})}, 'The import stopped answering', []],
+    ['failed', {import_run: run({status: 'failed', error_code: 'NCBI_UNAVAILABLE'})}, 'The import stopped at 1,200 of 4,310', []],
+    ['part', {imported: 500}, '500 of 812 imported', []],
+    ['all', {}, '812 imported', []],
+    ['more than the site showed', {imported: 830}, '830 imported, more than the 812 the site showed', []],
+    ['no count given', {reported_count: null, imported: 500}, '500 imported', []],
+    [
+      'a file still incomplete and refused records',
+      {imported: 500, refused: 3, files: [file({}), file({file_name: 'embase-3.ris', complete: false})]},
+      '500 of 812 imported',
+      ['3 records were refused', 'embase-3.ris is not complete'],
+    ],
+    [
+      'some records not returned',
+      {imported: 810, not_found_count: 2, import_run: run({done: 812, total: 812})},
+      '810 of 812 imported',
+      ['PubMed did not return 2 records'],
+    ],
+  ])('%s', (_name, over, text, notes) => {
+    expect(rowStatus(row(over))).toEqual({text, notes});
+  });
+});
+
+describe('lastSearched', () => {
+  it.each([
+    ['2026-12-24', 'Last searched on Dec 24, 2026'],
+    ['2026-11-25', 'Last searched on Nov 25, 2026'],
+    ['2026-11-24', 'Last searched 1 month ago'],
+    ['2026-01-24', 'Last searched 11 months ago'],
+    ['2025-10-24', 'Last searched 14 months ago'],
+    ['2027-03-02', 'Last searched on Mar 2, 2027'],
+  ])('%s', (searchedOn, line) => {
+    expect(lastSearched(searchedOn, '2026-12-24')).toBe(line);
+  });
+});
