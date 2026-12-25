@@ -24,7 +24,7 @@ import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {t} from "@/lib/copy";
-import {focusedOpener, returnFocus} from "@/lib/dialogOpener";
+import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 
@@ -62,7 +62,7 @@ export default function ProjectView() {
         importOpener.current = opener;
         setImportDialog(method);
     };
-    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current, () => content.current);
+    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current, () => focusableUntilBlur(content.current));
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -346,7 +346,6 @@ export default function ProjectView() {
       <div className="h-full bg-background flex flex-col">
       <div
           ref={content}
-          tabIndex={-1}
           className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
           {renderContent()}

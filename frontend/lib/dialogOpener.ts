@@ -23,3 +23,14 @@ export function returnFocus(event: Event, opener: HTMLElement | null, fallback?:
   const usable = opener?.isConnected && !opener.matches(':disabled');
   (usable ? opener : fallback?.())?.focus();
 }
+
+/**
+ * A region that can take the focus until it loses it. With a permanent tabIndex it would take the
+ * focus from every click on what it holds that is not focusable, a button in Safari included.
+ */
+export function focusableUntilBlur(region: HTMLElement | null): HTMLElement | null {
+  if (!region) return null;
+  region.tabIndex = -1;
+  region.addEventListener('blur', () => region.removeAttribute('tabindex'), {once: true});
+  return region;
+}

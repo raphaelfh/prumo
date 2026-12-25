@@ -1,6 +1,6 @@
 /** The import dialogs open by state, with no trigger: closing gives the focus back to what opened them. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -119,6 +119,8 @@ describe('closing an import dialog', () => {
     const user = renderAt('screening');
     const trigger = await screen.findByRole('button', {name: 'Import from PubMed'});
     const content = trigger.parentElement!;
+    // Focusable at all times, it would take the focus from a click in any tab.
+    expect(content).not.toHaveAttribute('tabindex');
     await user.click(trigger);
     await screen.findByRole('dialog');
     // As the empty state's button goes once an import brought articles.
@@ -126,5 +128,7 @@ describe('closing an import dialog', () => {
     await user.keyboard('{Escape}');
     await closed();
     await waitFor(() => expect(content).toHaveFocus());
+    act(() => content.blur());
+    expect(content).not.toHaveAttribute('tabindex');
   });
 });
