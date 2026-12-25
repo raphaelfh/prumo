@@ -7,13 +7,14 @@ service with what ``delay`` was given. No test reaches NCBI.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
@@ -34,10 +35,12 @@ from app.main import app
 from app.models.article import Article
 from app.models.article_author import ArticleSyncRun
 from app.models.search_run import SearchRun
+from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_delete_service import delete_project_articles
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_client import PubMedFetchError, PubMedSearch
-from app.services.pubmed_import_service import PubmedImportService
+from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK, PubmedImportService
+from app.services.search import pubmed_run
 from app.services.search.identified import identified_by_source
 from app.services.search.pubmed_run import (
     QueuedImport,
@@ -67,13 +70,13 @@ class _PubMed:
     def __init__(self) -> None:
         self.ids: list[str] | None = _ids(3)
         self.count: int | None = None
-        self.during: Callable[[], None] | None = None
+        self.during: Callable[[], Any] | None = None
         self.calls: list[tuple[str, int]] = []
 
     async def esearch(self, query: str, *, limit: int) -> PubMedSearch:
         self.calls.append((query, limit))
-        if self.during:
-            self.during()
+        if self.during and inspect.isawaitable(waiting := self.during()):
+            await waiting
         if self.ids is None:
             raise PubMedFetchError("esearch request failed: ReadTimeout")
         count = len(self.ids) if self.count is None else self.count
@@ -399,6 +402,89 @@ async def test_no_connection_waits_on_pubmed(project: _Project) -> None:
     assert seen == [(False, 0)]
 
 
+@pytest.mark.parametrize("route", ["run", "retry"])
+async def test_no_connection_waits_on_the_queue_and_the_quota(
+    project: _Project, monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    search_id = UUID(await project.failed_search())
+    pool = project.factory.kw["bind"].pool
+    seen: list[tuple[str, bool, int]] = []
+
+    async with project.factory() as db:
+
+        def ping() -> bool:
+            seen.append(("queue", db.in_transaction(), pool.checkedout()))
+            return True
+
+        def counted(*args: Any) -> None:
+            seen.append(("quota", db.in_transaction(), pool.checkedout()))
+            spend(*args)
+
+        monkeypatch.setattr(queue_health, "is_queue_available", ping)
+        monkeypatch.setattr(pubmed_run, "spend", counted)
+        ids = {"project_id": project.pid, "user_id": project.user}
+        if route == "run":
+            await run_pubmed_search(db, **ids, query="asthma", open_client=project.pubmed.open)
+        else:
+            await retry_pubmed_search(db, **ids, search_run_id=search_id)
+
+    assert seen == [("queue", False, 0), ("quota", False, 0)]
+
+
+_REMOVED = "DELETE FROM public.project_members WHERE project_id = '{pid}' AND user_id = '{user}'"
+_DOWNGRADED = (
+    "UPDATE public.project_members SET role = 'viewer'"
+    " WHERE project_id = '{pid}' AND user_id = '{user}'"
+)
+_DELETED = "DELETE FROM public.projects WHERE id = '{pid}'"
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "status", "message"),
+    [
+        (_REMOVED, 404, "Project not found"),
+        (_DOWNGRADED, 403, "Reviewer role required"),
+        (_DELETED, 404, "Project not found"),
+    ],
+    ids=["removed", "downgraded", "project-deleted"],
+)
+async def test_who_lost_the_role_while_pubmed_answered_saves_nothing(
+    project: _Project, meanwhile: str, status: int, message: str
+) -> None:
+    change = text(meanwhile.format(pid=project.pid, user=project.user))
+    project.pubmed.during = lambda: run_sql(project.factory, change)
+
+    response = await project.run()
+
+    assert (response.status_code, response.json()["error"]["message"]) == (status, message)
+    assert len(project.pubmed.calls) == 1
+    assert await project.rows() == (0, 0)
+    project.delay.assert_not_called()
+
+
+async def test_who_lost_the_role_while_a_retry_waited_saves_nothing(
+    project: _Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    search_id = await project.failed_search()
+    before, past_the_first_check = await project.rows(), asyncio.Event()
+
+    def counted(*args: Any) -> None:
+        spend(*args)
+        past_the_first_check.set()
+
+    monkeypatch.setattr(pubmed_run, "spend", counted)
+    async with project.factory() as holder:
+        await take_advisory_xact_lock(holder, project.pid, PUBMED_IMPORT_LOCK)
+        retrying = asyncio.create_task(project.retry(search_id))
+        await asyncio.wait_for(past_the_first_check.wait(), 10)
+        await run_sql(project.factory, text(_DOWNGRADED.format(pid=project.pid, user=project.user)))
+        await holder.rollback()
+
+    assert _error(await retrying)[0::2] == (403, "Reviewer role required")
+    assert await project.rows() == before
+    project.delay.assert_not_called()
+
+
 async def test_running_again_is_a_new_search_and_adds_only_new_records(
     project: _Project,
 ) -> None:
@@ -530,6 +616,29 @@ async def test_a_stalled_import_is_failed_and_retried(project: _Project) -> None
     assert again.status == "pending"
 
 
+async def test_a_stalled_import_with_every_answer_ends(project: _Project) -> None:
+    """Its worker died after the last record: nothing is left to ask, and it is not running."""
+    search_id = (await project.run()).json()["data"]["search_id"]
+    assert await project.work() == "completed"
+    await run_sql(
+        project.factory,
+        text(
+            "UPDATE public.article_sync_runs SET status = 'running', completed_at = NULL,"
+            f" created_at = now() - interval '61 minutes' WHERE project_id = '{project.pid}'"
+        ),
+    )
+
+    for _ in range(2):
+        assert _error(await project.retry(search_id)) == (
+            409,
+            "CONFLICT",
+            "Every record of this search has been asked for",
+        )
+        (run,) = await project.runs()
+        assert (run.status, run.failure_summary) == ("failed", {"error_code": "IMPORT_STALE"})
+        assert run.completed_at is not None
+
+
 async def test_the_latest_import_is_the_last_started(project: _Project) -> None:
     """``created_at`` is when the transaction began, before its wait for the lock."""
     search_id = await project.failed_search()
@@ -583,6 +692,32 @@ async def test_a_failed_enqueue_is_a_success_that_says_so(project: _Project, rou
     assert (again.status_code, again.json()["data"]["import_status"]) == (202, "pending")
     assert await project.work() == "completed"
     assert await project.pmids() == set(_ids(3))
+
+
+@pytest.mark.parametrize("route", ["run", "retry"])
+async def test_a_run_that_cannot_be_failed_is_still_a_saved_search(
+    project: _Project, monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    """The queue is down, then the database: the search was committed before both."""
+    search_id = await project.failed_search() if route == "retry" else None
+    project.delay.side_effect = ConnectionError("broker down")
+    monkeypatch.setattr(
+        PubmedImportService, "mark_failed", AsyncMock(side_effect=OSError("database gone"))
+    )
+
+    with capture_logs() as logs:
+        response = await (project.retry(search_id) if search_id else project.run())
+
+    data = response.json()["data"]
+    assert (response.status_code, data["import_status"]) == (202, "failed")
+    assert data["search_id"] == str((await project.searches())[0].id)
+    [told] = [log for log in logs if log["event"] == "pubmed_import_not_marked_failed"]
+    assert (told["log_level"], told["sync_run_id"], told["error_type"]) == (
+        "error",
+        data["sync_run_id"],
+        "OSError",
+    )
+    assert "database gone" not in repr(logs)
 
 
 async def test_a_retry_is_for_a_live_search_run_here(project: _Project) -> None:

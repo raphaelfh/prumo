@@ -138,6 +138,24 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
     }
 
 
+async def test_a_run_that_could_not_be_failed_is_told_as_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = QueuedImport(search_id=uuid4(), sync_run_id=uuid4(), count=1, pmids=["1"])
+    monkeypatch.setattr(ep, "retry_pubmed_search", AsyncMock(return_value=saved))
+    monkeypatch.setattr(ep, "enqueue_import", AsyncMock(side_effect=OSError("database gone")))
+
+    response = await ep.retry_pubmed_import.__wrapped__(
+        project_id=uuid4(),
+        search_run_id=saved.search_id,
+        request=SimpleNamespace(state=SimpleNamespace()),
+        db="db",
+        user_sub=uuid4(),
+    )
+
+    assert (response.data.sync_run_id, response.data.import_status) == (saved.sync_run_id, "failed")
+
+
 async def test_zero_results_queue_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     saved = QueuedImport(search_id=uuid4(), sync_run_id=None, count=0, pmids=[])
     enqueue = AsyncMock()

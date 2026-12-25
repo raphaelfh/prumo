@@ -36,7 +36,10 @@ router = APIRouter()
 async def enqueue_import(
     db: DbSession, *, project_id: UUID, sync_run_id: UUID, pmids: list[str], trace_id: str | None
 ) -> bool:
-    """Queue a committed run. False when it could not be: the run is then failed, committed."""
+    """Queue a committed run. False when it could not be: the run is then failed, committed.
+
+    Raises only when the run could be neither queued nor failed.
+    """
     try:
         import_pubmed_task.delay(
             project_id=str(project_id),

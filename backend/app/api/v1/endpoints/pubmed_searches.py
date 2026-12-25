@@ -17,12 +17,15 @@ from app.api.deps.security import get_current_user_sub
 from app.api.v1.endpoints.pubmed_import import enqueue_import
 from app.core.deps import DbSession
 from app.core.error_handler import ExternalServiceError
+from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.pubmed_search import PubmedCheckRead, PubmedQuery, PubmedSearchStarted
 from app.services.pubmed_client import MAX_SEARCH_RECORDS
 from app.services.search.preview import OpenPubMed, preview_search
 from app.services.search.pubmed_run import QueuedImport, retry_pubmed_search, run_pubmed_search
 from app.utils.rate_limiter import limiter
+
+logger = get_logger(__name__)
 
 router = APIRouter()
 
@@ -83,13 +86,23 @@ async def _started(
     trace_id = getattr(request.state, "trace_id", None)
     import_status: Literal["pending", "failed"] | None = None
     if saved.sync_run_id is not None:
-        queued = await enqueue_import(
-            db,
-            project_id=project_id,
-            sync_run_id=saved.sync_run_id,
-            pmids=saved.pmids,
-            trace_id=trace_id,
-        )
+        try:
+            queued = await enqueue_import(
+                db,
+                project_id=project_id,
+                sync_run_id=saved.sync_run_id,
+                pmids=saved.pmids,
+                trace_id=trace_id,
+            )
+        except Exception as exc:
+            # Not queued, and its row still says ``pending``. The search is saved, so the
+            # answer says that; the run reads as failed once it is stale.
+            logger.error(
+                "pubmed_import_not_marked_failed",
+                sync_run_id=str(saved.sync_run_id),
+                error_type=type(exc).__name__,
+            )
+            queued = False
         import_status = "pending" if queued else "failed"
     started = PubmedSearchStarted(
         search_id=saved.search_id,

@@ -2,7 +2,8 @@
 
 The search and its ``pending`` run are committed here; the caller queues the import after
 that. Nothing is written until PubMed has listed every record it counts, and no transaction
-is open while it answers.
+is open while it, the queue or the quota's storage answers. So the role is read twice: before
+anything is spent, and in the transaction that writes.
 
 Lock order, as in ``runs.py``: the project's import lock, the search's last run, the search
 row. The query goes to PubMed and to its column: never to a log, an error or an answer.
@@ -88,6 +89,15 @@ async def _found(query: str, open_client: OpenPubMed) -> tuple[PubMedSearch, lis
     return found, ids
 
 
+async def _spend_a_run(db: AsyncSession, project_id: UUID, user_id: UUID) -> None:
+    """The refusals that need no search, in order: role, email and queue, quota."""
+    await ensure_can_search(db, project_id, user_id)
+    # Ends the transaction the role was read in: what follows waits on the network.
+    await db.commit()
+    ensure_import_can_start()
+    spend(RUNS, "run", user_id)
+
+
 async def run_pubmed_search(
     db: AsyncSession,
     *,
@@ -97,14 +107,11 @@ async def run_pubmed_search(
     open_client: OpenPubMed = web_pubmed_client,
 ) -> QueuedImport:
     """Search PubMed and save the search with every id it found, and the run to import them."""
-    await ensure_can_search(db, project_id, user_id)
-    ensure_import_can_start()
-    spend(RUNS, "run", user_id)
-    # Ends the transaction the role was read in: PubMed can take half a minute.
-    await db.commit()
+    await _spend_a_run(db, project_id, user_id)
     found, ids = await _found(query, open_client)
 
     await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await ensure_can_search(db, project_id, user_id)
     search = SearchRun(
         project_id=project_id,
         created_by=user_id,
@@ -192,11 +199,10 @@ async def retry_pubmed_search(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, search_run_id: UUID
 ) -> QueuedImport:
     """A new run of the search for the ids that never got an answer; PubMed is not searched."""
-    await ensure_can_search(db, project_id, user_id)
-    ensure_import_can_start()
-    spend(RUNS, "run", user_id)
+    await _spend_a_run(db, project_id, user_id)
 
     await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await ensure_can_search(db, project_id, user_id)
     # Read without its lock, which comes after the run's: every writer holds the import lock.
     search = await owned_search_run(db, project_id, search_run_id)
     if search.withdrawn_at is not None:
@@ -208,6 +214,8 @@ async def retry_pubmed_search(
 
     pmids = outstanding_ids(search.found_ids or [], await _answered(db, search))
     if not pmids:
+        # Keeps the end of a run that stalled after its last answer.
+        await db.commit()
         raise ConflictError("Every record of this search has been asked for")
     run_id = await _new_run(db, search, user_id)
     saved = QueuedImport(search_id=search.id, sync_run_id=run_id, count=len(pmids), pmids=pmids)
