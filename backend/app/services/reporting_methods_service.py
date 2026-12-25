@@ -24,7 +24,7 @@ from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
-from app.repositories.duplicate_predicates import current_duplicate_verdict
+from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -89,10 +89,9 @@ async def _removals(db: AsyncSession, project_id: UUID) -> _Removals:
     verdict = aliased(ArticleDuplicateVerdict)
     latest = (
         select(verdict.basis, verdict.rule_version)
-        .join(Article, Article.id == verdict.article_id)
         .where(
             verdict.project_id == project_id,
-            Article.project_id == project_id,
+            in_project(verdict.article_id, project_id),
             current_duplicate_verdict(verdict),
         )
         .distinct(verdict.article_id)

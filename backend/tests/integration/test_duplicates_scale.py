@@ -20,8 +20,10 @@ from app.main import app
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
+from app.models.study import StudyOverlapFlag
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.services import reporting_methods_service, study_service
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import find_pairs
 from tests.integration.conftest import SEED
@@ -102,6 +104,7 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 
 
 _PAIRS = _ARTICLES // 2
+_FLAGS = 1_000
 
 
 async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
@@ -160,6 +163,23 @@ async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[Async
                         for pair in sides
                     ],
                 )
+                kept_ids = [pair["kept_article_id"] for pair in sides]
+                await db.execute(
+                    insert(StudyOverlapFlag),
+                    [
+                        {
+                            "id": uuid4(),
+                            "project_id": project_id,
+                            "article_a": min(a, b),
+                            "article_b": max(a, b),
+                            "reason": "Same cohort",
+                            "created_by": SEED.primary_profile,
+                        }
+                        for a, b in zip(
+                            kept_ids[: 2 * _FLAGS : 2], kept_ids[1 : 2 * _FLAGS : 2], strict=True
+                        )
+                    ],
+                )
                 await _vacuum(engine)
                 yield db, project_id
             await outer.rollback()
@@ -176,12 +196,15 @@ async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[Async
         ("removed_into", _PAIRS),
         ("enrolled_among", _PAIRS),
         ("live_article_ids", _ARTICLES - _PAIRS),
+        ("flag_reads", _FLAGS),
+        ("removals", _PAIRS),
     ],
 )
 async def test_a_read_does_not_depend_on_the_statistics(
     _engine: AsyncEngine, read: str, expected: int
 ) -> None:
-    """The check reads these under the project lock: a bad plan would block the project.
+    """The check reads most of these under the project lock: a bad plan would block the
+    project. The overlap flags and the Methods removals are page reads.
 
     Each takes tens of milliseconds. Joined to the project's articles they take from seconds
     to minutes here, and the timeout stops them.
@@ -195,5 +218,10 @@ async def test_a_read_does_not_depend_on_the_statistics(
             args["article_ids"] = list(ids.scalars())
         repo = ScreeningRepository(db) if read == "live_article_ids" else DuplicateRepository(db)
         await db.execute(text("SET LOCAL statement_timeout = '1s'"))
-        found = await getattr(repo, read)(**args)
-    assert len(found) == expected
+        if read == "flag_reads":
+            count = len(await study_service._flag_reads(db, project_id))
+        elif read == "removals":
+            count = (await reporting_methods_service._removals(db, project_id)).by_rule
+        else:
+            count = len(await getattr(repo, read)(**args))
+    assert count == expected
