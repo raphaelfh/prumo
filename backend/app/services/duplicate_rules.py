@@ -17,10 +17,10 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import get_args
+from typing import cast, get_args
 from uuid import UUID
 
-from app.repositories.duplicate_repository import CandidateSource
+from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import DuplicateBasis, MatchLabel, Work
 
 RULE_VERSION = 2
@@ -303,6 +303,21 @@ def keep_rank(source: CandidateSource) -> tuple[int, bool, bool, bool, bool, obj
 def suggest_kept(a: CandidateSource, b: CandidateSource) -> UUID:
     """The one keep order."""
     return min(a, b, key=keep_rank).article_id
+
+
+def found_again(
+    a: CandidateSource, b: CandidateSource, rule_removal: LatestVerdict | None
+) -> FoundPair | None:
+    """The pair to store when a ruling on it is taken back and no check left it waiting.
+
+    ``None`` when the two were never alike: what joined them through a removed record is still
+    stored. A pair a rule once removed (``rule_removal``) was, whatever its records say now.
+    """
+    finding = classify(a, b)
+    if finding is None and rule_removal is not None:
+        label = cast(MatchLabel, rule_removal.rule)
+        finding = Finding(True, label, rule_removal.score or 0.0)
+    return None if finding is None else _found(a, b, finding)
 
 
 def _found(a: CandidateSource, b: CandidateSource, finding: Finding) -> FoundPair:

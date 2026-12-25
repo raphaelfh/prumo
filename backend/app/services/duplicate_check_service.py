@@ -37,6 +37,7 @@ from app.services.duplicate_rules import (
     Plan,
     classify,
     find_pairs,
+    found_again,
     plan,
 )
 
@@ -80,6 +81,34 @@ async def enroll_kept(
             phase=TITLE_ABSTRACT,
         )
     return written
+
+
+def _pair_row(project_id: UUID, pair: FoundPair) -> ArticleDuplicatePair:
+    return ArticleDuplicatePair(
+        project_id=project_id,
+        article_id=pair.article_id,
+        kept_article_id=pair.kept_article_id,
+        certain=pair.finding.certain,
+        label=pair.finding.label,
+        score=pair.finding.score,
+    )
+
+
+async def wait_again(
+    db: AsyncSession, *, project_id: UUID, a: CandidateSource, b: CandidateSource
+) -> FoundPair | None:
+    """Store a pair whose ruling is taken back, unless its two records were never alike.
+
+    Only for a pair that is not stored. The caller holds the project lock.
+    """
+    repo = DuplicateRepository(db)
+    rule_removal = await repo.latest_rule_removal(
+        project_id=project_id, article_id=a.article_id, other_article_id=b.article_id
+    )
+    pair = found_again(a, b, rule_removal)
+    if pair is not None:
+        await repo.add_waiting(_pair_row(project_id, pair))
+    return pair
 
 
 def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:
@@ -231,17 +260,7 @@ class DuplicateCheckService:
         )
         await self.repo.replace_waiting(
             project_id=project_id,
-            pairs=[
-                ArticleDuplicatePair(
-                    project_id=project_id,
-                    article_id=p.article_id,
-                    kept_article_id=p.kept_article_id,
-                    certain=p.finding.certain,
-                    label=p.finding.label,
-                    score=p.finding.score,
-                )
-                for p in decided.waiting
-            ],
+            pairs=[_pair_row(project_id, p) for p in decided.waiting],
         )
 
     async def _plan(self, project_id: UUID, pairs: Iterable[FoundPair]) -> Plan:

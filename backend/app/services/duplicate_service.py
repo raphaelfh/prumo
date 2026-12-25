@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,17 +22,20 @@ from app.schemas.duplicates import (
     DuplicateTier,
     DuplicateVerdictCreate,
     DuplicateVerdictsResult,
-    MatchLabel,
 )
 from app.services.article_read_service import owned_articles
-from app.services.duplicate_check_service import CLOSING, DuplicateCheckService, enroll_kept
+from app.services.duplicate_check_service import (
+    CLOSING,
+    DuplicateCheckService,
+    enroll_kept,
+    wait_again,
+)
 from app.services.duplicate_groups import stored_finding
 from app.services.duplicate_rules import (
     BASIS,
     Finding,
     FoundPair,
     classify,
-    suggest_kept,
     waiting_pairs,
 )
 from app.services.profile_names import profile_names
@@ -157,8 +159,7 @@ class DuplicateService:
             copy, kept = sources[item.article_id], sources[item.kept_article_id]
             # A pair may wait through a removed copy, its own records sharing nothing.
             ends = _ends(item)
-            own = classify(copy, kept)
-            finding = own or shown.get(ends) or stored.get(ends)
+            finding = classify(copy, kept) or shown.get(ends) or stored.get(ends)
             if item.verdict == "cleared":
                 latest = await self.repo.latest_pair_verdict(
                     project_id=project_id,
@@ -168,20 +169,10 @@ class DuplicateService:
                 if latest is None or latest.verdict not in CLOSING:
                     continue
                 basis = latest.basis
-                finding = own or _removed_by_rule(latest)
-                if finding is not None and ends not in stored:
-                    kept_id = suggest_kept(copy, kept)
-                    await self.repo.add_waiting(
-                        ArticleDuplicatePair(
-                            project_id=project_id,
-                            article_id=next(iter(ends - {kept_id})),
-                            kept_article_id=kept_id,
-                            certain=finding.certain,
-                            label=finding.label,
-                            score=finding.score,
-                        )
-                    )
-                    stored[ends] = finding
+                if ends not in stored:
+                    again = await wait_again(self.db, project_id=project_id, a=copy, b=kept)
+                    if again is not None:
+                        stored[ends] = again.finding
             else:
                 basis = "manual" if finding is None else BASIS[finding.label]
             if item.verdict == "duplicate":
@@ -232,10 +223,3 @@ def _ends(
 
 def _tier(finding: Finding) -> DuplicateTier:
     return "exact" if finding.certain else "possible"
-
-
-def _removed_by_rule(verdict: LatestVerdict) -> Finding | None:
-    """Why a rule removed the pair, when its records alone no longer say; ``None`` for a person."""
-    if verdict.rule is None:
-        return None
-    return Finding(True, cast(MatchLabel, verdict.rule), verdict.score or 0.0)

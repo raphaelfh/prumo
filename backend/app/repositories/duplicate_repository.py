@@ -301,10 +301,24 @@ class DuplicateRepository:
         self, *, project_id: UUID, article_id: UUID, other_article_id: UUID
     ) -> LatestVerdict | None:
         """The latest verdict of one unordered pair of project articles, if any."""
+        return await self._pair_verdict(project_id, {article_id, other_article_id})
+
+    async def latest_rule_removal(
+        self, *, project_id: UUID, article_id: UUID, other_article_id: UUID
+    ) -> LatestVerdict | None:
+        """The latest verdict a rule wrote on the pair, whatever was ruled since."""
+        return await self._pair_verdict(
+            project_id,
+            {article_id, other_article_id},
+            ArticleDuplicateVerdict.rule.is_not(None),
+        )
+
+    async def _pair_verdict(
+        self, project_id: UUID, ends: set[UUID], *where: ColumnElement[bool]
+    ) -> LatestVerdict | None:
         verdict = ArticleDuplicateVerdict
         stmt = _latest_stmt(project_id).where(
-            verdict.article_id.in_([article_id, other_article_id]),
-            verdict.kept_article_id.in_([article_id, other_article_id]),
+            verdict.article_id.in_(ends), verdict.kept_article_id.in_(ends), *where
         )
         row = (await self.db.execute(stmt)).first()
         return None if row is None else LatestVerdict(*row)
