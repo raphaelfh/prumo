@@ -36,6 +36,7 @@ import type {ProtocolDraft} from '@/services/protocolDraftService';
 import {
   backToQuestions,
   changeIdea,
+  clearStartText,
   keepStartText,
   startTextOf,
   takeArrival,
@@ -314,7 +315,11 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const back = () => {
     // What the form was refused was said there.
     start.reset();
-    flushSync(() => backToQuestions(projectId));
+    flushSync(() => {
+      // Untouched, the text is still the questions': nothing waits to be used.
+      if (startTextOf(projectId) === asked?.idea) clearStartText(projectId);
+      backToQuestions(projectId);
+    });
     document.querySelector<HTMLElement>('[data-draft-outcome]')?.focus();
   };
 

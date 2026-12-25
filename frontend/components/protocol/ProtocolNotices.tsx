@@ -191,7 +191,7 @@ interface QuestionsProps {
   asked: Asked;
   state: ProtocolDraftState;
   start: ReturnType<typeof useStartDraft>;
-  /** The kept text's start is on its way. */
+  /** The kept text's start is on its way, or a draft runs. */
   busy: boolean;
   open: boolean;
   onToggle: () => void;
@@ -265,6 +265,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   const limit = draftable && data.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? engineSentence(data) : null;
   const ask = () => {
     setWantsFocus(true);
+    // Another choice: what the questions were refused no longer answers anything.
+    chosen.reset();
     const pressed = document.activeElement;
     // Over written fields no question could be acted on: the draft is not told to ask.
     start.mutate(doc.ledger.read.is_empty ? undefined : {own: true}, {
@@ -292,6 +294,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     ...chosen,
     mutate: (how: Parameters<typeof chosen.mutate>[0]) => {
       setWantsFocus(true);
+      start.reset();
       chosen.mutate(how, {
         // No wait line comes, so nothing later may take the focus.
         onSuccess: (answer) => {
@@ -331,7 +334,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
       {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} onCheckAgain={checkAgain} />}
       <AlreadyDrafted projectId={doc.projectId} state={data} takeFocus={start.isSuccess || chosen.isSuccess} className={LINE} />
       {asked && data && (
-        <QuestionsLine doc={doc} asked={asked} state={data} start={choose} busy={start.isPending} open={open} onToggle={() => setOpen(!open)} />
+        <QuestionsLine doc={doc} asked={asked} state={data} start={choose} busy={start.isPending || running} open={open} onToggle={() => setOpen(!open)} />
       )}
       {waitingText !== '' && (
         <KeptText

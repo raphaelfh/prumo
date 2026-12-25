@@ -203,6 +203,29 @@ describe('the questions in the start box', () => {
     expect(fake.posts).toHaveLength(0);
   });
 
+  it.each([
+    ['untouched', IDEA, ''],
+    ['edited', 'another idea', 'another idea'],
+  ])('back to the questions with the idea %s: only an edit is still held', async (_name, typed, held) => {
+    mountDraft({state: {draft: asked()}});
+    await title();
+    await userEvent.click(change());
+    await typeIn(typed);
+    await userEvent.click(screen.getByRole('button', {name: 'Back to the questions'}));
+    await title();
+    expect(startTextOf('p1')).toBe(held);
+  });
+
+  it('back to the questions, then by hand: the review question is left empty', async () => {
+    mountDraft({state: {draft: asked()}});
+    await title();
+    await userEvent.click(change());
+    await userEvent.click(screen.getByRole('button', {name: 'Back to the questions'}));
+    await title();
+    await userEvent.click(fillButton());
+    expect(await screen.findByLabelText('Review question')).toHaveValue('');
+  });
+
   it('a new start ends the change: the box waits, with no way back', async () => {
     const {fake} = mountDraft({state: {draft: asked()}});
     await title();
@@ -509,6 +532,34 @@ describe('one start at a time, said where it was pressed', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(TOO_MANY));
     await waitFor(() => expect(screen.getByRole('button', {name: EMPTY_FIELDS})).toBeEnabled());
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('drafting the kept text takes back what the questions were refused', async () => {
+    const {fake} = await both({status: 429, code: 'RATE_LIMITED'});
+    await userEvent.click(draftFrom()[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent(TOO_MANY);
+    fake.post = null;
+    // As the server keeps them: the questions stay beside the draft that runs.
+    fake.onPost = (body) => {
+      fake.state = draftState({draft: aDraft({request_id: body.request_id}), kept: asked()});
+    };
+    await userEvent.click(screen.getByRole('button', {name: EMPTY_FIELDS}));
+    await screen.findByText(RUNNING);
+    await title();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("a colleague's draft runs: the author's questions can be read, and start nothing", async () => {
+    const theirs = aDraft({mine: false, author_name: 'Ana', request_id: null});
+    // Written by hand since the questions were asked, and not saved: they still stand.
+    const kept = asked({ask: askOf('asked-1', CANDIDATES, 99)});
+    const {fake} = mountDraft({values: {review_title: 'Mine'}, empty: false, state: {draft: theirs, kept}});
+    await userEvent.click(await see());
+    await title();
+    for (const button of [...draftFrom(), ownWords(), change()]) expect(button).toBeDisabled();
+    await userEvent.click(draftFrom()[0]);
+    await userEvent.click(ownWords());
+    expect(fake.posts).toHaveLength(0);
   });
 
   it.each([
