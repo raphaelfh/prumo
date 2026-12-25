@@ -169,7 +169,7 @@ async def test_offered_to_the_author_of_the_last_idea_draft()    # Basis; idea_f
 async def test_not_offered(change, code)                         # parametrized:
     # not the author, no idea draft, only a pasted draft, an older id: DRAFTED_AGAIN
     # question saved by the author, by a colleague, by an agent, changed outside: QUESTION_CHANGED
-    # a stored screening choice; again with one answer and no stored choice; a record only enrolled is still offered: SCREENING_BEGUN
+    # a stored screening choice, or one answer without a stored choice: SCREENING_BEGUN (a record only enrolled: still offered)
 async def test_another_projects_drafts_count_for_nothing()       # same author, newer idea draft in B: A unchanged; B's id in A: DRAFTED_AGAIN
 async def test_whose_text_it_is(change, field_stays_idea_text)   # one case per row of "Who last wrote a field"
 async def test_a_restore_to_an_older_question_is_not_offered()   # R2; restored back, or drawn again word for word: offered
