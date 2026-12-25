@@ -2,10 +2,10 @@
  * The Articles tab's split layout: table left, article panel right.
  *
  * The panel toggle is NOT part of the `list` render prop anymore — it is
- * page-specific state that `ArticlesSplitShell` fills into Topbar's generic
- * header-actions slot (`HeaderActionsContext`), so every test here renders
+ * page-specific state that `ArticlesSplitShell` fills into the shell's
+ * panel-toggle slot (`HeaderActionsContext`), so every test here renders
  * through a `HeaderActionsProvider` and reads the toggle from there, the same
- * way the real Topbar does.
+ * way the real shell does.
  *
  * NOTE ON matchMedia: frontend/test/setup.ts stubs it to `matches: false` for
  * every query, so without an override every test here would silently exercise
@@ -23,7 +23,7 @@ vi.mock('@/components/articles/ArticleSidePanel', () => ({
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
-import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {isMac, modifierLabel} from '@/lib/platform';
 
 function setMatches(matches: boolean) {
@@ -56,10 +56,10 @@ const baseProps = {
     onComplete: vi.fn(),
 };
 
-/** Renders whatever the current page filled into the header-actions slot —
- *  stands in for the real Topbar's `{headerActions}`. */
-function HeaderActionsOutlet() {
-    return <>{useHeaderActions()}</>;
+/** Renders whatever the current page filled into the panel-toggle slot —
+ *  stands in for the shell's pinned box. */
+function PanelToggleOutlet() {
+    return <>{usePanelToggle()}</>;
 }
 
 function defaultList({onArticleClick}: {onArticleClick: (id: string) => void}) {
@@ -86,13 +86,13 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
                 list={defaultList}
                 {...overrides}
             />
-            <HeaderActionsOutlet />
+            <PanelToggleOutlet />
         </HeaderActionsProvider>,
     );
     return {onSelectArticle, ...utils};
 }
 
-/** The header slot's toggle: `t()` is mocked to the raw key, so its
+/** The panel slot's toggle: `t()` is mocked to the raw key, so its
  *  accessible name is the `articles.panelToggle` key. */
 const getToggle = () => screen.getByRole('button', {name: 'panelToggle'});
 
@@ -210,7 +210,7 @@ describe('ArticlesSplitShell', () => {
                     onSelectArticle={vi.fn()}
                     list={defaultList}
                 />
-                <HeaderActionsOutlet />
+                <PanelToggleOutlet />
             </HeaderActionsProvider>,
         );
 
@@ -235,7 +235,7 @@ describe('ArticlesSplitShell', () => {
                     onSelectArticle={vi.fn()}
                     list={defaultList}
                 />
-                <HeaderActionsOutlet />
+                <PanelToggleOutlet />
             </HeaderActionsProvider>,
         );
 

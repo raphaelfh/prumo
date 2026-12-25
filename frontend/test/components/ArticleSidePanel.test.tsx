@@ -207,8 +207,8 @@ describe('ArticleSidePanel', () => {
         expect(screen.queryByRole('status', {name: 'panelDocumentLoading'})).not.toBeInTheDocument();
     });
 
-    // Show/hide lives in the Topbar only (ArticlesSplitShell's header toggle and
-    // its shortcut). A second toggle here duplicated it one row below.
+    // Show/hide lives in the shell only (the split shell's pinned toggle and its
+    // shortcut). A second toggle here duplicated it one row below.
     it('has no panel toggle of its own — the strip is only the view switch', () => {
         render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="document"/>);
 

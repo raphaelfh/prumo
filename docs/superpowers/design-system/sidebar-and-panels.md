@@ -1,14 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-22 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-24 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-24
 
 This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
 
@@ -24,7 +24,7 @@ This document is the **single source of truth** for any side panel in Prumo: the
     ~400 ms delay: `Click to collapse · Drag to resize` plus the toggle shortcut
     chip (e.g. `⌘B`). The label is supplied by the caller via copy.
 - **Keyboard:** every persistent panel has a toggle shortcut. The main sidebar uses `⌘B` (industry standard). Secondary panels define their own (e.g. `⌘\` for an inspector, or the run form's section rail); the Articles panel and the run screens' source (PDF) panel, both on the opposite edge, use `⌘⇧B`.
-- **One toggle per panel, and it says its shortcut.** A panel is shown/hidden from ONE header button (`PanelToggleButton`) — never a second copy inside the panel. Its `shortcut` prop renders the label + chord chip in a tooltip on hover and focus AND sets `aria-keyshortcuts`, from the same keys.
+- **One toggle per panel, at a fixed place, and it says its shortcut.** A panel is shown/hidden from ONE button (`PanelToggleButton`), never a second copy inside the panel. In the app shell, `AppShell` draws it once, pinned 12 px from the window's corner, over the 48 px row of whichever side is there: the panel's when it is open, the header's when it is closed. It is the same node in both states, so it never moves and keeps its focus. A page hands its panel's toggle to the shell with `useSetPanelToggle`. Under 1024 px the hamburger replaces the sidebar's toggle. The run screens draw theirs in `RunHeader`. The `shortcut` prop renders the label + chord chip in a tooltip on hover and focus AND sets `aria-keyshortcuts`, from the same keys.
 - **Persistence:** width and collapsed state persist in `localStorage` under `prumo:<panel-id>:{width,collapsed}`. Cross-tab sync via the `storage` event.
 
 ## 2. Sizing
@@ -43,7 +43,7 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 |---|---|
 | Background | `bg-[#fafafa] dark:bg-[#0c0c0c]` |
 | Border | `border-border/40` |
-| Header height | `h-12` (48 px) with `border-b border-border/40` |
+| Header row | `h-12`: 48 px, its `border-b border-border/40` included, so it lines up with the top bar beside it. It leaves room for the pinned toggle (§1) by padding (`components/layout/pinRoom.ts`), and nothing else goes under it |
 | Footer | `border-t border-border/40`, padding `p-2` |
 | Panel motion | Symmetric on **both** expand and collapse — the same motion in reverse. Width leads on the `aside` (`transition-[width] duration-200 ease-out`); the content fades on the inner wrapper (`duration-150 delay-75` on expand so it trails the width, `duration-100` on collapse so it leads). The inner content keeps a fixed width (= open width) and is clipped by `overflow-hidden`, so rows slide/clip cleanly instead of squishing. `motion-reduce:duration-0` both ways; no entry animation on first mount. |
 
@@ -124,7 +124,7 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 ## 8. Accessibility
 
 - Drag handle: `role="separator" aria-orientation="vertical" aria-controls={panelId} aria-valuemin aria-valuemax aria-valuenow`, where `panelId` is the panel element's own `id`, so the handle always controls something. Arrow keys adjust ±16 px when focused; Enter/Space toggles collapse.
-- Focus management: collapsing via shortcut returns focus to the topbar toggle; expanding moves focus to the first nav item.
+- Focus management: toggling leaves focus where it is, and opening the sidebar moves nothing. Closing it with focus inside, by any route, returns focus to its toggle. A focused breadcrumb that folds hands focus to the toggle, or to the hamburger under 1024 px. Focus never drops to the body.
 - Reduced motion: when `prefers-reduced-motion: reduce`, all transitions become `duration-0`.
 
 ## 9. When you build a new panel

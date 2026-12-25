@@ -1,6 +1,8 @@
 /**
- * The one authenticated shell: Topbar + sidebar + mobile drawer around every
- * shell route (`/`, `/projects/:projectId`, `/settings`).
+ * The one authenticated shell: sidebar + mobile drawer + Topbar around every
+ * shell route (`/`, `/projects/:projectId`, `/settings`). The sidebar runs the
+ * full height; the header sits in the content column, beside `<main>`.
+ * The sidebar toggle is pinned over the top-left corner, drawn once here.
  *
  * It derives everything from the URL and deliberately does NOT consume
  * ProjectContext — ProjectProvider stays wrapping ProjectView alone
@@ -11,15 +13,18 @@
  * `data-project-id` renders the derivation so route tests can assert their
  * precondition rather than inferring it from absent markup.
  */
-import React, {useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Outlet} from 'react-router';
 import {Topbar} from '@/components/navigation';
 import {ProjectSidebar} from './ProjectSidebar';
 import {MobileSidebar} from './MobileSidebar';
+import {PanelToggleButton} from './PanelToggleButton';
+import {PanelTogglePin, PinnedToggle} from './PinnedToggle';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
+import {t} from '@/lib/copy';
 import {useNavigationShortcuts} from '@/hooks/useNavigationShortcuts';
 
 export const AppShell: React.FC = () => {
@@ -27,6 +32,16 @@ export const AppShell: React.FC = () => {
   const {sidebarCollapsed, toggleSidebar, mobileOpen, setMobileOpen} = useSidebar();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const {data: projects} = useProjectsQuery();
+  const leftPin = useRef<HTMLDivElement>(null);
+
+  // Closing the sidebar with focus inside it hands focus to the toggle. Its
+  // content is still in the DOM here: ResizablePanel keeps it while it closes.
+  useLayoutEffect(() => {
+    if (!sidebarCollapsed) return;
+    if (document.getElementById('sidebar')?.contains(document.activeElement)) {
+      leftPin.current?.querySelector('button')?.focus();
+    }
+  }, [sidebarCollapsed]);
 
   useNavigationShortcuts({
     projectId,
@@ -46,11 +61,18 @@ export const AppShell: React.FC = () => {
         data-testid="app-shell"
         data-project-id={projectId ?? ''}
         data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
-        className="group/shell relative flex h-screen flex-col overflow-hidden bg-background"
+        className="group/shell relative flex h-screen overflow-hidden bg-background"
       >
-        <div className="shrink-0">
-          <Topbar />
-        </div>
+        {/* First, so Tab goes toggle, sidebar, header, panel toggle, page. */}
+        <PinnedToggle side="left" ref={leftPin}>
+          <PanelToggleButton
+            side="left"
+            pressed={!sidebarCollapsed}
+            onToggle={toggleSidebar}
+            ariaLabel={t('layout', 'sidebarToggleAriaLabel')}
+            shortcut={['mod', 'B']}
+          />
+        </PinnedToggle>
 
         <MobileSidebar
           open={mobileOpen}
@@ -60,15 +82,20 @@ export const AppShell: React.FC = () => {
           projectName={projectName}
         />
 
-        <div className="flex flex-1 overflow-hidden">
-          <ProjectSidebar
-            projectId={projectId}
-            activeTab={activeSection ?? ''}
-            projectName={projectName}
-            switcherOpen={switcherOpen}
-            onSwitcherOpenChange={setSwitcherOpen}
-          />
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ProjectSidebar
+          projectId={projectId}
+          activeTab={activeSection ?? ''}
+          projectName={projectName}
+          switcherOpen={switcherOpen}
+          onSwitcherOpenChange={setSwitcherOpen}
+          pinnedToggle
+        />
+
+        {/* No `relative` here: the pinned toggle is placed against the shell root. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar className="h-12 shrink-0" />
+          <PanelTogglePin />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <Outlet />
           </main>
         </div>

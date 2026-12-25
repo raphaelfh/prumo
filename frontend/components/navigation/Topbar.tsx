@@ -1,6 +1,6 @@
 /**
- * The shell's top bar: panel toggle / hamburger + breadcrumb (left),
- * SectionViewSwitcher (centre), NotificationCenter (right).
+ * The shell's top bar: hamburger + breadcrumb (left),
+ * SectionViewSwitcher (after it), page actions then NotificationCenter (right).
  *
  * `isProjectPage` used to be read from `window.location`, which never
  * re-rendered on client navigation. That survived only because `/` and
@@ -9,88 +9,91 @@
  * (ledger 2026-09-07T14:33Z — not optional).
  *
  * HeaderShell is kept verbatim: `h-12`, sticky, frosted, `z-header`, and the
- * `@container/headerbar` declaration that the breadcrumb's info button and
- * both SectionViewSwitcher tiers key off.
+ * `@container/headerbar` declaration that every fold of the bar keys off:
+ * 800, 740 and 600px are 50, 46.25 and 37.5rem of it.
  */
 
 import React from 'react';
 import {Menu} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
-import {useUserProfile} from '@/hooks/useNavigation';
 import {useSidebar} from '@/contexts/SidebarContext';
-import {useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useHeaderActions, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {HeaderShell} from '@/components/layout/HeaderShell';
-import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
+import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {useScrolled} from '@/components/layout/useScrolled';
 import {NotificationCenter} from './NotificationCenter';
 import {AppBreadcrumb} from './Breadcrumb';
 import type {TopbarProps} from '@/types/navigation';
 import {t} from '@/lib/copy';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
+import {getSectionViews, hasWideViews} from '@/components/layout/sectionViews';
+import {useShellLocation} from '@/hooks/useShellLocation';
+import {cn} from '@/lib/utils';
+
+/**
+ * The left slot's width beside views, so that they start at a fixed place: it
+ * depends on the window, the bar and the sidebar, never on a text, the active
+ * view or the panel. `usual` may shrink when Save appears on a full row.
+ * `wide` (Screening) never does: only some of its views have a panel toggle,
+ * so shrinking would slide the tabs. From 740 to 799, beside the hamburger, it
+ * cuts the word "Screening", with a mouse as on touch; from 800 the word is
+ * whole. Window variants are stacked on the container ones, so they win.
+ */
+const VIEWS_START = {
+  usual: {
+    open: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
+    closed: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
+  },
+  wide: {
+    open: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-xl:@[50rem]/headerbar:w-36 xl:@[46.25rem]/headerbar:w-48',
+    closed: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-lg:@[50rem]/headerbar:w-36 lg:@[46.25rem]/headerbar:w-72',
+  },
+};
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
-  const {isLoading} = useUserProfile();
   const scrolled = useScrolled();
-  const {sidebarCollapsed, toggleSidebar, toggleMobile} = useSidebar();
+  const {sidebarCollapsed, toggleMobile} = useSidebar();
   // Read directly here, not off a prop from a memoized ancestor — the
   // documented React Compiler hazard for a subscription like this one.
   const headerActions = useHeaderActions();
-
-  // Loading state: skeleton with final content dimensions to avoid layout
-  // shift. Routed through HeaderShell so it shares the exact final chrome.
-  if (isLoading) {
-    return (
-      <HeaderShell className={className}>
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="h-5 w-5 shrink-0 animate-pulse rounded bg-muted" />
-          <div className="h-[13px] w-28 shrink-0 animate-pulse rounded bg-muted" />
-        </div>
-        {/* The slot belongs to the PAGE, not to the profile query this branch
-            waits on. Dropping it here unmounted the current page's action
-            (e.g. the Articles panel toggle) and popped it back on load —
-            the very layout shift this skeleton exists to avoid. */}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-          {headerActions}
-        </div>
-      </HeaderShell>
-    );
-  }
+  const panelToggle = usePanelToggle();
+  const section = useShellLocation().activeSection ?? '';
+  const hasViews = getSectionViews(section).length > 0;
 
   return (
     <HeaderShell lifted={scrolled} className={className}>
-      {/* Left — toggles + breadcrumb (min-w-0 so the crumbs can truncate). On a compact bar the
-          view name beside it wins the room: it is the more specific label, so the crumb yields. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Left — hamburger + breadcrumb. With the sidebar closed the shell's pinned toggle is over
+          this corner, so the slot leaves room, in step with the sidebar. */}
+      <div
+        className={cn(
+          'flex items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+          hasViews ? VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open'] : 'min-w-0 flex-1',
+          sidebarCollapsed && PIN_ROOM.headerLeft,
+        )}
+      >
         <IconButton
           label={t('navigation', 'ariaOpenMenu')}
           onClick={toggleMobile}
           className="lg:hidden"
+          data-sidebar-control=""
           icon={<Menu strokeWidth={1.5} aria-hidden="true" />}
         />
-        <span className="hidden lg:flex">
-          <PanelToggleButton
-            side="left"
-            pressed={!sidebarCollapsed}
-            onToggle={toggleSidebar}
-            ariaLabel={t('layout', 'sidebarToggleAriaLabel')}
-            shortcut={['mod', 'B']}
-          />
-        </span>
         <AppBreadcrumb />
       </div>
 
-      {/* Centre — view switcher (yields width so the crumbs can truncate) */}
-      <div className="flex shrink-0 items-center justify-center">
-        <SectionViewSwitcher />
-      </div>
+      <SectionViewSwitcher />
 
-      {/* Right — notifications, then whatever the current page slots in
-          (e.g. the Articles panel toggle) immediately to their right. */}
-      {/* Below 48rem the right slot is only as wide as its content, so the left slot
-          (the breadcrumb) gets all the room; the equal split is for centring the switcher. */}
-      <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 @[48rem]/headerbar:flex-1">
-        <NotificationCenter />
+      {/* Right — whatever the current page slots in, then notifications. The page's panel
+          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room.
+          Always as wide as its content. */}
+      <div
+        className={cn(
+          'ml-auto flex shrink-0 items-center justify-end gap-1.5',
+          panelToggle !== null && PIN_ROOM.headerRight,
+        )}
+      >
         {headerActions}
+        <NotificationCenter />
       </div>
     </HeaderShell>
   );

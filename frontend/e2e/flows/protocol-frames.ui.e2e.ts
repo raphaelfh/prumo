@@ -305,8 +305,7 @@ test.describe("Review frames", () => {
     const items = (await response.json()).data.items as components["schemas"]["ProtocolVersionRead"][];
     expect(items.filter((version) => version.changed_fields.includes("review_type"))).toHaveLength(1);
 
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: /^Versions/ }).click();
+    await page.locator("header").getByRole("button", { name: /^Versions/ }).click();
     await expect(
       page.getByRole("dialog", { name: "Versions" }).getByText("The review type was confirmed: Other. No text changed."),
     ).toBeVisible();
