@@ -4,8 +4,8 @@ Each returned string names the identity that broke; the diagram refuses to draw
 while the list is non-empty. Checks that exist:
 
 - ``identified_total``: it equals removed duplicates + other removed + externally
-  selected + screened. The first three come from article-level queries and
-  ``screened`` from the assignment states, so this ties the two read paths.
+  selected + screened + not yet screened. ``screened`` comes from the assignment states
+  and the rest from article-level queries, so this ties the two read paths.
 - ``duplicates_removed_negative`` / ``other_removed_negative``: both are derived
   by subtraction and deliberately not clamped, so a bad row shows as a negative.
 - ``reports_assessed``: it equals included + the excluded-by-reason total (only
@@ -26,7 +26,11 @@ from app.schemas.prisma import PrismaCountsRead
 def invariant_violations(c: PrismaCountsRead) -> list[str]:
     broken: list[str] = []
     if c.identified_total != (
-        c.duplicates_removed + c.other_removed + c.externally_selected + c.screened
+        c.duplicates_removed
+        + c.other_removed
+        + c.externally_selected
+        + c.screened
+        + c.not_yet_screened
     ):
         broken.append("identified_total")
     if c.duplicates_removed < 0:

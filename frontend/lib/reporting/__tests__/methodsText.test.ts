@@ -7,6 +7,7 @@ const COUNTS = {
   identified_total: 10,
   duplicates_removed: 2,
   screened: 8,
+  not_yet_screened: 0,
   externally_selected: 2,
   externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
 };

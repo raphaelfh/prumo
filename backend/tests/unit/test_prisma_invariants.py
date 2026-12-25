@@ -15,7 +15,8 @@ def _counts(**over: object) -> PrismaCountsRead:
         "other_removed": 1,
         "externally_selected": 0,
         "externally_selected_groups": [],
-        "screened": 7,
+        "screened": 6,
+        "not_yet_screened": 1,
         "screened_decided": 6,
         "excluded": 3,
         "excluded_by_reason": [PrismaReasonCount(reason="wrong population", count=2)],
@@ -45,6 +46,10 @@ def test_consistent_counts_have_no_violation() -> None:
 
 def test_identified_total_must_equal_its_parts() -> None:
     assert invariant_violations(_counts(identified_total=11)) == ["identified_total"]
+
+
+def test_records_not_yet_screened_are_a_part_of_the_total() -> None:
+    assert invariant_violations(_counts(not_yet_screened=0)) == ["identified_total"]
 
 
 def test_negative_removed_counts_are_violations() -> None:

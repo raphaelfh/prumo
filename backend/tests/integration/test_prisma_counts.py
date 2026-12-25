@@ -31,10 +31,12 @@ from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
     move_article,
     set_policy,
+    withdraw_decision,
 )
 from tests.integration.helpers.search_events import (
     add_event,
@@ -80,7 +82,7 @@ async def _get_prisma(db: AsyncSession, user: UUID, project_id: UUID) -> Respons
         app.dependency_overrides.clear()
 
 
-async def test_pubmed_only_import_identified_equals_screened(db_session: AsyncSession) -> None:
+async def test_pubmed_only_import_identified_equals_enrolled(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _import(db_session, project_id, FOUND)
     await _enroll_all(db_session, project_id)
@@ -90,7 +92,7 @@ async def test_pubmed_only_import_identified_equals_screened(db_session: AsyncSe
     assert _identified(counts) == [{"source": "pubmed", "count": 3}]
     assert counts.identified_total == 3
     assert counts.duplicates_removed == 0
-    assert counts.screened == 3
+    assert (counts.screened, counts.not_yet_screened) == (0, 3)
     assert counts.records_not_found == 0
     assert counts.other_removed == 0
 
@@ -116,7 +118,7 @@ async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
     ]
     assert counts.identified_total == 2
     assert counts.duplicates_removed == 1
-    assert counts.screened == 1
+    assert counts.not_yet_screened == 1
 
 
 async def test_unchanged_pubmed_record_counts_like_a_resolved_one(
@@ -210,7 +212,7 @@ async def test_imported_but_not_enrolled_is_identified_and_removed_for_other_rea
     assert counts.identified_total == 3
     assert counts.duplicates_removed == 0
     assert counts.other_removed == 2
-    assert counts.screened == 1
+    assert counts.not_yet_screened == 1
 
 
 async def test_deleted_article_is_not_counted_as_not_found(db_session: AsyncSession) -> None:
@@ -241,7 +243,7 @@ async def test_moved_article_is_not_counted(db_session: AsyncSession) -> None:
     in_p = await prisma_counts(db_session, p)
     in_q = await prisma_counts(db_session, q)
 
-    assert (in_p.identified_total, in_p.screened, in_p.other_removed) == (1, 1, 0)
+    assert (in_p.identified_total, in_p.not_yet_screened, in_p.other_removed) == (1, 1, 0)
     assert (in_q.identified_total, in_q.screened, in_q.other_removed) == (1, 0, 1)
 
 
@@ -270,6 +272,30 @@ async def test_screening_box_from_rows(db_session: AsyncSession) -> None:
     assert [r.model_dump() for r in counts.excluded_by_reason] == [{"reason": "Not ML", "count": 1}]
     assert counts.excluded_reasons_differ == 0
     assert counts.excluded_without_reason == 0
+
+
+async def test_screened_counts_records_with_an_answer_or_a_ruling(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    articles = [await make_screening_article(db_session, project_id) for _ in range(3)]
+    answered, ruled, _untouched = await enroll_articles(
+        db_session, project_id, articles, by=MANAGER
+    )
+    await set_policy(db_session, project_id, title_abstract="two_people")
+    first = await add_decision(db_session, answered, a, "include")
+    await add_ruling(db_session, ruled, MANAGER, "include")
+
+    counts = await prisma_counts(db_session, project_id)
+
+    assert (counts.screened, counts.not_yet_screened, counts.other_removed) == (2, 1, 0)
+
+    await withdraw_decision(db_session, answered, a, first)
+    undone = await prisma_counts(db_session, project_id)
+
+    assert (undone.screened, undone.not_yet_screened, undone.other_removed) == (1, 2, 0)
+    assert undone.invariant_violations == []
 
 
 async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSession) -> None:
@@ -304,7 +330,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     await decide(b, "exclude", "Not ML")  # X is now in conflict
     snap2 = (await _get_prisma(db_session, a, project_id)).json()["data"]
 
-    assert snap1["screened"] == 2
+    assert (snap1["screened"], snap1["not_yet_screened"]) == (1, 1)
     assert snap1["screened_decided"] == 0
     assert snap1 == snap2
     # The study fields are outcome-only: verified, and nothing a peer decided moves them.
@@ -630,7 +656,7 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     assert counts.identified_total == 4
     assert counts.duplicates_removed == 2  # A and B, not 3 verdict rows
     assert counts.other_removed == 0
-    assert counts.screened == 2
+    assert counts.not_yet_screened == 2
     assert counts.invariant_violations == []
 
 

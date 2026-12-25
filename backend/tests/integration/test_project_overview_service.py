@@ -367,6 +367,25 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
 
 
+async def test_a_selected_record_is_never_taken_off_the_enrolment_figure_twice(
+    db_session: AsyncSession,
+) -> None:
+    """Selected, enrolled and unanswered: PRISMA calls it external, the figure only enrolled."""
+    scope = await build_review_scope(db_session)
+    fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
+    await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
+    await selection.select_articles(
+        db_session,
+        scope.project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=[fresh], source="Hand search"),
+    )
+
+    view = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert view.screening.not_enrolled == 1
+
+
 #: Statements one Overview read may issue. Measured at 31 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is three
 #: reads at title/abstract and four at full text, never one per article, and the protocol numbers

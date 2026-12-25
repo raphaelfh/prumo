@@ -24,14 +24,17 @@ from sqlalchemy.orm import QueryableAttribute, aliased
 from sqlalchemy.orm.util import AliasedClass
 
 from app.models.article import Article, ArticleFile
+from app.models.external_selection import ExternalSelection
 from app.models.screening import (
     FULL_TEXT,
+    TITLE_ABSTRACT,
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
 )
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import in_project, removed_duplicate
+from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.schemas.screening import ScreeningPhase
 
 # THE assignment-to-article join condition. Members can move an article to
@@ -177,12 +180,30 @@ class ScreeningRepository:
         live = live_assignments(project_id, phase).subquery()
         return int((await self.db.execute(select(func.count()).select_from(live))).scalar_one())
 
-    async def first_enrolled_at(self, *, project_id: UUID) -> datetime | None:
-        """THE "screening has begun" rule: the earliest enrolment of the project, any phase."""
-        stmt = select(func.min(ScreeningAssignment.enrolled_at)).where(
-            ScreeningAssignment.project_id == project_id
+    async def count_unenrolled(self, *, project_id: UUID) -> int:
+        """Articles waiting for enrolment: no title/abstract assignment, not a removed
+        duplicate, not selected outside prumo.
+
+        ``NOT IN`` a set read once, never a join, for the reason ``in_project`` gives.
+        """
+        enrolled = select(ScreeningAssignment.article_id).where(
+            ScreeningAssignment.project_id == project_id,
+            ScreeningAssignment.phase == TITLE_ABSTRACT,
         )
-        return (await self.db.execute(stmt)).scalar_one()
+        selected = select(ExternalSelection.article_id).where(
+            ExternalSelection.project_id == project_id, ACTIVE_SELECTION
+        )
+        stmt = (
+            select(func.count())
+            .select_from(Article)
+            .where(
+                Article.project_id == project_id,
+                ~removed_duplicate(Article),
+                Article.id.notin_(enrolled),
+                Article.id.notin_(selected),
+            )
+        )
+        return int((await self.db.execute(stmt)).scalar_one())
 
     async def count_project_articles(self, *, project_id: UUID) -> int:
         stmt = select(func.count()).select_from(Article).where(Article.project_id == project_id)

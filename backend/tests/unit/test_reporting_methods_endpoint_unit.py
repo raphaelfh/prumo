@@ -25,6 +25,7 @@ def _counts() -> PrismaCountsRead:
         externally_selected=0,
         externally_selected_groups=[],
         screened=0,
+        not_yet_screened=0,
         screened_decided=0,
         excluded=0,
         excluded_by_reason=[],

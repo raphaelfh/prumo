@@ -13483,7 +13483,7 @@
             "type": "integer"
           },
           "externally_selected": {
-            "description": "Active selections of live reports never enrolled in screening; taken out of other_removed.",
+            "description": "Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.",
             "title": "Externally Selected",
             "type": "integer"
           },
@@ -13523,6 +13523,11 @@
             },
             "title": "Invariant Violations",
             "type": "array"
+          },
+          "not_yet_screened": {
+            "description": "Records enrolled at title/abstract with neither, and not selected elsewhere.",
+            "title": "Not Yet Screened",
+            "type": "integer"
           },
           "other_removed": {
             "title": "Other Removed",
@@ -13580,6 +13585,7 @@
             "title": "Reports Not Retrieved"
           },
           "screened": {
+            "description": "Title/abstract records with an answer or a ruling.",
             "title": "Screened",
             "type": "integer"
           },
@@ -13659,6 +13665,7 @@
           "externally_selected",
           "externally_selected_groups",
           "screened",
+          "not_yet_screened",
           "screened_decided",
           "excluded",
           "excluded_by_reason",
@@ -16232,7 +16239,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the first record was enrolled in screening, or null before.",
+            "description": "The first choice of who decides or the first screening answer, the earlier; null before.",
             "title": "Screening Began At"
           },
           "version": {
@@ -16523,7 +16530,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the first record was enrolled in screening, in any phase.",
+            "description": "The first choice of who decides or the first screening answer, the earlier; null before.",
             "title": "Screening Began At"
           }
         },

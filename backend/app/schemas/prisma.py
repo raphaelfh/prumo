@@ -57,11 +57,14 @@ class PrismaCountsRead(BaseModel):
     records_not_found: int
     other_removed: int
     externally_selected: int = Field(
-        description="Active selections of live reports never enrolled in screening; "
-        "taken out of other_removed."
+        description="Active selections of live reports with no title/abstract answer or "
+        "ruling; counted here, not in other_removed or not_yet_screened."
     )
     externally_selected_groups: list[PrismaExternalGroup]
-    screened: int
+    screened: int = Field(description="Title/abstract records with an answer or a ruling.")
+    not_yet_screened: int = Field(
+        description="Records enrolled at title/abstract with neither, and not selected elsewhere."
+    )
     screened_decided: int = Field(
         description="Title/abstract assignments that have an outcome: "
         "`excluded + sought_for_retrieval`."

@@ -33,7 +33,7 @@ const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [], duplicates_by_rule: 0, duplicates_by_person: 0, duplicate_rule_version: null, title_abstract_reviewers: 2, full_text_reviewers: null, arbitrators: 1,
   full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
-  counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10,
+  counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10, not_yet_screened: 0,
     externally_selected: 0, externally_selected_groups: []},
 };
 const PROTOCOL_URL = '*/api/v1/projects/:projectId/protocol';

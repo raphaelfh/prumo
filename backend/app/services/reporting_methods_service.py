@@ -22,7 +22,6 @@ from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
-from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
     MethodsEligibilityChanges,
@@ -30,7 +29,7 @@ from app.schemas.reporting_methods import (
 )
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
-from app.services.screening_policy import load_policy
+from app.services.screening_policy import load_policy, screening_began_at
 
 MATCHED_AT_IMPORT = "matched_at_import"
 
@@ -121,7 +120,7 @@ async def _eligibility_changes(
     db: AsyncSession, project_id: UUID
 ) -> MethodsEligibilityChanges | None:
     """Criteria and PICOTS changes since screening began; ``None`` while it has not."""
-    began = await ScreeningRepository(db).first_enrolled_at(project_id=project_id)
+    began = await screening_began_at(db, project_id)
     if began is None:
         return None
     history = await ProtocolVersionRepository(db).facts(project_id)

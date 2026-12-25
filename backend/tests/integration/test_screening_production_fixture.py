@@ -2,8 +2,9 @@
 
 The production fixture: one project, one reviewer per record, twelve title/abstract
 assignments, one include and one exclude. The expected values were captured from the code
-that derived outcomes from the reviewer counts. The fixture holds the choice rows the 0110
-upgrade writes for such a project.
+that derived outcomes from the reviewer counts, except PRISMA's screened (then 12, every
+assignment) and not yet screened. The fixture holds the choice rows the 0110 upgrade writes
+for such a project.
 """
 
 from __future__ import annotations
@@ -140,6 +141,7 @@ def _prisma(total: int, **counts: Any) -> dict[str, Any]:
             "other_removed",
             "externally_selected",
             "screened",
+            "not_yet_screened",
             "screened_decided",
             "excluded",
             "excluded_reasons_differ",
@@ -164,7 +166,8 @@ def _prisma(total: int, **counts: Any) -> dict[str, Any]:
 
 _PRODUCTION_PRISMA = _prisma(
     12,
-    screened=12,
+    screened=2,
+    not_yet_screened=10,
     screened_decided=2,
     excluded=1,
     excluded_by_reason=[{"reason": "Wrong population", "count": 1}],

@@ -273,7 +273,7 @@ async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSess
     assert pending_status == conflict_status == 200
     assert pending["data"] == conflict["data"]
     counts = pending["data"]["counts"]
-    assert counts["screened"] == 2 and counts["screened_decided"] == 0
+    assert (counts["screened"], counts["not_yet_screened"], counts["screened_decided"]) == (1, 1, 0)
     assert not {"pending", "conflict", "in_conflict"} & set(pending["data"])
 
 
@@ -312,10 +312,9 @@ async def test_eligibility_changes_after_screening_count_restores_not_funding(
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
-    article = await make_screening_article(db_session, project_id)
     await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["adults"]}})
     began = await _clock(db_session)
-    await enroll_articles(db_session, project_id, [article], by=MANAGER, enrolled_at=began)
+    await set_policy(db_session, project_id, title_abstract="one_person", at=began)
     await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["children"]}})
     await _save(db_session, project_id, {"protocol_metadata": {"funding": "FAPESP"}})
     async with client_as(str(MANAGER), db_session) as client:
@@ -338,8 +337,9 @@ async def test_eligibility_changes_after_screening_count_restores_not_funding(
 async def test_no_recorded_history_is_told_apart_from_no_change(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     article = await make_screening_article(db_session, project_id)
-    await enroll_articles(
-        db_session, project_id, [article], by=MANAGER, enrolled_at=await _clock(db_session)
+    (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(
+        db_session, assignment, MANAGER, "include", created_at=await _clock(db_session)
     )
 
     _, body = await _facts(db_session, project_id)

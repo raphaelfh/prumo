@@ -8488,7 +8488,7 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports never enrolled in screening; taken out of other_removed.
+             * @description Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.
              */
             externally_selected: number;
             /** Externally Selected Groups */
@@ -8504,6 +8504,11 @@ export interface components {
              * @description Names of the arithmetic identities the counts break; empty when consistent.
              */
             invariant_violations: string[];
+            /**
+             * Not Yet Screened
+             * @description Records enrolled at title/abstract with neither, and not selected elsewhere.
+             */
+            not_yet_screened: number;
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -8516,7 +8521,10 @@ export interface components {
             reports_included: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Screened */
+            /**
+             * Screened
+             * @description Title/abstract records with an answer or a ruling.
+             */
             screened: number;
             /**
              * Screened Decided
@@ -9777,7 +9785,7 @@ export interface components {
             revision: number;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, or null before.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
             /**
@@ -9910,7 +9918,7 @@ export interface components {
             next_before: number | null;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, in any phase.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
         };

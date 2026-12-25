@@ -28,7 +28,7 @@ from app.schemas.prisma import (
     PrismaReasonCount,
 )
 from app.services import study_service
-from app.services.external_selection_service import never_enrolled_groups
+from app.services.external_selection_service import active_ids, unanswered_groups
 from app.services.prisma_invariants import invariant_violations
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_policy import ProjectPolicy, load_policy
@@ -43,7 +43,6 @@ _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 
 @dataclass(frozen=True)
 class ScreeningBox:
-    screened: int
     decided: int
     excluded: int
     excluded_by_reason: dict[str, int]
@@ -53,10 +52,9 @@ class ScreeningBox:
 
 
 def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
-    """Count the screening box; only a state WITH an outcome counts beyond ``screened``.
+    """Count the outcomes of the screening box; only a state WITH an outcome counts.
 
-    A pending and a conflict state have no outcome, so they contribute
-    identically (to ``screened`` only).
+    A pending and a conflict state have no outcome, so they contribute nothing alike.
     """
     by_reason: Counter[str] = Counter()
     decided = excluded = differ = without_reason = sought = 0
@@ -76,7 +74,6 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
         else:
             sought += 1
     return ScreeningBox(
-        screened=len(states),
         decided=decided,
         excluded=excluded,
         excluded_by_reason=dict(by_reason),
@@ -183,14 +180,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
-    + externally_selected + screened`` and
+    + externally_selected + screened + not_yet_screened``, where ``screened`` are the
+    records with an answer or a ruling, and
     ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
     counts every project article at least once, so identified >= total always and
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
     that rule shows.
     """
     screening = ScreeningRepository(db)
-    enrolled = await screening.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
     total = await screening.count_project_articles(project_id=project_id)
     removed = await screening.count_removed(project_id=project_id)
 
@@ -203,11 +200,21 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     snapshots = await assignment_states(
         db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
+    answered = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling}
+    by_article = await screening.live_assignment_ids_by_article(
+        project_id=project_id, phase=TITLE_ABSTRACT
+    )
+    selected = set(await active_ids(db, project_id))
+    not_yet_screened = sum(
+        1
+        for article_id, assignment_id in by_article.items()
+        if assignment_id not in answered and article_id not in selected
+    )
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
     reports = await _reports_fields(db, project_id, policy)
-    groups = await never_enrolled_groups(db, project_id)
+    groups = await unanswered_groups(db, project_id)
     externally_selected = sum(count for _, _, count in groups)
 
     figure = await study_service.studies_figure(db, project_id, project_settings)
@@ -217,13 +224,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - enrolled - removed - externally_selected,
+        other_removed=total - len(answered) - not_yet_screened - removed - externally_selected,
         externally_selected=externally_selected,
         externally_selected_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)
             for source, on, count in groups
         ],
-        screened=box.screened,
+        screened=len(answered),
+        not_yet_screened=not_yet_screened,
         screened_decided=box.decided,
         excluded=box.excluded,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),

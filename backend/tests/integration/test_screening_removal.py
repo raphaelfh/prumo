@@ -181,7 +181,7 @@ async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None
     await enroll_articles(db_session, project_id, [a, b], by=MANAGER)
     before = await prisma_counts(db_session, project_id)
     assert (before.identified_total, before.duplicates_removed, before.other_removed) == (3, 0, 1)
-    assert before.screened == 2
+    assert before.not_yet_screened == 2
 
     merged = await _request(
         db_session,
@@ -196,5 +196,8 @@ async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None
     assert after.identified_total == 3
     assert after.duplicates_removed == 1
     assert after.other_removed == 1
-    assert after.screened == 1
-    assert after.identified_total == after.duplicates_removed + after.other_removed + after.screened
+    assert after.not_yet_screened == 1
+    assert (
+        after.identified_total
+        == after.duplicates_removed + after.other_removed + after.not_yet_screened
+    )

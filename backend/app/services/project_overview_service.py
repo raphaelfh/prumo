@@ -35,7 +35,6 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
-from app.services.external_selection_service import never_enrolled_groups
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
@@ -154,11 +153,7 @@ async def build_overview(
         phase=FULL_TEXT,
         policy=policy,
     )
-    # Same figure as the screening config read, less the externally selected reports that were
-    # never enrolled (PRISMA's ``externally_selected``): they are in scope, not waiting to be enrolled.
-    enrolled_ta = await repo.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
-    external = sum(count for _, _, count in await never_enrolled_groups(db, project_id))
-    not_enrolled = total - removed - enrolled_ta - external
+    not_enrolled = await repo.count_unenrolled(project_id=project_id)
 
     included = await resolve_scope(db, project_id, "included")
     awaiting_send = included.awaiting_full_text

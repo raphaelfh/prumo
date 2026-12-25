@@ -164,6 +164,21 @@ async def remove_duplicate(
     await db.flush()
 
 
+async def withdraw_decision(
+    db: AsyncSession, assignment_id: UUID, reviewer_id: UUID, decision_id: UUID
+) -> None:
+    """The row an undo appends."""
+    db.add(
+        ScreeningDecision(
+            assignment_id=assignment_id,
+            reviewer_id=reviewer_id,
+            decision="withdrawn",
+            withdraws_id=decision_id,
+        )
+    )
+    await db.flush()
+
+
 async def move_article(db: AsyncSession, article_id: UUID, to_project: UUID) -> None:
     """What a member's PostgREST update does: the article changes project, its assignment stays."""
     await db.execute(
@@ -173,16 +188,22 @@ async def move_article(db: AsyncSession, article_id: UUID, to_project: UUID) -> 
 
 
 async def set_policy(
-    db: AsyncSession, project_id: UUID, *, title_abstract: str, full_text: str = "none"
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    title_abstract: str,
+    full_text: str = "none",
+    at: datetime | None = None,
 ) -> None:
-    """Store who decides in both phases, dated two hours back so every later answer falls under it."""
+    """Store who decides in both phases; ``None`` dates them two hours back, so every later
+    answer falls under them."""
     for phase, decides in ((TITLE_ABSTRACT, title_abstract), (FULL_TEXT, full_text)):
         db.add(
             ScreeningPolicy(
                 project_id=project_id,
                 phase=phase,
                 decides=decides,
-                created_at=func.clock_timestamp() - timedelta(hours=2),
+                created_at=at or func.clock_timestamp() - timedelta(hours=2),
             )
         )
         await db.flush()
