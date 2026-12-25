@@ -26,6 +26,8 @@ const CODE_TO_KEY: Record<string, ScreeningCopyKey> = {
   SCREENING_NOT_IN_CONFLICT: 'errNotInConflict',
   SCREENING_DECISION_FINAL: 'errDecisionFinal',
   SCREENING_PHASE_ADVANCED: 'errPhaseAdvanced',
+  SCREENING_NOT_LAST_ANSWER: 'errNotLastAnswer',
+  SCREENING_UNDO_CLOSED: 'errUndoClosed',
   SCREENING_DECISION_NOT_IN_PHASE: 'errDecisionNotInPhase',
   SCREENING_REASON_REQUIRED: 'errReasonRequired',
   SCREENING_AI_SUGGESTION_STALE: 'errAiSuggestionStale',

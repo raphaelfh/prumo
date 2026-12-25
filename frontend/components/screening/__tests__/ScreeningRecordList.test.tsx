@@ -234,7 +234,7 @@ describe('ScreeningRecordList', () => {
       'All 9', 'To screen 2', 'Waiting for others 1', 'In review 1', 'Included 1', 'Excluded 1', 'Maybe 1',
       'Not enrolled 2',
     ]);
-    expect(screen.queryByRole('tab', {name: /Reviewers disagree/})).toBeNull();
+    expect(screen.queryByRole('tab', {name: /Second look/})).toBeNull();
     expect(screen.getByRole('tab', {name: 'All 9'})).toHaveAttribute('aria-selected', 'true');
     first.unmount();
 
@@ -251,7 +251,7 @@ describe('ScreeningRecordList', () => {
 
   it('keeps the active Conflict view visible at 0', () => {
     renderList({read: records([R1, R2, R3]), initialStatus: 'conflict'});
-    const tab = screen.getByRole('tab', {name: 'Reviewers disagree 0'});
+    const tab = screen.getByRole('tab', {name: 'Second look 0'});
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('No records in this view')).toBeInTheDocument();
   });

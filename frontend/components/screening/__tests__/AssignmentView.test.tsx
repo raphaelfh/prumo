@@ -379,13 +379,63 @@ describe('AssignmentView', () => {
     expect(posts).toBe(1);
   });
 
+  const PEER = {id: 'dB', reviewer_id: 'rB', reviewer_name: 'Ana Lima', decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'};
+
+  it('lets one of the pair record what was agreed, their own answer listed as You', async () => {
+    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [PEER]}));
+    let body: unknown = null;
+    server.use(
+      http.post(ARBITRATION_URL, async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: assignment({status: 'decided'})});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({row: {...ROW, status: 'conflict'}});
+
+    expect(await screen.findByText('You')).toBeInTheDocument();
+    expect(screen.getByText('Reviewer A')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Use your answer'}));
+
+    await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['d1', 'dB'], selected_decision_id: 'd1'}));
+  });
+
+  it('offers no ruling to somebody the server does not let resolve', async () => {
+    serveAssignment(assignment({status: 'conflict', my_decision: null, peer_decisions: [PEER]}));
+    renderView({canArbitrate: true, row: {...ROW, status: 'conflict', my_decision: null}});
+    await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
+    expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+  });
+
+  it('offers the answer again, not a ruling, when both are open (one person said Maybe)', async () => {
+    serveAssignment(assignment({status: 'conflict', can_change: true, can_resolve: true}));
+    renderView({row: {...ROW, status: 'conflict'}});
+    expect(await screen.findByRole('button', {name: 'Exclude'})).toBeEnabled();
+    expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+  });
+
+  it('keeps the outcome beside the form while an agreed answer can still change', async () => {
+    serveAssignment(
+      assignment({
+        status: 'decided',
+        can_resolve: true,
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false},
+        peer_decisions: [PEER],
+      }),
+    );
+    renderView({row: {...ROW, status: 'included'}});
+    expect(await screen.findByRole('heading', {name: 'Outcome'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Change what was agreed'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Use your answer'})).toBeInTheDocument();
+  });
+
   it('sends the suggestion id with a ruling', async () => {
     const peers = [
       {id: 'dA', reviewer_id: 'rA', reviewer_name: null, decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T10:00:00Z'},
       {id: 'dB', reviewer_id: 'rB', reviewer_name: null, decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'},
     ];
     serveAssignment(
-      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION}),
+      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION, can_resolve: true}),
     );
     let body: unknown = null;
     server.use(

@@ -335,9 +335,9 @@ describe('ScreeningWorkspace — auto-advance', () => {
     expect(calls.ids).not.toContain('a4');
   });
 
-  // Spec §4.4 advances after a To screen decision only: a solo re-decide of a
+  // Spec §4.4 advances after a To screen decision only: a changed answer of a
   // decided record stays on it, and its chip follows the new outcome.
-  it('stays on the record after a solo re-decide', async () => {
+  it('stays on the record after a changed answer', async () => {
     const DECIDED = {...ALPHA, status: 'included' as const, my_decision: 'include' as const, outcome: 'include' as const};
     const current = serveRecords([DECIDED, BETA]);
     serveAssignments(current.rows, (r) =>
@@ -347,6 +347,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
             status: 'decided',
             my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
             outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+            can_change: true,
           }
         : assignmentFor(r),
     );
@@ -410,7 +411,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     });
     serveAssignments([ALPHA, CONFLICT], (r) =>
       r === CONFLICT
-        ? {...assignmentFor(r), status: 'conflict', peer_decisions: [peer('dA', 'include'), peer('dB', 'exclude')]}
+        ? {...assignmentFor(r), status: 'conflict', peer_decisions: [peer('dA', 'include'), peer('dB', 'exclude')], can_resolve: true}
         : assignmentFor(r),
     );
     let rulings = 0;
@@ -427,7 +428,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     await user.click(await screen.findByRole('button', {name: "Use Reviewer A's decision"}));
 
     await waitFor(() => expect(rulings).toBe(1));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conflict resolved'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved what was agreed'));
     expect(search().get('article')).toBe('art7');
     expect(liveRegion()).toHaveTextContent('');
   });

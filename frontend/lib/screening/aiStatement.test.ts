@@ -52,7 +52,7 @@ describe('buildAiUseStatement', () => {
     expect(text).toContain('prompt "screening_title_abstract", version v1, protocol revision 2');
     expect(text).toContain('between 2026-12-01 and 2026-12-03');
     expect(text).toContain('were not shown to reviewers');
-    expect(text).toContain('resolved by an arbitrator');
+    expect(text).toContain('settled by the reviewers or another team member');
     expect(text).toContain('blind sample of 10 records');
     expect(text).toContain('recall was 80.0% (95% interval 37.6% to 96.4%; 5 human includes)');
     expect(text).toContain('specificity was 60.0% (95% interval 23.1% to 88.2%)');
@@ -68,7 +68,7 @@ describe('buildAiUseStatement', () => {
   it('says one reviewer and omits arbitration for a single reviewer', () => {
     const text = buildAiUseStatement({...base, reviewerCount: 1, keys: [KEY]}) ?? '';
     expect(text).toContain('one human reviewer per record');
-    expect(text).not.toContain('arbitrator');
+    expect(text).not.toContain('Disagreements');
   });
 
   it('says "1 human include" in the singular', () => {

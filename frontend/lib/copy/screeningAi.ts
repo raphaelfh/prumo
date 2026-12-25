@@ -87,7 +87,7 @@ export const screeningAi = {
   statementLoadError: 'The AI-use statement could not be loaded.',
   statementIntroOne: 'Titles and abstracts were screened by one human reviewer per record.',
   statementIntroMany: 'Titles and abstracts were screened by {{n}} human reviewers per record.',
-  statementConflicts: 'Disagreements between reviewers were resolved by an arbitrator.',
+  statementConflicts: 'Disagreements were settled by the reviewers or another team member.',
   statementAiRange:
     'An AI model ({{model}}, {{provider}}) was prompted with the review\'s eligibility criteria (prompt "{{name}}", version {{version}}, protocol revision {{revision}}) between {{from}} and {{to}} to propose include, exclude or maybe, with a supporting quote for each criterion, for each record.',
   statementAiDay:

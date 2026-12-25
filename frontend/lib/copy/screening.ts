@@ -161,7 +161,7 @@ export const screening = {
   reviewerLetter: 'Reviewer {{letter}}',
   enrollOne: 'Enroll',
   enrollManagerOnly: 'A manager enrolls articles',
-  statusConflict: 'Reviewers disagree',
+  statusConflict: 'Second look',
   yourDecision: 'Your decision',
   outcomeTitle: 'Outcome',
   outcomeSolo: 'single reviewer',
@@ -170,6 +170,7 @@ export const screening = {
   reasonsDiffer: 'Reviewers gave different reasons',
   peerDecisionsTitle: 'Other reviewers',
   peerUnnamed: 'Another reviewer',
+  undoLastAnswer: 'Undo last answer',
 
   // Full-text record panel
   viewAbstract: 'Abstract',
@@ -224,11 +225,15 @@ export const screening = {
   batchColumnAttach: 'Attach',
   batchColumnResult: 'Result',
 
-  // Conflicts and arbitration
+  // Second look: recording what was agreed
+  answersTitle: 'Answers',
+  changeAgreedTitle: 'Change what was agreed',
+  answerYou: 'You',
+  useYourAnswer: 'Use your answer',
   useDecisionOf: "Use {{name}}'s decision",
   decideDifferently: 'Decide differently',
   rulingNote: 'Note for the record (optional)',
-  rulingSaved: 'Conflict resolved',
+  rulingSaved: 'Saved what was agreed',
 
   // PRISMA counts (numbers only; the flow diagram comes later)
   prismaTitle: 'PRISMA counts',
@@ -250,11 +255,11 @@ export const screening = {
   prismaNotRecorded: 'Not recorded',
   prismaScreening: 'Title and abstract screening',
   prismaScreened: 'Records screened',
+  prismaNotYetScreened: 'Not yet screened',
   prismaExcluded: 'Records excluded',
   prismaReasonsDiffer: 'Reasons differ',
   prismaNoReason: 'No reason given',
   prismaTaIncluded: 'Records included at title/abstract',
-  prismaTaMaybe: 'Maybe (not assessed)',
   prismaFullText: 'Full-text screening',
   prismaReportsSought: 'Reports sought for retrieval',
   prismaReportsNotRetrieved: 'Reports not retrieved',
@@ -262,10 +267,6 @@ export const screening = {
   prismaReportsExcluded: 'Reports excluded',
   prismaReportsIncluded: 'Reports included',
   prismaInProgress: 'In progress',
-  prismaMethodTaOne: '{{n}} independent reviewer at title/abstract',
-  prismaMethodTaMany: '{{n}} independent reviewers at title/abstract',
-  prismaMethodFtClause: ', {{n}} at full text',
-  prismaMethodArbitrator: '; conflicts resolved by an arbitrator',
 
   // Record list (title/abstract workspace)
   statusAll: 'All',
@@ -344,8 +345,10 @@ export const screening = {
   errReviewerCap: 'This record already has all its reviewers.',
   errReasonsChanged: "The protocol's exclusion reasons changed. Reload and pick again.",
   errNotConfigured: 'Screening is not set up for this project.',
-  errStaleDecisions: 'The decisions changed since you opened this conflict. It has been reloaded.',
-  errNotInConflict: 'This record is no longer in conflict.',
+  errStaleDecisions: 'The answers changed since you opened this record. It has been reloaded.',
+  errNotInConflict: 'This record is no longer under Second look.',
+  errNotLastAnswer: 'Your last answer changed while this was open. It has been reloaded.',
+  errUndoClosed: 'This answer can no longer be undone.',
   errDecisionFinal: 'You already decided on this record. Decisions are final.',
   errPhaseAdvanced: 'This article is already in full-text screening.',
   errDecisionNotInPhase: 'That decision is not available in this phase.',

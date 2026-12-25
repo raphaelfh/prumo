@@ -85,6 +85,7 @@ export const SCREENING_ARTICLES = [
     title: "E2E Screening Alpha (duplicate record)",
     pmid: "39999901",
   },
+  { id: "f00dc63a-6b47-42c3-8a93-af69eb28a1ca", title: "E2E Screening Delta" },
 ] as const;
 
 /** Fixed global-catalogue ids (match backend/app/seed.py). */

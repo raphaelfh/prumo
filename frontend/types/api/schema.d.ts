@@ -7642,11 +7642,6 @@ export interface components {
         };
         /** MethodsFactsRead */
         MethodsFactsRead: {
-            /**
-             * Arbitrators
-             * @description Members who resolve disagreements: manager or consensus.
-             */
-            arbitrators: number;
             counts: components["schemas"]["PrismaCountsRead"];
             /**
              * Dedup Bases
@@ -7675,11 +7670,6 @@ export interface components {
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
-            /**
-             * Full Text Reviewers
-             * @description Reviewers per record at full text; null when not configured (full text off).
-             */
-            full_text_reviewers: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /**
@@ -7688,11 +7678,6 @@ export interface components {
              */
             sources: components["schemas"]["PrismaSourceCount"][];
             title_abstract: components["schemas"]["MethodsPhaseFacts"];
-            /**
-             * Title Abstract Reviewers
-             * @description Reviewers per record at title/abstract; null when not configured.
-             */
-            title_abstract_reviewers: number | null;
         };
         /**
          * MethodsPhaseFacts

@@ -2,7 +2,8 @@
  * The draft Methods paragraph, assembled only from the stored facts. A fact
  * with no stored row prints "not recorded"; nothing is estimated or invented.
  * Every figure is a PRISMA count or a count the same read returns, so the text
- * and the diagram cannot disagree. No pending or disagreement count is read.
+ * and the diagram cannot disagree. What waits is one number, so no sentence
+ * tells a disagreement from a record still waiting for somebody.
  * The eligibility sentence also needs when screening began, from the protocol
  * read: it says when the history does not reach back that far.
  */
@@ -84,17 +85,38 @@ function dedupLine(facts: MethodsFacts): string {
   return `${line} ${byRule}`;
 }
 
-function reviewerLines(facts: MethodsFacts): string[] {
-  const ta = facts.title_abstract_reviewers;
-  if (ta === null) return [t('reporting', 'mReviewersUnrecorded')];
-  const ft = facts.full_text_reviewers;
-  const lines = [fill(t('reporting', ta === 1 ? 'mReviewersTaOne' : 'mReviewersTa'), {n: ta})];
-  if (ft !== null) lines.push(fill(t('reporting', ft === 1 ? 'mReviewersFtOne' : 'mReviewersFt'), {n: ft}));
-  const several = ta > 1 || (ft ?? 0) > 1;
-  if (several && facts.arbitrators > 0) {
-    lines.push(fill(t('reporting', facts.arbitrators === 1 ? 'mConflictOne' : 'mConflict'), {n: facts.arbitrators}));
-  }
-  return lines;
+type PhaseFacts = MethodsFacts['title_abstract'];
+
+function records(n: number): string {
+  return n === 1 ? t('reporting', 'mRecordsOne') : fill(t('reporting', 'mRecords'), {n});
+}
+
+function decidedSentence({decided_by_one: one, decided_by_two: two}: PhaseFacts): string | null {
+  if (one > 0 && two > 0) return fill(t('reporting', 'mDecidedBoth'), {one: records(one), two});
+  if (one > 0) return fill(t('reporting', 'mDecidedOne'), {one: records(one)});
+  return two > 0 ? fill(t('reporting', 'mDecidedTwo'), {two: records(two)}) : null;
+}
+
+function waitingSentence({waiting}: PhaseFacts): string | null {
+  if (waiting === 0) return null;
+  return waiting === 1 ? t('reporting', 'mWaitingOne') : fill(t('reporting', 'mWaiting'), {n: waiting});
+}
+
+function settledSentence({settled_by_pair: pair, settled_by_other: other}: PhaseFacts): string | null {
+  if (pair > 0 && other > 0) return fill(t('reporting', 'mSettledBoth'), {pair: records(pair), other});
+  if (pair > 0) return fill(t('reporting', 'mSettledPair'), {pair: records(pair)});
+  return other > 0 ? fill(t('reporting', 'mSettledOther'), {other: records(other)}) : null;
+}
+
+/** One paragraph per phase; a sentence whose figures are all zero is left out. */
+function phaseLines(facts: PhaseFacts, opening: string, changed: string): string[] {
+  const counted = [decidedSentence(facts), waitingSentence(facts), settledSentence(facts)].filter((s) => s !== null);
+  const dates = [...new Set(facts.choice_changes.map(formatCalendarDate))].join('; ');
+  const sentences = [
+    ...(counted.length > 0 ? [fill(opening, {text: counted.join(' ')})] : []),
+    ...(dates ? [fill(changed, {dates})] : []),
+  ];
+  return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
@@ -145,7 +167,8 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
-    ...reviewerLines(facts),
+    ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
+    ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),

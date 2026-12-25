@@ -184,8 +184,6 @@ def _methods(prisma: dict[str, Any], **facts: Any) -> dict[str, Any]:
         "duplicates_by_rule": 0,
         "duplicates_by_person": 0,
         "duplicate_rule_version": None,
-        "full_text_reviewers": None,
-        "arbitrators": 1,
         "full_text_in_progress": None,
         "reports_not_retrieved": None,
         "external_groups": [],
@@ -393,7 +391,6 @@ async def test_production_reads_the_same_prisma_protocol_page_and_methods(
     await _check(db_session, f, MANAGER, f"{base}/protocol", began)
     methods = _methods(
         _PRODUCTION_PRISMA,
-        title_abstract_reviewers=1,
         eligibility_changes_after_screening={"count": 0, "dates": [], "recorded_from": None},
     )
     await _check(db_session, f, MANAGER, f"{base}/reporting/methods", methods)
@@ -416,7 +413,6 @@ async def test_an_untouched_project_reads_the_same(db_session: AsyncSession) -> 
     await _check(db_session, f, MANAGER, f"{base}/protocol", {"screening_began_at": None})
     methods = _methods(
         _UNTOUCHED_PRISMA,
-        title_abstract_reviewers=None,
         eligibility_changes_after_screening=None,
     )
     await _check(db_session, f, MANAGER, f"{base}/reporting/methods", methods)

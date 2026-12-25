@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
-from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
@@ -103,26 +102,6 @@ def dedup_bases(by_basis: dict[str, int], duplicates_removed: int) -> list[Metho
     return out
 
 
-async def _arbitrators(db: AsyncSession, project_id: UUID) -> int:
-    """Members who can resolve a disagreement.
-
-    The role set mirrors the SQL function ``public.is_project_arbitrator`` (migration
-    0025), the one the API gate (``ensure_project_arbitrator``) and RLS call; the
-    equivalence is pinned by ``test_arbitrators_match_the_sql_function``.
-    """
-    stmt = (
-        select(func.count())
-        .select_from(ProjectMember)
-        .where(
-            ProjectMember.project_id == project_id,
-            ProjectMember.role.in_(
-                [ProjectMemberRole.MANAGER.value, ProjectMemberRole.CONSENSUS.value]
-            ),
-        )
-    )
-    return int((await db.execute(stmt)).scalar_one())
-
-
 async def _eligibility_changes(
     db: AsyncSession, project_id: UUID
 ) -> MethodsEligibilityChanges | None:
@@ -177,9 +156,6 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         duplicates_by_rule=removals.by_rule,
         duplicates_by_person=removals.by_person,
         duplicate_rule_version=removals.rule_version,
-        title_abstract_reviewers=policy.title_abstract.required,
-        full_text_reviewers=policy.full_text.required,
-        arbitrators=await _arbitrators(db, project_id),
         title_abstract=_phase_facts(loaded, policy, TITLE_ABSTRACT, selected),
         full_text=_phase_facts(loaded, policy, FULL_TEXT, selected),
         full_text_in_progress=counts.full_text_in_progress,

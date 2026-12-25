@@ -74,13 +74,6 @@ class MethodsFactsRead(BaseModel):
     duplicate_rule_version: int | None = Field(
         description="The newest rule version among `duplicates_by_rule`; null when there is none."
     )
-    title_abstract_reviewers: int | None = Field(
-        description="Reviewers per record at title/abstract; null when not configured."
-    )
-    full_text_reviewers: int | None = Field(
-        description="Reviewers per record at full text; null when not configured (full text off)."
-    )
-    arbitrators: int = Field(description="Members who resolve disagreements: manager or consensus.")
     title_abstract: MethodsPhaseFacts
     full_text: MethodsPhaseFacts
     full_text_in_progress: bool | None

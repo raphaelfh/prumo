@@ -58,11 +58,11 @@ describe('OverviewCards screening', () => {
   it('shows conflicts only when there are some', () => {
     const {rerender} = render(<OverviewCards data={overviewFixture(screeningWith({to_screen: 0, conflicts_for_you: 2}))}/>);
     expect(
-      within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 conflicts to resolve'),
+      within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 for a second look'),
     ).toBeInTheDocument();
 
     rerender(<OverviewCards data={overviewFixture(screeningWith({to_screen: 1, conflicts_for_you: 0}))}/>);
-    expect(screen.queryByText(/conflict/i)).toBeNull();
+    expect(screen.queryByText(/second look/i)).toBeNull();
   });
 
   it('gives a viewer the team group only', () => {
@@ -182,7 +182,7 @@ describe('OverviewCards singular and plural counts', () => {
     ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 exclusion reason', '2 exclusion reasons'],
     ['references', (n) => ({references: {total: n, removed_duplicates: 0}}), '1 reference', '2 references'],
     ['not enrolled', (n) => ({screening: {configured: true, not_enrolled: n, title_abstract: phaseFixture()}}), '1 reference not enrolled yet', '2 references not enrolled yet'],
-    ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 conflict to resolve', '2 conflicts to resolve'],
+    ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 for a second look', '2 for a second look'],
     ['awaiting full text', (n) => ({full_text: {enabled: true, awaiting_send: n, missing_pdfs: 0, progress: phaseFixture()}}), '1 report awaiting full text', '2 reports awaiting full text'],
     ['missing PDFs', (n) => ({full_text: {enabled: true, awaiting_send: 0, missing_pdfs: n, progress: phaseFixture()}}), '1 missing PDF', '2 missing PDFs'],
     ['included reports', (n) => ({extraction: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],

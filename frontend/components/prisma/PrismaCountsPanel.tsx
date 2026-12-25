@@ -102,13 +102,10 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
   ].filter((line) => line.count > 0);
   return [
     {id: 'screened', label: t('screening', 'prismaScreened'), count: counts.screened},
+    {id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened},
     {id: 'excluded', label: t('screening', 'prismaExcluded'), count: counts.excluded},
     ...breakdown,
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
-    // Full text off: the maybes are never assessed; with it on they went to full text.
-    ...(counts.reports_assessed === null
-      ? [{id: 'ta-maybe', label: t('screening', 'prismaTaMaybe'), count: counts.ta_maybe}]
-      : []),
   ];
 }
 
@@ -132,20 +129,9 @@ function reportsLines(counts: PrismaCountsRead): Line[] {
   ];
 }
 
-function methodLine(config: {reviewer_count: number | null; full_text_reviewer_count: number | null}): string | null {
-  const ta = config.reviewer_count;
-  if (ta === null) return null;
-  const head = t('screening', ta === 1 ? 'prismaMethodTaOne' : 'prismaMethodTaMany').replace('{{n}}', String(ta));
-  const ft =
-    config.full_text_reviewer_count === null
-      ? ''
-      : t('screening', 'prismaMethodFtClause').replace('{{n}}', String(config.full_text_reviewer_count));
-  return head + ft + t('screening', 'prismaMethodArbitrator');
-}
-
 export function PrismaCountsPanel({projectId}: {projectId: string}) {
   const query = usePrismaCounts(projectId);
-  // The method line is a nicety: omitted while the config loads or errors.
+  // Only the AI-use statement needs it, and it says less while the config loads or errors.
   const config = useScreeningConfig(projectId).data;
 
   if (query.isPending) return <LoadingState />;
@@ -160,8 +146,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
   }
 
   const counts = query.data;
-  const method = config ? methodLine(config) : null;
-  if (counts.screened === 0) {
+  if (counts.screened === 0 && counts.not_yet_screened === 0) {
     return (
       <Notice title={t('screening', 'prismaEmptyTitle')} body={t('screening', 'prismaEmptyBody')}>
         {counts.other_removed > 0 && (
@@ -190,7 +175,6 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
       <StudiesReconciliation projectId={projectId} counts={counts} />
-      {method && <p className="text-xs text-muted-foreground">{method}</p>}
       <AiUseStatement projectId={projectId} reviewerCount={config?.reviewer_count ?? null} />
     </div>
   );

@@ -10,13 +10,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
-from app.models.project import ProjectMemberRole
 from app.models.screening import ScreeningPolicy
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION
-from app.services.reporting_methods_service import _arbitrators
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
@@ -52,9 +50,8 @@ async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
     status, body = await _facts(db_session, scope.project_id)
     assert status == 200
     facts = body["data"]
-    assert facts["title_abstract_reviewers"] == 1
-    assert facts["full_text_reviewers"] == 2
-    assert facts["arbitrators"] >= 1
+    # The flat counts went with the sentences that named an arbitrator.
+    assert not {"title_abstract_reviewers", "full_text_reviewers", "arbitrators"} & facts.keys()
     assert sum(s["count"] for s in facts["sources"]) == facts["counts"]["identified_total"]
     assert all(s["first_imported"] and s["last_imported"] for s in facts["sources"])
     assert facts["reports_not_retrieved"] == facts["counts"]["reports_not_retrieved"]
@@ -201,32 +198,12 @@ async def test_a_record_ruled_twice_counts_once_and_the_newest_rule_version_is_n
     assert body["data"]["counts"]["duplicates_removed"] == 3
 
 
-async def test_arbitrators_match_the_sql_function(db_session: AsyncSession) -> None:
-    """The Python role set equals ``public.is_project_arbitrator`` for every role."""
-    project_id = await make_project(db_session)  # one manager
-    members = [
-        await add_member(db_session, project_id, role.value)
-        for role in ProjectMemberRole
-        for _ in range(2)
-    ]
-    members.append(SEED.primary_profile)
-    per_member = 0
-    for user_id in members:
-        ok = await db_session.execute(
-            text("SELECT public.is_project_arbitrator(:p, :u)"),
-            {"p": str(project_id), "u": str(user_id)},
-        )
-        per_member += 1 if ok.scalar_one() else 0
-    assert per_member >= 2
-    assert await _arbitrators(db_session, project_id) == per_member
-
-
 async def test_full_text_off_is_not_recorded(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     await turn_full_text_off(db_session, scope.project_id)
     _, body = await _facts(db_session, scope.project_id)
     facts = body["data"]
-    assert facts["full_text_reviewers"] is None
+    assert facts["full_text"]["decided_by_one"] == facts["full_text"]["waiting"] == 0
     assert facts["reports_not_retrieved"] is None
     assert facts["full_text_in_progress"] is None
 
@@ -237,7 +214,7 @@ async def test_empty_project_has_empty_facts(db_session: AsyncSession) -> None:
     facts = body["data"]
     assert facts["sources"] == [] and facts["dedup_bases"] == []
     assert facts["external_groups"] == []
-    assert facts["title_abstract_reviewers"] is None
+    assert facts["title_abstract"]["waiting"] == 0
 
 
 async def test_viewer_reads_the_same_facts_as_the_manager(db_session: AsyncSession) -> None:

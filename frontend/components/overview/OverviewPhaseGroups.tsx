@@ -29,7 +29,7 @@ export function OverviewPhaseGroups({phaseLabel, phase}: {phaseLabel: string; ph
           </p>
           {personal.conflicts_for_you > 0 && (
             <p className="text-[13px] text-foreground">
-              {count('conflictsToResolve', personal.conflicts_for_you, 'conflictsToResolveOne')}
+              {count('forSecondLook', personal.conflicts_for_you)}
             </p>
           )}
         </div>

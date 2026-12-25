@@ -30,6 +30,8 @@ export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead']
 export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
 export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
 export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitrationCreate'];
+export type ScreeningUndo = components['schemas']['ScreeningUndo'];
+export type ScreeningUndoResult = components['schemas']['ScreeningUndoResult'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];
 export type ScreeningRecordsRead = components['schemas']['ScreeningRecordsRead'];
 export type ScreeningRecordRow = components['schemas']['ScreeningRecordRow'];
@@ -191,6 +193,18 @@ export function submitArbitration(
         body,
       }),
     'screeningService.submitArbitration',
+  );
+}
+
+/** 409 SCREENING_NOT_LAST_ANSWER (another answer is the newest) or SCREENING_UNDO_CLOSED. */
+export function undoAnswer(projectId: string, body: ScreeningUndo): Promise<ErrorResult<ScreeningUndoResult>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningUndoResult>(`/api/v1/projects/${projectId}/screening/undo`, {
+        method: 'POST',
+        body,
+      }),
+    'screeningService.undoAnswer',
   );
 }
 

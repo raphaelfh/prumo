@@ -140,3 +140,31 @@ describe('ConflictRulingForm', () => {
     );
   });
 });
+
+describe('ConflictRulingForm for one of the pair', () => {
+  const SEATED: ScreeningAssignmentRead = {
+    ...READ,
+    my_decision: {
+      id: 'dMine',
+      decision: 'maybe',
+      exclusion_reason: null,
+      rationale: 'Unsure',
+      created_at: '2026-10-01T09:00:00Z',
+    },
+    peer_decisions: [READ.peer_decisions[1]],
+  };
+
+  it('lists their answer as You beside the colleague and rules on every id', async () => {
+    const user = userEvent.setup();
+    const onRule = vi.fn<(body: ScreeningArbitrationCreate) => void>();
+    render(<ConflictRulingForm read={SEATED} busy={false} onRule={onRule} phase="title_abstract" />);
+
+    expect(screen.getByText('You').closest('li')).toHaveTextContent('Note: Unsure');
+    expect(screen.getByText('Reviewer A').closest('li')).toHaveTextContent('Not ML');
+    await user.click(screen.getByRole('button', {name: "Use Reviewer A's decision"}));
+
+    await vi.waitFor(() =>
+      expect(onRule).toHaveBeenCalledWith({ruled_on_decision_ids: ['dMine', 'dB'], selected_decision_id: 'dB'}),
+    );
+  });
+});

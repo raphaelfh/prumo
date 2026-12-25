@@ -11738,11 +11738,6 @@
       },
       "MethodsFactsRead": {
         "properties": {
-          "arbitrators": {
-            "description": "Members who resolve disagreements: manager or consensus.",
-            "title": "Arbitrators",
-            "type": "integer"
-          },
           "counts": {
             "$ref": "#/components/schemas/PrismaCountsRead"
           },
@@ -11808,18 +11803,6 @@
             ],
             "title": "Full Text In Progress"
           },
-          "full_text_reviewers": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Reviewers per record at full text; null when not configured (full text off).",
-            "title": "Full Text Reviewers"
-          },
           "reports_not_retrieved": {
             "anyOf": [
               {
@@ -11841,18 +11824,6 @@
           },
           "title_abstract": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
-          },
-          "title_abstract_reviewers": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Reviewers per record at title/abstract; null when not configured.",
-            "title": "Title Abstract Reviewers"
           }
         },
         "required": [
@@ -11861,9 +11832,6 @@
           "duplicates_by_rule",
           "duplicates_by_person",
           "duplicate_rule_version",
-          "title_abstract_reviewers",
-          "full_text_reviewers",
-          "arbitrators",
           "title_abstract",
           "full_text",
           "full_text_in_progress",

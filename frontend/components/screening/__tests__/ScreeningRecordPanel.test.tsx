@@ -305,6 +305,7 @@ describe('ScreeningRecordPanel', () => {
       status: 'decided',
       my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
       outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+      can_change: true,
     });
     serveAssignment(decided);
     let body: unknown = null;
@@ -326,7 +327,7 @@ describe('ScreeningRecordPanel', () => {
   });
 
   it('rules on a conflict in the panel, reviewers labelled by letter', async () => {
-    serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B]}));
+    serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B], can_resolve: true}));
     let body: unknown = null;
     server.use(
       http.post(ARBITRATION_URL, async ({request}) => {
@@ -340,7 +341,7 @@ describe('ScreeningRecordPanel', () => {
     await user.click(await screen.findByRole('button', {name: "Use Reviewer A's decision"}));
     expect(screen.queryByText('Ana Lima')).toBeNull();
     await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], selected_decision_id: 'dA'}));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conflict resolved'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved what was agreed'));
   });
 
   it.each([
@@ -533,6 +534,7 @@ describe('ScreeningRecordPanel', () => {
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        can_change: true,
       });
       serveAssignment(decided);
       const bodies = captureDecide(decided);
@@ -544,7 +546,7 @@ describe('ScreeningRecordPanel', () => {
     });
 
     it('the conflict branch has no reviewer note field', async () => {
-      serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B]}));
+      serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B], can_resolve: true}));
       renderPanel({row: row({status: 'conflict'}), config: config({can_arbitrate: true, can_manage: true})});
       await screen.findByRole('button', {name: "Use Reviewer A's decision"});
       expect(screen.queryByRole('button', {name: 'Add note'})).toBeNull();
@@ -583,7 +585,7 @@ describe('ScreeningRecordPanel at full text', () => {
   });
 
   it('not retrieved: an unseated arbitrator gets the ruling form', async () => {
-    serveAssignment(assignment(NOT_RETRIEVED_DECIDED));
+    serveAssignment(assignment({...NOT_RETRIEVED_DECIDED, can_resolve: true}));
     let body: unknown = null;
     server.use(
       http.post(ARBITRATION_URL, async ({request}) => {
@@ -626,12 +628,13 @@ describe('ScreeningRecordPanel at full text', () => {
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
   });
 
-  it('full text solo re-decide uses the full-text count', async () => {
+  it('full text: an answer that may change is offered again', async () => {
     serveAssignment(
       assignment({
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        can_change: true,
       }),
     );
     renderPanel({

@@ -176,11 +176,13 @@ describe('ScreeningWorkspace — status views', () => {
   const CONFLICT = row({article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta', status: 'conflict'});
 
   it.each([
-    {role: 'manager', flags: MANAGER, rows: [ALPHA, CONFLICT], selected: /^All/},
-    {role: 'reviewer', flags: REVIEWER, rows: [ALPHA, CONFLICT], selected: /^To screen/},
-    {role: 'consensus with a conflict', flags: CONSENSUS, rows: [ALPHA, CONFLICT], selected: /^Reviewers disagree/},
+    {role: 'manager with a second look', flags: MANAGER, rows: [ALPHA, CONFLICT], selected: /^Second look/},
+    {role: 'manager without one', flags: MANAGER, rows: [ALPHA, GAMMA], selected: /^All/},
+    {role: 'reviewer with a second look', flags: REVIEWER, rows: [ALPHA, CONFLICT], selected: /^Second look/},
+    {role: 'reviewer without one', flags: REVIEWER, rows: [ALPHA, GAMMA], selected: /^To screen/},
+    {role: 'consensus with a second look', flags: CONSENSUS, rows: [ALPHA, CONFLICT], selected: /^Second look/},
     {role: 'consensus without a conflict', flags: CONSENSUS, rows: [ALPHA, GAMMA], selected: /^To screen/},
-    {role: 'viewer', flags: VIEWER, rows: [ALPHA, CONFLICT], selected: /^All/},
+    {role: 'viewer', flags: VIEWER, rows: [ALPHA, GAMMA], selected: /^All/},
   ])('defaults the status view by role ($role)', async ({flags, rows, selected}) => {
     serveRecords(rows);
     renderWorkspace({cfg: config(flags)});
