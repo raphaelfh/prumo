@@ -440,6 +440,7 @@ async def test_a_file_known_before_the_migration_is_still_announced(
     session_factory: Factory,
 ) -> None:
     """What 0112 leaves of an old run: name and hash in the columns, the import id in the JSON."""
+    old_sha = "c" * 64  # the import writes neither this hash nor this name
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, _plain(3))
         await run_sql(
@@ -447,15 +448,15 @@ async def test_a_file_known_before_the_migration_is_still_announced(
             update(ArticleSyncRun)
             .where(ArticleSyncRun.project_id == pid)
             .values(
-                file_name="search.ris",
-                file_sha256=SHA,
+                file_name="before-0112.ris",
+                file_sha256=old_sha,
                 failure_summary={"file": {"import_id": str(uuid4())}},
             ),
         )
 
         [old] = await _rows(session_factory, ArticleSyncRun, pid)
-        assert await _seen(session_factory, pid) == RisFileSeen(
-            imported_at=old.completed_at, file_name="search.ris", search=None
+        assert await _seen(session_factory, pid, old_sha) == RisFileSeen(
+            imported_at=old.completed_at, file_name="before-0112.ris", search=None
         )
 
 

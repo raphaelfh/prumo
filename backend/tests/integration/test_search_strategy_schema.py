@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import json
-from typing import Any, NamedTuple
+from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.search_strategy import SearchStrategy
 from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
+from tests.integration.helpers.rls_attempt import Outcome, attempt
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 MANAGER = SEED.primary_profile
@@ -74,36 +74,6 @@ async def test_deleting_the_project_deletes_its_strategy(session_factory: Factor
 # ----------------------------- RLS and privileges -----------------------------
 
 
-class Outcome(NamedTuple):
-    rows: int
-    error: str | None
-
-
-async def _attempt(
-    db: AsyncSession,
-    *,
-    user_id: UUID,
-    sql: str,
-    params: dict[str, Any],
-    role: str = "authenticated",
-) -> Outcome:
-    """Run one statement as ``user_id`` under ``role``, then roll back."""
-    await db.commit()
-    try:
-        await db.execute(
-            text("SELECT set_config('request.jwt.claims', :claims, true)"),
-            {"claims": json.dumps({"sub": str(user_id), "role": role})},
-        )
-        await db.execute(text(f"SET LOCAL ROLE {role}"))
-        result = await db.execute(text(sql), params)
-        rows = result.scalar_one() if result.returns_rows else result.rowcount
-        return Outcome(rows=int(rows), error=None)
-    except DBAPIError as exc:
-        return Outcome(rows=0, error=str(exc.orig))
-    finally:
-        await db.rollback()
-
-
 async def _seeded(db: AsyncSession, role: str = "viewer") -> UUID:
     """A project with its strategy, and ``MEMBER`` in it under ``role``."""
     project_id = await make_project(db)
@@ -123,8 +93,8 @@ _COUNT = f"SELECT count(*) FROM {_TABLE} WHERE project_id = :p"
 
 async def test_a_member_reads_and_a_stranger_does_not(db_session: AsyncSession) -> None:
     params = {"p": str(await _seeded(db_session))}
-    member = await _attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params)
-    stranger = await _attempt(db_session, user_id=SEED.outsider_profile, sql=_COUNT, params=params)
+    member = await attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params)
+    stranger = await attempt(db_session, user_id=SEED.outsider_profile, sql=_COUNT, params=params)
     assert member == Outcome(rows=1, error=None)
     assert stranger == Outcome(rows=0, error=None)
 
@@ -145,7 +115,7 @@ _WRITES = {
 async def test_no_client_role_writes(db_session: AsyncSession, role: str, sql: str) -> None:
     project_id = await _seeded(db_session, "reviewer")
     params = {"p": str(project_id), "u": str(MEMBER)}
-    outcome = await _attempt(db_session, user_id=MEMBER, sql=sql, params=params, role=role)
+    outcome = await attempt(db_session, user_id=MEMBER, sql=sql, params=params, role=role)
     assert outcome.error is not None and "permission denied" in outcome.error, outcome
 
 
