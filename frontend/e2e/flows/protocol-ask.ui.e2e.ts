@@ -86,6 +86,8 @@ const runningLine = (page: Page): Locator => page.getByRole("status").filter({ h
 /** The questions only: each holds a list of links of its own. */
 const cards = (page: Page): Locator => page.getByRole("list", { name: protocolAsk.title }).locator(":scope > li");
 const draftFrom = (page: Page, index: number): Locator => cards(page).nth(index).getByRole("button", { name: protocolAsk.draftFrom });
+/** The fold that holds one question's search terms and links. */
+const reviews = (page: Page, index: number): Locator => cards(page).nth(index).getByRole("button", { name: protocolAsk.lookFor });
 const see = (page: Page): Locator => page.getByRole("button", { name: protocolAsk.see });
 const hide = (page: Page): Locator => page.getByRole("button", { name: protocolAsk.hide });
 const byHand = (page: Page): Locator => page.getByRole("button", { name: "Fill it in myself" });
@@ -102,6 +104,14 @@ async function emptyProtocol(page: Page, label: string) {
   const projectId = await createProject(page, uniqueName(label));
   await openProtocol(page);
   return { token, projectId };
+}
+
+/** Opens every question's reviews, so that what they hold can be measured. */
+async function openReviews(page: Page, count: number): Promise<void> {
+  for (let index = 0; index < count; index++) {
+    await reviews(page, index).click();
+    await expect(reviews(page, index)).toHaveAttribute("aria-expanded", "true");
+  }
 }
 
 async function send(page: Page, idea: string): Promise<void> {
@@ -318,6 +328,8 @@ test.describe("Which question do you mean", () => {
       await page.goto(`/projects/${projectId}?tab=protocol`);
       await expectCandidates(page, CANDIDATES);
       await look("questions", 2);
+      await openReviews(page, CANDIDATES.length);
+      await look("questions, reviews opened", 2);
 
       server.failChoice(server.state.draft!.ask);
       await page.reload();
@@ -330,9 +342,53 @@ test.describe("Which question do you mean", () => {
       await look("line, closed");
       await see(page).click();
       await expectCandidates(page, CANDIDATES);
-      await look("line, open");
+      await openReviews(page, CANDIDATES.length);
+      await look("line, open, reviews opened");
     });
   }
+
+  test("360px, touch: a question's button is on the first screen, and its reviews are closed until asked for", async ({ browser }) => {
+    const page = await touchPage(browser, 360, 740);
+    const server = await draftRoute(page, { asks: true });
+    server.seed(IDEA, CANDIDATES);
+    await loginViaUi(page);
+    const projectId = await createProject(page, uniqueName("ask reviews"));
+    await page.goto(`/projects/${projectId}?tab=protocol`);
+    await expect(questions(page)).toBeVisible({ timeout: 30_000 });
+    await expectCandidates(page, CANDIDATES);
+    const fold = reviews(page, 0);
+    const links = cards(page).nth(0).getByRole("link");
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await expect(links).toHaveCount(0);
+
+    await settled(page);
+    // The top bar lies over the view's scroller: the title comes to just under it, and the button
+    // must be within what is left of the screen.
+    const bar = (await page.locator("header").first().boundingBox())!;
+    const barEnd = bar.y + bar.height;
+    await questions(page).evaluate((element, margin) => {
+      (element as HTMLElement).style.scrollMarginTop = `${margin}px`;
+      element.scrollIntoView({ block: "start" });
+    }, barEnd);
+    expect((await questions(page).boundingBox())!.y).toBeGreaterThanOrEqual(barEnd - 1);
+    await expect(draftFrom(page, 0)).toBeInViewport({ ratio: 1 });
+    // Both are 44px on touch, and the two hit boxes do not overlap.
+    await expectFitsPhone(page, "reviews closed", PAGE, 2);
+    const middle = async (locator: Locator) => {
+      const area = (await locator.boundingBox())!;
+      return area.y + area.height / 2;
+    };
+    expect((await middle(fold)) - (await middle(draftFrom(page, 0)))).toBeGreaterThanOrEqual(44);
+
+    await tabTo(page, fold);
+    await page.keyboard.press("Enter");
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+    await expect(links.first()).toBeVisible();
+    await expect(cards(page).nth(1).getByRole("link")).toHaveCount(0);
+    await expectFitsPhone(page, "reviews opened", PAGE, 2);
+    await page.keyboard.press("Enter");
+    await expect(links).toHaveCount(0);
+  });
 
   test("a long idea shows three lines, and the rest on demand, also after a resize", async ({ page }) => {
     const server = await draftRoute(page, { asks: true });
@@ -424,6 +480,7 @@ test.describe("Which question do you mean", () => {
     await expectCandidates(page, LONG_CANDIDATES);
     expect(LONG_CANDIDATES.map((candidate) => candidate.question.length)).toEqual([400, 400, 400]);
     await expect(page.getByRole("button", { name: "Show more" })).toBeVisible();
+    await openReviews(page, LONG_CANDIDATES.length);
     await expectFitsPhone(page, "long, box", PAGE, 2);
     expect(await pastTheEdges(page), "start box").toEqual([]);
     await page.getByRole("button", { name: "Show more" }).click();
@@ -432,6 +489,7 @@ test.describe("Which question do you mean", () => {
     await byHand(page).click();
     await see(page).click();
     await expectCandidates(page, LONG_CANDIDATES);
+    await openReviews(page, LONG_CANDIDATES.length);
     await expectFitsPhone(page, "long, panel", PAGE);
     expect(await pastTheEdges(page), "panel").toEqual([]);
     const panel = await panelOf(page);

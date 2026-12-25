@@ -84,6 +84,7 @@ const title = () => screen.findByRole('heading', {name: TITLE});
 const draftFrom = () => screen.getAllByRole('button', {name: 'Draft from this question'});
 const ownWords = () => screen.getByRole('button', {name: 'Draft from my own words'});
 const change = () => screen.getByRole('button', {name: 'Change my idea'});
+const reviews = (card: HTMLElement) => within(card).getByRole('button', {name: 'Look for existing reviews'});
 const see = () => screen.findByRole('button', {name: 'See the questions'});
 const items = () => within(screen.getByRole('list', {name: TITLE})).getAllByRole('listitem').filter((li) => li.querySelector('h3, h4'));
 const openDocument = async () => {
@@ -131,6 +132,8 @@ describe('the questions in the start box', () => {
       expect(within(first).getByText(value).tagName).toBe('DD');
     }
     const terms = '"chronic low back pain" AND "exercise"';
+    await userEvent.click(reviews(first));
+    await userEvent.click(reviews(second));
     expect(within(first).getByText(terms)).toBeInTheDocument();
     expect(within(first).getByRole('group', {name: 'Look for existing reviews'})).toBeInTheDocument();
     expect(within(first).getByRole('link', {name: /PubMed/})).toHaveAttribute('href', expect.stringContaining(encodeURIComponent(terms)));
@@ -145,6 +148,61 @@ describe('the questions in the start box', () => {
     expect(draftFrom()).toHaveLength(3);
     expect(draftFrom()[1]).toHaveAccessibleDescription(CANDIDATES[1].question);
     expect(document.querySelector('[lang]')).toBeNull();
+  });
+
+  it('a question and its button stand together, and the reviews come after, closed', async () => {
+    mountDraft({state: {draft: asked()}});
+    await title();
+    const [first] = items();
+    const inOrder = [
+      within(first).getByRole('heading', {name: CANDIDATES[0].question}),
+      within(first).getByText('Interventions'),
+      within(first).getByText('Choose this if you want to know:'),
+      within(first).getByText('It assumes:'),
+      within(first).getByRole('button', {name: 'Draft from this question'}),
+      reviews(first),
+    ];
+    for (let i = 1; i < inOrder.length; i++) {
+      expect(inOrder[i - 1].compareDocumentPosition(inOrder[i]) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    }
+    // Each label close to its own text, the two groups apart.
+    const [chooseIf, assumes] = [inOrder[2], inOrder[3]].map((label) => label.parentElement!);
+    expect(chooseIf).not.toBe(assumes);
+    expect(chooseIf).toContainElement(within(first).getByText(CANDIDATES[0].choose_if));
+    expect(chooseIf).toHaveClass('space-y-0.5');
+    expect(chooseIf.parentElement).toHaveClass('space-y-2');
+
+    expect(reviews(first)).toHaveAttribute('aria-expanded', 'false');
+    expect(reviews(first)).toHaveAccessibleDescription(CANDIDATES[0].question);
+    expect(within(first).queryByRole('link')).toBeNull();
+    reviews(first).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(reviews(first)).toHaveAttribute('aria-expanded', 'true');
+    const opened = document.getElementById(reviews(first).getAttribute('aria-controls')!)!;
+    expect(within(opened).getAllByRole('link').length).toBeGreaterThan(0);
+    await userEvent.keyboard('{Enter}');
+    expect(within(first).queryByRole('link')).toBeNull();
+  });
+
+  it.each([
+    ['no draft can start', {engine_problem: 'PROTOCOL_DRAFT_LIMIT' as const}, false],
+    ['a start is on its way', {}, true],
+  ])('the reviews can still be opened when %s', async (_name, state, press) => {
+    mountDraft({state: {draft: asked(), ...state}});
+    await title();
+    let release = () => {};
+    if (press) {
+      const held = new Promise<void>((resolve) => (release = resolve));
+      server.use(http.post('*/api/v1/projects/p1/protocol/draft', async () => void (await held)));
+      await userEvent.click(draftFrom()[0]);
+      await waitFor(() => expect(ownWords()).toBeDisabled());
+    } else {
+      expect(screen.queryByRole('button', {name: 'Draft from this question'})).toBeNull();
+    }
+    const [first] = items();
+    await userEvent.click(reviews(first));
+    expect(within(first).getAllByRole('link').length).toBeGreaterThan(0);
+    release();
   });
 
   it('shows no score, rank or count', async () => {
@@ -308,6 +366,8 @@ describe('the questions in the start box', () => {
     const [first] = items();
     for (const text of [marked.question, marked.choose_if, marked.assumes]) expect(within(first).getByText(text)).toBeInTheDocument();
     expect(document.querySelector('img, b, strong')).toBeNull();
+    await userEvent.click(reviews(first));
+    expect(within(first).getAllByRole('link').length).toBeGreaterThan(0);
     for (const link of within(first).getAllByRole('link')) expect(link.getAttribute('href')).not.toContain('x.example');
   });
 

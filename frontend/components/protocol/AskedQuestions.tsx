@@ -1,9 +1,12 @@
+import {ChevronRight} from 'lucide-react';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {ReviewLinkList} from '@/components/protocol/ExistingReviews';
 import {NoEngine} from '@/components/protocol/NoEngine';
 import {Button} from '@/components/ui/button';
+import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {COARSE_HIT} from '@/components/ui/touch';
 import type {AskedQuestions as Asked} from '@/hooks/protocol/useAskedQuestions';
 import {DraftRefused, OUTCOME, refusalState, type useStartDraft} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
@@ -68,30 +71,43 @@ function Candidate({candidate, heading: Heading, onDraft, disabled}: CandidatePr
         <span className="font-medium text-foreground">{type.label}</span>
         <span className="sr-only">: </span> {t('reviewTypes', type.line)}
       </p>
-      <dl className="space-y-1">
-        <dt className="text-muted-foreground">{t('protocolAsk', 'chooseIf')}</dt>
-        <dd className="text-foreground">{candidate.choose_if}</dd>
-        <dt className="text-muted-foreground">{t('protocolAsk', 'assumes')}</dt>
-        <dd className="text-foreground">{candidate.assumes}</dd>
-      </dl>
-      {links.length > 0 && (
-        <div role="group" aria-labelledby={linksId} className="space-y-1 [@media(pointer:coarse)]:space-y-4">
-          <p id={linksId} className="font-medium text-foreground">
-            {t('protocolAsk', 'lookFor')}
-          </p>
-          <dl>
-            <dt className="text-muted-foreground">{t('protocolFrames', 'existingTerms')}</dt>
-            <dd className="text-foreground">{terms}</dd>
-          </dl>
-          <ReviewLinkList links={links} terms={terms} />
+      {/* Each label close to its own text, the two groups apart. */}
+      <dl className="space-y-2">
+        <div className="space-y-0.5">
+          <dt className="text-muted-foreground">{t('protocolAsk', 'chooseIf')}</dt>
+          <dd className="text-foreground">{candidate.choose_if}</dd>
         </div>
-      )}
+        <div className="space-y-0.5">
+          <dt className="text-muted-foreground">{t('protocolAsk', 'assumes')}</dt>
+          <dd className="text-foreground">{candidate.assumes}</dd>
+        </div>
+      </dl>
       {onDraft && (
         <div className="pt-1 [@media(pointer:coarse)]:pt-3">
           <Button type="button" variant="outline" size="sm" aria-describedby={questionId} disabled={disabled} onClick={onDraft}>
             {t('protocolAsk', 'draftFrom')}
           </Button>
         </div>
+      )}
+      {/* Closed at first, so that the questions can be compared. Never off: looking starts nothing. */}
+      {links.length > 0 && (
+        <Collapsible className="[@media(pointer:coarse)]:pt-3">
+          <CollapsibleTrigger
+            id={linksId}
+            aria-describedby={questionId}
+            className={`group relative flex items-center gap-1 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
+          >
+            <ChevronRight className="h-4 w-4 transition-transform group-data-[state=open]:rotate-90" strokeWidth={1.5} aria-hidden="true" />
+            {t('protocolAsk', 'lookFor')}
+          </CollapsibleTrigger>
+          <CollapsibleContent role="group" aria-labelledby={linksId} className="space-y-1 pt-2 [@media(pointer:coarse)]:space-y-4 [@media(pointer:coarse)]:pt-4">
+            <dl>
+              <dt className="text-muted-foreground">{t('protocolFrames', 'existingTerms')}</dt>
+              <dd className="text-foreground">{terms}</dd>
+            </dl>
+            <ReviewLinkList links={links} terms={terms} />
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </li>
   );
