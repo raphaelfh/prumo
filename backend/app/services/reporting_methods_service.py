@@ -18,7 +18,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
