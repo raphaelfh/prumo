@@ -110,7 +110,7 @@ const ROW: ScreeningRecordRow = {
   title: 'Deep learning for sepsis',
 };
 
-function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
+function config(canReview: boolean, canArbitrate = false, fullText: number | null = null): ScreeningConfigRead {
   return {
     can_arbitrate: canArbitrate,
     can_manage: false,
@@ -120,7 +120,7 @@ function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
     not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    full_text_reviewer_count: null,
+    full_text_reviewer_count: fullText,
     full_text_ready: 0,
     full_text_enrolled: 0,
   };
@@ -130,7 +130,8 @@ function renderView({
   canReview = true,
   canArbitrate = false,
   row = ROW,
-}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow} = {}) {
+  fullText = null,
+}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow; fullText?: number | null} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const onNotInPhase = vi.fn();
   render(
@@ -138,7 +139,7 @@ function renderView({
       <AssignmentView
         assignmentId="a1"
         row={row}
-        config={config(canReview, canArbitrate)}
+        config={config(canReview, canArbitrate, fullText)}
         phase="title_abstract"
         criteria={{inclusion: [], exclusion: []}}
         maximized={false}
@@ -412,6 +413,16 @@ describe('AssignmentView', () => {
     renderView({row: {...ROW, status: 'conflict'}});
     expect(await screen.findByRole('button', {name: 'Exclude'})).toBeEnabled();
     expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+  });
+
+  it.each([
+    [null, false],
+    [2, true],
+  ])('lets a Maybe be adopted only with a full-text step (full text: %s)', async (fullText, adoptable) => {
+    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [{...PEER, decision: 'maybe'}]}));
+    renderView({row: {...ROW, status: 'conflict'}, fullText});
+    expect(await screen.findByText('Reviewer A')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: "Use Reviewer A's decision"}) !== null).toBe(adoptable);
   });
 
   it('keeps the outcome beside the form while an agreed answer can still change', async () => {

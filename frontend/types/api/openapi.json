@@ -11738,6 +11738,12 @@
       },
       "MethodsFactsRead": {
         "properties": {
+          "arbitrators": {
+            "default": 0,
+            "description": "Retired; always 0.",
+            "title": "Arbitrators",
+            "type": "integer"
+          },
           "counts": {
             "$ref": "#/components/schemas/PrismaCountsRead"
           },
@@ -11803,6 +11809,11 @@
             ],
             "title": "Full Text In Progress"
           },
+          "full_text_reviewers": {
+            "description": "Retired; always null.",
+            "title": "Full Text Reviewers",
+            "type": "null"
+          },
           "reports_not_retrieved": {
             "anyOf": [
               {
@@ -11824,6 +11835,11 @@
           },
           "title_abstract": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
+          },
+          "title_abstract_reviewers": {
+            "description": "Retired; always null.",
+            "title": "Title Abstract Reviewers",
+            "type": "null"
           }
         },
         "required": [
@@ -11866,12 +11882,12 @@
             "type": "integer"
           },
           "settled_by_other": {
-            "description": "Agreed outcomes recorded by somebody who did not answer the record.",
+            "description": "Records with differing answers, settled by somebody who did not answer.",
             "title": "Settled By Other",
             "type": "integer"
           },
           "settled_by_pair": {
-            "description": "Agreed outcomes recorded by one of the people who answered the record.",
+            "description": "Records with differing answers, settled by one of the people who gave them.",
             "title": "Settled By Pair",
             "type": "integer"
           },

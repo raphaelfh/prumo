@@ -121,6 +121,7 @@ export const screening = {
   keyboardHintFullText: '1 include · 2 or E exclude with reason',
   reportNotRetrieved: 'Report not retrieved',
   keyboardHint: '1 include · 2 exclude · 3 maybe · E exclude with reason',
+  keyboardHintNoMaybe: '1 include · 2 exclude · E exclude with reason',
 
   // Keyboard shortcuts popover (`ShortcutsHelp`)
   shortcutsTitle: 'Keyboard shortcuts',

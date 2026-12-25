@@ -287,11 +287,15 @@ describe('PrismaCountsPanel', () => {
     };
     server.use(
       http.get(PRISMA_URL, () => ok(COUNTS)),
+      // The current choice asks two people; that says nothing about who answered.
+      http.get(CONFIG_URL, () => ok(CONFIG)),
       http.get(CALIBRATION_URL, () => ok({prefix_size: 10, prefix_by_enrollment: [], keys: [key]})),
     );
     renderPanel();
     expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Records screened 3'})).toBeInTheDocument();
+    // Who screened is counted from the stored answers, in Methods; the current choice is not it.
+    expect(screen.queryByText(/human reviewer|Disagreements/)).toBeNull();
   });
 
   it('shows the unique-studies line in the counts and in the empty state', async () => {

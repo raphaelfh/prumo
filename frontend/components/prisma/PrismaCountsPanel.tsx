@@ -10,7 +10,6 @@ import {AiUseStatement} from '@/components/prisma/AiUseStatement';
 import {StudiesReconciliation} from '@/components/prisma/StudiesReconciliation';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
-import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
@@ -131,8 +130,6 @@ function reportsLines(counts: PrismaCountsRead): Line[] {
 
 export function PrismaCountsPanel({projectId}: {projectId: string}) {
   const query = usePrismaCounts(projectId);
-  // Only the AI-use statement needs it, and it says less while the config loads or errors.
-  const config = useScreeningConfig(projectId).data;
 
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
@@ -175,7 +172,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
       <StudiesReconciliation projectId={projectId} counts={counts} />
-      <AiUseStatement projectId={projectId} reviewerCount={config?.reviewer_count ?? null} />
+      <AiUseStatement projectId={projectId} />
     </div>
   );
 }

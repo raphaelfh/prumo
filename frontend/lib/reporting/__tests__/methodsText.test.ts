@@ -50,6 +50,15 @@ describe('buildMethodsText', () => {
     expect(text).toContain(`AI use: ${NO_AI}`);
   });
 
+  // A half-done deploy: the new page reads the old server's response.
+  it('leaves the phase sentences out when the response has no phase facts', () => {
+    const old = {...FACTS, title_abstract: undefined, full_text: undefined} as unknown as MethodsFacts;
+    const text = buildMethodsText(old, NO_AI, null);
+    expect(text).toContain('Records screened: 8');
+    expect(text).not.toContain('At title and abstract');
+    expect(text).not.toContain('undefined');
+  });
+
   it.each([[{first_imported: null, last_imported: null}], [{}]])('names a source without import dates %o', (dates) => {
     const undated = {...FACTS, sources: [{source: 'pubmed', count: 1, ...dates}]} as unknown as MethodsFacts;
     expect(buildMethodsText(undated, NO_AI, null)).toMatch(/PubMed \(n = 1\)/);

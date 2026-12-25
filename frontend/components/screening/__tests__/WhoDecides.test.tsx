@@ -168,9 +168,14 @@ describe('WhoDecides', () => {
     renderWho();
     await group(FT);
 
-    await user.click(screen.getByRole('button', {name: 'Use two people'}));
+    const shortcut = screen.getByRole('button', {name: 'Use two people'});
+    // It belongs to the "One person decides" line, not to "No full-text step" below it.
+    expect(shortcut.parentElement).toContainElement(screen.getByText('Cochrane asks for two people.'));
+    await user.click(shortcut);
 
     expect(await radio(FT, TWO)).toBeChecked();
+    // The button is gone; focus goes to what it chose.
+    expect(await radio(FT, TWO)).toHaveFocus();
     expect(await radio(TA, ONE)).toBeChecked();
     expect(screen.queryByRole('button', {name: 'Use two people'})).toBeNull();
   });

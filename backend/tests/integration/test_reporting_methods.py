@@ -50,8 +50,9 @@ async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
     status, body = await _facts(db_session, scope.project_id)
     assert status == 200
     facts = body["data"]
-    # The flat counts went with the sentences that named an arbitrator.
-    assert not {"title_abstract_reviewers", "full_text_reviewers", "arbitrators"} & facts.keys()
+    # Kept one release: a page loaded before it reads "not recorded", never "undefined".
+    retired = ("title_abstract_reviewers", "full_text_reviewers", "arbitrators")
+    assert [facts[key] for key in retired] == [None, None, 0]
     assert sum(s["count"] for s in facts["sources"]) == facts["counts"]["identified_total"]
     assert all(s["first_imported"] and s["last_imported"] for s in facts["sources"])
     assert facts["reports_not_retrieved"] == facts["counts"]["reports_not_retrieved"]
@@ -477,6 +478,67 @@ async def test_waiting_does_not_move_when_a_held_record_becomes_a_second_look(
 
     assert held["data"]["title_abstract"] == released["data"]["title_abstract"]
     assert _read_phase(released["data"]["title_abstract"]) == _phase(waiting=2)
+
+
+def _settled(phase: dict) -> tuple[int, int]:
+    return phase["settled_by_pair"], phase["settled_by_other"]
+
+
+async def test_a_ruling_on_answers_that_agree_is_not_a_settled_difference(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(4)]
+    own_maybe, ruled_maybe, two_maybes, other_maybes = await enroll_articles(
+        db, project_id, articles, by=MANAGER
+    )
+    # One person's Maybe, answered while one person decided, settled by its author and by another.
+    await _choose(db, project_id, "one_person", await _clock(db) - timedelta(minutes=90))
+    for assignment, who in ((own_maybe, a), (ruled_maybe, MANAGER)):
+        await add_decision(db, assignment, a, "maybe")
+        await add_ruling(db, assignment, who, "include")
+    for assignment, who in ((two_maybes, a), (other_maybes, MANAGER)):
+        await add_decision(db, assignment, a, "maybe")
+        await add_decision(db, assignment, b, "maybe")
+        await add_ruling(db, assignment, who, "include")
+
+    _, body = await _facts(db, project_id)
+
+    phase = body["data"]["title_abstract"]
+    assert (phase["decided_by_one"], phase["decided_by_two"]) == (2, 2)
+    assert _settled(phase) == (0, 0)
+
+
+async def test_at_full_text_a_report_found_later_is_not_a_difference_but_two_reasons_are(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(2)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        for who in (a, b):
+            await add_decision(db, assignment, who, "include")
+    found_later, two_reasons = await enroll_articles(
+        db, project_id, articles, by=MANAGER, phase="full_text"
+    )
+    for who, reason in ((a, "Not ML"), (b, "Wrong population")):
+        await add_decision(db, found_later, who, "not_retrieved")
+        await add_decision(db, two_reasons, who, "exclude", reason=reason)
+    await add_ruling(db, found_later, MANAGER, "include")
+    await add_ruling(db, two_reasons, a, "exclude", reason="Not ML")
+
+    _, body = await _facts(db, project_id)
+
+    phase = body["data"]["full_text"]
+    assert phase["decided_by_two"] == 2
+    assert _settled(phase) == (1, 0)
 
 
 async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: UUID) -> str:

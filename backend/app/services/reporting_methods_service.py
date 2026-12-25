@@ -130,7 +130,12 @@ def _phase_facts(
             counted["waiting"] += not (untouched and snapshot.article_id in selected)
             continue
         counted["decided_by_one" if len(snapshot.decisions) == 1 else "decided_by_two"] += 1
-        if outcome.kind == "arbitrated":
+        # A ruling can also settle a Maybe or a report found later, where nobody differed.
+        answers = {
+            (d.decision, d.exclusion_reason if phase == FULL_TEXT else None)
+            for d in snapshot.decisions
+        }
+        if outcome.kind == "arbitrated" and len(answers) > 1:
             assert snapshot.ruling is not None  # only a ruling gives an arbitrated outcome
             pair = snapshot.seats(snapshot.ruling.decided_by)
             counted["settled_by_pair" if pair else "settled_by_other"] += 1

@@ -7642,6 +7642,12 @@ export interface components {
         };
         /** MethodsFactsRead */
         MethodsFactsRead: {
+            /**
+             * Arbitrators
+             * @description Retired; always 0.
+             * @default 0
+             */
+            arbitrators: number;
             counts: components["schemas"]["PrismaCountsRead"];
             /**
              * Dedup Bases
@@ -7670,6 +7676,11 @@ export interface components {
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
+            /**
+             * Full Text Reviewers
+             * @description Retired; always null.
+             */
+            full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /**
@@ -7678,6 +7689,11 @@ export interface components {
              */
             sources: components["schemas"]["PrismaSourceCount"][];
             title_abstract: components["schemas"]["MethodsPhaseFacts"];
+            /**
+             * Title Abstract Reviewers
+             * @description Retired; always null.
+             */
+            title_abstract_reviewers?: null;
         };
         /**
          * MethodsPhaseFacts
@@ -7701,12 +7717,12 @@ export interface components {
             decided_by_two: number;
             /**
              * Settled By Other
-             * @description Agreed outcomes recorded by somebody who did not answer the record.
+             * @description Records with differing answers, settled by somebody who did not answer.
              */
             settled_by_other: number;
             /**
              * Settled By Pair
-             * @description Agreed outcomes recorded by one of the people who answered the record.
+             * @description Records with differing answers, settled by one of the people who gave them.
              */
             settled_by_pair: number;
             /**

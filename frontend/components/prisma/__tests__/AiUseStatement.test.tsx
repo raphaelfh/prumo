@@ -73,7 +73,7 @@ function renderStatement() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
-      <AiUseStatement projectId="p1" reviewerCount={2} />
+      <AiUseStatement projectId="p1" />
     </QueryClientProvider>,
   );
 }

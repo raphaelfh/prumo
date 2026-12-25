@@ -183,7 +183,7 @@ export function AssignmentView({
   const fullText = phase === 'full_text';
   const changing = read.can_change;
   const canDecide = changing || (config.can_review && read.status === 'awaiting_me');
-  const canRule = read.can_resolve && !changing;
+  const canRule = read.can_resolve;
   // "PDF found later": the outcome says the report was not retrieved.
   const foundLater = canRule && read.outcome?.decision === 'not_retrieved';
   const recorded = changing ? read.my_decision?.decision : null;
@@ -227,7 +227,13 @@ export function AssignmentView({
     <>
       {read.outcome && <OutcomeSection outcome={read.outcome} />}
       <Section title={t('screening', rulingTitle)}>
-        <ConflictRulingForm read={read} busy={busy} onRule={onRule} phase={phase} />
+        <ConflictRulingForm
+          read={read}
+          busy={busy}
+          onRule={onRule}
+          phase={phase}
+          allowsMaybe={config.full_text_reviewer_count !== null}
+        />
       </Section>
     </>
   );

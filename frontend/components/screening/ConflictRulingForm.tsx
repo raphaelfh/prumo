@@ -5,7 +5,8 @@
  * bias). A ruling adopts one answer or decides differently; the optional note
  * rides either, and every ruling names every answer its author saw, so the
  * server refuses it when they changed since. Each answer's own note
- * (`rationale`) shows under its line.
+ * (`rationale`) shows under its line. With no full-text step a Maybe cannot settle a record, so
+ * it is neither adopted nor offered; with nothing to adopt the answers are open at once.
  */
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useState} from 'react';
@@ -41,9 +42,11 @@ export interface ConflictRulingFormProps {
   onRule: (body: ScreeningArbitrationCreate) => void;
   /** The record's phase: at full text the override has no Maybe and an exclusion needs a reason. */
   phase: ScreeningPhase;
+  /** False with no full-text step. */
+  allowsMaybe: boolean;
 }
 
-export function ConflictRulingForm({read, busy, onRule, phase}: ConflictRulingFormProps) {
+export function ConflictRulingForm({read, busy, onRule, phase, allowsMaybe}: ConflictRulingFormProps) {
   const form = useForm<NoteValues>({resolver: zodResolver(noteSchema), defaultValues: {rationale: ''}});
   const [deciding, setDeciding] = useState(false);
   const mine = read.my_decision;
@@ -55,6 +58,8 @@ export function ConflictRulingForm({read, busy, onRule, phase}: ConflictRulingFo
     }),
   ];
   const ruledOn = answers.map((d) => d.id);
+  const adoptable = (d: (typeof answers)[number]) => allowsMaybe || d.decision !== 'maybe';
+  const nothingToAdopt = !answers.some(adoptable);
 
   const rule = (ruling: Ruling) =>
     void form.handleSubmit(({rationale}) => {
@@ -84,9 +89,11 @@ export function ConflictRulingForm({read, busy, onRule, phase}: ConflictRulingFo
                   </p>
                 )}
               </div>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => rule({selected_decision_id: d.id})}>
-                {d.use}
-              </Button>
+              {adoptable(d) && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => rule({selected_decision_id: d.id})}>
+                  {d.use}
+                </Button>
+              )}
             </li>
         ))}
       </ul>
@@ -112,17 +119,20 @@ export function ConflictRulingForm({read, busy, onRule, phase}: ConflictRulingFo
       </Form>
 
       <div className="flex flex-col gap-2">
-        <div>
-          <Button size="sm" variant="ghost" aria-expanded={deciding} onClick={() => setDeciding((open) => !open)}>
-            {t('screening', 'decideDifferently')}
-          </Button>
-        </div>
-        {deciding && (
+        {!nothingToAdopt && (
+          <div>
+            <Button size="sm" variant="ghost" aria-expanded={deciding} onClick={() => setDeciding((open) => !open)}>
+              {t('screening', 'decideDifferently')}
+            </Button>
+          </div>
+        )}
+        {(nothingToAdopt || deciding) && (
           <DecisionButtons
             reasons={read.exclusion_reasons}
             disabled={busy}
             onDecide={({decision, exclusion_reason}) => rule({decision, exclusion_reason})}
             phase={phase}
+            allowsMaybe={allowsMaybe}
           />
         )}
       </div>

@@ -103,23 +103,27 @@ function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps)
                     {note}
                   </p>
                 )}
+                {phase === 'full_text' && option === 'one_person' && value === 'one_person' && !tooFew && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="mt-1 block"
+                    disabled={disabled}
+                    onClick={() => {
+                      // This button goes away: keep the keyboard on what it chose.
+                      document.getElementById(`${idPrefix}-two_people`)?.focus();
+                      onChange('two_people');
+                    }}
+                  >
+                    {t('screening', 'whoUseTwoPeople')}
+                  </Button>
+                )}
               </div>
             </div>
           );
         })}
       </RadioGroup>
-      {phase === 'full_text' && value === 'one_person' && !tooFew && (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="ml-6"
-          disabled={disabled}
-          onClick={() => onChange('two_people')}
-        >
-          {t('screening', 'whoUseTwoPeople')}
-        </Button>
-      )}
     </SettingsGroup>
   );
 }

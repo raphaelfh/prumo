@@ -47,10 +47,10 @@ class MethodsPhaseFacts(BaseModel):
         "disagreement. Unanswered records selected outside prumo are not counted."
     )
     settled_by_pair: int = Field(
-        description="Agreed outcomes recorded by one of the people who answered the record."
+        description="Records with differing answers, settled by one of the people who gave them."
     )
     settled_by_other: int = Field(
-        description="Agreed outcomes recorded by somebody who did not answer the record."
+        description="Records with differing answers, settled by somebody who did not answer."
     )
     choice_changes: list[datetime] = Field(
         description="When who decides was changed after the first choice, oldest first."
@@ -76,6 +76,10 @@ class MethodsFactsRead(BaseModel):
     )
     title_abstract: MethodsPhaseFacts
     full_text: MethodsPhaseFacts
+    # Delete these three the release after this one: a page loaded before it reads them.
+    title_abstract_reviewers: None = Field(default=None, description="Retired; always null.")
+    full_text_reviewers: None = Field(default=None, description="Retired; always null.")
+    arbitrators: int = Field(default=0, description="Retired; always 0.")
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]

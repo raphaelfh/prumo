@@ -58,7 +58,7 @@ const READ: ScreeningAssignmentRead = {
 
 function renderForm(busy = false, phase: 'title_abstract' | 'full_text' = 'title_abstract') {
   const onRule = vi.fn<(body: ScreeningArbitrationCreate) => void>();
-  render(<ConflictRulingForm read={READ} busy={busy} onRule={onRule} phase={phase} />);
+  render(<ConflictRulingForm read={READ} busy={busy} onRule={onRule} phase={phase} allowsMaybe />);
   return onRule;
 }
 
@@ -77,7 +77,7 @@ describe('ConflictRulingForm', () => {
       ...READ,
       peer_decisions: [{...READ.peer_decisions[0], rationale: 'Adults only'}, READ.peer_decisions[1]],
     };
-    render(<ConflictRulingForm read={withNote} busy={false} onRule={vi.fn()} phase="title_abstract" />);
+    render(<ConflictRulingForm read={withNote} busy={false} onRule={vi.fn()} phase="title_abstract" allowsMaybe />);
     const rowA = screen.getByText('Reviewer A').closest('li');
     const rowB = screen.getByText('Reviewer B').closest('li');
     expect(rowA).toHaveTextContent('Note: Adults only');
@@ -157,7 +157,7 @@ describe('ConflictRulingForm for one of the pair', () => {
   it('lists their answer as You beside the colleague and rules on every id', async () => {
     const user = userEvent.setup();
     const onRule = vi.fn<(body: ScreeningArbitrationCreate) => void>();
-    render(<ConflictRulingForm read={SEATED} busy={false} onRule={onRule} phase="title_abstract" />);
+    render(<ConflictRulingForm read={SEATED} busy={false} onRule={onRule} phase="title_abstract" allowsMaybe />);
 
     expect(screen.getByText('You').closest('li')).toHaveTextContent('Note: Unsure');
     expect(screen.getByText('Reviewer A').closest('li')).toHaveTextContent('Not ML');
@@ -166,5 +166,48 @@ describe('ConflictRulingForm for one of the pair', () => {
     await vi.waitFor(() =>
       expect(onRule).toHaveBeenCalledWith({ruled_on_decision_ids: ['dMine', 'dB'], selected_decision_id: 'dB'}),
     );
+  });
+});
+
+describe('ConflictRulingForm with no full-text step', () => {
+  const INCLUDE = READ.peer_decisions[0];
+  const MAYBE = {...INCLUDE, id: 'dMaybe', decision: 'maybe' as const};
+  const MINE = {id: 'dMine', decision: 'maybe' as const, exclusion_reason: null, rationale: null, created_at: INCLUDE.created_at};
+
+  function renderWithoutStep(read: Partial<ScreeningAssignmentRead>) {
+    const onRule = vi.fn<(body: ScreeningArbitrationCreate) => void>();
+    render(
+      <ConflictRulingForm read={{...READ, ...read}} busy={false} onRule={onRule} phase="title_abstract" allowsMaybe={false} />,
+    );
+    return onRule;
+  }
+
+  it.each([
+    ['one Maybe', {my_decision: MINE, peer_decisions: []}, ['dMine']],
+    ['two Maybes', {my_decision: MINE, peer_decisions: [MAYBE]}, ['dMine', 'dMaybe']],
+  ])('%s: nothing to adopt, so Include and Exclude are open and Maybe is not offered', async (_, read, ids) => {
+    const user = userEvent.setup();
+    const onRule = renderWithoutStep(read);
+    expect(screen.queryByRole('button', {name: /^Use /})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+    expect(screen.queryByRole('button', {name: /Maybe/})).toBeNull();
+    expect(screen.getByText(/^1 include/)).not.toHaveTextContent('maybe');
+
+    await user.keyboard('3');
+    await user.click(screen.getByRole('button', {name: /^Include/}));
+
+    await vi.waitFor(() => expect(onRule).toHaveBeenCalledTimes(1));
+    expect(onRule).toHaveBeenCalledWith({ruled_on_decision_ids: ids, decision: 'include'});
+  });
+
+  it('Maybe against Include: only the Include can be adopted', async () => {
+    const user = userEvent.setup();
+    renderWithoutStep({my_decision: MINE, peer_decisions: [INCLUDE]});
+    expect(screen.getByText('You').closest('li')).toHaveTextContent('Maybe');
+    expect(screen.queryByRole('button', {name: 'Use your answer'})).toBeNull();
+    expect(screen.getByRole('button', {name: "Use Reviewer A's decision"})).toBeEnabled();
+    await user.click(screen.getByRole('button', {name: 'Decide differently'}));
+    expect(screen.getByRole('button', {name: /Exclude with reason/})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Maybe/})).toBeNull();
   });
 });

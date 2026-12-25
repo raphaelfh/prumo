@@ -109,7 +109,9 @@ function settledSentence({settled_by_pair: pair, settled_by_other: other}: Phase
 }
 
 /** One paragraph per phase; a sentence whose figures are all zero is left out. */
-function phaseLines(facts: PhaseFacts, opening: string, changed: string): string[] {
+function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: string): string[] {
+  // Half-done deploy: an older server sends no phase facts.
+  if (!facts) return [];
   const counted = [decidedSentence(facts), waitingSentence(facts), settledSentence(facts)].filter((s) => s !== null);
   const dates = [...new Set(facts.choice_changes.map(formatCalendarDate))].join('; ');
   const sentences = [
