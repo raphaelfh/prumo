@@ -46,6 +46,7 @@ export class ZoteroImportService {
             maxItems: 1000,
             includeAttachments: options.downloadPdfs,
             updateExisting: options.updateExisting,
+            ...(options.search && {search: options.search}),
         });
         return response as { syncRunId: string; status: string; message: string; };
     }

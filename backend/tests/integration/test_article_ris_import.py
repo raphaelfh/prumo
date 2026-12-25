@@ -26,62 +26,20 @@ from app.schemas.article_import import (
 )
 from app.services.article_ris_import_service import ArticleRisImportService
 from tests.integration.conftest import SEED
+from tests.integration.helpers.ris_import import SHA, Factory
+from tests.integration.helpers.ris_import import count_rows as _count
+from tests.integration.helpers.ris_import import ris_batch as _batch
+from tests.integration.helpers.ris_import import ris_events as _events
+from tests.integration.helpers.ris_import import ris_record as _record
+from tests.integration.helpers.ris_import import send_batch as _send
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 P = SEED.primary_project
 U = SEED.primary_profile
-SHA = "a" * 64
-
-Factory = async_sessionmaker[AsyncSession]
-
-
-def _record(title: str = "A RIS study", **fields: Any) -> RisArticleRecord:
-    return RisArticleRecord(title=title, ris_fields={"TI": [title]}, **fields)
-
-
-def _batch(
-    records: list[RisArticleRecord],
-    *,
-    first: int = 0,
-    run_id: UUID | None = None,
-    total: int | None = None,
-    import_id: UUID | None = None,
-    sha: str = SHA,
-) -> RisImportRequest:
-    """The first batch of a file, or with ``run_id`` a later one."""
-    file = None
-    if run_id is None:
-        file = RisImportFile(
-            name="search.ris",
-            sha256=sha,
-            total_records=total or len(records),
-            import_id=import_id or uuid4(),
-        )
-    return RisImportRequest(records=records, first_index=first, sync_run_id=run_id, file=file)
 
 
 async def _import(db: AsyncSession, records: list[RisArticleRecord]) -> RisImportResult:
     return await ArticleRisImportService(db).import_batch(P, U, _batch(records))
-
-
-async def _send(
-    factory: Factory, project_id: UUID, body: RisImportRequest, *, requester: UUID = U
-) -> RisImportResult:
-    """One request: a session of its own."""
-    async with factory() as session:
-        return await ArticleRisImportService(session).import_batch(project_id, requester, body)
-
-
-async def _count(factory: Factory, model: type, project_id: UUID) -> int:
-    async with factory() as session:
-        query = select(func.count()).select_from(model).where(model.project_id == project_id)
-        return (await session.execute(query)).scalar_one()
-
-
-async def _events(factory: Factory, project_id: UUID) -> list[ArticleSyncEvent]:
-    async with factory() as session:
-        query = select(ArticleSyncEvent).where(ArticleSyncEvent.project_id == project_id)
-        return list((await session.execute(query)).scalars())
 
 
 def _records(start: int, stop: int, **fields: Any) -> list[RisArticleRecord]:
@@ -320,8 +278,8 @@ async def test_a_lost_answer_then_continue_writes_every_record_once(
             2_500,
             2_500,
         )
-        assert run.failure_summary["file"]["name"] == "search.ris"
-        assert run.failure_summary["file"]["sha256"] == SHA
+        assert (run.file_name, run.file_sha256) == ("search.ris", SHA)
+        assert list(run.failure_summary["file"]) == ["import_id"]
         assert run.completed_at is not None
 
 
@@ -347,6 +305,40 @@ async def test_the_same_file_picked_again_goes_on_in_its_unfinished_run(
 
         assert second.sync_run_id == first.sync_run_id
         assert await _count(session_factory, Article, pid) == 500
+
+
+@pytest.mark.parametrize("same_import_id", [True, False])
+async def test_a_run_opened_by_the_old_code_is_still_found(
+    session_factory: Factory, same_import_id: bool
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        import_id = uuid4()
+        async with session_factory() as session:
+            run = ArticleSyncRun(
+                project_id=pid,
+                requested_by_user_id=U,
+                started_at=datetime.now(UTC),
+                status="running",
+                source="ris",
+                total_received=4,
+                failure_summary={
+                    "file": {"name": "search.ris", "sha256": SHA, "import_id": str(import_id)}
+                },
+            )
+            session.add(run)
+            await session.commit()
+
+        result = await _send(
+            session_factory,
+            pid,
+            _batch(_records(0, 2), total=4, import_id=import_id if same_import_id else uuid4()),
+        )
+
+        assert result.sync_run_id == run.id
+        async with session_factory() as session:
+            found = await session.get(ArticleSyncRun, run.id)
+        assert found is not None
+        assert (found.file_name, found.file_sha256) == ("search.ris", SHA)
 
 
 @pytest.mark.parametrize("other", [{"sha": "b" * 64}, {"total": 5}])

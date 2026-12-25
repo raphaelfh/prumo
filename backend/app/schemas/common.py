@@ -43,7 +43,7 @@ schemas should not introduce new aliases.
 from enum import StrEnum
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.utils.nul import nul_path
 
@@ -112,6 +112,18 @@ def refuse_nul(data: Any) -> Any:
         where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
         raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
     return data
+
+
+class KnownKeysOnly(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_more_keys_than_fields(cls, data: Any) -> Any:
+        """Refused before its keys are read: pydantic keeps one error for each unknown one."""
+        if isinstance(data, dict) and len(data) > len(cls.model_fields):
+            raise ValueError("More fields than this object has")
+        return data
 
 
 class ErrorDetail(BaseModel):

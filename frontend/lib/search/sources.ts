@@ -1,0 +1,75 @@
+/**
+ * The search an import belongs to, as the import dialogs hold it: the sources a
+ * person can name, the draft behind the fields and the request it becomes.
+ */
+import {t} from '@/lib/copy';
+import type {components} from '@/types/api/schema';
+
+export type ImportSearch = components['schemas']['ImportSearch'];
+export type SearchSource = NonNullable<ImportSearch['source']>;
+
+const SOURCE_NAME_KEY = {
+  pubmed: 'sourcePubmed',
+  embase: 'sourceEmbase',
+  central: 'sourceCentral',
+  scopus: 'sourceScopus',
+  wos: 'sourceWos',
+  lilacs: 'sourceLilacs',
+  ictrp: 'sourceIctrp',
+  clinicaltrials: 'sourceClinicaltrials',
+  other: 'sourceOther',
+} as const satisfies Record<SearchSource, string>;
+
+/** In the order they are offered: `other` last. */
+export const SEARCH_SOURCES = Object.keys(SOURCE_NAME_KEY) as readonly SearchSource[];
+
+/** A source's name; for `other`, the name the person gave it. */
+export function searchSourceLabel(source: SearchSource, label?: string | null): string {
+  return (source === 'other' && label) || t('search', SOURCE_NAME_KEY[source]);
+}
+
+export interface SearchDraft {
+  /** Null: several databases, or not recorded. */
+  source: SearchSource | null;
+  /** The name of the source and its kind: used only with `other`. */
+  label: string;
+  kind: 'database' | 'register';
+  /** `YYYY-MM-DD`, or empty. */
+  searchedOn: string;
+  query: string;
+}
+
+/** Today in the person's time zone, as `YYYY-MM-DD`. */
+export function localToday(): string {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+export function emptySearchDraft(source: SearchSource | null = null): SearchDraft {
+  return {source, label: '', kind: 'database', searchedOn: localToday(), query: ''};
+}
+
+/** What the import sends; null when no source is picked. */
+export function toImportSearch(draft: SearchDraft): ImportSearch | null {
+  if (draft.source === null) return null;
+  return {
+    source: draft.source,
+    searched_on: draft.searchedOn,
+    ...(draft.source === 'other' && {source_label: draft.label.trim(), kind: draft.kind}),
+    ...(draft.query.trim() && {query_text: draft.query}),
+  };
+}
+
+/** What the draft still needs, said to the person; null when it can be sent. */
+export function searchDraftProblem(draft: SearchDraft): string | null {
+  if (draft.source === null) return null;
+  if (draft.source === 'other' && !draft.label.trim()) return t('search', 'needName');
+  if (!draft.searchedOn) return t('search', 'needDate');
+  // The input's `max` only limits the picker: a typed date gets past it.
+  return draft.searchedOn > localToday() ? t('search', 'futureDate') : null;
+}
+
+export function isSearchDraftReady(draft: SearchDraft): boolean {
+  return searchDraftProblem(draft) === null;
+}

@@ -9,13 +9,32 @@ yet sent) and is never split.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class PrismaSourceCount(BaseModel):
+    """Records identified from one source, with when it was searched and imported."""
+
     source: str
     count: int
+    label: str | None = Field(
+        default=None, description="The name the source was given; only with source `other`."
+    )
+    kind: Literal["database", "register"] | None = Field(
+        default=None, description="Null when no logged search names this source."
+    )
+    first_searched_on: date | None = None
+    last_searched_on: date | None = None
+    first_imported: datetime | None = Field(
+        default=None,
+        description="Earliest import of a record of this source; null when only an import "
+        "without a logged search matched it.",
+    )
+    last_imported: datetime | None = Field(
+        default=None, description="Latest import of a record of this source; null as above."
+    )
 
 
 class PrismaReasonCount(BaseModel):

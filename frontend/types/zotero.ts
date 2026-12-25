@@ -1,4 +1,5 @@
 
+import type {ImportSearch} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
 
 export interface ZoteroIntegration {
@@ -59,6 +60,8 @@ export interface ImportOptions {
   updateExisting: boolean;
   importTags: boolean;
   conflictResolution: 'skip' | 'update' | 'ask';
+  /** The search the collection came from; unset when not recorded. */
+  search?: ImportSearch;
 }
 
 export interface ImportProgress {
