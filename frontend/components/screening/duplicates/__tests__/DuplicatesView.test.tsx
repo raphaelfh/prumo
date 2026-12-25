@@ -618,10 +618,12 @@ function serveRemoved(items: DuplicateRemovedRead['items'], size = 50) {
   const api = {
     items,
     restored: [] as string[],
+    reads: 0,
     replies: [] as (() => Response | Promise<Response>)[],
   };
   server.use(
     http.get(`${BASE}/removed`, ({request}) => {
+      api.reads += 1;
       const offset = Number(new URL(request.url).searchParams.get('offset'));
       return ok({total: api.items.length, items: api.items.slice(offset, offset + size)});
     }),
@@ -676,6 +678,57 @@ describe('DuplicatesView: Removed', () => {
     await user.click(panel.getByRole('button', {name: 'Show more'}));
     await waitFor(() => expect(panel.getAllByRole('listitem')).toHaveLength(3));
     expect(panel.queryByRole('button', {name: 'Show more'})).toBeNull();
+  });
+
+  it('Show more by keyboard: the focus goes to the first row it brought', async () => {
+    const {panel, user} = await open([removedRecord('r1'), removedRecord('r2'), removedRecord('r3')], 2);
+    await panel.findAllByRole('listitem');
+    panel.getByRole('button', {name: 'Show more'}).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(restoreOf(panel, 'Removed r3')).toHaveFocus());
+  });
+
+  it('shows a record once when a colleague removes another between two pages', async () => {
+    const {panel, user, removed} = await open([removedRecord('r1'), removedRecord('r2'), removedRecord('r3')], 2);
+    await panel.findAllByRole('listitem');
+    removed.items = [removedRecord('r0'), ...removed.items];
+    await user.click(panel.getByRole('button', {name: 'Show more'}));
+    expect(await panel.findByText('Removed r3')).toBeInTheDocument();
+    expect(panel.getAllByText('Removed r2')).toHaveLength(1);
+  });
+
+  it('asks for nothing while another view shows, and is read again when it is back', async () => {
+    const {panel, user, removed} = await open([removedRecord('r1')]);
+    await panel.findAllByRole('listitem');
+    press('?', {shiftKey: true});
+    const before = removed.reads;
+    removed.items = [removedRecord('r0'), ...removed.items];
+    await user.click(button('Same record'));
+    expect(await screen.findByText('No duplicates to compare.')).toBeInTheDocument();
+    expect(removed.reads).toBe(before);
+    await user.click(panel.getByRole('button', {name: 'Keys'}));
+    await user.click(await screen.findByRole('menuitemradio', {name: 'Removed'}));
+    expect(await panel.findByText('Removed r0')).toBeInTheDocument();
+  });
+
+  it('an answer by key takes the focus from a Restore that goes off to the heading', async () => {
+    const {panel, api} = await open([removedRecord('r1')]);
+    await panel.findAllByRole('listitem');
+    let release = () => {};
+    api.replies.push(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []}));
+        }),
+    );
+    restoreOf(panel, 'Removed r1').focus();
+    quiet();
+    press('s');
+    await waitFor(() => expect(restoreOf(panel, 'Removed r1')).toBeDisabled());
+    expect(panel.getByRole('heading', {name: 'Removed records'})).toHaveFocus();
+    await waitFor(() => expect(api.answers).toHaveLength(1));
+    release();
+    await waitFor(() => expect(restoreOf(panel, 'Removed r1')).toBeEnabled());
   });
 
   it('Restore is off while on its way, then focuses the next row and offers Undo in the view', async () => {

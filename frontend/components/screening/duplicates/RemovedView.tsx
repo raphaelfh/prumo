@@ -28,6 +28,8 @@ const restoreId = (articleId: string) => `restore-duplicate-${articleId}`;
 
 interface RemovedViewProps {
   projectId: string;
+  /** The view is on screen: hidden, it asks for nothing. */
+  shown: boolean;
   restore: ReturnType<typeof useDuplicateRestore>;
   undo: ReturnType<typeof useDuplicateUndo>;
   /** Another write of the screen is on its way. */
@@ -38,13 +40,37 @@ interface RemovedViewProps {
   onNews: (text: string) => void;
 }
 
-export function RemovedView({projectId, restore, undo, busy, start, done, onNews}: RemovedViewProps) {
-  const removed = useDuplicateRemoved(projectId, true);
-  const items = removed.data?.pages.flatMap((page) => page.items) ?? [];
+export function RemovedView({projectId, shown, restore, undo, busy, start, done, onNews}: RemovedViewProps) {
+  const removed = useDuplicateRemoved(projectId, shown);
+  // A record removed meanwhile pushes one already read onto the next page.
+  const items = [
+    ...new Map(removed.data?.pages.flatMap((page) => page.items).map((item) => [item.article_id, item])).values(),
+  ];
   const [restored, setRestored] = useState<{text: string; verdictId?: string} | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The row a Restore takes away, and the one that gets the focus once it is gone.
   const pendingRef = useRef<{gone: string; next: string | undefined} | null>(null);
+
+  const viewRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // How many rows stood when Show more was pressed: the next one gets the focus.
+  const shownRef = useRef<number | null>(null);
+
+  // Any write of the screen turns the buttons here off, and a button that is off loses the focus.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (busy && active?.matches(':disabled') && viewRef.current?.contains(active)) {
+      headingRef.current?.focus({preventScroll: true});
+    }
+  }, [busy]);
+
+  useLayoutEffect(() => {
+    const from = shownRef.current;
+    if (from === null || items.length <= from) return;
+    shownRef.current = null;
+    if (document.activeElement !== moreRef.current && document.activeElement !== document.body) return;
+    document.getElementById(restoreId(items[from].article_id))?.focus();
+  });
 
   useLayoutEffect(() => {
     const pending = pendingRef.current;
@@ -56,6 +82,13 @@ export function RemovedView({projectId, restore, undo, busy, start, done, onNews
     (next ?? headingRef.current)?.focus();
   });
 
+  const showMore = () => {
+    if (removed.isFetchingNextPage) return;
+    shownRef.current = items.length;
+    void removed.fetchNextPage().then(({isFetchNextPageError}) => {
+      if (isFetchNextPageError) shownRef.current = null;
+    });
+  };
   const say = (text: string, verdictId?: string) => {
     setRestored({text, verdictId});
     onNews(text);
@@ -134,11 +167,12 @@ export function RemovedView({projectId, restore, undo, busy, start, done, onNews
         )}
         {removed.hasNextPage && (
           <Button
+            ref={moreRef}
             variant="ghost"
             size="sm"
             className={TOUCH}
-            disabled={removed.isFetchingNextPage}
-            onClick={() => void removed.fetchNextPage()}
+            aria-disabled={removed.isFetchingNextPage}
+            onClick={showMore}
           >
             {t('duplicates', 'showMore')}
           </Button>
@@ -165,7 +199,7 @@ export function RemovedView({projectId, restore, undo, busy, start, done, onNews
 
   const verdictId = restored?.verdictId;
   return (
-    <div className="flex flex-col gap-2 p-3 text-[13px]">
+    <div ref={viewRef} className="flex flex-col gap-2 p-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-2">
         <h3
           ref={headingRef}

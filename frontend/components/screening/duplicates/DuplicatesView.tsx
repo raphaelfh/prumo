@@ -42,6 +42,7 @@ import {RemovedView} from './RemovedView';
 
 const NO_TICKS: Ticks = new Map();
 const KEYS_VIEW = 'keys';
+const REMOVED_VIEW = 'removed';
 const DIGITS = ['2', '3', '4', '5', '6', '7', '8', '9'];
 
 /** The last write that went through, with what takes it back. */
@@ -337,12 +338,13 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
         panel={panel}
         views={[
           {
-            id: 'removed',
+            id: REMOVED_VIEW,
             label: t('duplicates', 'removedView'),
             icon: Trash2,
             content: (
               <RemovedView
                 projectId={projectId}
+                shown={panel.open && panel.view === REMOVED_VIEW}
                 restore={restore}
                 undo={unrestore}
                 busy={busy}
