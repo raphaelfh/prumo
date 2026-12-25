@@ -1,13 +1,14 @@
 /** The Search section as the shell mounts it: a real history, the header slot and the leave guard. */
 import {act, render} from '@testing-library/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {BrowserRouter, useSearchParams} from 'react-router';
+import {BrowserRouter, useLocation, useSearchParams} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SearchTab} from '@/components/search/SearchTab';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
@@ -101,11 +102,13 @@ export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
 /**
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
+ * `projectId` serves that project alone, over one served for all.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
-  {canReview = true, concepts = [] as StrategyPageRead['concepts']} = {},
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], projectId = ':projectId'} = {},
 ) {
+  const url = STRATEGY_URL.replace(':projectId', projectId);
   let gate: Promise<void> | null = null;
   const server_ = {
     stored: initial,
@@ -124,13 +127,13 @@ export function serveStrategy(
     },
   };
   server.use(
-    http.get(STRATEGY_URL, async () => {
+    http.get(url, async () => {
       server_.gets += 1;
       const data = {strategy: server_.stored, concepts, keywords: [], can_review: canReview};
       await gate;
       return HttpResponse.json({ok: true, data});
     }),
-    http.put(STRATEGY_URL, async ({request}) => {
+    http.put(url, async ({request}) => {
       const body = (await request.json()) as {row_version: number | null; document: StrategyDocument};
       server_.puts.push(body);
       await gate;
@@ -163,6 +166,7 @@ export const clickTwice = (element: HTMLElement) =>
 function Shell() {
   const actions = useHeaderActions();
   const go = useGuardedNavigate();
+  const projectId = useLocation().pathname.split('/')[2];
   const [params, setParams] = useSearchParams();
   // As `SectionViewSwitcher` does it.
   const setView = (view: string) => {
@@ -183,6 +187,9 @@ function Shell() {
         <button type="button" onClick={() => go('/projects/p1?tab=prisma')}>
           Go to PRISMA
         </button>
+        <button type="button" onClick={() => go('/projects/p2?tab=search&searchTab=strategy')}>
+          Go to another project
+        </button>
         <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=paste`)}>
           Go to the paste panel
         </button>
@@ -190,14 +197,16 @@ function Shell() {
           Go to another panel
         </button>
       </nav>
-      {params.get('tab') === 'search' && <SearchTab projectId="p1" />}
+      {/* Keyed as `ProjectView` does it. */}
+      {params.get('tab') === 'search' && <SearchTab key={projectId} projectId={projectId} />}
       <LeaveGuardDialog />
     </>
   );
 }
 
-/** The history starts at `path`, after one entry outside the project. */
+/** The history starts at `path`, after one entry outside the project; no draft is kept from before. */
 export function renderSearch(path: string = LIST_PATH) {
+  clearAllStrategyDrafts();
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});

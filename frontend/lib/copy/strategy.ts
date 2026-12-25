@@ -32,5 +32,5 @@ export const strategy = {
     leftMaybeNotSaved: 'Your last strategy changes may not be saved',
     leftNoAnswer: 'No answer came back.',
     leftConflict: 'Someone else changed this strategy.',
-    leftCopyFailed: 'Could not copy. Try again.',
+    openStrategy: 'Open strategy',
 } as const;

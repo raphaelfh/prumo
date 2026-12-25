@@ -2,6 +2,7 @@ import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {focusManager} from '@tanstack/react-query';
 import {http} from 'msw';
+import {toast} from 'sonner';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -315,6 +316,117 @@ describe('StrategyView', () => {
     expect(await screen.findByText('Not saved', {}, {timeout: 3000})).toBeInTheDocument();
     act(() => window.history.back());
     await waitFor(() => expect(api.puts).toHaveLength(2), {timeout: 500});
+  });
+
+  const leaveByBack = async () => {
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull());
+  };
+
+  it('a conflict left by Back is there on return', async () => {
+    const {api, dialog} = await conflicted();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+    await leaveByBack();
+    act(() => window.history.forward());
+    const again = await screen.findByRole('dialog');
+    expect(within(again).getByRole('textbox', {name: 'Your query'})).toHaveValue('asthma mine');
+    expect(api.puts).toHaveLength(1);
+    await userEvent.click(within(again).getByRole('button', {name: 'Use theirs'}));
+    expect(box()).toHaveValue('theirs');
+  });
+
+  const blocksNamed = (name: string) =>
+    ({
+      version: 1,
+      mode: 'blocks',
+      concepts: [{id: 'c1', name, element: null, terms: []}],
+      limits: {dates: null, languages: null, types: null, humans: null},
+      known_articles: [],
+      reused: [],
+    }) as StrategyDocument;
+
+  it.each(['text', 'blocks'])('Open strategy of the not-saved message leads to the kept draft (%s)', async (mode) => {
+    const said = vi.spyOn(toast, 'error');
+    const api = start(STRATEGY_PATH, null as never, {
+      concepts: [{element: 'population', name: 'Population', description: '', suggested: true}],
+    });
+    await screen.findByText('Start a search strategy');
+    api.next = {response: lostAnswer};
+    if (mode === 'blocks') await press('Build a search');
+    else {
+      await press('Paste a PubMed query');
+      await userEvent.type(box(), 'mine');
+    }
+    await press('Go to PRISMA');
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    const action = said.mock.calls[0][1]?.action as unknown as {label: string; onClick: (event: object) => void};
+    expect(action.label).toBe('Open strategy');
+    act(() => action.onClick({preventDefault: () => {}}));
+    if (mode === 'blocks') expect(await screen.findByText('Population')).toBeVisible();
+    else expect(await findBox()).toHaveValue('mine');
+    expect(window.location.pathname + window.location.search).toBe(STRATEGY_PATH);
+    expect(screen.getByText('Not saved')).toBeInTheDocument();
+    await press('Try again');
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+  });
+
+  it('the buttons that start a strategy wait while a conflict does', async () => {
+    const api = start();
+    await findBox();
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    const answer = api.hold();
+    await userEvent.type(box(), ' mine');
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+    await press('Start over');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
+    expect(await screen.findByRole('button', {name: 'Build a search'})).toBeEnabled();
+    answer();
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', {name: 'Build a search'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Paste a PubMed query'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Log a search I already ran'})).toBeEnabled();
+  });
+
+  it.each([
+    ['text', textStrategy('theirs')],
+    ['blocks', blocksNamed('Theirs')],
+  ])('a refused text stays in its box when a newer version (%s) arrives, and saving it is a conflict', async (_, theirs) => {
+    const api = start();
+    await findBox();
+    await userEvent.clear(box());
+    await userEvent.click(box());
+    await userEvent.paste('a'.repeat(50_001));
+    act(() => box().blur());
+    api.stored = strategyRead(theirs, 2);
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(api.gets).toBe(2));
+    await afterDelay();
+    act(() => focusManager.setFocused(undefined));
+    expect((box() as HTMLTextAreaElement).value).toHaveLength(50_001);
+    expect(api.puts).toHaveLength(0);
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'mine');
+    expect(await screen.findByRole('dialog', {}, {timeout: 3000})).toBeInTheDocument();
+    expect(api.stored?.row_version).toBe(2);
+  });
+
+  it('another project with an unsaved draft: the draft goes to its own, and the other opens clean', async () => {
+    serveSearches(() => []);
+    const old = serveStrategy(strategyRead(), {projectId: 'p1'});
+    const other = serveStrategy(null, {projectId: 'p2'});
+    renderSearch(STRATEGY_PATH);
+    await findBox();
+    await userEvent.type(box(), ' more');
+    await press('Go to another project');
+    expect(await screen.findByText('Start a search strategy')).toBeInTheDocument();
+    await waitFor(() => expect(old.puts).toHaveLength(1), {timeout: 500});
+    expect(old.puts[0].document).toMatchObject({query_text: 'asthma more'});
+    await afterDelay();
+    expect(other.puts).toHaveLength(0);
+    expect(screen.queryByText('Not saved')).toBeNull();
   });
 
   it('nothing typed is in the URL or in a browser store', async () => {

@@ -1,6 +1,6 @@
 /**
  * The Search section's two views. Both stay mounted once seen, one hidden, so a
- * switch loses no typed text; the strategy draft lives here, above both.
+ * switch loses no typed text; the strategy draft is read here, above both.
  */
 import {useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router';

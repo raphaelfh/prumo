@@ -2,10 +2,11 @@ import {act, renderHook} from '@testing-library/react';
 import {focusManager, onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn()}}));
+vi.mock('sonner', () => ({toast: {error: vi.fn(), dismiss: vi.fn()}}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
@@ -13,6 +14,8 @@ vi.mock('@/integrations/supabase/client', () => ({
 import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import {clearAllStartText} from '@/stores/protocolStartText';
+import {clearAllStrategyDrafts, useStrategyDrafts} from '@/stores/strategyDrafts';
 import {lostAnswer, serveStrategy, strategyRead, STRATEGY_URL, textStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
@@ -21,6 +24,8 @@ beforeEach(() => {
   vi.useFakeTimers({shouldAdvanceTime: false});
 });
 afterEach(() => {
+  // Before the unmount, which would send what a test left unsaved into the next one.
+  clearAllStrategyDrafts();
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
   vi.useRealTimers();
@@ -32,11 +37,15 @@ const settle = async () => {
   for (let i = 0; i < 20; i += 1) await tick(1);
 };
 
-async function start(options: {read?: boolean; client?: QueryClient} = {}) {
+async function start(options: {read?: boolean; client?: QueryClient; projectId?: string} = {}) {
   const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
-  const view = renderHook(() => useStrategyDraft('p1', true), {
-    wrapper: ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', true), {
+    wrapper: ({children}: {children: ReactNode}) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    ),
   });
   if (options.read !== false) await settle();
   return {
@@ -202,6 +211,17 @@ describe('useStrategyDraft', () => {
     expect(listReads()).toBe(1);
     act(() => takeTheirs(draft()));
     expect(listReads()).toBe(2);
+  });
+
+  it('a 409 that brings a version with the same query text reads the searches list again', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft, listReads} = await start();
+    api.stored = strategyRead(textStrategy('asthma', {limits_note: 'theirs'}), 2);
+    await edit(textStrategy('asthma', {known_articles: known}));
+    await tick(800);
+    await settle();
+    expect(draft().state).toBe('conflict');
+    expect(listReads()).toBe(1);
   });
 
   it('a save never reads the strategy again', async () => {
@@ -405,7 +425,7 @@ describe('useStrategyDraft', () => {
   it.each([
     ['nothing stored', null],
     ['a stored strategy', strategyRead()],
-  ])('back before the save sent on leaving answered (%s): no conflict with oneself', async (_, stored) => {
+  ])('back before the save sent on leaving answered (%s): the draft goes on, one save at a time', async (_, stored) => {
     const api = serveStrategy(stored);
     const first = await start();
     const answer = api.hold();
@@ -414,70 +434,208 @@ describe('useStrategyDraft', () => {
     await settle();
 
     const second = await start({client: first.client});
-    expect(second.draft().page).toBeUndefined();
-    expect(second.draft().loadFailed).toBe(false);
-    await second.edit(textStrategy('too early'));
-    answer();
-    await settle();
     expect(query(second.draft().document)).toBe('first');
     await second.edit(textStrategy('second'));
-    await tick(800);
+    await tick(2000);
+    await settle();
+    expect(api.puts).toHaveLength(1);
+    answer();
     await settle();
     expect(second.draft().conflict).toBeNull();
     expect(second.draft().state).toBe('saved');
-    expect(api.stored?.document).toMatchObject({query_text: 'second'});
     expect(api.puts.map((put) => put.document)).toMatchObject([{query_text: 'first'}, {query_text: 'second'}]);
+    expect(api.stored?.document).toMatchObject({query_text: 'second'});
   });
 
-  it('back before a save whose answer is lost: what the server stored is read before editing', async () => {
+  it('a lost answer, a return and an edit before the first read has landed: no conflict with oneself', async () => {
     const api = serveStrategy(strategyRead());
     const first = await start();
-    const answer = api.hold();
     api.next = {response: lostAnswer, store: true};
     await first.edit(textStrategy('first'));
     first.view.unmount();
     await settle();
+
+    const answer = api.hold();
     const second = await start({client: first.client});
-    answer();
-    await settle();
     expect(query(second.draft().document)).toBe('first');
+    expect(second.draft().state).toBe('failed');
     await second.edit(textStrategy('second'));
     await tick(800);
+    answer();
     await settle();
     expect(second.draft().conflict).toBeNull();
+    expect(second.draft().state).toBe('saved');
     expect(api.stored?.document).toMatchObject({query_text: 'second'});
   });
 
+  const conflicted = async (first: Awaited<ReturnType<typeof start>>, api: ReturnType<typeof serveStrategy>) => {
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await first.edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    expect(first.draft().state).toBe('conflict');
+  };
+
+  it('a conflict left unanswered is said, and waits for the return', async () => {
+    const api = serveStrategy(strategyRead());
+    const first = await start();
+    await conflicted(first, api);
+    first.view.unmount();
+    await settle();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+
+    const second = await start({client: first.client});
+    expect(second.draft().state).toBe('conflict');
+    expect(second.draft().conflict).toMatchObject({current: {row_version: 2}, yourQueryText: 'mine'});
+    expect(api.puts).toHaveLength(1);
+    act(() => takeTheirs(second.draft()));
+    expect(query(second.draft().document)).toBe('theirs');
+    expect(second.draft().unsaved).toBe(false);
+  });
+
+  it('leaving without saving discards the kept conflict and draft', async () => {
+    const api = serveStrategy(strategyRead());
+    const first = await start();
+    await conflicted(first, api);
+    act(() => first.draft().abandon());
+    first.view.unmount();
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+    const second = await start({client: first.client});
+    expect(query(second.draft().document)).toBe('theirs');
+    expect(second.draft().unsaved).toBe(false);
+    expect(api.puts).toHaveLength(1);
+  });
+
+  it('a draft discarded during its save meets no conflict with that save later', async () => {
+    const api = serveStrategy(strategyRead());
+    const first = await start();
+    const answer = api.hold();
+    api.next = {response: lostAnswer, store: true};
+    await first.edit(textStrategy('dropped'));
+    await tick(800);
+    act(() => first.draft().abandon());
+    first.view.unmount();
+    const second = await start({client: first.client});
+    expect(query(second.draft().document)).toBe('asthma');
+    await second.edit(textStrategy('second'));
+    answer();
+    await settle();
+    await tick(800);
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(second.draft().state).toBe('saved');
+    expect(api.stored?.document).toMatchObject({query_text: 'second'});
+  });
+
+  it('start over is not remembered: the saved strategy is there on return', async () => {
+    serveStrategy(strategyRead());
+    const first = await start();
+    act(() => first.draft().startOver());
+    first.view.unmount();
+    const second = await start({client: first.client});
+    expect(query(second.draft().document)).toBe('asthma');
+  });
+
+  it('two projects never mix', async () => {
+    const one = serveStrategy(strategyRead(), {projectId: 'p1'});
+    const two = serveStrategy(strategyRead(textStrategy('sepsis')), {projectId: 'p2'});
+    const first = await start();
+    one.next = {response: lostAnswer};
+    await first.edit(textStrategy('mine'));
+    first.view.unmount();
+    await settle();
+
+    const other = await start({client: first.client, projectId: 'p2'});
+    expect(query(other.draft().document)).toBe('sepsis');
+    expect(other.draft().unsaved).toBe(false);
+    other.view.unmount();
+    await settle();
+    expect(two.puts).toHaveLength(0);
+
+    const back = await start({client: first.client});
+    expect(query(back.draft().document)).toBe('mine');
+    expect(back.draft().unsaved).toBe(true);
+  });
+
+  it('sign-out leaves nothing: not the draft, its toast, or the answer of a save under way', async () => {
+    const api = serveStrategy(strategyRead());
+    const first = await start();
+    api.next = {response: lostAnswer};
+    await first.edit(textStrategy('mine'));
+    first.view.unmount();
+    await settle();
+    const {id} = vi.mocked(toast.error).mock.calls[0][1] ?? {};
+    expect(id).toBeDefined();
+
+    const second = await start({client: first.client});
+    const answer = api.hold();
+    api.next = {response: lostAnswer};
+    await second.edit(textStrategy('mine too'));
+    await tick(800);
+    vi.mocked(toast.dismiss).mockClear();
+    vi.mocked(toast.error).mockClear();
+    // As `AuthContext` does it, in this order, before anything unmounts.
+    act(() => {
+      first.client.clear();
+      clearAllStartText();
+      clearAllStrategyDrafts();
+    });
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
+    act(() => second.draft().abandon());
+    second.view.unmount();
+    answer();
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(api.puts).toHaveLength(2);
+    expect(useStrategyDrafts.getState()).toEqual({});
+
+    const next = await start({client: first.client});
+    expect(query(next.draft().document)).toBe('asthma');
+    expect(next.draft().unsaved).toBe(false);
+  });
+
+  const blocks = {
+    version: 1,
+    mode: 'blocks',
+    concepts: [{id: 'c1', name: 'Mine', element: null, terms: []}],
+    limits: {dates: null, languages: null, types: null, humans: null},
+    known_articles: [],
+    reused: [],
+  } as StrategyDocument;
+
   it.each([
-    ['a 409', () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
-    ['a 500', lostAnswer, 'Your last strategy changes may not be saved', 'No answer came back.'],
+    ['a 409', 'text', textStrategy('mine'), () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
+    ['a 409', 'blocks', blocks, () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
+    ['a 500', 'text', textStrategy('mine'), lostAnswer, 'Your last strategy changes may not be saved', 'No answer came back.'],
     [
       'a 429',
+      'blocks',
+      blocks,
       () => HttpResponse.json({ok: false}, {status: 429}),
       'Your last strategy changes were not saved',
       'Too many requests. Try again in a minute.',
     ],
-  ])('a save sent on leaving that ends in %s is said, with the text to copy', async (_, response, title, reason) => {
+  ])('a save sent on leaving that ends in %s (%s) is said, and leads to what is kept', async (_, __, mine, response, title, reason) => {
     const api = serveStrategy(strategyRead());
-    const {edit, view} = await start();
+    const {client, edit, view} = await start();
     const answered = response();
     if (answered) api.next = {response: () => answered};
     else api.stored = strategyRead(textStrategy('theirs'), 2);
-    await edit(textStrategy('mine'));
+    await edit(mine);
+    // The hook goes, the app stays: only the page is left.
     view.unmount();
     await settle();
     expect(toast.error).toHaveBeenCalledTimes(1);
     const [shown, options] = vi.mocked(toast.error).mock.calls[0];
     expect(shown).toBe(title);
-    expect(options).toMatchObject({description: reason, duration: Infinity, action: {label: 'Copy mine'}});
-    const write = vi.fn(async () => {});
-    vi.stubGlobal('navigator', {clipboard: {writeText: write}});
-    const action = options?.action as unknown as {onClick: (event: {preventDefault: () => void}) => void};
-    action.onClick({preventDefault: vi.fn()});
-    await settle();
-    expect(write).toHaveBeenCalledWith('mine');
-    expect(toast.success).toHaveBeenCalledWith('Copied');
-    vi.unstubAllGlobals();
+    expect(options).toMatchObject({description: reason, duration: Infinity, action: {label: 'Open strategy'}});
+
+    vi.mocked(toast.dismiss).mockClear();
+    const back = await start({client});
+    expect(back.draft().document).toEqual(mine);
+    expect(back.draft().unsaved).toBe(true);
+    expect(toast.dismiss).toHaveBeenCalledWith(options?.id);
   });
 
   it('a save that fails while the person is there, or succeeds after they left, says nothing', async () => {

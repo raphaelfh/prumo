@@ -75,6 +75,7 @@ export function StrategyView({draft, visible, onLogSearch}: StrategyViewProps) {
       )}
       {!writing && canReview ? (
         <StrategyStart
+          disabled={conflict !== null}
           onBuild={() => {
             draft.edit(newBlocksStrategy(page.concepts));
             focusRoot()?.focus();
