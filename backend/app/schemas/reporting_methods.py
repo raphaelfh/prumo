@@ -1,5 +1,6 @@
 """Facts behind the Methods paragraph: stored rows only, never a pending or conflict signal.
 
+``waiting`` is one number, so an unanswered record, a held one and a disagreement read alike.
 A fact with no stored row is ``None`` or an empty list; the client prints "not
 recorded". The nested ``counts`` is the one ``prisma_counts`` read, so every
 number in the paragraph is the diagram's number.
@@ -33,6 +34,29 @@ class MethodsEligibilityChanges(BaseModel):
     )
 
 
+class MethodsPhaseFacts(BaseModel):
+    """One screening phase, counted from its records; all zero while the phase is not screened."""
+
+    decided_by_one: int = Field(description="Decided records that one person answered.")
+    decided_by_two: int = Field(
+        description="Decided records that two or more people answered, without seeing each "
+        "other's answers."
+    )
+    waiting: int = Field(
+        description="Records with no outcome: unanswered, waiting for another person or in "
+        "disagreement. Unanswered records selected outside prumo are not counted."
+    )
+    settled_by_pair: int = Field(
+        description="Agreed outcomes recorded by one of the people who answered the record."
+    )
+    settled_by_other: int = Field(
+        description="Agreed outcomes recorded by somebody who did not answer the record."
+    )
+    choice_changes: list[datetime] = Field(
+        description="When who decides was changed after the first choice, oldest first."
+    )
+
+
 class MethodsFactsRead(BaseModel):
     sources: list[PrismaSourceCount] = Field(description="The same rows as `counts.identified`.")
     dedup_bases: list[MethodsDedupBasis] = Field(
@@ -57,6 +81,8 @@ class MethodsFactsRead(BaseModel):
         description="Reviewers per record at full text; null when not configured (full text off)."
     )
     arbitrators: int = Field(description="Members who resolve disagreements: manager or consensus.")
+    title_abstract: MethodsPhaseFacts
+    full_text: MethodsPhaseFacts
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]

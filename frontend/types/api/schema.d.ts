@@ -7672,6 +7672,7 @@ export interface components {
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /**
@@ -7686,11 +7687,48 @@ export interface components {
              * @description The same rows as `counts.identified`.
              */
             sources: components["schemas"]["PrismaSourceCount"][];
+            title_abstract: components["schemas"]["MethodsPhaseFacts"];
             /**
              * Title Abstract Reviewers
              * @description Reviewers per record at title/abstract; null when not configured.
              */
             title_abstract_reviewers: number | null;
+        };
+        /**
+         * MethodsPhaseFacts
+         * @description One screening phase, counted from its records; all zero while the phase is not screened.
+         */
+        MethodsPhaseFacts: {
+            /**
+             * Choice Changes
+             * @description When who decides was changed after the first choice, oldest first.
+             */
+            choice_changes: string[];
+            /**
+             * Decided By One
+             * @description Decided records that one person answered.
+             */
+            decided_by_one: number;
+            /**
+             * Decided By Two
+             * @description Decided records that two or more people answered, without seeing each other's answers.
+             */
+            decided_by_two: number;
+            /**
+             * Settled By Other
+             * @description Agreed outcomes recorded by somebody who did not answer the record.
+             */
+            settled_by_other: number;
+            /**
+             * Settled By Pair
+             * @description Agreed outcomes recorded by one of the people who answered the record.
+             */
+            settled_by_pair: number;
+            /**
+             * Waiting
+             * @description Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.
+             */
+            waiting: number;
         };
         /**
          * OAuthConnectionRead

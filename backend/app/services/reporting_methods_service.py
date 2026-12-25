@@ -3,9 +3,11 @@
 ``prisma_counts`` is called once and returned whole, so every number in the
 paragraph is the diagram's number: the sources, with their counts and dates,
 are ``counts.identified`` (``identified_by_source``) and removed duplicates are
-the ones the live removal predicate names. The AI-assisted pre-screening statement is
+the ones the live removal predicate names. The per-phase figures are a recount of
+the derived assignment states. The AI-assisted pre-screening statement is
 not built here; the client composes it from the AI run state, which every member
-reads. Nothing below depends on a pending, conflict or peer decision.
+reads. Nothing below tells a pending, held or conflict record from another: one
+``waiting`` figure counts them together.
 """
 
 from __future__ import annotations
@@ -20,16 +22,21 @@ from sqlalchemy.orm import aliased
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
     MethodsEligibilityChanges,
     MethodsFactsRead,
+    MethodsPhaseFacts,
 )
+from app.schemas.screening import ScreeningPhase
+from app.services.external_selection_service import active_ids
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
-from app.services.screening_policy import load_policy, screening_began_at
+from app.services.screening_assignment_states import LoadedAssignments, load_assignments
+from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 
 MATCHED_AT_IMPORT = "matched_at_import"
 
@@ -130,10 +137,40 @@ async def _eligibility_changes(
     )
 
 
+def _phase_facts(
+    loaded: LoadedAssignments, policy: ProjectPolicy, phase: ScreeningPhase, selected: set[UUID]
+) -> MethodsPhaseFacts:
+    """Recount one phase. A phase nobody screens now has no records, only its past changes."""
+    history = policy.phase(phase).history
+    screened = policy.has_full_text if phase == FULL_TEXT else policy.configured
+    counted: Counter[str] = Counter()
+    for snapshot in loaded.states(phase, policy).values() if screened else ():
+        outcome = snapshot.state.outcome
+        if outcome is None:
+            untouched = not snapshot.decisions and snapshot.ruling is None
+            counted["waiting"] += not (untouched and snapshot.article_id in selected)
+            continue
+        counted["decided_by_one" if len(snapshot.decisions) == 1 else "decided_by_two"] += 1
+        if outcome.kind == "arbitrated":
+            assert snapshot.ruling is not None  # only a ruling gives an arbitrated outcome
+            pair = snapshot.seats(snapshot.ruling.decided_by)
+            counted["settled_by_pair" if pair else "settled_by_other"] += 1
+    return MethodsPhaseFacts(
+        decided_by_one=counted["decided_by_one"],
+        decided_by_two=counted["decided_by_two"],
+        waiting=counted["waiting"],
+        settled_by_pair=counted["settled_by_pair"],
+        settled_by_other=counted["settled_by_other"],
+        choice_changes=[choice.created_at for choice in history[1:]],
+    )
+
+
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
     policy = await load_policy(db, project_id)
     removals = await _removals(db, project_id)
+    loaded = await load_assignments(db, project_id=project_id, phase=FULL_TEXT, every_phase=True)
+    selected = set(await active_ids(db, project_id))
     return MethodsFactsRead(
         sources=counts.identified,
         dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
@@ -143,6 +180,8 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         title_abstract_reviewers=policy.title_abstract.required,
         full_text_reviewers=policy.full_text.required,
         arbitrators=await _arbitrators(db, project_id),
+        title_abstract=_phase_facts(loaded, policy, TITLE_ABSTRACT, selected),
+        full_text=_phase_facts(loaded, policy, FULL_TEXT, selected),
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
         external_groups=counts.externally_selected_groups,

@@ -11794,6 +11794,9 @@
             "title": "External Groups",
             "type": "array"
           },
+          "full_text": {
+            "$ref": "#/components/schemas/MethodsPhaseFacts"
+          },
           "full_text_in_progress": {
             "anyOf": [
               {
@@ -11836,6 +11839,9 @@
             "title": "Sources",
             "type": "array"
           },
+          "title_abstract": {
+            "$ref": "#/components/schemas/MethodsPhaseFacts"
+          },
           "title_abstract_reviewers": {
             "anyOf": [
               {
@@ -11858,6 +11864,8 @@
           "title_abstract_reviewers",
           "full_text_reviewers",
           "arbitrators",
+          "title_abstract",
+          "full_text",
           "full_text_in_progress",
           "reports_not_retrieved",
           "external_groups",
@@ -11865,6 +11873,55 @@
           "counts"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsPhaseFacts": {
+        "description": "One screening phase, counted from its records; all zero while the phase is not screened.",
+        "properties": {
+          "choice_changes": {
+            "description": "When who decides was changed after the first choice, oldest first.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Choice Changes",
+            "type": "array"
+          },
+          "decided_by_one": {
+            "description": "Decided records that one person answered.",
+            "title": "Decided By One",
+            "type": "integer"
+          },
+          "decided_by_two": {
+            "description": "Decided records that two or more people answered, without seeing each other's answers.",
+            "title": "Decided By Two",
+            "type": "integer"
+          },
+          "settled_by_other": {
+            "description": "Agreed outcomes recorded by somebody who did not answer the record.",
+            "title": "Settled By Other",
+            "type": "integer"
+          },
+          "settled_by_pair": {
+            "description": "Agreed outcomes recorded by one of the people who answered the record.",
+            "title": "Settled By Pair",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decided_by_one",
+          "decided_by_two",
+          "waiting",
+          "settled_by_pair",
+          "settled_by_other",
+          "choice_changes"
+        ],
+        "title": "MethodsPhaseFacts",
         "type": "object"
       },
       "OAuthConnectionRead": {

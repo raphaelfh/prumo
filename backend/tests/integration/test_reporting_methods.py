@@ -11,17 +11,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMemberRole
+from app.models.screening import ScreeningPolicy
+from app.schemas.external_selection import ExternalSelectionWrite
+from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.reporting_methods_service import _arbitrators
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
+    remove_duplicate,
     set_policy,
 )
 from tests.integration.helpers.search_events import add_event, add_run, add_search
@@ -349,3 +356,157 @@ async def test_no_recorded_history_is_told_apart_from_no_change(db_session: Asyn
         "dates": [],
         "recorded_from": None,
     }
+
+
+async def _choose(db: AsyncSession, project_id: UUID, decides: str, at: datetime) -> None:
+    """One title/abstract row, as a save that changes only that phase writes it."""
+    db.add(
+        ScreeningPolicy(
+            project_id=project_id, phase="title_abstract", decides=decides, created_at=at
+        )
+    )
+    await db.flush()
+
+
+def _phase(
+    by_one: int = 0,
+    by_two: int = 0,
+    waiting: int = 0,
+    pair: int = 0,
+    other: int = 0,
+    changes: list[datetime] | None = None,
+) -> dict:
+    return {
+        "decided_by_one": by_one,
+        "decided_by_two": by_two,
+        "waiting": waiting,
+        "settled_by_pair": pair,
+        "settled_by_other": other,
+        "choice_changes": changes or [],
+    }
+
+
+def _read_phase(facts: dict) -> dict:
+    return {
+        **facts,
+        "choice_changes": [datetime.fromisoformat(d) for d in facts["choice_changes"]],
+    }
+
+
+async def test_phase_facts_equal_a_recount_of_the_rows_after_one_two_one(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    now = await _clock(db)
+    first, to_two, to_one = (now - timedelta(hours=h) for h in (5, 4, 1))
+    await _choose(db, project_id, "one_person", first)
+    await _choose(db, project_id, "two_people", to_two)
+    articles = [await make_screening_article(db, project_id, title=f"Record {n}") for n in range(9)]
+    (
+        solo,
+        by_pair,
+        by_manager,
+        agreed,
+        was_waiting,
+        differs,
+        untouched,
+        elsewhere,
+        removed,
+    ) = await enroll_articles(db, project_id, articles, by=MANAGER)
+
+    async def answer(assignment: UUID, who: UUID, decision: str, hours: float) -> None:
+        await add_decision(
+            db,
+            assignment,
+            who,
+            decision,
+            reason="Not ML" if decision == "exclude" else None,
+            created_at=now - timedelta(hours=hours),
+        )
+
+    await answer(solo, a, "include", 4.5)  # one person, before the change to two
+    for assignment in (by_pair, by_manager, differs):
+        await answer(assignment, a, "include", 3)
+        await answer(assignment, b, "exclude", 3)
+    await answer(agreed, a, "include", 3)
+    await answer(agreed, b, "include", 3)
+    await answer(was_waiting, a, "include", 3)  # waits for a second person until the change
+    await answer(removed, a, "include", 4.5)
+    await add_ruling(db, by_pair, a, "include")
+    await add_ruling(db, by_manager, MANAGER, "exclude", reason="Not ML")
+    await selection.select_articles(
+        db,
+        project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=[articles[7]], source="Registry"),
+    )
+    await remove_duplicate(db, project_id, articles[8], articles[0])
+    await _choose(db, project_id, "one_person", to_one)
+
+    _, body = await _facts(db, project_id)
+
+    facts = body["data"]
+    # solo and was_waiting; by_pair, by_manager and agreed; differs and untouched
+    assert _read_phase(facts["title_abstract"]) == _phase(
+        by_one=2, by_two=3, waiting=2, pair=1, other=1, changes=[to_two, to_one]
+    )
+    assert _read_phase(facts["full_text"]) == _phase()
+
+
+async def test_full_text_has_its_own_figures_and_none_without_the_step(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+
+    _, body = await _facts(db_session, scope.project_id)
+
+    facts = body["data"]
+    # Seven title/abstract includes, one of them removed; six live, plus none waiting.
+    assert _read_phase(facts["title_abstract"]) == _phase(by_one=6)
+    # a, b, the exclusion and not retrieved by two; the conflict waits.
+    assert _read_phase(facts["full_text"]) == _phase(by_two=4, waiting=1)
+
+    bare = await make_project(db_session)
+    await set_policy(db_session, bare, title_abstract="one_person")
+    article = await make_screening_article(db_session, bare)
+    await enroll_articles(db_session, bare, [article], by=MANAGER, phase="full_text")
+    _, body = await _facts(db_session, bare)
+    assert _read_phase(body["data"]["full_text"]) == _phase()
+
+
+async def test_waiting_does_not_move_when_a_held_record_becomes_a_second_look(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(2)]
+    x, y = await enroll_articles(db, project_id, articles, by=MANAGER)
+
+    await add_decision(db, x, a, "include", created_at=await _clock(db))
+    await add_decision(db, x, b, "exclude", reason="Not ML", created_at=await _clock(db))
+    assert await _title_abstract_phase(db, project_id, x) == "held"
+    _, held = await _facts(db, project_id)
+
+    for who in (a, b):  # each one's next answer releases their answer on x
+        await add_decision(db, y, who, "include", created_at=await _clock(db))
+    assert await _title_abstract_phase(db, project_id, x) == "conflict"
+    _, released = await _facts(db, project_id)
+
+    assert held["data"]["title_abstract"] == released["data"]["title_abstract"]
+    assert _read_phase(released["data"]["title_abstract"]) == _phase(waiting=2)
+
+
+async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: UUID) -> str:
+    states = await assignment_states(
+        db,
+        project_id=project_id,
+        phase="title_abstract",
+        policy=await load_policy(db, project_id),
+    )
+    return states[assignment].state.phase
