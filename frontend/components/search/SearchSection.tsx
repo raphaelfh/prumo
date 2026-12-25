@@ -55,7 +55,17 @@ interface Change {
   load: number;
 }
 
-export function SearchSection({projectId}: {projectId: string}) {
+interface SearchSectionProps {
+  projectId: string;
+  /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
+  visible: boolean;
+  unsavedStrategy: boolean;
+  strategySentOnLeave: boolean;
+  /** Switches to the Strategy view; it starts nothing. */
+  onBuild: () => void;
+}
+
+export function SearchSection({projectId, visible, unsavedStrategy, strategySentOnLeave, onBuild}: SearchSectionProps) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
@@ -83,6 +93,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   const guard = usePanelGuard({
     panel,
     unsaved,
+    alsoUnsaved: unsavedStrategy,
+    sentOnLeave: strategySentOnLeave,
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());
@@ -154,7 +166,7 @@ export function SearchSection({projectId}: {projectId: string}) {
   };
 
   useSetHeaderActions(
-    canReview ? (
+    canReview && visible ? (
       <>
         <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'pasteOpen')} onClick={openPaste}>
           <ClipboardPaste className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
@@ -177,7 +189,7 @@ export function SearchSection({projectId}: {projectId: string}) {
   }, [toFocus, data]);
 
   return (
-    <div ref={root} className="space-y-3 p-2 text-[13px]">
+    <div ref={root} hidden={!visible} className="space-y-3 p-2 text-[13px]">
       {canReview && shown === 'paste' && (
         <PastePubmedPanel
           key={box.load}
@@ -294,6 +306,9 @@ export function SearchSection({projectId}: {projectId: string}) {
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
               {data.can_review && (
                 <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={onBuild}>
+                    {t('strategy', 'build')}
+                  </Button>
                   <Button variant="outline" size="sm" onClick={openPaste}>
                     {t('search', 'pasteOpen')}
                   </Button>

@@ -46,6 +46,7 @@ import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
 import {protocolAsk} from './protocolAsk';
 import {protocolTexts} from './protocolTexts';
+import {strategy} from './strategy';
 
 export {
     common,
@@ -102,6 +103,7 @@ const copy = {
     protocolFrames,
     protocolAsk,
     protocolTexts,
+    strategy,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

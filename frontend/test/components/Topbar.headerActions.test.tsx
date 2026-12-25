@@ -93,7 +93,7 @@ describe('Topbar left slot: the views start at a fixed place', () => {
         projects = [];
     });
 
-    it.each(['extraction', 'quality', 'prisma', 'screening'])(
+    it.each(['extraction', 'quality', 'prisma', 'screening', 'search'])(
         '%s: same slot with a short name, a long name and every view',
         (section) => {
             for (const collapsed of [false, true]) {

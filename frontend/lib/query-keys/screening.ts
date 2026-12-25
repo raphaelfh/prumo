@@ -25,6 +25,8 @@ export const screeningKeys = {
   answer: (projectId: string) => [...screeningKeys.project(projectId), 'answer'] as const,
   /** The project's searches: under `project`, so every import, correction and withdrawal refreshes the list. */
   searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
+  /** The search strategy: under `project`, so it is read again with the searches. A save writes it here itself. */
+  strategy: (projectId: string) => [...screeningKeys.project(projectId), 'strategy'] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

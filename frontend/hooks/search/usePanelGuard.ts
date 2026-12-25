@@ -16,11 +16,18 @@ interface PanelGuardInput {
   /** `searchPanel` of the URL. */
   panel: string | null;
   unsaved: boolean;
+  /**
+   * Unsaved work beside the panels. It arms the leave guard only: a move inside
+   * the Search section never asks because of it, and `discard` never drops it.
+   */
+  alsoUnsaved: boolean;
+  /** That work is sent as the person leaves, so only the guard's other exits ask. */
+  sentOnLeave: boolean;
   /** Drops what was typed. */
   discard: () => void;
 }
 
-export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
+export function usePanelGuard({panel, unsaved, alsoUnsaved, sentOnLeave, discard}: PanelGuardInput) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -39,13 +46,13 @@ export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
     return `${location.pathname}?${params.toString()}`;
   };
 
-  useLeaveGuard(unsaved, (to) => {
+  // One guard for the section: a second `useLeaveGuard` would overwrite it.
+  useLeaveGuard(unsaved || alsoUnsaved, (to) => {
     const target = new URL(to, window.location.origin);
-    return (
-      target.pathname === location.pathname &&
-      resolveProjectSection(target.searchParams) === 'search' &&
-      target.searchParams.get(PARAM) === held
-    );
+    const inSection =
+      target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'search';
+    const keepsPanel = !unsaved || (inSection && target.searchParams.get(PARAM) === held);
+    return keepsPanel && (!alsoUnsaved || inSection || sentOnLeave);
   });
 
   // Opened by its URL: put the list under the panel, so Back lands in the section.

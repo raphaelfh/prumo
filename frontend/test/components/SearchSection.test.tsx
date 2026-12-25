@@ -49,6 +49,14 @@ describe('SearchSection', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('an empty project offers Build a search, and ?tab=search opens Sources', async () => {
+    serve(() => []);
+    renderSearch();
+    await screen.findByText('No search yet');
+    expect(screen.getByRole('button', {name: 'Build a search'})).toBeVisible();
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+  });
+
   it('a failed read offers to try again', async () => {
     server.use(
       http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),

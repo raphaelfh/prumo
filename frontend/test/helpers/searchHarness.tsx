@@ -5,11 +5,13 @@ import {BrowserRouter, useSearchParams} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
-import {SearchSection} from '@/components/search/SearchSection';
+import {SearchTab} from '@/components/search/SearchTab';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
 export const LIST_PATH = '/projects/p1?tab=search';
@@ -68,6 +70,89 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
   return reads;
 }
 
+export const STRATEGY_URL = '*/api/v1/projects/:projectId/search-strategy';
+export const STRATEGY_PATH = `${LIST_PATH}&searchTab=strategy`;
+
+export const textStrategy = (query_text = 'asthma', over: object = {}) =>
+  ({
+    version: 1,
+    mode: 'text',
+    query_text,
+    limits_note: null,
+    known_articles: [],
+    reused: [],
+    ...over,
+  }) as unknown as StrategyDocument;
+
+export const strategyRead = (document: StrategyDocument = textStrategy(), row_version = 1): StrategyRead => ({
+  row_version,
+  document,
+  query_text: document.mode === 'text' ? document.query_text : '',
+  updated_at: '2026-12-20T12:00:00Z',
+  updated_by_name: 'Bia',
+});
+
+const failure = (status: number, code: string, details: unknown = null) =>
+  HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
+
+/** A 500: no answer the client can trust. */
+export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
+
+/**
+ * The strategy routes, answering as the server does: a save over another
+ * version is a 409 with the stored one, unless the two documents are equal.
+ */
+export function serveStrategy(
+  initial: StrategyRead | null = null,
+  {canReview = true, concepts = [] as StrategyPageRead['concepts']} = {},
+) {
+  let gate: Promise<void> | null = null;
+  const server_ = {
+    stored: initial,
+    gets: 0,
+    puts: [] as {row_version: number | null; document: StrategyDocument}[],
+    /** Answers the next save instead of the server, after storing it when `store`. */
+    next: null as null | {response: () => Response; store?: boolean},
+    /** Keeps the next answers back until the returned function is called; each was read before the wait. */
+    hold(): () => void {
+      let open = () => {};
+      gate = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        gate = null;
+        open();
+      };
+    },
+  };
+  server.use(
+    http.get(STRATEGY_URL, async () => {
+      server_.gets += 1;
+      const data = {strategy: server_.stored, concepts, keywords: [], can_review: canReview};
+      await gate;
+      return HttpResponse.json({ok: true, data});
+    }),
+    http.put(STRATEGY_URL, async ({request}) => {
+      const body = (await request.json()) as {row_version: number | null; document: StrategyDocument};
+      server_.puts.push(body);
+      await gate;
+      const next = server_.next;
+      server_.next = null;
+      if (next && !next.store) return next.response();
+      const {stored} = server_;
+      const matches = body.row_version === (stored?.row_version ?? null);
+      const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
+      if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
+      if (!matches && !equal) {
+        const your = body.document.mode === 'text' ? body.document.query_text : '';
+        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: your});
+      }
+      if (matches) server_.stored = strategyRead(body.document, (body.row_version ?? 0) + 1);
+      if (next) return next.response();
+      return HttpResponse.json({ok: true, data: server_.stored});
+    }),
+  );
+  return server_;
+}
+
 /** Two presses before React can render: `user.dblClick` lets it render in between. */
 export const clickTwice = (element: HTMLElement) =>
   act(async () => {
@@ -78,11 +163,23 @@ export const clickTwice = (element: HTMLElement) =>
 function Shell() {
   const actions = useHeaderActions();
   const go = useGuardedNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // As `SectionViewSwitcher` does it.
+  const setView = (view: string) => {
+    const next = new URLSearchParams(params);
+    next.set('searchTab', view);
+    setParams(next, {replace: true});
+  };
   return (
     <>
       <header>{actions}</header>
       <nav>
+        <button type="button" onClick={() => setView('strategy')}>
+          Strategy view
+        </button>
+        <button type="button" onClick={() => setView('sources')}>
+          Sources view
+        </button>
         <button type="button" onClick={() => go('/projects/p1?tab=prisma')}>
           Go to PRISMA
         </button>
@@ -93,7 +190,7 @@ function Shell() {
           Go to another panel
         </button>
       </nav>
-      {params.get('tab') === 'search' && <SearchSection projectId="p1" />}
+      {params.get('tab') === 'search' && <SearchTab projectId="p1" />}
       <LeaveGuardDialog />
     </>
   );
