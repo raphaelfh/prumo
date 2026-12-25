@@ -241,6 +241,7 @@ async def test_ncbi_failure_fails_its_batch_and_continues(db_session: AsyncSessi
     assert failure["sync_run_id"] == str(run_id)
     assert failure["pmids"] == ["42908551", "42875467"]
     assert failure["error_type"] == "PubMedFetchError"
+    assert failure["reason"] == "efetch returned HTTP 500"
     assert "exc_info" not in failure
     by_pmid = {e.event_payload["pmid"]: e for e in await _events(db_session, run_id)}
     for pmid in ("42908551", "42875467"):
@@ -413,6 +414,7 @@ async def test_three_consecutive_failed_batches_fail_the_run(db_session: AsyncSe
     assert run.completed_at is not None
     [aborted] = [log for log in logs if log["event"] == "pubmed_import_ncbi_unavailable"]
     assert aborted["error_type"] == "PubMedFetchError"
+    assert aborted["reason"] == "efetch returned HTTP 503"
     assert "exc_info" not in aborted
     assert aborted["sync_run_id"] == str(run_id)
 

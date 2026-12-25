@@ -26,8 +26,9 @@ It is read-only and **never commits, flushes or rolls back the caller's session*
 - the role is read in a session of its own, so a membership the caller has not committed
   is not seen;
 - the quota is not in the database;
-- a transaction the caller has open stays open while PubMed answers (up to about 30 s), so
-  call it with none open.
+- a transaction the caller has open stays open while PubMed answers, so call it with none
+  open. The call to PubMed ends within 30 s, with its retries and the wait for its turn;
+  after that the source is `failed`.
 
 ## What comes back
 

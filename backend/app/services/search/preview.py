@@ -25,6 +25,9 @@ from app.services.search.query_warnings import query_warnings
 from app.services.search.quotas import CHECKS, spend
 
 _MAX_PREVIEW_IDS = 100
+_REDIS_TIMEOUT_S = 5
+#: The longest a person waits for PubMed, with the gate, the retries and the waits between.
+_WEB_DEADLINE_S = 30
 
 OpenPubMed = Callable[[], AbstractAsyncContextManager[PubMedClient]]
 
@@ -42,20 +45,26 @@ async def ensure_can_search(db: AsyncSession, project_id: UUID, user_id: UUID) -
 
 @asynccontextmanager
 async def web_pubmed_client() -> AsyncIterator[PubMedClient]:
-    """The web process's PubMed client: bounded waits, and the gate it shares with the worker.
+    """The web process's PubMed client: a call ends within ``_WEB_DEADLINE_S``, whatever
+    PubMed or Redis does, and passes the gate it shares with the worker.
 
     Entering it sends nothing; without ``NCBI_EMAIL`` it is a 503.
     """
     email = (settings.NCBI_EMAIL or "").strip()
     if not email:
         raise NcbiEmailMissingError()
-    redis = Redis.from_url(settings.REDIS_URL)
+    redis = Redis.from_url(
+        settings.REDIS_URL,
+        socket_timeout=_REDIS_TIMEOUT_S,
+        socket_connect_timeout=_REDIS_TIMEOUT_S,
+    )
     try:
         yield PubMedClient(
             email=email,
             gate=RedisIntervalGate(redis, blocking_timeout_s=5),
             timeout_s=10,
             max_attempts=2,
+            deadline_s=_WEB_DEADLINE_S,
         )
     finally:
         await redis.aclose()

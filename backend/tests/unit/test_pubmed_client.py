@@ -7,6 +7,9 @@ count of ``esearch_short_wildcard``, the status and headers of a 429, a timeout,
 NCBI's own page shows.
 """
 
+import asyncio
+import json
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -379,6 +382,69 @@ async def test_esearch_refuses_a_malformed_answer(body: bytes) -> None:
         await _client(handler).esearch("asthma", limit=10)
 
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"querytranslation": None},
+        {"querytranslation": ["asthma"]},
+        {"idlist": [41000001]},
+        {"idlist": ["41000001", None]},
+        {"count": "-1"},
+        {"errorlist": {"phrasesnotfound": "asthma"}},
+        {"errorlist": {"fieldsnotfound": [1]}},
+        {"warninglist": {"quotedphrasesnotfound": {"a": 1}}},
+        {"warninglist": {"phrasesignored": [["a"]]}},
+        {"warninglist": {"phrasesignored": None}},
+    ],
+    ids=lambda wrong: json.dumps(wrong),
+)
+async def test_esearch_refuses_a_part_of_the_wrong_type(wrong: dict[str, Any]) -> None:
+    body = {"count": "1", "idlist": ["41000001"], "querytranslation": "asthma", **wrong}
+    handler, _ = _scripted(httpx.Response(200, json={"esearchresult": body}))
+
+    with pytest.raises(PubMedFetchError, match="malformed"):
+        await _client(handler).esearch("asthma", limit=10)
+
+
+async def test_a_query_that_cannot_be_encoded_is_a_fetch_error() -> None:
+    handler, calls = _scripted(_answer("esearch_ok"))
+
+    with pytest.raises(PubMedFetchError) as raised:
+        await _client(handler).esearch("asthma \ud800", limit=10)
+
+    # An encoding error would carry the whole query.
+    assert (raised.value.__cause__, raised.value.__context__) == (None, None)
+    assert "asthma" not in str(raised.value)
+    assert calls == []
+
+
+async def test_a_rate_limit_that_lasts_is_not_said_to_be_http_200() -> None:
+    handler, calls = _scripted(_answer("rate_limited"))
+    _, sleep = _recording_sleep()
+
+    with pytest.raises(PubMedFetchError) as raised:
+        await _client(handler, sleep=sleep, max_attempts=2).esearch("asthma", limit=10)
+
+    assert str(raised.value) == "esearch was refused: too many requests"
+    assert len(calls) == 2
+
+
+async def test_the_deadline_ends_a_request_and_its_waits() -> None:
+    async def hangs(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(30)
+        raise AssertionError("not ended")
+
+    started = time.monotonic()
+    with pytest.raises(PubMedFetchError, match="esearch did not answer in time"):
+        await _client(hangs, deadline_s=0.05).esearch("asthma", limit=10)
+    # The server's own wait counts too.
+    handler, _ = _scripted(httpx.Response(429, headers={"Retry-After": "30"}))
+    with pytest.raises(PubMedFetchError, match="esearch did not answer in time"):
+        await _client(handler, deadline_s=0.05).esearch("asthma", limit=10)
+
+    assert time.monotonic() - started < 5
 
 
 async def test_redirects_are_not_followed() -> None:

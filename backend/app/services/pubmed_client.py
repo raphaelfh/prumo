@@ -41,7 +41,11 @@ Clock = Callable[[], float]
 
 
 class PubMedFetchError(Exception):
-    """A PubMed request failed (transport, HTTP status, or an answer it cannot read)."""
+    """A PubMed request failed (transport, HTTP status, or an answer it cannot read).
+
+    Its text is logged: fixed words, a status or an exception's type, never what was sent or
+    answered.
+    """
 
 
 class GateBusyError(Exception):
@@ -123,6 +127,7 @@ class PubMedClient:
         gate: RequestGate | None = None,
         timeout_s: float = 30.0,
         max_attempts: int = MAX_ATTEMPTS,
+        deadline_s: float | None = None,
     ) -> None:
         if not email or not email.strip():
             raise ValueError("PubMed E-utilities require a contact email (NCBI etiquette)")
@@ -132,9 +137,13 @@ class PubMedClient:
         self._gate = gate or IntervalGate(sleep=sleep, clock=clock)
         self._timeout_s = timeout_s
         self._max_attempts = max_attempts
+        self._deadline_s = deadline_s
 
     async def esearch(self, query: str, *, limit: int) -> PubMedSearch:
         """Run ``query`` on PubMed; ``ids`` holds at most ``limit`` of the ``count`` records."""
+        # Looked for, not caught: an encoding error holds the whole query.
+        if any("\ud800" <= char <= "\udfff" for char in query):
+            raise PubMedFetchError("esearch cannot send a query with a lone surrogate")
         response = await self._post(
             ESEARCH_URL, {"db": "pubmed", "retmode": "json", "term": query, "retmax": str(limit)}
         )
@@ -152,14 +161,22 @@ class PubMedClient:
         return _parse(response.content)
 
     async def _post(self, url: str, data: dict[str, str]) -> httpx.Response:
-        """One gated POST, answered 200.
+        """One gated POST, answered 200, within ``deadline_s`` with every wait and retry."""
+        name = url.rsplit("/", 1)[-1].removesuffix(".fcgi")
+        try:
+            async with asyncio.timeout(self._deadline_s):
+                return await self._attempts(name, url, data)
+        except TimeoutError:
+            raise PubMedFetchError(f"{name} did not answer in time") from None
+
+    async def _attempts(self, name: str, url: str, data: dict[str, str]) -> httpx.Response:
+        """The attempts of one POST.
 
         429, 5xx, timeouts, connection errors, a busy gate and a body with a
         top-level ``error`` (NCBI's rate limit) are retried (``max_attempts`` in
         total, backoff 1 s, 2 s, 4 s or the server's ``Retry-After``); any other
         status is not. Redirects are not followed.
         """
-        name = url.rsplit("/", 1)[-1].removesuffix(".fcgi")
         form = {**data, "tool": "prumo", "email": self._email}
         backoff = FIRST_BACKOFF_S
         for attempt in range(1, self._max_attempts + 1):
@@ -184,7 +201,11 @@ class PubMedClient:
                 refused = _has_error_body(response)
                 if response.status_code == 200 and not refused:
                     return response
-                error = PubMedFetchError(f"{name} returned HTTP {response.status_code}")
+                error = PubMedFetchError(
+                    f"{name} was refused: too many requests"
+                    if response.status_code == 200
+                    else f"{name} returned HTTP {response.status_code}"
+                )
                 if not refused and response.status_code != 429 and response.status_code < 500:
                     raise error
                 wait = _retry_after_s(response) or backoff
@@ -204,6 +225,13 @@ def _has_error_body(response: httpx.Response) -> bool:
     return isinstance(body, dict) and "error" in body
 
 
+def _strings(value: object) -> list[str]:
+    """``value`` when it is a list of strings; ``TypeError`` otherwise."""
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise TypeError("not a list of strings")
+    return value
+
+
 def _parse_search(response: httpx.Response) -> PubMedSearch:
     """Read an ``esearch`` JSON answer. No error here carries any of its text."""
     malformed = "esearch returned a malformed answer"
@@ -211,15 +239,16 @@ def _parse_search(response: httpx.Response) -> PubMedSearch:
         result = response.json()["esearchresult"]
         if "ERROR" in result:
             raise PubMedFetchError("esearch returned an error")
-        count, ids, reading = int(result["count"]), result["idlist"], result["querytranslation"]
+        count, ids = int(result["count"]), _strings(result["idlist"])
+        reading = result["querytranslation"]
         errors, warnings = result.get("errorlist", {}), result.get("warninglist", {})
         skipped = [
-            *errors.get("phrasesnotfound", []),
-            *errors.get("fieldsnotfound", []),
-            *warnings.get("quotedphrasesnotfound", []),
-            *warnings.get("phrasesignored", []),
+            *_strings(errors.get("phrasesnotfound", [])),
+            *_strings(errors.get("fieldsnotfound", [])),
+            *_strings(warnings.get("quotedphrasesnotfound", [])),
+            *_strings(warnings.get("phrasesignored", [])),
         ]
-        if not isinstance(ids, list):
+        if count < 0 or not isinstance(reading, str):
             raise PubMedFetchError(malformed)
         return PubMedSearch(
             count=count,

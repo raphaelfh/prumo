@@ -51,6 +51,7 @@ def test_accepted(body: dict[str, Any]) -> None:
         {**NEW, "query_text": " \n "},
         {**NEW, "query_text": "x" * 50_001},
         {**NEW, "query_text": "a\x00b"},
+        {**NEW, "query_text": "a\ud800b"},
         {**NEW, "source_label": "CINAHL"},
         {**NEW, "kind": "database"},
         {k: v for k, v in OTHER.items() if k != "source_label"},

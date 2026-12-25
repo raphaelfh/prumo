@@ -308,6 +308,10 @@ async def test_the_web_client_is_bounded_and_shares_the_gate(
             2,
             10,
         )
+        assert client._deadline_s == 30
+        redis_kwargs = client._gate._redis.connection_pool.connection_kwargs
+        assert redis_kwargs["socket_timeout"] == 5
+        assert redis_kwargs["socket_connect_timeout"] == 5
         closed.assert_not_awaited()
 
     closed.assert_awaited_once()
@@ -412,6 +416,19 @@ async def test_the_check_refuses_a_bad_body(session_factory: Factory, body: dict
         response = await api.check(body)
 
     assert (response.status_code, response.json()["error"]["code"]) == (422, "VALIDATION_ERROR")
+
+
+async def test_the_check_refuses_a_lone_surrogate(session_factory: Factory) -> None:
+    async with _api(session_factory) as api:
+        _answer_with("esearch_ok.json")
+        response = await api.client.post(
+            _URL.format(api.project_id),
+            content=b'{"query_text": "%s \\ud800"}' % _MARKER.encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+    assert (response.status_code, response.json()["error"]["code"]) == (422, "VALIDATION_ERROR")
+    assert _MARKER not in response.text
 
 
 @pytest.mark.parametrize("fixture", [None, "esearch_error.json"], ids=["timeout", "error"])

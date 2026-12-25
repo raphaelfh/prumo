@@ -271,6 +271,7 @@ class PubmedImportService:
                             sync_run_id=str(sync_run_id),
                             failed_batches=failed_in_a_row,
                             error_type=type(exc).__name__,
+                            reason=str(exc),
                         )
                         stopped = await self.mark_failed(
                             project_id=project_id,
@@ -284,6 +285,7 @@ class PubmedImportService:
                         sync_run_id=str(sync_run_id),
                         pmids=to_fetch,
                         error_type=type(exc).__name__,
+                        reason=str(exc),
                     )
                     records = None
 
