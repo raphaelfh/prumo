@@ -3,8 +3,10 @@
  * empty branch and is empty at first, because a region added with its text is not read.
  * It says how a check ended by itself; what an answer, Undo or Restore did is handed in
  * as `announcement`, a new object for every news, so the same text is read twice.
+ * It stands outside the page, which is inert while a side panel view covers it.
  */
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
 
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {t} from '@/lib/copy';
@@ -47,9 +49,10 @@ export function DuplicateAnnouncer({check, announcement}: {check: Check; announc
     const text = newsBetween(heard, now, announcement);
     setHeard({...now, said: text === null ? heard.said : {id: heard.said.id + 1, text}});
   }
-  return (
+  return createPortal(
     <div role="status" className="sr-only">
       {heard.said.text && <span key={heard.said.id}>{heard.said.text}</span>}
-    </div>
+    </div>,
+    document.body,
   );
 }

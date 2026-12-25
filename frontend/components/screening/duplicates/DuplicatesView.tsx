@@ -9,7 +9,7 @@
  * Keys is open, or any panel view covers the page.
  */
 import {ChevronDown, ChevronUp, Keyboard} from 'lucide-react';
-import {useRef, useState, type ReactNode} from 'react';
+import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
 
 import {SidePanel} from '@/components/layout/SidePanel';
@@ -103,6 +103,12 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
   const allow = useAnswerGuard(group?.version);
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  // Another group is read from its top, wherever the last one was left.
+  const shown = group?.version;
+  useLayoutEffect(() => {
+    if (shown !== undefined && scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [shown]);
 
   /** The pressed button is about to go off: the heading keeps the focus, unless it is in the panel. */
   const beginWrite = () => {
@@ -242,7 +248,7 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <DuplicateAnnouncer check={check} announcement={announcement} />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div ref={scrollerRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="flex shrink-0 items-center gap-1">
           <h2
             ref={headingRef}

@@ -205,6 +205,8 @@ describe('DuplicatesView: three or more', () => {
     press('3');
     expect(tick(3)).toBeChecked();
     expect(scrolled.mock.contexts[0]).toBe(screen.getByRole('group', {name: 'Copy 3, PubMed'}));
+    // A copy taller than the window is "in view" with its tick above it.
+    expect(scrolled.mock.contexts[1]).toBe(tick(3));
     press('2');
     press('2', {repeat: true});
     press('9');
@@ -336,6 +338,19 @@ describe('DuplicatesView: one press, one group', () => {
     await userEvent.setup().dblClick(button('Same record'));
     await onGroup(1, 1);
     expect(api.answers).toHaveLength(1);
+  });
+
+  it('the next group shows from its top, and a refetch leaves the scroll alone', async () => {
+    const {api, queryClient} = await start([PAIR, LAST]);
+    const scroller = screen.getByRole('heading', {level: 2}).closest('.overflow-y-auto') as HTMLElement;
+    scroller.scrollTop = 300;
+    const before = api.reads;
+    await act(() => invalidateScreening(queryClient, 'p1'));
+    await waitFor(() => expect(api.reads).toBeGreaterThan(before));
+    expect(scroller.scrollTop).toBe(300);
+    press('s');
+    await onGroup(1, 1);
+    expect(scroller.scrollTop).toBe(0);
   });
 
   it('the focus goes to the heading with an answer by button', async () => {
@@ -511,11 +526,12 @@ describe('DuplicatesView: the panel', () => {
     cover();
     const {api} = await start([PAIR]);
     await userEvent.setup().click(button('Toggle side panel'));
-    press('s');
+    press('d');
     press('Escape');
-    expect(api.answers).toHaveLength(0);
     press('s');
     await waitFor(() => expect(api.answers).toHaveLength(1));
+    // The D pressed under the panel would have come first.
+    expect(api.answers[0]).toMatchObject({same: ['a1'], different: []});
   });
 });
 
@@ -557,6 +573,18 @@ describe('DuplicatesView: states', () => {
     await userEvent.setup().click(button('Try again'));
     await place();
     expect(screen.getByRole('status')).toBe(region);
+  });
+
+  it('is still read while a panel view covers the page', async () => {
+    cover();
+    serve([PAIR]);
+    const {rerender} = show(check({status: 'running', finished_at: null}));
+    await place();
+    await userEvent.setup().click(button('Toggle side panel'));
+    expect(document.querySelector('main')).toHaveAttribute('inert');
+    rerender(check());
+    expect(said()).toBe('Check finished. 1 group to compare.');
+    expect(screen.getByRole('status').closest('[inert]')).toBeNull();
   });
 
   it('says that a check ended', async () => {

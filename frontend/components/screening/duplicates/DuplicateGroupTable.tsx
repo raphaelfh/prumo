@@ -61,9 +61,16 @@ function fieldText(copy: DuplicateCopyRead, field: GroupField): string {
 /** The element of a copy, for the key that ticks it. */
 export const copyElementId = (articleId: string) => `duplicate-copy-${articleId}`;
 
-/** Bring a copy into view, clear of the fixed column (the scroller's `scrollPaddingLeft`). */
+const tickId = (articleId: string) => `${copyElementId(articleId)}-tick`;
+
+/**
+ * Bring a copy into view, clear of the fixed column (the scroller's `scrollPaddingLeft`),
+ * then its tick: a copy taller than the window counts as in view with its tick above it.
+ */
 export function showCopy(articleId: string) {
-  document.getElementById(copyElementId(articleId))?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  for (const id of [copyElementId(articleId), tickId(articleId)]) {
+    document.getElementById(id)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
 }
 
 interface Props {
@@ -239,7 +246,7 @@ function Tick({
   disabled: boolean;
   onChange: (ticked: boolean) => void;
 }) {
-  const id = `${copyElementId(copy.article_id)}-tick`;
+  const id = tickId(copy.article_id);
   return (
     <div className="flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
       <Checkbox
