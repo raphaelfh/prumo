@@ -19,10 +19,10 @@ export type MemberRole = Database['public']['Enums']['project_member_role'];
 /** Each review type's name, and the copy key of the line that says what it is for. */
 export const REVIEW_TYPES: Record<ReviewType, {label: string; line: keyof typeof reviewTypes}> = {
     interventional: {label: 'Interventions', line: 'lineInterventional'},
-    predictive_model: {label: 'Predictive Models', line: 'linePredictive'},
-    diagnostic: {label: 'Diagnostic Tests', line: 'lineDiagnostic'},
-    prognostic: {label: 'Prognostic Factors', line: 'linePrognostic'},
-    qualitative: {label: 'Qualitative Studies', line: 'lineQualitative'},
+    predictive_model: {label: 'Predictive models', line: 'linePredictive'},
+    diagnostic: {label: 'Diagnostic tests', line: 'lineDiagnostic'},
+    prognostic: {label: 'Prognostic factors', line: 'linePrognostic'},
+    qualitative: {label: 'Qualitative studies', line: 'lineQualitative'},
     scoping: {label: 'Scoping review', line: 'lineScoping'},
     other: {label: 'Other', line: 'lineOther'},
 };

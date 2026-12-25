@@ -20,16 +20,16 @@ const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const STAGE = {pilot: 'completed', searching: 'started', screening: 'not_started', extraction: 'not_started', rob: 'not_started', synthesis: 'not_started'};
 
 describe('protocol fields', () => {
-  it('has a place for all 67 fields, in the sections of the spec', () => {
+  it('has a place for all 68 fields, in the sections of the spec', () => {
     const count = (section: string) => KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section).length;
-    expect(KEYS).toHaveLength(67);
+    expect(KEYS).toHaveLength(68);
     expect({
       question: count('question'),
       eligibility: count('eligibility'),
       searches: count('searches'),
       methods: count('methods'),
       registration: count('registration'),
-    }).toEqual({question: 9, eligibility: 27, searches: 8, methods: 7, registration: 16});
+    }).toEqual({question: 9, eligibility: 27, searches: 8, methods: 8, registration: 16});
   });
 
   it('nests only the edited leaves and sends the stage whole', () => {
