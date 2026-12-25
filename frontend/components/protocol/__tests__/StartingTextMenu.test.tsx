@@ -129,7 +129,7 @@ const open = async (label: string) => {
 const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent);
 const choose = async (label: string, option: string) => {
   const menu = await open(label);
-  await userEvent.click(within(menu).getByRole('menuitem', {name: new RegExp(`^${option.replace(/[+]/g, '\\+')}`)}));
+  await userEvent.click(within(menu).getByRole('menuitem', {name: (name) => name.startsWith(option)}));
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 };
 const rows = () => {
