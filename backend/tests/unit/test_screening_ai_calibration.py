@@ -84,7 +84,7 @@ def _snapshot(
             ai_visible_at_decision=ruling_visible,
         )
     )
-    return AssignmentSnapshot(uuid4(), decisions, ruling, AssignmentState(phase, outcome))  # type: ignore[arg-type]
+    return AssignmentSnapshot(uuid4(), uuid4(), decisions, ruling, AssignmentState(phase, outcome))  # type: ignore[arg-type]
 
 
 def test_hidden_outcome_needs_a_decided_record_made_with_the_ai_hidden() -> None:

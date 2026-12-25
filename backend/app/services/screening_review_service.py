@@ -1,7 +1,8 @@
 """Blind title/abstract review: the records, one record, decisions and rulings.
 
-``assignment_states`` is THE one place that loads and derives assignment state;
-the review, arbitration and PRISMA reads all call it. Another reviewer's
+``load_assignments`` and ``LoadedAssignments.states`` are THE one place that loads and
+derives assignment state (``assignment_states`` does both); the review, arbitration,
+preview and PRISMA reads all go through them. Another reviewer's
 decision leaves this module only when ``reveals_peers`` allows it.
 
 Lock order is always project row (``FOR SHARE``), then the article's title/abstract
@@ -103,6 +104,7 @@ async def get_assignment_ref(db: AsyncSession, assignment_id: UUID) -> Screening
 @dataclass(frozen=True, slots=True)
 class AssignmentSnapshot:
     assignment_id: UUID
+    article_id: UUID
     decisions: tuple[CurrentDecision, ...]
     ruling: CurrentRuling | None
     state: AssignmentState
@@ -173,6 +175,94 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class LoadedAssignments:
+    """Live assignments with their answers and rulings, read once and derived under any
+    history of who decides."""
+
+    title_abstract: dict[UUID, UUID]  # article id -> assignment id
+    full_text: dict[UUID, UUID]
+    decisions: dict[UUID, tuple[CurrentDecision, ...]]  # by assignment id, oldest first
+    rulings: dict[UUID, CurrentRuling]
+
+    def states(
+        self, phase: ScreeningPhase, policy: ProjectPolicy
+    ) -> dict[UUID, AssignmentSnapshot]:
+        """The loaded ``phase`` assignments, derived; at full text only the articles kept
+        at title/abstract. A phase nobody chose reads as pending everywhere."""
+
+        def snapshot(
+            article_id: UUID, assignment_id: UUID, of: ScreeningPhase
+        ) -> AssignmentSnapshot:
+            current = self.decisions.get(assignment_id, ())
+            ruling = self.rulings.get(assignment_id)
+            state = derive_state(
+                policy.phase(of),
+                current,
+                ruling,
+                is_full_text=of == FULL_TEXT,
+                has_full_text=policy.has_full_text,
+            )
+            return AssignmentSnapshot(assignment_id, article_id, current, ruling, state)
+
+        if phase == TITLE_ABSTRACT:
+            return {
+                assignment_id: snapshot(article_id, assignment_id, phase)
+                for article_id, assignment_id in self.title_abstract.items()
+            }
+        return {
+            assignment_id: snapshot(article_id, assignment_id, phase)
+            for article_id, assignment_id in self.full_text.items()
+            if (other := self.title_abstract.get(article_id)) is not None
+            and is_kept(snapshot(article_id, other, TITLE_ABSTRACT).state)
+        }
+
+
+async def load_assignments(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    phase: ScreeningPhase,
+    assignment_ids: Sequence[UUID] | None = None,
+    every_phase: bool = False,
+) -> LoadedAssignments:
+    """What deriving the project's live ``phase`` assignments (or the given subset) needs:
+    for full text, the same articles' title/abstract assignments too. A moved or deleted
+    article's assignment is absent. ``every_phase`` (with ``full_text``) reads title/abstract
+    even when nothing was sent to full text.
+    """
+    repo = ScreeningRepository(db)
+    full_text: dict[UUID, UUID] = {}
+    article_ids: list[UUID] | None = None
+    ta_ids = assignment_ids
+    if phase == FULL_TEXT:
+        full_text = await repo.live_assignment_ids_by_article(
+            project_id=project_id, phase=FULL_TEXT, assignment_ids=assignment_ids
+        )
+        if not full_text and not every_phase:
+            return LoadedAssignments({}, {}, {}, {})
+        ta_ids = None
+        article_ids = None if assignment_ids is None else list(full_text)
+    title_abstract = await repo.live_assignment_ids_by_article(
+        project_id=project_id,
+        phase=TITLE_ABSTRACT,
+        assignment_ids=ta_ids,
+        article_ids=article_ids,
+    )
+    read_ids = None if assignment_ids is None else [*full_text.values(), *title_abstract.values()]
+    decisions = await repo.current_decisions(project_id=project_id, assignment_ids=read_ids)
+    rulings = await repo.latest_rulings(project_id=project_id, assignment_ids=read_ids)
+    grouped: dict[UUID, list[CurrentDecision]] = defaultdict(list)
+    for row in decisions:
+        grouped[row.assignment_id].append(_current_decision(row))
+    return LoadedAssignments(
+        title_abstract,
+        full_text,
+        {a: tuple(sorted(d, key=lambda d: (d.created_at, d.id))) for a, d in grouped.items()},
+        {a: _current_ruling(row) for a, row in rulings.items()},
+    )
+
+
 async def assignment_states(
     db: AsyncSession,
     *,
@@ -181,60 +271,12 @@ async def assignment_states(
     policy: ProjectPolicy,
     assignment_ids: Sequence[UUID] | None = None,
 ) -> dict[UUID, AssignmentSnapshot]:
-    """The derived state of the project's live ``phase`` assignments (or the given subset).
-
-    A moved or deleted article's assignment is absent; so is a full-text assignment whose
-    article is not kept at title/abstract. A phase nobody chose reads as pending everywhere.
-    """
-    repo = ScreeningRepository(db)
-    # For full text, the reads also cover the same articles' title/abstract assignments.
-    full_text: dict[UUID, UUID] = {}
-    title_abstract: dict[UUID, UUID] = {}
-    read_ids = assignment_ids
-    if phase == FULL_TEXT:
-        full_text = await repo.live_assignment_ids_by_article(
-            project_id=project_id, phase=FULL_TEXT, assignment_ids=assignment_ids
-        )
-        if not full_text:
-            return {}
-        title_abstract = await repo.live_assignment_ids_by_article(
-            project_id=project_id,
-            phase=TITLE_ABSTRACT,
-            article_ids=None if assignment_ids is None else list(full_text),
-        )
-        if assignment_ids is not None:
-            read_ids = [*full_text.values(), *title_abstract.values()]
-    else:
-        live = await repo.live_assignment_ids(
-            project_id=project_id, phase=phase, assignment_ids=assignment_ids
-        )
-    decisions = await repo.current_decisions(project_id=project_id, assignment_ids=read_ids)
-    rulings = await repo.latest_rulings(project_id=project_id, assignment_ids=read_ids)
-    grouped: dict[UUID, list[CurrentDecision]] = defaultdict(list)
-    for row in decisions:
-        grouped[row.assignment_id].append(_current_decision(row))
-
-    def snapshot(assignment_id: UUID, of: ScreeningPhase) -> AssignmentSnapshot:
-        current = tuple(sorted(grouped.get(assignment_id, ()), key=lambda d: (d.created_at, d.id)))
-        ruling_row = rulings.get(assignment_id)
-        ruling = _current_ruling(ruling_row) if ruling_row is not None else None
-        state = derive_state(
-            policy.phase(of),
-            current,
-            ruling,
-            is_full_text=of == FULL_TEXT,
-            has_full_text=policy.has_full_text,
-        )
-        return AssignmentSnapshot(assignment_id, current, ruling, state)
-
-    if phase == FULL_TEXT:
-        live = [
-            assignment_id
-            for article_id, assignment_id in full_text.items()
-            if (other := title_abstract.get(article_id)) is not None
-            and is_kept(snapshot(other, TITLE_ABSTRACT).state)
-        ]
-    return {assignment_id: snapshot(assignment_id, phase) for assignment_id in live}
+    """The derived state of the project's live ``phase`` assignments (or the given subset);
+    see ``LoadedAssignments.states``."""
+    loaded = await load_assignments(
+        db, project_id=project_id, phase=phase, assignment_ids=assignment_ids
+    )
+    return loaded.states(phase, policy)
 
 
 async def full_text_candidates(
@@ -268,6 +310,11 @@ class ScopeResolution:
     awaiting_full_text: int
 
 
+def included_among(snapshots: dict[UUID, AssignmentSnapshot]) -> set[UUID]:
+    """The articles the included phase's ``snapshots`` include."""
+    return {snap.article_id for snap in snapshots.values() if is_include(snap.state)}
+
+
 async def included_article_ids(
     db: AsyncSession, project_id: UUID, *, policy: ProjectPolicy | None = None
 ) -> ScopeResolution:
@@ -284,13 +331,10 @@ async def included_article_ids(
     policy = policy or await load_policy(db, project_id)
     if not policy.configured:
         return ScopeResolution("unconfigured", (), 0)
-    phase: ScreeningPhase = FULL_TEXT if policy.has_full_text else TITLE_ABSTRACT
-    snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
-    included = {aid for aid, snap in snapshots.items() if is_include(snap.state)}
-    by_article = await ScreeningRepository(db).live_assignment_ids_by_article(
-        project_id=project_id, phase=phase
+    snapshots = await assignment_states(
+        db, project_id=project_id, phase=policy.gives_included, policy=policy
     )
-    ids = tuple(sorted(a for a, assignment in by_article.items() if assignment in included))
+    ids = tuple(sorted(included_among(snapshots)))
     awaiting = (
         len(await full_text_candidates(db, project_id=project_id, policy=policy))
         if policy.has_full_text
@@ -308,19 +352,12 @@ async def excluded_article_ids(db: AsyncSession, project_id: UUID) -> frozenset[
     reviewer or conflict leaves this function.
     """
     policy = await load_policy(db, project_id)
-    repo = ScreeningRepository(db)
     excluded: set[UUID] = set()
     for phase in (TITLE_ABSTRACT, FULL_TEXT):
         if policy.phase(phase).required is None:
             continue
         snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
-        gone = {
-            assignment_id for assignment_id, snap in snapshots.items() if is_exclude(snap.state)
-        }
-        if not gone:
-            continue
-        by_article = await repo.live_assignment_ids_by_article(project_id=project_id, phase=phase)
-        excluded |= {article for article, assignment in by_article.items() if assignment in gone}
+        excluded |= {snap.article_id for snap in snapshots.values() if is_exclude(snap.state)}
     return frozenset(excluded)
 
 
@@ -516,15 +553,10 @@ class ScreeningReviewService:
         snapshots = await assignment_states(
             self.db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
         )
-        by_article = await self.screening.live_assignment_ids_by_article(
-            project_id=project_id, phase=TITLE_ABSTRACT
-        )
         return {
-            # The two reads are unlocked: an assignment live in the second may be absent
-            # from the first, and has no outcome yet.
-            article_id: (snap.state.outcome, len(snap.decisions))
-            for article_id, assignment_id in by_article.items()
-            if (snap := snapshots.get(assignment_id)) and snap.state.outcome
+            snap.article_id: (snap.state.outcome, len(snap.decisions))
+            for snap in snapshots.values()
+            if snap.state.outcome
         }
 
     async def get_assignment(self, assignment_id: UUID, viewer_id: UUID) -> ScreeningAssignmentRead:

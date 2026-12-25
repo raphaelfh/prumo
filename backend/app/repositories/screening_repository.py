@@ -16,9 +16,21 @@ from datetime import datetime
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    and_,
+    any_,
+    cast,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, aliased
 from sqlalchemy.orm.util import AliasedClass
@@ -105,9 +117,14 @@ QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignmen
 _S = TypeVar("_S", bound=Select[Any])
 
 
+def any_of(column: QueryableAttribute[UUID], ids: Sequence[UUID]) -> ColumnElement[bool]:
+    """``column IN ids`` as one array parameter: PostgreSQL takes 32767 parameters a statement."""
+    return column == any_(literal(list(ids), ARRAY(PG_UUID(as_uuid=True))))
+
+
 def _narrowed(stmt: _S, column: QueryableAttribute[UUID], ids: Sequence[UUID] | None) -> _S:
     """Narrow a project-scoped read to ``ids``; ``None`` keeps the whole project."""
-    return stmt if ids is None else stmt.where(column.in_(ids))
+    return stmt if ids is None else stmt.where(any_of(column, ids))
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,17 +327,6 @@ class ScreeningRepository:
         )
         await self.db.execute(stmt)
 
-    async def live_assignment_ids(
-        self,
-        *,
-        project_id: UUID,
-        phase: ScreeningPhase,
-        assignment_ids: Sequence[UUID] | None = None,
-    ) -> list[UUID]:
-        stmt = live_assignments(project_id, phase).with_only_columns(ScreeningAssignment.id)
-        stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        return list((await self.db.execute(stmt)).scalars().all())
-
     async def current_decisions(
         self, *, project_id: UUID, assignment_ids: Sequence[UUID] | None = None
     ) -> list[ScreeningDecision]:
@@ -366,7 +372,7 @@ class ScreeningRepository:
         stmt = (
             live_assignments(project_id, phase)
             .with_only_columns(ScreeningAssignment.id, Article)
-            .where(ScreeningAssignment.id.in_(assignment_ids))
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
             .order_by(*QUEUE_ORDER)
         )
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
@@ -433,7 +439,7 @@ class ScreeningRepository:
                 Article.id, Article.title, doi_key, Article.pmid, has_main_pdf(Article)
             )
             .where(
-                ScreeningAssignment.id.in_(assignment_ids),
+                any_of(ScreeningAssignment.id, assignment_ids),
                 or_(doi_key.in_(list(doi_keys)), Article.pmid.in_(list(pmids))),
             )
             .order_by(Article.created_at, Article.id)
@@ -512,7 +518,7 @@ class ScreeningRepository:
         """
         missing = (
             live_assignments(project_id, FULL_TEXT)
-            .where(ScreeningAssignment.id.in_(assignment_ids), ~has_main_pdf(Article))
+            .where(any_of(ScreeningAssignment.id, assignment_ids), ~has_main_pdf(Article))
             .subquery()
         )
         return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())

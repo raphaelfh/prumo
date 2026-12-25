@@ -22,6 +22,7 @@ from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateV
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_service import DuplicateService
 from tests.factories.template_factory import TemplateFactory
@@ -32,6 +33,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -595,3 +597,18 @@ async def test_undo_after_the_keeper_was_merged_shows_the_pair_with_the_live_one
     assert (await _rows(db, project_id))[-1].basis == "pmid"
     assert await _is_removed(db, b)
     assert await _open(db, project_id) == []
+
+
+async def test_a_withdrawn_answer_is_no_review_work(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    answer = await add_decision(db, assignment, MANAGER, "include")
+    await withdraw_decision(db, assignment, MANAGER, answer)
+
+    sides = await DuplicateRepository(db).compare_fields(
+        project_id=project_id, article_ids=[article]
+    )
+
+    assert (sides[article].screening_decisions, sides[article].has_review_work) == (0, False)

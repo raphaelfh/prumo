@@ -4,8 +4,8 @@ Each returned string names the identity that broke; the diagram refuses to draw
 while the list is non-empty. Checks that exist:
 
 - ``identified_total``: it equals removed duplicates + other removed + externally
-  selected + screened + not yet screened. ``screened`` comes from the assignment states
-  and the rest from article-level queries, so this ties the two read paths.
+  selected + screened + not yet screened. It holds by construction, because other removed
+  is the remainder: a record one of the reads lost shows there, or as a negative.
 - ``duplicates_removed_negative`` / ``other_removed_negative``: both are derived
   by subtraction and deliberately not clamped, so a bad row shows as a negative.
 - ``reports_assessed``: it equals included + the excluded-by-reason total (only
@@ -14,8 +14,8 @@ while the list is non-empty. Checks that exist:
 Identities that hold by construction of the screening box are not checked
 (``screened_decided == excluded + sought_for_retrieval``, the box's own
 partition): they cannot break whatever the rows say. In practice only the
-negative-count checks can fire; the sum checks guard against the queries
-drifting apart. A violation means a bug or a corrupt row, never a normal state.
+negative-count checks can fire; the sum checks guard against a later change
+of the queries. A violation means a bug or a corrupt row, never a normal state.
 """
 
 from __future__ import annotations

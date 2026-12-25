@@ -61,6 +61,11 @@ class ProjectPolicy:
     def has_full_text(self) -> bool:
         return self.full_text.current not in (None, "none")
 
+    @property
+    def gives_included(self) -> ScreeningPhase:
+        """The phase whose include outcomes are the included set."""
+        return FULL_TEXT if self.has_full_text else TITLE_ABSTRACT
+
     def phase(self, phase: ScreeningPhase) -> PhasePolicy:
         return self.title_abstract if phase == TITLE_ABSTRACT else self.full_text
 

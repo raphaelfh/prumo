@@ -427,6 +427,23 @@ async def test_override_must_fit_the_phase(
     assert await _rulings(db_session, target) == 0
 
 
+@pytest.mark.parametrize("picked", [True, False])
+async def test_maybe_cannot_settle_a_record_without_a_full_text_step(
+    db_session: AsyncSession, picked: bool
+) -> None:
+    project_id, a, b, (a1,) = await _project(db_session)
+    await set_policy(db_session, project_id, title_abstract="two_people")
+    d_a = await add_decision(db_session, a1, a, "maybe")
+    d_b = await add_decision(db_session, a1, b, "exclude", reason="Not ML")
+    fields = {"selected_decision_id": d_a} if picked else {"decision": "maybe"}
+
+    refused = await _rule(db_session, MANAGER, a1, [d_a, d_b], **fields)
+
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_DECISION_NOT_IN_PHASE"
+    assert await _rulings(db_session, a1) == 0
+
+
 async def test_title_abstract_ruling_after_full_text_is_refused(db_session: AsyncSession) -> None:
     project_id, a, b, (a1,) = await _project(db_session)
     d_a, d_b = await _conflict(db_session, a1, a, b)

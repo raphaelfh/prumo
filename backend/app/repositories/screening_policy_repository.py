@@ -18,7 +18,7 @@ from app.models.screening import (
     ScreeningDecision,
     ScreeningPolicy,
 )
-from app.repositories.screening_repository import answered_or_ruled
+from app.repositories.screening_repository import answered_or_ruled, any_of
 from app.schemas.screening import Decides, ScreeningPhase
 
 _WITHDRAWN = "withdrawn"
@@ -84,7 +84,9 @@ class ScreeningPolicyRepository:
         stmt = (
             select(Article.title)
             .where(
-                Article.project_id == project_id, Article.id.in_(article_ids), or_(run, instance)
+                Article.project_id == project_id,
+                any_of(Article.id, article_ids),
+                or_(run, instance),
             )
             .order_by(Article.title, Article.id)
         )

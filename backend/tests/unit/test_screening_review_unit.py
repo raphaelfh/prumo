@@ -103,7 +103,7 @@ def test_reason_only_on_exclude() -> None:
 @pytest.mark.parametrize(
     "method",
     [
-        "live_assignment_ids",
+        "live_assignment_ids_by_article",
         "current_decisions",
         "latest_rulings",
         "assignments_with_articles",

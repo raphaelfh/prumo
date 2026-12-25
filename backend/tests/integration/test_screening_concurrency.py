@@ -415,8 +415,7 @@ async def _state(factory: Factory, project_id: UUID, assignment: UUID) -> str:
 async def test_a_choice_and_an_answer_take_turns(
     session_factory: Factory, answer_first: bool
 ) -> None:
-    """The answer reads who decides after it holds the project row, so it never reads a choice
-    that a waiting save has just replaced."""
+    """Each parks on the other's hold of the project row, whichever takes it first."""
     async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
         project_id,
         (a, _),
@@ -430,6 +429,27 @@ async def test_a_choice_and_an_answer_take_turns(
 
         expected = "decided" if answer_first else "pending"
         assert await _state(session_factory, project_id, assignment) == expected
+
+
+async def test_an_answer_that_waits_for_a_choice_is_judged_by_it(
+    session_factory: Factory,
+) -> None:
+    """``load_policy`` runs after the project row is held: read before, the one-person choice
+    the save replaced would still let this person answer again."""
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, _),
+        assignment,
+    ):
+        await _decide(session_factory, assignment, a)
+
+        error = await _in_turn(
+            session_factory, _choose(project_id, "two_people"), _answer(assignment, a)
+        )
+
+        assert isinstance(error, ScreeningStateError)
+        assert error.code == "SCREENING_DECISION_FINAL"
+        assert await _decision_rows(session_factory, assignment) == 1
 
 
 @pytest.mark.parametrize("answer_first", [True, False])

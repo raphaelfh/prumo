@@ -23,8 +23,9 @@ from app.schemas.screening import (
 )
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
-from app.services.screening_review_service import assignment_states, included_article_ids
+from app.services.screening_review_service import included_among, load_assignments
 
+_PHASES: tuple[ScreeningPhase, ...] = (TITLE_ABSTRACT, FULL_TEXT)
 _WAITING = ("pending", "held")
 _TITLES_SHOWN = 50
 
@@ -59,25 +60,23 @@ class ScreeningPolicyService:
         counts, and is listed, whatever its answers say.
         """
         after = policy.changed(change, await self.screening.clock())
-        gives_included: ScreeningPhase = FULL_TEXT if after.has_full_text else TITLE_ABSTRACT
+        loaded = await load_assignments(
+            self.db, project_id=project_id, phase=FULL_TEXT, every_phase=True
+        )
+        states_before = {p: loaded.states(p, policy) for p in _PHASES}
+        states_after = {p: loaded.states(p, after) for p in _PHASES}
         phases: dict[ScreeningPhase, ScreeningPhasePreview] = {}
         stop_waiting: dict[ScreeningPhase, set[UUID]] = {}
-        for phase in (TITLE_ABSTRACT, FULL_TEXT):
-            before_states = await assignment_states(
-                self.db, project_id=project_id, phase=phase, policy=policy
-            )
-            after_states = await assignment_states(
-                self.db, project_id=project_id, phase=phase, policy=after
-            )
-            decided = {a for a, s in before_states.items() if s.state.outcome}
-            still = {a for a, s in after_states.items() if s.state.outcome}
+        for phase in _PHASES:
+            decided = {a for a, s in states_before[phase].items() if s.state.outcome}
+            still = {a for a, s in states_after[phase].items() if s.state.outcome}
             two_to_one = (policy.phase(phase).current, after.phase(phase).current) == (
                 "two_people",
                 "one_person",
             )
             stop_waiting[phase] = {
-                a
-                for a, s in before_states.items()
+                s.article_id
+                for s in states_before[phase].values()
                 if two_to_one and s.state.phase in _WAITING and s.decisions
             }
             phases[phase] = ScreeningPhasePreview(
@@ -85,13 +84,10 @@ class ScreeningPolicyService:
                 reopen=len(decided - still),
                 stop_waiting=len(stop_waiting[phase]),
             )
-        included_before = await included_article_ids(self.db, project_id, policy=policy)
-        included_after = await included_article_ids(self.db, project_id, policy=after)
-        by_article = await self.screening.live_assignment_ids_by_article(
-            project_id=project_id, phase=gives_included
+        moving = included_among(states_before[policy.gives_included]) ^ included_among(
+            states_after[after.gives_included]
         )
-        moving = set(included_before.ids) ^ set(included_after.ids)
-        moving |= {a for a, x in by_article.items() if x in stop_waiting[gives_included]}
+        moving |= stop_waiting[after.gives_included]
         titles = await self.policies.titles_with_extraction(
             project_id=project_id, article_ids=list(moving)
         )

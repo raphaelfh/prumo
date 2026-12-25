@@ -201,14 +201,11 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
     answered = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling}
-    by_article = await screening.live_assignment_ids_by_article(
-        project_id=project_id, phase=TITLE_ABSTRACT
-    )
     selected = set(await active_ids(db, project_id))
     not_yet_screened = sum(
         1
-        for article_id, assignment_id in by_article.items()
-        if assignment_id not in answered and article_id not in selected
+        for aid, snap in snapshots.items()
+        if aid not in answered and snap.article_id not in selected
     )
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
