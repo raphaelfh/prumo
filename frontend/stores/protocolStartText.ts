@@ -78,6 +78,8 @@ export interface DraftRequest {
 /** A request and the id it is, or will be, sent under. */
 interface SentRequest extends DraftRequest {
   id: string;
+  /** Left behind by a draft that gave its text back: every tab holds this id, so it serves either kind. */
+  givenBack?: true;
 }
 
 /** Counts the accounts this page has been under: raised with every clearing of what one typed. */
@@ -208,16 +210,16 @@ export function forgetArrival(unlessFor?: string): void {
 export const anyStartText = (): boolean => Object.keys(useStartTextStore.getState().texts).length > 0;
 export const useAnyStartText = (): boolean => useStartTextStore((state) => Object.keys(state.texts).length > 0);
 
-/** The id to send this under: one per text, kind and choice, so sending it again can never pay for a second run. */
+/**
+ * The id to send this under: one per text, kind and choice, so sending it again can never pay for a
+ * second run. A given-back draft's id serves its text under either kind, never a choice.
+ */
 export function requestIdOf(projectId: string, {text, kind, choice}: DraftRequest): string {
   const requests = useStartTextStore.getState().sent[projectId] ?? [];
-  const known = requests.find(
-    (request) =>
-      request.text === text &&
-      request.kind === kind &&
-      request.choice?.draft_id === choice?.draft_id &&
-      request.choice?.index === choice?.index,
+  const same = requests.filter(
+    (request) => request.text === text && request.choice?.draft_id === choice?.draft_id && request.choice?.index === choice?.index,
   );
+  const known = same.find((request) => request.kind === kind) ?? same.find((request) => request.givenBack);
   if (known) return known.id;
   const id = crypto.randomUUID();
   keepRequests(projectId, [...requests, {text, kind, choice, id}]);
@@ -274,7 +276,7 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   // same text asks under it too, so both make one run and each knows the other's.
   // A draft of a request made here is the last word on how its text is sent: no other kind stays beside it.
   const rest = request ? others.filter((other) => other.choice || other.text !== text) : others;
-  keepRequests(projectId, [...rest, {text, kind: draft.kind === 'ask' ? 'ask' : 'draft', choice: null, id: draft.id}]);
+  keepRequests(projectId, [...rest, {text, kind: draft.kind === 'ask' ? 'ask' : 'draft', choice: null, id: draft.id, givenBack: true}]);
 }
 
 /** The draft whose text is held, word for word as it came back, or ''. */

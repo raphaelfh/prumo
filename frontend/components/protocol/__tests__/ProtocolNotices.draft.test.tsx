@@ -132,6 +132,26 @@ describe('the text still waiting', () => {
     expect(startTextOf('p1')).toBe('');
   });
 
+  it('two tabs never pay twice for the same own words: a given-back ask draft keeps one id', async () => {
+    const failed = aDraft({status: 'failed', error_code: 'TIMEOUT', kind: 'ask', input_text: 'Do statins help?'});
+    const sentByATab = async () => {
+      // A tab of its own: nothing this browser's other tab held or dismissed since.
+      clearAllStartText();
+      useDismissedDrafts.setState({ownerId: null, ids: []});
+      localStorage.clear();
+      const {fake, unmount} = mountDraft({...written, state: {draft: failed}});
+      await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+      await screen.findByText(RUNNING);
+      unmount();
+      return fake.posts;
+    };
+    const first = await sentByATab();
+    const second = await sentByATab();
+    const body = {text: 'Do statins help?', request_id: failed.id, kind: 'draft'};
+    expect(first).toEqual([body]);
+    expect(second).toEqual([body]);
+  });
+
   it('Draft the empty fields over a protocol with text sends kind draft', async () => {
     keepStartText('p1', 'Do statins help?');
     const {fake} = mountDraft(written);
