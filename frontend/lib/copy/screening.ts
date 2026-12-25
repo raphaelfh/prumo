@@ -236,6 +236,7 @@ export const screening = {
   // Record list (title/abstract workspace)
   statusAll: 'All',
   statusToScreen: 'To screen',
+  statusPossibleDuplicate: 'Possible duplicate',
   statusWaiting: 'Waiting for others',
   statusInReview: 'In review',
   statusIncluded: 'Included',

@@ -305,6 +305,41 @@ describe('ScreeningWorkspace — selection', () => {
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
   });
 
+  it('leaves a possible duplicate out of the queue, in All with its own chip', async () => {
+    serveRecords([{...ALPHA, held_as_duplicate: true}, BETA]);
+    serveAssignments([ALPHA, BETA]);
+    const user = userEvent.setup();
+    renderWorkspace();
+
+    expect(await screen.findByRole('tab', {name: /^To screen/})).toHaveTextContent('1');
+    expect(titleButton('Alpha trial')).toBeNull();
+    await user.click(screen.getByRole('tab', {name: /^All/}));
+    expect(within(titleButton('Alpha trial')!.closest('tr')!).getByText('Possible duplicate')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Start screening'}));
+    expect(search().get('article')).toBe('art2');
+  });
+
+  it.each([
+    ['skips a possible duplicate', ALPHA],
+    ['leaves a possible duplicate answered from All', {...ALPHA, held_as_duplicate: true}],
+  ])('auto-advance %s', async (_, first) => {
+    const third = {...GAMMA, status: 'to_screen' as const, my_decision: null, outcome: null};
+    const fourth = {...third, article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta trial'};
+    const rows = [first, {...BETA, held_as_duplicate: true}, third, fourth];
+    serveRecords(rows);
+    const reads = serveAssignments(rows);
+    server.use(http.post(DECIDE_URL, () => ok({...assignmentFor(ALPHA), status: 'awaiting_others'})));
+    const user = userEvent.setup();
+    renderWorkspace({path: '/projects/p1?tab=screening&status=all&article=art1'});
+
+    await user.click(await screen.findByRole('button', {name: /Include/}));
+
+    await waitFor(() => expect(search().get('article')).toBe('art3'));
+    // Nor is it read ahead.
+    await waitFor(() => expect(reads.ids).toContain('a4'));
+    expect(reads.ids).not.toContain('a2');
+  });
+
   it('strips ?assignment= and opens nothing', async () => {
     serveRecords([ALPHA]);
     const calls = serveAssignments([ALPHA]);

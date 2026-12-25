@@ -36,12 +36,21 @@ export function statusViewsFor(phase: ScreeningPhase): readonly StatusView[] {
 /** Views whose tab disappears when nothing is in them. */
 export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict', 'not_enrolled']);
 
+/** Whether the record waits for my answer in the queue: a possible duplicate waits outside it, in All. */
+export function inMyQueue(row: Row): boolean {
+  return row.status === 'to_screen' && !row.held_as_duplicate;
+}
+
+function inView(row: Row, view: StatusView): boolean {
+  return view === 'all' || (view === 'to_screen' ? inMyQueue(row) : row.status === view);
+}
+
 /** Every status keyed, so a count lookup never misses: a phase lists only its own views. */
 export function statusCounts(rows: Row[]): Record<StatusView, number> {
   const counts = Object.fromEntries(
     [...TITLE_ABSTRACT_VIEWS, ...FULL_TEXT_VIEWS].map((view) => [view, 0]),
   ) as Record<StatusView, number>;
-  for (const row of rows) counts[row.status] += 1;
+  for (const row of rows) if (inView(row, row.status)) counts[row.status] += 1;
   counts.all = rows.length;
   return counts;
 }
@@ -142,7 +151,7 @@ export function filterRecords(
   const needle = q.search.trim().toLowerCase();
   return rows.filter(
     (row) =>
-      (q.status === 'all' || row.status === q.status || (q.keep?.has(row.article_id) ?? false)) &&
+      (inView(row, q.status) || (q.keep?.has(row.article_id) ?? false)) &&
       (needle === '' || matchesSearch(row, needle)) &&
       matchesFilters(row, q.filters),
   );
@@ -198,7 +207,7 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
   for (const row of rows) {
     if (row.assignment_id !== null) enrolled += 1;
     if (DECIDED.has(row.status)) decided += 1;
-    if (row.status === 'to_screen') myLeft += 1;
+    if (inMyQueue(row)) myLeft += 1;
   }
   return {decided, enrolled, myLeft};
 }
@@ -209,7 +218,7 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
  */
 export function nextToScreen(rows: Row[], currentArticleId: string | null): Row | null {
   const queue = sortRecords(
-    rows.filter((row) => row.status === 'to_screen' && row.article_id !== currentArticleId),
+    rows.filter((row) => inMyQueue(row) && row.article_id !== currentArticleId),
     'queue',
     'asc',
   );
@@ -221,7 +230,7 @@ export function nextToScreen(rows: Row[], currentArticleId: string | null): Row 
   return queue[0] ?? null;
 }
 
-/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column); the records payload carries no abstract. */
+/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` (a passing state of the queue); the records payload carries no abstract. */
 export const RECORD_CSV_COLUMNS: readonly (keyof Row)[] = [
   'article_id', 'assignment_id', 'queue_rank', 'title', 'first_author', 'publication_year', 'journal_title',
   'pmid', 'doi', 'ingestion_source', 'has_pdf', 'status', 'my_decision', 'my_exclusion_reason', 'outcome',

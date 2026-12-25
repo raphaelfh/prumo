@@ -70,6 +70,7 @@ const ROW: Row = {
   doi: null,
   first_author: null,
   has_pdf: false,
+  held_as_duplicate: false,
   ingestion_source: null,
   journal_title: null,
   my_decision: null,

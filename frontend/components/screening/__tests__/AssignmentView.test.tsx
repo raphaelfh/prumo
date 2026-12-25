@@ -95,6 +95,7 @@ const ROW: ScreeningRecordRow = {
   doi: null,
   first_author: 'Smith J',
   has_pdf: false,
+  held_as_duplicate: false,
   ingestion_source: null,
   journal_title: 'Lancet',
   my_decision: 'include',

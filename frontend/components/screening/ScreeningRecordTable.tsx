@@ -180,7 +180,11 @@ export function ScreeningRecordTable({
                 </TableCell>
               )}
               <TableCell className={CELL_CLASS}>
-                <RecordStatusChip status={row.status} arbitrated={row.outcome_kind === 'arbitrated'} />
+                <RecordStatusChip
+                  status={row.status}
+                  arbitrated={row.outcome_kind === 'arbitrated'}
+                  held={row.held_as_duplicate}
+                />
               </TableCell>
               {showReason && (
                 <TableCell className={cn(CELL_CLASS, 'hidden truncate text-muted-foreground @2xl:table-cell')}>{reason}</TableCell>
@@ -216,7 +220,11 @@ export function ScreeningRecordTable({
               subtitle={row.first_author ?? undefined}
               meta={
                 <>
-                  <RecordStatusChip status={row.status} arbitrated={row.outcome_kind === 'arbitrated'} />
+                  <RecordStatusChip
+                    status={row.status}
+                    arbitrated={row.outcome_kind === 'arbitrated'}
+                    held={row.held_as_duplicate}
+                  />
                   {row.publication_year != null && <span className="tabular-nums">{row.publication_year}</span>}
                   {row.journal_title && <span className="truncate">{row.journal_title}</span>}
                 </>

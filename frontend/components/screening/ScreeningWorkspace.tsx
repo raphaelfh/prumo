@@ -42,6 +42,7 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {
   defaultStatusView,
+  inMyQueue,
   isReadOnly,
   nextToScreen,
   progress,
@@ -76,7 +77,7 @@ const PREFETCH_AHEAD = 2;
  */
 function queueAfter(rows: ScreeningRecordRow[], from: ScreeningRecordRow, decidedId: string): ScreeningRecordRow[] {
   const queue = sortRecords(
-    rows.filter((row) => row.status === 'to_screen' && row.article_id !== decidedId),
+    rows.filter((row) => inMyQueue(row) && row.article_id !== decidedId),
     'queue',
     'asc',
   );
