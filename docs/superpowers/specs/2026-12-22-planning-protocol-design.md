@@ -147,6 +147,11 @@ change.
 
 ### 6.3 The draft
 
+> **Since 2026-12-24** a draft of a short idea may first ask which question is
+> meant, and end with two or three to choose from. Such a draft gives its draft
+> use back; the question has a limit of its own. See the
+> [ideation design](2026-12-24-protocol-ideation-design.md), 4.2.
+
 - The AI fills only empty fields, in one go. There is no accept step. For a
   PICOTS slot the description, the Include list and the Exclude list are three
   separate fields; a list holding one item is not empty. Review type counts as

@@ -160,6 +160,15 @@ shown on a coarse pointer.
    What a drop may not change is not a parameter of the move: a criterion's drop
    takes a column, never Include or Exclude, so no gesture can flip it.
 
+**The protocol start box with questions** (`components/protocol/AskedQuestions.tsx`).
+When a draft ends with questions, they take the place of the box and its hint: the
+idea as sent, one card per question with **Draft from this question**, then
+**Draft from my own words**, **Change my idea** and **Fill it in myself**. Once the
+document is open, one line says the questions are waiting and opens them in place
+(`ProtocolNotices`). One idea stands in one place: it is not also offered as a kept
+text. A card's texts are the model's: plain text, no score, and no link but the
+search for existing reviews.
+
 ## 5. Responsive Behaviour
 
 The density-first language has to hold from a wide desktop down to a phone.
