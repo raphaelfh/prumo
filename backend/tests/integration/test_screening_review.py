@@ -179,20 +179,24 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
     )
 
 
-async def test_conflict_is_hidden_from_reviewers_and_shown_to_arbitrators(
+async def test_conflict_is_shown_to_the_pair_and_arbitrators(
     db_session: AsyncSession,
 ) -> None:
-    _, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
+    project_id, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
     await add_decision(db_session, assignment, a, "include")
     await add_decision(db_session, assignment, b, "exclude", reason="Not ML")
 
-    for reviewer in (a, b):
+    for reviewer, peer in ((a, b), (b, a)):
         view = (await _get(db_session, reviewer, _assignment_path(assignment))).json()["data"]
-        assert (view["status"], view["peer_decisions"], view["outcome"]) == (
-            "awaiting_others",
-            [],
-            None,
-        )
+        assert (view["status"], view["outcome"]) == ("conflict", None)
+        assert [p["reviewer_id"] for p in view["peer_decisions"]] == [str(peer)]
+    third = await add_member(db_session, project_id, "reviewer")
+    view = (await _get(db_session, third, _assignment_path(assignment))).json()["data"]
+    assert (view["status"], view["peer_decisions"], view["outcome"]) == (
+        "awaiting_others",
+        [],
+        None,
+    )
 
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert manager_view["status"] == "conflict"
@@ -332,7 +336,7 @@ async def test_a_reviewer_cannot_flip_a_conflict_to_consensus(db_session: AsyncS
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert (manager_view["status"], manager_view["outcome"]) == ("conflict", None)
     assert await _statuses(db_session, MANAGER, project_id) == {str(assignment): "conflict"}
-    assert await _statuses(db_session, a, project_id) == {str(assignment): "waiting"}
+    assert await _statuses(db_session, a, project_id) == {str(assignment): "conflict"}
 
 
 async def test_viewer_reads_but_cannot_decide(db_session: AsyncSession) -> None:
@@ -663,7 +667,7 @@ async def test_assignment_read_carries_the_reading_fields(db_session: AsyncSessi
     ) == (["Sepsis", "Humans"], ["triage"], "Randomized Controlled Trial", "spa")
 
 
-async def test_peer_note_stays_hidden_from_seated_seats(db_session: AsyncSession) -> None:
+async def test_peer_note_stays_hidden_from_a_third_reviewer(db_session: AsyncSession) -> None:
     project_id, (a,), _, (assignment,) = await _project(db_session, rc=2, reviewers=1)
     b = await add_member(db_session, project_id, "consensus")
 
@@ -672,9 +676,9 @@ async def test_peer_note_stays_hidden_from_seated_seats(db_session: AsyncSession
         db_session, assignment, b, "exclude", reason="Not ML", rationale="Not a model"
     )
 
-    for seat in (a, b):
-        view = (await _get(db_session, seat, _assignment_path(assignment))).json()["data"]
-        assert view["peer_decisions"] == []
+    third = await add_member(db_session, project_id, "reviewer")
+    view = (await _get(db_session, third, _assignment_path(assignment))).json()["data"]
+    assert view["peer_decisions"] == []
 
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert manager_view["status"] == "conflict"

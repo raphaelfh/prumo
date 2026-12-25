@@ -8018,9 +8018,9 @@ export interface components {
         OverviewPersonalWork: {
             /**
              * Conflicts For You
-             * @description Conflicts the caller may resolve; null unless the caller can arbitrate.
+             * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
              */
-            conflicts_for_you: number | null;
+            conflicts_for_you: number;
             /**
              * To Screen
              * @description Records waiting for the caller's decision.
@@ -11121,7 +11121,7 @@ export interface components {
         };
         /**
          * ScreeningArbitrationCreate
-         * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
+         * @description A ruling on the decisions its author saw: select one of them, or override.
          *
          *     A new ruling is always a new row; the latest one stands.
          */
@@ -11182,6 +11182,16 @@ export interface components {
         ScreeningAssignmentRead: {
             ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
+            /**
+             * Can Change
+             * @description The caller may answer again, replacing their answer.
+             */
+            can_change: boolean;
+            /**
+             * Can Resolve
+             * @description The caller may record what was agreed.
+             */
+            can_resolve: boolean;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /**
@@ -19111,7 +19121,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningAssignmentRead_"];
                 };
             };
-            /** @description Manager or consensus role required in the assignment's project, or the caller reviewed this record (no self-arbitration) */
+            /** @description Reviewer role required in the assignment's project, and the caller screened this record or is a manager or consensus member */
             403: {
                 headers: {
                     [name: string]: unknown;

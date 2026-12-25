@@ -29,6 +29,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AuthorizationError
 from app.models.screening import (
     FULL_TEXT,
     TITLE_ABSTRACT,
@@ -61,7 +62,7 @@ from app.schemas.screening import (
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
 from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
-from app.services.screening_errors import ScreeningSelfArbitrationError, ScreeningStateError
+from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import (
     HOLD,
     AssignmentState,
@@ -140,10 +141,13 @@ def may_redecide(snapshot: AssignmentSnapshot, policy: PhasePolicy, reviewer_id:
     )
 
 
-def may_rule(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
-    """An unseated arbitrator may rule: in conflict, a re-ruling, or a full-text PDF found later."""
+def may_rule(
+    snapshot: AssignmentSnapshot, phase: ScreeningPhase, *, seated: bool, is_arbitrator: bool
+) -> bool:
+    """One who answered the record, or an arbitrator, may record what was agreed: in
+    conflict, a re-ruling, or a full-text PDF found later."""
     outcome = snapshot.state.outcome
-    return (
+    return (seated or is_arbitrator) and (
         snapshot.state.phase == "conflict"
         or (outcome is not None and outcome.kind == "arbitrated")
         or (phase == FULL_TEXT and outcome is not None and outcome.decision == "not_retrieved")
@@ -172,7 +176,7 @@ def outcome_is_final(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> boo
     """
     return (
         snapshot.state.phase == "decided"
-        and not may_rule(snapshot, phase)
+        and not may_rule(snapshot, phase, seated=False, is_arbitrator=True)
         and len(snapshot.decisions) > 1
     )
 
@@ -196,6 +200,7 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
         decision=row.decision,  # type: ignore[arg-type]  # CHECK-constrained text
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
+        decided_by=row.decided_by,
         ai_visible_at_decision=row.ai_visible_at_decision,
     )
 
@@ -651,20 +656,25 @@ class ScreeningReviewService:
     ) -> ScreeningAssignmentRead:
         """Append a ruling on exactly the current decisions; a re-ruling is a new row.
 
-        Never by a seated arbitrator: a reviewer does not resolve their own record.
+        By one of those who answered the record, or an arbitrator.
         """
         ref = await get_assignment_ref(self.db, assignment_id)
         policy = await self._policy_for_write(ref.project_id, ref.phase)
         await self._lock(ref)
         snapshot = await self._snapshot(ref, policy)
+        roles = await screening_roles(self.db, ref.project_id, arbitrator_id)
+        seated = snapshot.seats(arbitrator_id)
+        if not (seated or roles.can_arbitrate):
+            raise AuthorizationError(
+                "Only those who screened this record, or a manager or consensus member, "
+                "can record what was agreed."
+            )
         if ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref):
             raise _phase_advanced()
         ruled_on = await owned_decisions(
             self.db, assignment_id=assignment_id, decision_ids=body.ruled_on_decision_ids
         )
-        if snapshot.seats(arbitrator_id):
-            raise ScreeningSelfArbitrationError
-        if not may_rule(snapshot, ref.phase):
+        if not may_rule(snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
             )
@@ -692,14 +702,14 @@ class ScreeningReviewService:
                 ApiErrorCode.SCREENING_DECISION_NOT_IN_PHASE,
                 "Maybe cannot settle a record: there is no full-text step.",
             )
-        # A manager-arbitrator who never answered is blinded by the predicate, so their ruling
+        # A manager who never answered is blinded by the predicate, so their ruling
         # is stored hidden; one who answered and undid it may have seen the suggestion.
         ai_id = await suggestion_to_record(
             self.db,
             assignment=ref,
             caller=Caller.of(
                 arbitrator_id,
-                await screening_roles(self.db, ref.project_id, arbitrator_id),
+                roles,
                 seated=await self.screening.has_answered(
                     assignment_id=assignment_id, reviewer_id=arbitrator_id
                 ),
@@ -848,7 +858,12 @@ class ScreeningReviewService:
         seated = mine is not None  # the seat rule: a decision on this record
         peers = (
             [d for d in snapshot.decisions if d.reviewer_id != viewer_id]
-            if reveals_peers(state, seated=seated, is_arbitrator=roles.can_arbitrate)
+            if reveals_peers(
+                state,
+                seated=seated,
+                is_arbitrator=roles.can_arbitrate,
+                can_review=roles.can_review,
+            )
             else []
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
@@ -858,6 +873,10 @@ class ScreeningReviewService:
         )
         ai_suggestion = await visible_suggestion(
             self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=answered)
+        )
+        # Both writes are closed to a viewer, and at title/abstract once full text is answered.
+        may_write = roles.can_review and not (
+            ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
         )
         return ScreeningAssignmentRead(
             id=assignment_id,
@@ -883,4 +902,7 @@ class ScreeningReviewService:
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
             ai_suggestion=ai_suggestion,
+            can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
+            can_resolve=may_write
+            and may_rule(snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate),
         )

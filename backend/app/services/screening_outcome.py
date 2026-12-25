@@ -58,6 +58,7 @@ class CurrentRuling:
     decision: ScreeningDecisionValue
     exclusion_reason: str | None
     created_at: datetime
+    decided_by: UUID
     ai_visible_at_decision: bool = False
 
 
@@ -154,17 +155,16 @@ def caller_status(
 ) -> ScreeningCallerStatus:
     """What the assignment asks of the caller; ``seated`` = the caller has a decision on it.
 
-    A conflict reads as ``awaiting_others`` to anyone but an unseated arbitrator,
-    so a reviewer never learns that a peer disagreed and a seated arbitrator is
-    never asked to resolve their own record; a viewer is never asked to act. A held
-    record reads ``awaiting_others`` to everybody.
+    A conflict shows to an arbitrator and to the reviewers who answered it; anyone else
+    reads ``awaiting_others``, so learns of no disagreement. A viewer is never asked to
+    act. A held record reads ``awaiting_others`` to everybody.
     """
     if state.outcome is not None:
         return "decided"
     if state.phase == "held":
         return "awaiting_others"
     if state.phase == "conflict":
-        return "conflict" if is_arbitrator and not seated else "awaiting_others"
+        return "conflict" if is_arbitrator or (seated and can_review) else "awaiting_others"
     return "awaiting_me" if can_review and not seated else "awaiting_others"
 
 
@@ -200,6 +200,12 @@ def record_status(
     return "waiting" if seated else "in_review"
 
 
-def reveals_peers(state: AssignmentState, *, seated: bool, is_arbitrator: bool) -> bool:
-    """THE blind-review rule: peers show once there is an outcome, or to an unseated arbitrator in conflict."""
-    return state.outcome is not None or (state.phase == "conflict" and is_arbitrator and not seated)
+def reveals_peers(
+    state: AssignmentState, *, seated: bool, is_arbitrator: bool, can_review: bool
+) -> bool:
+    """THE blind-review rule: peers show once there is an outcome, or in conflict to whom
+    ``caller_status`` shows the conflict."""
+    return state.outcome is not None or (
+        caller_status(state, seated=seated, is_arbitrator=is_arbitrator, can_review=can_review)
+        == "conflict"
+    )

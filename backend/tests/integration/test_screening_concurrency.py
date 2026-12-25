@@ -21,12 +21,13 @@ from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair
 from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
-from app.models.screening import ScreeningAssignment, ScreeningDecision
+from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateVerdictCreate
 from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
 from app.schemas.screening import (
+    ScreeningArbitrationCreate,
     ScreeningDecisionCreate,
     ScreeningPolicyWrite,
     ScreeningUndo,
@@ -51,6 +52,7 @@ from app.services.screening_review_service import (
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
+    add_decision,
     add_member,
     enroll_articles,
     make_screening_article,
@@ -1199,3 +1201,35 @@ async def test_an_undo_that_waits_for_the_check_still_finds_its_record(
         removed = await _removed_ids(session_factory, project_id)
         assert len(removed) == 1 and copy not in removed
         assert await _counted(session_factory, project_id) == []
+
+
+async def test_both_of_a_pair_resolving_at_once_keep_both_final_answers(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=2) as (project_id, pair, assignment):
+        async with session_factory() as s:
+            ids = [
+                await add_decision(s, assignment, who, decision)
+                for who, decision in zip(pair, ("include", "exclude"), strict=True)
+            ]
+            await s.commit()
+
+        async def resolve(who: UUID, selected: UUID) -> None:
+            async with session_factory() as s:
+                await ScreeningReviewService(s).arbitrate(
+                    assignment,
+                    who,
+                    ScreeningArbitrationCreate(
+                        ruled_on_decision_ids=ids, selected_decision_id=selected
+                    ),
+                )
+                await s.commit()
+
+        await asyncio.gather(*(resolve(who, mine) for who, mine in zip(pair, ids, strict=True)))
+
+        async with session_factory() as s:
+            stmt = select(ScreeningArbitration.decided_by).where(
+                ScreeningArbitration.assignment_id == assignment
+            )
+            assert set((await s.execute(stmt)).scalars()) == set(pair)
+        assert await _state(session_factory, project_id, assignment) == "decided"

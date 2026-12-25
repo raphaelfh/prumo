@@ -238,7 +238,7 @@ def _overview(
     }
 
 
-def _production_overview(roles: tuple[bool, bool, bool], conflicts: int | None) -> dict[str, Any]:
+def _production_overview(roles: tuple[bool, bool, bool]) -> dict[str, Any]:
     return _overview(
         roles=roles,
         protocol=(1, 1),
@@ -248,7 +248,7 @@ def _production_overview(roles: tuple[bool, bool, bool], conflicts: int | None) 
             "not_enrolled": 0,
             "title_abstract": {
                 "team": {"enrolled": 12, "decided": 2},
-                "personal": {"to_screen": 10, "conflicts_for_you": conflicts},
+                "personal": {"to_screen": 10, "conflicts_for_you": 0},
             },
         },
         in_scope=1,
@@ -377,9 +377,9 @@ async def test_production_reads_the_same_rows_assignments_scope_and_overview(
             await _check(db_session, f, user, path, _assignment(n, mine=mine))
     scope = _scope(["article 1"], "configured")
     await _check(db_session, f, MANAGER, f"{base}/articles/scope", scope)
-    manager_view = _production_overview((True, True, True), 0)
+    manager_view = _production_overview((True, True, True))
     await _check(db_session, f, MANAGER, f"{base}/overview", manager_view)
-    reviewer_view = _production_overview((False, True, False), None)
+    reviewer_view = _production_overview((False, True, False))
     await _check(db_session, f, f.answerer, f"{base}/overview", reviewer_view)
 
 

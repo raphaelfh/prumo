@@ -12467,16 +12467,9 @@
       "OverviewPersonalWork": {
         "properties": {
           "conflicts_for_you": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Conflicts the caller may resolve; null unless the caller can arbitrate.",
-            "title": "Conflicts For You"
+            "description": "Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.",
+            "title": "Conflicts For You",
+            "type": "integer"
           },
           "to_screen": {
             "description": "Records waiting for the caller's decision.",
@@ -19183,7 +19176,7 @@
       },
       "ScreeningArbitrationCreate": {
         "additionalProperties": false,
-        "description": "A ruling on the decisions the arbitrator saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
+        "description": "A ruling on the decisions its author saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
         "properties": {
           "ai_suggestion_id": {
             "anyOf": [
@@ -19433,6 +19426,16 @@
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
           },
+          "can_change": {
+            "description": "The caller may answer again, replacing their answer.",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "can_resolve": {
+            "description": "The caller may record what was agreed.",
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
           "exclusion_reasons": {
             "items": {
               "type": "string"
@@ -19497,7 +19500,9 @@
           "outcome",
           "peer_decisions",
           "exclusion_reasons",
-          "ai_suggestion"
+          "ai_suggestion",
+          "can_change",
+          "can_resolve"
         ],
         "title": "ScreeningAssignmentRead",
         "type": "object"
@@ -33203,7 +33208,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Manager or consensus role required in the assignment's project, or the caller reviewed this record (no self-arbitration)"
+            "description": "Reviewer role required in the assignment's project, and the caller screened this record or is a manager or consensus member"
           },
           "404": {
             "description": "Assignment not found, its article left the project, or a decision is not in this assignment"

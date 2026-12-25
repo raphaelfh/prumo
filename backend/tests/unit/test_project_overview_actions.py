@@ -130,7 +130,7 @@ def test_a_reviewer_who_is_not_a_manager_never_gets_a_manager_step() -> None:
     assert pick(reviewer) is None
 
 
-def test_an_unseated_arbitrator_resolves_conflicts_before_screening_her_own_queue() -> None:
+def test_conflicts_come_before_the_callers_own_queue() -> None:
     consensus = facts(
         can_manage=False, can_arbitrate=True, conflicts_full_text=1, to_screen_title_abstract=5
     )
@@ -139,11 +139,14 @@ def test_an_unseated_arbitrator_resolves_conflicts_before_screening_her_own_queu
     assert pick(only_ta) == ("resolve_conflicts", f"{_TA}&status=conflict")
 
 
-def test_a_caller_who_cannot_arbitrate_is_never_sent_to_conflicts() -> None:
+def test_a_reviewer_with_a_conflict_of_their_own_is_sent_to_it() -> None:
     reviewer = facts(
-        can_manage=False, can_arbitrate=False, conflicts_full_text=3, conflicts_title_abstract=3
+        can_manage=False,
+        can_arbitrate=False,
+        conflicts_title_abstract=1,
+        to_screen_title_abstract=5,
     )
-    assert pick(reviewer) is None
+    assert pick(reviewer) == ("resolve_conflicts", f"{_TA}&status=conflict")
 
 
 def test_personal_work_outranks_a_manager_step() -> None:

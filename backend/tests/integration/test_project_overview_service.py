@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
@@ -97,7 +97,7 @@ async def test_personal_work_and_team_progress_are_separate_objects(
     assert (
         reviewer.full_text.progress is not None and reviewer.full_text.progress.personal is not None
     )
-    assert reviewer.full_text.progress.personal.conflicts_for_you is None
+    assert reviewer.full_text.progress.personal.conflicts_for_you == 1
     assert (
         manager.full_text.progress is not None and manager.full_text.progress.personal is not None
     )
@@ -115,32 +115,53 @@ async def test_personal_work_and_team_progress_are_separate_objects(
     )
 
 
-async def _conflict_or_pending(db: AsyncSession, *, conflict: bool) -> tuple[UUID, UUID]:
+async def _conflict_or_held(db: AsyncSession, *, conflict: bool) -> tuple[UUID, UUID]:
+    """(project, a third reviewer) where a pair disagrees at full text, released or still held."""
     project_id = await make_project(db)
-    r1 = await add_member(db, project_id, "reviewer")
-    r2 = await add_member(db, project_id, "reviewer")
+    r1, r2, r3 = [await add_member(db, project_id, "reviewer") for _ in range(3)]
     await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
     article = await make_screening_article(db, project_id, title="Disputed")
     (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     await add_decision(db, ta, r1, "include")
     (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
-    await add_decision(db, ft, r1, "include")
-    if conflict:
-        await add_decision(db, ft, r2, "exclude", reason="Not ML")
-    return project_id, r1
+    at = None if conflict else func.clock_timestamp()
+    await add_decision(db, ft, r1, "include", created_at=at)
+    await add_decision(db, ft, r2, "exclude", reason="Not ML", created_at=at)
+    return project_id, r3
 
 
-async def test_a_reviewer_cannot_tell_a_conflict_from_a_pending_record(
+async def test_someone_outside_a_pair_cannot_tell_a_conflict_from_a_held_record(
     db_session: AsyncSession,
 ) -> None:
-    in_conflict, r1_conflict = await _conflict_or_pending(db_session, conflict=True)
-    pending, r1_pending = await _conflict_or_pending(db_session, conflict=False)
+    in_conflict, outsider_conflict = await _conflict_or_held(db_session, conflict=True)
+    held, outsider_held = await _conflict_or_held(db_session, conflict=False)
 
-    seen_in_conflict = await _overview(db_session, r1_conflict, in_conflict)
-    seen_pending = await _overview(db_session, r1_pending, pending)
+    seen_in_conflict = await _overview(db_session, outsider_conflict, in_conflict)
+    seen_held = await _overview(db_session, outsider_held, held)
 
-    assert seen_in_conflict.model_dump() == seen_pending.model_dump()
+    assert seen_in_conflict.model_dump() == seen_held.model_dump()
     assert seen_in_conflict.next_action is None
+
+
+async def test_each_of_two_reviewers_is_offered_their_own_conflict(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    await set_policy(db, project_id, title_abstract="two_people")
+    article = await make_screening_article(db, project_id, title="Disputed")
+    (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, ta, a, "include")
+    await add_decision(db, ta, b, "exclude")
+
+    for user, mine in ((a, 1), (b, 1), (c, 0)):
+        view = await _overview(db, user, project_id)
+        card = view.screening.title_abstract
+        assert card is not None and card.personal is not None
+        assert card.personal.conflicts_for_you == mine
+        action = view.next_action.label_key if view.next_action else None
+        assert action == ("resolve_conflicts" if mine else None)
 
 
 async def test_an_unconfigured_project(db_session: AsyncSession) -> None:

@@ -81,6 +81,7 @@ def _snapshot(
             decision="include",
             exclusion_reason=None,
             created_at=NOW,
+            decided_by=uuid4(),
             ai_visible_at_decision=ruling_visible,
         )
     )

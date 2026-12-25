@@ -53,6 +53,7 @@ def _ruling(answer: str) -> CurrentRuling:
         decision=decision,  # type: ignore[arg-type]
         exclusion_reason=reason or None,
         created_at=_AT + timedelta(days=1),
+        decided_by=C,
     )
 
 
@@ -223,6 +224,7 @@ def test_no_decided_record_changes_with_later_choices(
 
 _PENDING = AssignmentState("pending", None)
 _CONFLICT = AssignmentState("conflict", None)
+_HELD = AssignmentState("held", None)
 _DECIDED = AssignmentState("decided", Outcome("consensus", "include", None, False))
 
 
@@ -240,49 +242,62 @@ def test_caller_status() -> None:
         "conflict"
     )
     assert caller_status(_CONFLICT, seated=True, is_arbitrator=False, can_review=True) == (
+        "conflict"
+    )
+    assert caller_status(_CONFLICT, seated=False, is_arbitrator=False, can_review=True) == (
+        "awaiting_others"
+    )
+    assert caller_status(_CONFLICT, seated=True, is_arbitrator=False, can_review=False) == (
         "awaiting_others"
     )
     assert caller_status(_DECIDED, seated=True, is_arbitrator=False, can_review=True) == "decided"
 
 
-def test_a_seated_arbitrator_sees_their_own_conflict_as_awaiting_others() -> None:
-    assert caller_status(_CONFLICT, seated=True, is_arbitrator=True, can_review=True) == (
-        "awaiting_others"
-    )
+def test_a_seated_arbitrator_sees_their_own_conflict() -> None:
+    assert caller_status(_CONFLICT, seated=True, is_arbitrator=True, can_review=True) == "conflict"
     assert caller_status(_DECIDED, seated=True, is_arbitrator=True, can_review=True) == "decided"
 
 
 @pytest.mark.parametrize(
-    ("state", "seated", "is_arbitrator", "revealed"),
+    ("state", "seated", "is_arbitrator", "can_review", "revealed"),
     [
-        (_CONFLICT, False, True, True),
-        (_CONFLICT, False, False, False),
-        (_CONFLICT, True, True, False),
-        (_CONFLICT, True, False, False),
-        (_PENDING, False, True, False),
-        (_PENDING, True, True, False),
-        (_PENDING, False, False, False),
-        (_DECIDED, False, True, True),
-        (_DECIDED, True, True, True),
-        (_DECIDED, True, False, True),
+        (_CONFLICT, False, True, True, True),
+        (_CONFLICT, False, False, True, False),
+        (_CONFLICT, True, True, True, True),
+        (_CONFLICT, True, False, True, True),
+        (_CONFLICT, True, False, False, False),
+        (_PENDING, False, True, True, False),
+        (_PENDING, True, True, True, False),
+        (_PENDING, False, False, True, False),
+        (_HELD, True, True, True, False),
+        (_HELD, False, True, True, False),
+        (_DECIDED, False, True, True, True),
+        (_DECIDED, True, True, True, True),
+        (_DECIDED, True, False, True, True),
     ],
     ids=[
         "conflict-arbitrator",
         "conflict-reviewer",
         "conflict-seated-arbitrator",
         "conflict-seated-reviewer",
+        "conflict-seated-viewer",
         "pending-arbitrator",
         "pending-seated-arbitrator",
         "pending-reviewer",
+        "held-seated-arbitrator",
+        "held-arbitrator",
         "decided-arbitrator",
         "decided-seated-arbitrator",
         "decided-seated-reviewer",
     ],
 )
 def test_reveals_peers(
-    state: AssignmentState, seated: bool, is_arbitrator: bool, revealed: bool
+    state: AssignmentState, seated: bool, is_arbitrator: bool, can_review: bool, revealed: bool
 ) -> None:
-    assert reveals_peers(state, seated=seated, is_arbitrator=is_arbitrator) is revealed
+    assert (
+        reveals_peers(state, seated=seated, is_arbitrator=is_arbitrator, can_review=can_review)
+        is revealed
+    )
 
 
 def _decided(decision: str) -> AssignmentState:
@@ -300,7 +315,9 @@ def _decided(decision: str) -> AssignmentState:
         (_PENDING, True, False, True, "waiting"),
         (_PENDING, False, False, False, "in_review"),
         (_CONFLICT, False, True, True, "conflict"),
-        (_CONFLICT, True, True, True, "waiting"),
+        (_CONFLICT, True, True, True, "conflict"),
+        (_CONFLICT, True, False, True, "conflict"),
+        (_CONFLICT, True, False, False, "waiting"),
         (_CONFLICT, False, False, True, "in_review"),
     ],
     ids=[
@@ -313,6 +330,8 @@ def _decided(decision: str) -> AssignmentState:
         "pending-viewer",
         "conflict-unseated-arbitrator",
         "conflict-seated-arbitrator",
+        "conflict-seated-reviewer",
+        "conflict-seated-viewer",
         "conflict-unseated-non-arbitrator",
     ],
 )

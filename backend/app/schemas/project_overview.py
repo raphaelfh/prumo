@@ -58,8 +58,9 @@ class OverviewTeamProgress(BaseModel):
 
 class OverviewPersonalWork(BaseModel):
     to_screen: int = Field(description="Records waiting for the caller's decision.")
-    conflicts_for_you: int | None = Field(
-        description="Conflicts the caller may resolve; null unless the caller can arbitrate."
+    conflicts_for_you: int = Field(
+        description="Conflicts the caller may settle: all for a manager or consensus member, "
+        "else those the caller answered."
     )
 
 

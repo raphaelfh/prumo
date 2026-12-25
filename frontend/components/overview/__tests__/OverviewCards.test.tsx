@@ -15,7 +15,7 @@ function renderCards(over: Partial<ProjectOverviewRead> = {}) {
 
 const numbers = (element: HTMLElement) => (element.textContent ?? '').match(/\d+/g) ?? [];
 
-const screeningWith = (personal: {to_screen: number; conflicts_for_you: number | null} | null) => ({
+const screeningWith = (personal: {to_screen: number; conflicts_for_you: number} | null) => ({
   screening: {configured: true, not_enrolled: 0, title_abstract: phaseFixture({personal})},
 });
 
@@ -23,13 +23,13 @@ const TA_AND_FT: Partial<ProjectOverviewRead> = {
   screening: {
     configured: true,
     not_enrolled: 0,
-    title_abstract: phaseFixture({team: {enrolled: 9, decided: 5}, personal: {to_screen: 2, conflicts_for_you: null}}),
+    title_abstract: phaseFixture({team: {enrolled: 9, decided: 5}, personal: {to_screen: 2, conflicts_for_you: 0}}),
   },
   full_text: {
     enabled: true,
     awaiting_send: 0,
     missing_pdfs: 0,
-    progress: phaseFixture({team: {enrolled: 8, decided: 6}, personal: {to_screen: 3, conflicts_for_you: null}}),
+    progress: phaseFixture({team: {enrolled: 8, decided: 6}, personal: {to_screen: 3, conflicts_for_you: 0}}),
   },
 };
 
@@ -55,14 +55,11 @@ describe('OverviewCards screening', () => {
     expect(numbers(screen.getByRole('group', {name: 'Full text: team progress'}))).toEqual(['6', '8']);
   });
 
-  it('shows conflicts only to a caller who may resolve them, and only when there are some', () => {
+  it('shows conflicts only when there are some', () => {
     const {rerender} = render(<OverviewCards data={overviewFixture(screeningWith({to_screen: 0, conflicts_for_you: 2}))}/>);
     expect(
       within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 conflicts to resolve'),
     ).toBeInTheDocument();
-
-    rerender(<OverviewCards data={overviewFixture(screeningWith({to_screen: 1, conflicts_for_you: null}))}/>);
-    expect(screen.queryByText(/conflict/i)).toBeNull();
 
     rerender(<OverviewCards data={overviewFixture(screeningWith({to_screen: 1, conflicts_for_you: 0}))}/>);
     expect(screen.queryByText(/conflict/i)).toBeNull();

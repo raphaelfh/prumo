@@ -2,7 +2,7 @@
 
 Pure: no database. ``choose_next_action`` reads only :class:`OverviewFacts`, which the
 projection fills from caller-scoped figures, so the choice can reveal nothing the caller's
-own figures do not. Order: a conflict the caller may resolve, then the caller's own
+own figures do not. Order: a conflict the caller may settle, then the caller's own
 queue (full text before title/abstract), then, for a manager only, the next open setup
 step. A viewer gets none.
 """
@@ -59,9 +59,9 @@ def _action(key: OverviewActionKey, href: str | None = None) -> OverviewNextActi
 
 
 def _personal_work(f: OverviewFacts) -> OverviewNextAction | None:
-    if f.can_arbitrate and f.conflicts_full_text > 0:
+    if f.conflicts_full_text > 0:
         return _action("resolve_conflicts", _RESOLVE_FULL_TEXT)
-    if f.can_arbitrate and f.conflicts_title_abstract > 0:
+    if f.conflicts_title_abstract > 0:
         return _action("resolve_conflicts")
     if f.can_review and f.to_screen_full_text > 0:
         return _action("screen_full_text")

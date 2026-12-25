@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps.scope import load_assignment_for_member
 from app.api.deps.security import (
-    ensure_project_arbitrator,
     ensure_project_reviewer,
     get_current_user_sub,
     require_project_manager,
@@ -269,8 +268,8 @@ async def post_screening_decision(
     responses={
         403: {
             "description": (
-                "Manager or consensus role required in the assignment's project, "
-                "or the caller reviewed this record (no self-arbitration)"
+                "Reviewer role required in the assignment's project, and the caller "
+                "screened this record or is a manager or consensus member"
             )
         },
         404: {
@@ -300,7 +299,7 @@ async def post_screening_arbitration(
     user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ScreeningAssignmentRead]:
     ref = await load_assignment_for_member(db, assignment_id, user_sub)
-    await ensure_project_arbitrator(db, ref.project_id, user_sub)
+    await ensure_project_reviewer(db, ref.project_id, user_sub)
     try:
         assignment = await ScreeningReviewService(db).arbitrate(assignment_id, user_sub, body)
     except AssignmentNotFoundError as exc:

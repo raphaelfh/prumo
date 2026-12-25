@@ -115,10 +115,10 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     await add_decision(db, aw, b, "include")
 
     expected = {
-        a: ("waiting", "waiting", "waiting"),
+        a: ("conflict", "conflict", "waiting"),
         c: ("in_review", "in_review", "to_screen"),
         k: ("conflict", "conflict", "to_screen"),
-        k2: ("conflict", "waiting", "to_screen"),
+        k2: ("conflict", "conflict", "to_screen"),
         MANAGER: ("conflict", "conflict", "to_screen"),
         v: ("in_review", "in_review", "in_review"),
     }
@@ -374,7 +374,7 @@ async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -
 
 
 _FT_MATRIX = {
-    "a": ["waiting", "waiting", "not_retrieved", "to_screen"],
+    "a": ["conflict", "waiting", "not_retrieved", "to_screen"],
     "c": ["in_review", "to_screen", "not_retrieved", "to_screen"],
     "k": ["conflict", "to_screen", "not_retrieved", "to_screen"],
     "manager": ["conflict", "to_screen", "not_retrieved", "to_screen"],

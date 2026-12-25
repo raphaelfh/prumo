@@ -2,7 +2,7 @@
 
 Every screening figure goes through ``assignment_states`` and ``caller_status``, the rule the
 records list uses, so no figure tells a caller more than ``GET .../screening/records`` tells
-the same role: a conflict shows only to an arbitrator with no decision on it, only as
+the same role: a conflict shows only to an arbitrator or a reviewer who answered it, only as
 ``conflicts_for_you``. Team and personal figures are separate fields, never summed. The read
 succeeds or fails whole: nothing is returned partially.
 """
@@ -70,7 +70,7 @@ async def _phase_card(
     personal = (
         OverviewPersonalWork(
             to_screen=status["awaiting_me"],
-            conflicts_for_you=status["conflict"] if roles.can_arbitrate else None,
+            conflicts_for_you=status["conflict"],
         )
         if roles.can_review or roles.can_arbitrate
         else None
@@ -120,8 +120,7 @@ def _to_screen(card: OverviewPhase | None) -> int:
 
 
 def _conflicts(card: OverviewPhase | None) -> int:
-    personal = card.personal if card is not None else None
-    return (personal.conflicts_for_you or 0) if personal is not None else 0
+    return card.personal.conflicts_for_you if card and card.personal else 0
 
 
 async def build_overview(

@@ -327,8 +327,6 @@ export const screening = {
   errStaleDecisions: 'The decisions changed since you opened this conflict. It has been reloaded.',
   errNotInConflict: 'This record is no longer in conflict.',
   errDecisionFinal: 'You already decided on this record. Decisions are final.',
-  errSelfArbitration:
-    'You screened this record, so a manager or consensus member who did not screen it resolves the conflict.',
   errPhaseAdvanced: 'This article is already in full-text screening.',
   errDecisionNotInPhase: 'That decision is not available in this phase.',
   errReasonRequired: 'Pick an exclusion reason.',

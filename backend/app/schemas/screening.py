@@ -259,6 +259,8 @@ class ScreeningAssignmentRead(BaseModel):
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
     ai_suggestion: ScreeningAiSuggestionRead | None
+    can_change: bool = Field(description="The caller may answer again, replacing their answer.")
+    can_resolve: bool = Field(description="The caller may record what was agreed.")
 
 
 class ScreeningUndo(BaseModel):
@@ -276,7 +278,7 @@ class ScreeningUndoResult(BaseModel):
 
 
 class ScreeningArbitrationCreate(BaseModel):
-    """A ruling on the decisions the arbitrator saw: select one of them, or override.
+    """A ruling on the decisions its author saw: select one of them, or override.
 
     A new ruling is always a new row; the latest one stands.
     """

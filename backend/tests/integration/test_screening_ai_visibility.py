@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.screening_ai import ScreeningAiSuggestionRead
@@ -280,11 +281,11 @@ async def test_the_read_blinds_a_manager_until_they_decide(db_session: AsyncSess
     assert decided.json()["data"]["ai_suggestion"] is not None
 
 
-async def test_the_suggestion_never_reveals_a_peer_decision_or_a_conflict(
+async def test_the_suggestion_never_reveals_a_held_peer_decision(
     db_session: AsyncSession,
 ) -> None:
     """Two reviewers, the suggestion visible: a reviewer's payload is the same whether the peer
-    has decided (even into a conflict) or not, apart from the reviewer's own decision."""
+    has answered (even differently) or not, while the record is held."""
     from tests.integration.helpers.screening_fixtures import add_decision
 
     project_id = await make_project(db_session)
@@ -300,7 +301,9 @@ async def test_the_suggestion_never_reveals_a_peer_decision_or_a_conflict(
     await add_decision(db_session, assignment, a, "include")
     await db_session.commit()
     before = await _read(db_session, a, assignment)
-    await add_decision(db_session, assignment, b, "exclude")  # a conflict
+    await add_decision(  # a fresh disagreement: held
+        db_session, assignment, b, "exclude", created_at=func.clock_timestamp()
+    )
     await db_session.commit()
     after = await _read(db_session, a, assignment)
     assert after["peer_decisions"] == [] and after["outcome"] is None
