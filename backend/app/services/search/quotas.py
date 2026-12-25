@@ -1,0 +1,22 @@
+"""Quotas of the search module, per person: every token and browser of one share them."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from limits import RateLimitItem, parse
+
+from app.core.error_handler import RateLimitError
+from app.utils.rate_limiter import hit_shared, retry_after
+
+CHECKS = parse("30/minute")
+
+
+def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:
+    """Consume one unit of the person's ``quota``; 429 with ``retry_after`` when none is left."""
+    keys = ("search", name, str(user_id))
+    if not hit_shared(quota, *keys):
+        raise RateLimitError(
+            f"Too many PubMed {name}s. Try again in a minute.",
+            retry_after=retry_after(quota, *keys),
+        )

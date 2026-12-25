@@ -83,7 +83,7 @@ def test_queue_unavailable_is_a_503_app_error() -> None:
 def test_missing_ncbi_email_is_a_503_app_error() -> None:
     err = NcbiEmailMissingError()
     assert (err.status_code, err.code) == (503, "NCBI_EMAIL_NOT_CONFIGURED")
-    assert err.message == "PubMed import is not configured on this server."
+    assert err.message == "PubMed is not configured on this server."
 
 
 # ---------------------------------------------------------------------------

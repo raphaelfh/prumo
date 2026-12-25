@@ -78,7 +78,7 @@ class NcbiEmailMissingError(AppError):
     def __init__(self) -> None:
         super().__init__(
             code=ApiErrorCode.NCBI_EMAIL_NOT_CONFIGURED.value,
-            message="PubMed import is not configured on this server.",
+            message="PubMed is not configured on this server.",
             status_code=503,
         )
 

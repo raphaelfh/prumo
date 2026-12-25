@@ -1784,6 +1784,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches/pubmed/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Pubmed Query
+         * @description PubMed's count and reading of the query, and prumo's warnings. Nothing is saved.
+         */
+        post: operations["check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/{search_run_id}": {
         parameters: {
             query?: never;
@@ -4263,6 +4283,23 @@ export interface components {
         ApiResponse_ProtocolVersionPage_: {
             /** @description Response data */
             data?: components["schemas"]["ProtocolVersionPage"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[PubmedCheckRead] */
+        ApiResponse_PubmedCheckRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["PubmedCheckRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -9951,6 +9988,25 @@ export interface components {
             version: number;
         };
         /**
+         * PubmedCheckRead
+         * @description PubMed's count and reading of a query; nothing is saved.
+         */
+        PubmedCheckRead: {
+            /** Count */
+            count: number;
+            /**
+             * Limit
+             * @description The most records one search run can import.
+             */
+            limit: number;
+            /** Reading */
+            reading: string;
+            /** Skipped */
+            skipped: string[];
+            /** Warnings */
+            warnings: components["schemas"]["QueryWarning"][];
+        };
+        /**
          * PubmedDryRunRead
          * @description What an import of these PMIDs would do; nothing was written.
          */
@@ -10006,6 +10062,14 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /**
+         * PubmedQuery
+         * @description A PubMed query, as it was typed or pasted.
+         */
+        PubmedQuery: {
+            /** Query Text */
+            query_text: string;
         };
         /** QualityCell */
         QualityCell: {
@@ -10080,6 +10144,22 @@ export interface components {
              * @description One per entry of `overall_labels`.
              */
             overalls: components["schemas"]["QualityCell"][];
+        };
+        /**
+         * QueryWarning
+         * @description What prumo sees wrong in a query without asking PubMed.
+         */
+        QueryWarning: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "SHORT_WILDCARD" | "UNBALANCED_QUOTES" | "UNBALANCED_BRACKETS" | "OPERATOR_IN_PHRASE";
+            /**
+             * Text
+             * @description The term; null for quotes and brackets.
+             */
+            text: string | null;
         };
         /** ReconciliationRead */
         ReconciliationRead: {
@@ -16910,6 +16990,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PubmedQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PubmedCheckRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank query, one over 50,000 characters or with NUL, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 checks a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer, or answered with an error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

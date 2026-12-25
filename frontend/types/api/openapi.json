@@ -3872,6 +3872,54 @@
         "title": "ApiResponse[ProtocolVersionPage]",
         "type": "object"
       },
+      "ApiResponse_PubmedCheckRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PubmedCheckRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[PubmedCheckRead]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -16676,6 +16724,47 @@
         "title": "PublishedStateResponse",
         "type": "object"
       },
+      "PubmedCheckRead": {
+        "description": "PubMed's count and reading of a query; nothing is saved.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "limit": {
+            "description": "The most records one search run can import.",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "reading": {
+            "title": "Reading",
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/QueryWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "reading",
+          "skipped",
+          "warnings",
+          "limit"
+        ],
+        "title": "PubmedCheckRead",
+        "type": "object"
+      },
       "PubmedDryRunRead": {
         "description": "What an import of these PMIDs would do; nothing was written.",
         "properties": {
@@ -16778,6 +16867,24 @@
           "status"
         ],
         "title": "PubmedImportStarted",
+        "type": "object"
+      },
+      "PubmedQuery": {
+        "additionalProperties": false,
+        "description": "A PubMed query, as it was typed or pasted.",
+        "properties": {
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_text"
+        ],
+        "title": "PubmedQuery",
         "type": "object"
       },
       "QualityCell": {
@@ -16955,6 +17062,39 @@
           "overalls"
         ],
         "title": "QualitySummaryRow",
+        "type": "object"
+      },
+      "QueryWarning": {
+        "description": "What prumo sees wrong in a query without asking PubMed.",
+        "properties": {
+          "code": {
+            "enum": [
+              "SHORT_WILDCARD",
+              "UNBALANCED_QUOTES",
+              "UNBALANCED_BRACKETS",
+              "OPERATOR_IN_PHRASE"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The term; null for quotes and brackets.",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "QueryWarning",
         "type": "object"
       },
       "ReconciliationRead": {
@@ -29481,6 +29621,73 @@
         "summary": "Get Screening Records",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/pubmed/check": {
+      "post": {
+        "description": "PubMed's count and reading of the query, and prumo's warnings. Nothing is saved.",
+        "operationId": "check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PubmedQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "A blank query, one over 50,000 characters or with NUL, or an unknown field"
+          },
+          "429": {
+            "description": "Over 30 checks a minute"
+          },
+          "502": {
+            "description": "PubMed did not answer, or answered with an error"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Check Pubmed Query",
+        "tags": [
+          "searches"
         ]
       }
     },

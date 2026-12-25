@@ -37,7 +37,7 @@ _Label = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$"),
 ]
 # Kept as it was pasted; only a text with nothing in it is refused.
-_Query = Annotated[
+QueryText = Annotated[
     str,
     StringConstraints(min_length=1, max_length=50_000, pattern=r"^[^\x00]*[^\x00\s][^\x00]*$"),
 ]
@@ -72,7 +72,7 @@ class ImportSearch(KnownKeysOnly):
     searched_on: _SearchedOn | None = Field(
         default=None, description="Required without ``id``; at most tomorrow in UTC."
     )
-    query_text: _Query | None = None
+    query_text: QueryText | None = None
 
     @model_validator(mode="after")
     def _one_to_join_or_a_new_one(self) -> Self:
@@ -112,7 +112,7 @@ class SearchCorrection(KnownKeysOnly):
     searched_on: _SearchedOn | None = Field(
         default=None, description="Never null; at most tomorrow in UTC."
     )
-    query_text: _Query | None = None
+    query_text: QueryText | None = None
     limits_note: _Note | None = None
     reported_count: int | None = Field(default=None, ge=0, le=2_147_483_647)
 
