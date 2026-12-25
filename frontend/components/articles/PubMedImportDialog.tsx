@@ -12,21 +12,23 @@ import {useId, useState, type ChangeEvent, type DragEvent} from 'react';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
+import {Button} from '@/components/ui/button';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {Textarea} from '@/components/ui/textarea';
 import {
+  isGone,
   usePubmedDryRun,
   useImportRun,
   useStartPubmedImport,
   useTrackedImportRunId,
-} from '@/hooks/screening/usePubmedImport';
+} from '@/hooks/articles/usePubmedImport';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {parsePmidCsv, parsePmidText, type PmidParseResult} from '@/lib/screening/pmidInput';
+import {parsePmidCsv, parsePmidText, type PmidParseResult} from '@/lib/search/pmidInput';
 import {emptySearchDraft, searchDraftProblem, toImportSearch, type SearchDraft} from '@/lib/search/sources';
-import type {ImportRunRead} from '@/services/screeningService';
+import type {ImportRunRead} from '@/services/pubmedImportService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 type InputTab = 'csv' | 'paste';
@@ -34,28 +36,29 @@ type InputTab = 'csv' | 'paste';
 interface PubMedImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   projectId: string;
 }
 
 function inputErrorMessage(result: Extract<PmidParseResult, {ok: false}>): string {
   switch (result.error) {
     case 'empty':
-      return t('screening', 'errEmpty');
+      return t('pubmedImport', 'errEmpty');
     case 'no_pmid_column':
-      return t('screening', 'errNoPmidColumn');
+      return t('pubmedImport', 'errNoPmidColumn');
     case 'invalid':
-      return t('screening', 'errInvalidPmids').replace('{{list}}', (result.invalid ?? []).join(', '));
+      return t('pubmedImport', 'errInvalidPmids').replace('{{list}}', (result.invalid ?? []).join(', '));
     case 'too_many':
-      return t('screening', 'errTooMany');
+      return t('pubmedImport', 'errTooMany');
     case 'file_too_large':
-      return t('screening', 'errFileTooLarge');
+      return t('pubmedImport', 'errFileTooLarge');
   }
 }
 
 /** The server's 422 carries no offender list, so it gets its own, placeholder-free sentence. */
 function importErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.code === 'VALIDATION_ERROR') {
-    return t('screening', 'errPmidsRejected');
+    return t('pubmedImport', 'errPmidsRejected');
   }
   return screeningErrorMessage(error);
 }
@@ -99,7 +102,7 @@ function CsvPane({
         // a positioned ancestor it adds phantom page scroll.
         className="relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground hover:bg-muted/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
       >
-        {t('screening', 'importDropHint')}
+        {t('pubmedImport', 'importDropHint')}
         {fileName && <span className="max-w-full truncate text-foreground">{fileName}</span>}
         <input id={inputId} type="file" accept=".csv,text/csv" className="sr-only" onChange={onChange} />
       </label>
@@ -111,14 +114,18 @@ function CsvPane({
 function DryRunCounts({counts}: {counts: {received: number; already_in_project: number; new: number; duplicate_in_request: number}}) {
   return (
     <div className="flex flex-col gap-1 rounded-md bg-muted/40 px-3 py-2 text-[13px] text-foreground">
-      <p>{fill(t('screening', 'dryRunReceived'), {n: counts.received})}</p>
-      <p>{fill(t('screening', 'dryRunAlready'), {n: counts.already_in_project})}</p>
-      <p>{fill(t('screening', 'dryRunNew'), {n: counts.new})}</p>
-      {counts.new > 0 && <p className="text-muted-foreground">{t('screening', 'dryRunNewByDoi')}</p>}
+      <p>
+        {counts.received === 1
+          ? t('pubmedImport', 'dryRunReceivedOne')
+          : fill(t('pubmedImport', 'dryRunReceived'), {n: counts.received})}
+      </p>
+      <p>{fill(t('pubmedImport', 'dryRunAlready'), {n: counts.already_in_project})}</p>
+      <p>{fill(t('pubmedImport', 'dryRunNew'), {n: counts.new})}</p>
+      {counts.new > 0 && <p className="text-muted-foreground">{t('pubmedImport', 'dryRunNewByDoi')}</p>}
       {counts.duplicate_in_request > 0 && (
-        <p>{fill(t('screening', 'dryRunRepeated'), {n: counts.duplicate_in_request})}</p>
+        <p>{fill(t('pubmedImport', 'dryRunRepeated'), {n: counts.duplicate_in_request})}</p>
       )}
-      {counts.new === 0 && <p className="text-muted-foreground">{t('screening', 'dryRunNothingNew')}</p>}
+      {counts.new === 0 && <p className="text-muted-foreground">{t('pubmedImport', 'dryRunNothingNew')}</p>}
     </div>
   );
 }
@@ -129,36 +136,45 @@ const FAILED_KEY = {
   IMPORT_TIME_LIMIT: 'importFailedTimeLimit',
 } as const satisfies Record<NonNullable<ImportRunRead['error_code']>, string>;
 
-function RunProgress({run, error, canManage, total}: {
+function RunProgress({run, error, canManage, total, onStopFollowing}: {
   run: ImportRunRead | undefined;
   error: unknown;
   canManage: boolean;
   total: number;
+  onStopFollowing: () => void;
 }) {
+  // A run that is gone is let go of by Close.
+  if (isGone(error)) return <Problem>{t('pubmedImport', 'importRunNotFound')}</Problem>;
   if (error) {
-    const gone = error instanceof ApiError && error.status === 404;
-    return <Problem>{gone ? t('screening', 'importRunNotFound') : screeningErrorMessage(error)}</Problem>;
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <Problem>{screeningErrorMessage(error)}</Problem>
+        <Button variant="outline" size="sm" onClick={onStopFollowing}>
+          {t('pubmedImport', 'importStopFollowing')}
+        </Button>
+      </div>
+    );
   }
   if (run?.status === 'failed') {
-    return <Problem>{t('screening', run.error_code ? FAILED_KEY[run.error_code] : 'importFailed')}</Problem>;
+    return <Problem>{t('pubmedImport', run.error_code ? FAILED_KEY[run.error_code] : 'importFailed')}</Problem>;
   }
   if (run?.status === 'completed') {
     return (
       <div role="status" className="flex flex-col gap-1 text-[13px]">
         <p className="font-medium text-foreground">
-          {fill(t('screening', 'importDone'), {inserted: run.persisted, updated: run.updated})}
+          {fill(t('pubmedImport', 'importDone'), {inserted: run.persisted, updated: run.updated})}
         </p>
         {run.unchanged > 0 && (
-          <p className="text-muted-foreground">{fill(t('screening', 'importUnchanged'), {n: run.unchanged})}</p>
+          <p className="text-muted-foreground">{fill(t('pubmedImport', 'importUnchanged'), {n: run.unchanged})}</p>
         )}
         {run.not_found > 0 && (
-          <p className="text-muted-foreground">{fill(t('screening', 'importNotFound'), {n: run.not_found})}</p>
+          <p className="text-muted-foreground">{fill(t('pubmedImport', 'importNotFound'), {n: run.not_found})}</p>
         )}
         {run.fetch_failed > 0 && (
-          <p className="text-muted-foreground">{fill(t('screening', 'importFetchFailed'), {n: run.fetch_failed})}</p>
+          <p className="text-muted-foreground">{fill(t('pubmedImport', 'importFetchFailed'), {n: run.fetch_failed})}</p>
         )}
         <p className="text-muted-foreground">
-          {t('screening', canManage ? 'importNextStepManager' : 'importNextStepMember')}
+          {t('pubmedImport', canManage ? 'importNextStepManager' : 'importNextStepMember')}
         </p>
       </div>
     );
@@ -167,7 +183,7 @@ function RunProgress({run, error, canManage, total}: {
   return (
     <p role="status" className="flex items-center gap-2 text-[13px] text-foreground">
       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />
-      {fill(t('screening', 'importRunning'), {done, total: run?.total_received ?? total})}
+      {fill(t('pubmedImport', 'importRunning'), {done, total: run?.total_received ?? total})}
     </p>
   );
 }
@@ -175,6 +191,7 @@ function RunProgress({run, error, canManage, total}: {
 export function PubMedImportDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   projectId,
 }: PubMedImportDialogProps) {
   const {isManager: canManage} = useProjectMemberRole(projectId);
@@ -220,7 +237,7 @@ export function PubMedImportDialog({
   };
 
   const status = run.data?.status;
-  const inFlight = runId !== null && !run.isError && status !== 'completed' && status !== 'failed';
+  const inFlight = runId !== null && !isGone(run.error) && status !== 'completed' && status !== 'failed';
   const changeOpen = (next: boolean) => {
     // A run in flight keeps polling in the background; reopening shows it.
     if (!next && !inFlight) {
@@ -233,23 +250,31 @@ export function PubMedImportDialog({
     onOpenChange(next);
   };
 
+  const stopFollowing = () => {
+    discardCheck();
+    clearRun(projectId);
+  };
+
   const showRun = start.isPending || runId !== null;
   const counts = dryRun.data;
   const checkedPmids = dryRun.variables;
 
-  let confirmLabel = t('screening', 'importCheck');
+  let confirmLabel = t('pubmedImport', 'importCheck');
   let confirm: (() => void) | undefined = () => {
     if (parsed?.ok) dryRun.mutate(parsed.pmids);
   };
   let confirmDisabled = !parsed?.ok;
   let confirmDescribedBy: string | undefined;
   if (counts && checkedPmids) {
-    confirmLabel = fill(t('screening', 'importConfirm'), {n: counts.distinct});
+    confirmLabel =
+      counts.distinct === 1
+        ? t('pubmedImport', 'importConfirmOne')
+        : fill(t('pubmedImport', 'importConfirm'), {n: counts.distinct});
     confirm = () => start.mutate({pmids: checkedPmids, search: toImportSearch(draft)});
     confirmDisabled = searchProblem !== null;
     if (searchProblem) confirmDescribedBy = searchProblemId;
   } else if (dryRun.isPending) {
-    confirmLabel = t('screening', 'importChecking');
+    confirmLabel = t('pubmedImport', 'importChecking');
   }
   if (showRun) confirm = undefined;
 
@@ -259,14 +284,15 @@ export function PubMedImportDialog({
     <AppDialog
       open={open}
       onOpenChange={changeOpen}
-      title={t('screening', 'importTitle')}
-      description={t('screening', 'importDescription')}
+      onCloseAutoFocus={onCloseAutoFocus}
+      title={t('pubmedImport', 'importTitle')}
+      description={t('pubmedImport', 'importDescription')}
       confirmLabel={confirmLabel}
       onConfirm={confirm}
       confirmDisabled={confirmDisabled}
       confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
-      cancelLabel={showRun ? t('screening', 'importClose') : undefined}
+      cancelLabel={showRun ? t('pubmedImport', 'importClose') : undefined}
       footerNote={
         !showRun && confirmDescribedBy && (
           <p id={confirmDescribedBy} className="text-[13px] text-muted-foreground">
@@ -276,21 +302,27 @@ export function PubMedImportDialog({
       }
     >
       {showRun ? (
-        <RunProgress run={run.data} error={run.error} canManage={canManage} total={counts?.distinct ?? 0} />
+        <RunProgress
+          run={run.data}
+          error={run.error}
+          canManage={canManage}
+          total={counts?.distinct ?? 0}
+          onStopFollowing={stopFollowing}
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <Tabs value={tab} onValueChange={changeTab}>
             <TabsList>
-              <TabsTrigger value="csv">{t('screening', 'importTabCsv')}</TabsTrigger>
-              <TabsTrigger value="paste">{t('screening', 'importTabPaste')}</TabsTrigger>
+              <TabsTrigger value="csv">{t('pubmedImport', 'importTabCsv')}</TabsTrigger>
+              <TabsTrigger value="paste">{t('pubmedImport', 'importTabPaste')}</TabsTrigger>
             </TabsList>
             <TabsContent value="csv">
               <CsvPane fileName={csv?.name ?? null} problem={problem} onFile={(file) => void chooseFile(file)} />
             </TabsContent>
             <TabsContent value="paste" className="flex flex-col gap-2">
               <Textarea
-                aria-label={t('screening', 'importTabPaste')}
-                placeholder={t('screening', 'importPastePlaceholder')}
+                aria-label={t('pubmedImport', 'importTabPaste')}
+                placeholder={t('pubmedImport', 'importPastePlaceholder')}
                 value={text}
                 onChange={changeText}
                 rows={6}

@@ -61,6 +61,7 @@ async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> Non
         external_groups=[],
         eligibility_changes_after_screening=None,
         counts=_counts(),
+        searches_without_records=[],
     )
     patched = AsyncMock(return_value=facts)
     monkeypatch.setattr(reporting_methods.reporting_methods_service, "methods_facts", patched)

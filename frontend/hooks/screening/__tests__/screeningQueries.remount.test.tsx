@@ -21,13 +21,15 @@ const fetchMethodsFacts = vi.fn();
 vi.mock('@/services/qualitySummaryService', () => ({
   fetchQualitySummary: (...args: unknown[]) => fetchQualitySummary(...args),
 }));
+vi.mock('@/services/pubmedImportService', () => ({
+  fetchImportRun: (...args: unknown[]) => fetchImportRun(...args),
+}));
 vi.mock('@/services/reportingService', () => ({
   fetchAuditPage: (...args: unknown[]) => fetchAuditPage(...args),
   fetchMethodsFacts: (...args: unknown[]) => fetchMethodsFacts(...args),
 }));
 vi.mock('@/services/screeningService', () => ({
   fetchScreeningConfig: (...args: unknown[]) => fetchScreeningConfig(...args),
-  fetchImportRun: (...args: unknown[]) => fetchImportRun(...args),
   fetchAssignment: (...args: unknown[]) => fetchAssignment(...args),
   fetchPrismaCounts: (...args: unknown[]) => fetchPrismaCounts(...args),
   fetchScreeningRecords: (...args: unknown[]) => fetchScreeningRecords(...args),
@@ -37,7 +39,7 @@ import {useAuditPage} from '@/hooks/reporting/useAuditPage';
 import {useMethodsFacts} from '@/hooks/reporting/useMethodsFacts';
 import {useQualitySummary} from '@/hooks/quality/useQualitySummary';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
-import {useImportRun} from '@/hooks/screening/usePubmedImport';
+import {useImportRun} from '@/hooks/articles/usePubmedImport';
 import {useScreeningAssignment} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';

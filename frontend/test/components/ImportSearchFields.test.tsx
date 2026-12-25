@@ -49,6 +49,18 @@ describe('ImportSearchFields', () => {
     expect(screen.queryByLabelText('Date of the search')).toBeNull();
   });
 
+  it('keeps a search text that is too long and marks the field', async () => {
+    render(<Harness source="embase"/>);
+    const text = screen.getByLabelText('Search text (optional)');
+
+    await userEvent.click(text);
+    await userEvent.paste('a'.repeat(50_001));
+    expect(text).toHaveValue('a'.repeat(50_001));
+    expect(text).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.type(text, '{Backspace}');
+    expect(text).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('other also asks for the name and the kind', async () => {
     render(<Harness/>);
     await choose('Other');

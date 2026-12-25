@@ -3872,6 +3872,102 @@
         "title": "ApiResponse[ProtocolVersionPage]",
         "type": "object"
       },
+      "ApiResponse_PubmedCheckRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PubmedCheckRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[PubmedCheckRead]",
+        "type": "object"
+      },
+      "ApiResponse_PubmedSearchStarted_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PubmedSearchStarted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[PubmedSearchStarted]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -4782,6 +4878,54 @@
           "ok"
         ],
         "title": "ApiResponse[ScreeningRecordsRead]",
+        "type": "object"
+      },
+      "ApiResponse_SearchListRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchListRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SearchListRead]",
         "type": "object"
       },
       "ApiResponse_SearchRunRead_": {
@@ -10772,6 +10916,20 @@
             ],
             "title": "Query Text"
           },
+          "reported_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many records the site showed for the search.",
+            "title": "Reported Count"
+          },
           "searched_on": {
             "anyOf": [
               {
@@ -11689,6 +11847,14 @@
             ],
             "title": "Reports Not Retrieved"
           },
+          "searches_without_records": {
+            "description": "Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsSearchWithoutRecords"
+            },
+            "title": "Searches Without Records",
+            "type": "array"
+          },
           "sources": {
             "description": "The same rows as `counts.identified`.",
             "items": {
@@ -11723,9 +11889,80 @@
           "reports_not_retrieved",
           "external_groups",
           "eligibility_changes_after_screening",
-          "counts"
+          "counts",
+          "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsSearchWithoutRecords": {
+        "description": "A live search that brought no records: zero results, or records left out for a reason.\n\nIt never enters a figure: not `counts`, not the sources, and not their labels or dates.",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of an `other` source; null for the rest.",
+            "title": "Label"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why its records were not imported; null when no reason was recorded.",
+            "title": "Reason"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The results the source reported; null when nobody recorded them.",
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "label",
+          "searched_on",
+          "reported_count",
+          "reason"
+        ],
+        "title": "MethodsSearchWithoutRecords",
         "type": "object"
       },
       "OAuthConnectionRead": {
@@ -16861,6 +17098,47 @@
         "title": "PublishedStateResponse",
         "type": "object"
       },
+      "PubmedCheckRead": {
+        "description": "PubMed's count and reading of a query; nothing is saved.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "limit": {
+            "description": "The most records one search run can import.",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "reading": {
+            "title": "Reading",
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/QueryWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "reading",
+          "skipped",
+          "warnings",
+          "limit"
+        ],
+        "title": "PubmedCheckRead",
+        "type": "object"
+      },
       "PubmedDryRunRead": {
         "description": "What an import of these PMIDs would do; nothing was written.",
         "properties": {
@@ -16963,6 +17241,107 @@
           "status"
         ],
         "title": "PubmedImportStarted",
+        "type": "object"
+      },
+      "PubmedQuery": {
+        "additionalProperties": false,
+        "description": "A PubMed query, as it was typed or pasted.",
+        "properties": {
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_text"
+        ],
+        "title": "PubmedQuery",
+        "type": "object"
+      },
+      "PubmedRunQuery": {
+        "additionalProperties": false,
+        "description": "A PubMed query to run now, and the day it is where the person runs it.",
+        "properties": {
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's own date, at most a day from the UTC date; the UTC date without it.",
+            "title": "Searched On"
+          }
+        },
+        "required": [
+          "query_text"
+        ],
+        "title": "PubmedRunQuery",
+        "type": "object"
+      },
+      "PubmedSearchStarted": {
+        "description": "A saved PubMed search and the state of its import.",
+        "properties": {
+          "count": {
+            "description": "The records PubMed found; for a retry, those asked again.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "import_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``failed``: saved, but not queued; null without a run.",
+            "title": "Import Status"
+          },
+          "search_id": {
+            "format": "uuid",
+            "title": "Search Id",
+            "type": "string"
+          },
+          "sync_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is nothing to import.",
+            "title": "Sync Run Id"
+          }
+        },
+        "required": [
+          "search_id",
+          "sync_run_id",
+          "count",
+          "import_status"
+        ],
+        "title": "PubmedSearchStarted",
         "type": "object"
       },
       "QualityCell": {
@@ -17140,6 +17519,39 @@
           "overalls"
         ],
         "title": "QualitySummaryRow",
+        "type": "object"
+      },
+      "QueryWarning": {
+        "description": "What prumo sees wrong in a query without asking PubMed.",
+        "properties": {
+          "code": {
+            "enum": [
+              "SHORT_WILDCARD",
+              "UNBALANCED_QUOTES",
+              "UNBALANCED_BRACKETS",
+              "OPERATOR_IN_PHRASE"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The term; null for quotes and brackets.",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "QueryWarning",
         "type": "object"
       },
       "ReconciliationRead": {
@@ -20406,6 +20818,495 @@
           "old"
         ],
         "title": "SearchCorrectionEntry",
+        "type": "object"
+      },
+      "SearchFileRead": {
+        "description": "One file of a search, over every time it was imported.",
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "last_import": {
+            "format": "date-time",
+            "title": "Last Import",
+            "type": "string"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "imported",
+          "refused",
+          "complete",
+          "last_import"
+        ],
+        "title": "SearchFileRead",
+        "type": "object"
+      },
+      "SearchImportRead": {
+        "description": "The last import of a search run in prumo.",
+        "properties": {
+          "can_retry": {
+            "description": "Whether the caller may import the rest again.",
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "done": {
+            "description": "Records of the search that got an answer.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "NCBI_UNAVAILABLE",
+                  "IMPORT_TIME_LIMIT",
+                  "IMPORT_STALE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "sync_run_id": {
+            "format": "uuid",
+            "title": "Sync Run Id",
+            "type": "string"
+          },
+          "total": {
+            "description": "Records the search found.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sync_run_id",
+          "status",
+          "error_code",
+          "done",
+          "total",
+          "can_retry"
+        ],
+        "title": "SearchImportRead",
+        "type": "object"
+      },
+      "SearchListRead": {
+        "description": "The searches of a project, newest first.",
+        "properties": {
+          "can_review": {
+            "description": "Whether the caller may paste, log, run again and add files.",
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "searches": {
+            "items": {
+              "$ref": "#/components/schemas/SearchRow"
+            },
+            "title": "Searches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "searches",
+          "can_review"
+        ],
+        "title": "SearchListRead",
+        "type": "object"
+      },
+      "SearchLog": {
+        "additionalProperties": false,
+        "description": "A search that brings no records: one with zero results, or one whose records stay out.",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only and always with ``other``.",
+            "title": "Kind"
+          },
+          "not_imported_reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required unless ``reported_count`` is 0.",
+            "title": "Not Imported Reason"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 for zero results; beside a reason, null or at least 1.",
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "description": "At most tomorrow in UTC.",
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name; only and always with ``other``.",
+            "title": "Source Label"
+          }
+        },
+        "required": [
+          "source",
+          "searched_on"
+        ],
+        "title": "SearchLog",
+        "type": "object"
+      },
+      "SearchRow": {
+        "description": "A search in the list, with what it brought in.",
+        "properties": {
+          "can_change": {
+            "description": "Whether the caller may correct or withdraw it.",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "corrected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SearchFileRead"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "import_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchImportRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a search run in prumo."
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "register"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limits_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Note"
+          },
+          "not_found": {
+            "description": "PMIDs PubMed did not return; the first 200.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Found",
+            "type": "array"
+          },
+          "not_found_count": {
+            "title": "Not Found Count",
+            "type": "integer"
+          },
+          "not_imported_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Imported Reason"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "query_origin": {
+            "enum": [
+              "run_here",
+              "as_copied",
+              "changed",
+              "pasted",
+              "not_recorded"
+            ],
+            "title": "Query Origin",
+            "type": "string"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawn_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn By Name"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "searched_on",
+          "kind",
+          "platform",
+          "query_text",
+          "query_origin",
+          "limits_note",
+          "reported_count",
+          "not_imported_reason",
+          "reading",
+          "skipped",
+          "imported",
+          "refused",
+          "files",
+          "import_run",
+          "not_found_count",
+          "not_found",
+          "created_at",
+          "created_by_name",
+          "corrected_at",
+          "withdrawn_at",
+          "withdrawn_by_name",
+          "can_change"
+        ],
+        "title": "SearchRow",
         "type": "object"
       },
       "SearchRunRead": {
@@ -29672,6 +30573,248 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/searches": {
+      "get": {
+        "description": "Every search of the project, newest first, with what each one brought in.",
+        "operationId": "list_search_runs_api_v1_projects__project_id__searches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchListRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "List Search Runs",
+        "tags": [
+          "searches"
+        ]
+      },
+      "post": {
+        "description": "Log a search that brings no records: zero results, or records that stay out.",
+        "operationId": "log_search_run_api_v1_projects__project_id__searches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchLog"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchRunRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "An unknown or invalid field, or a search with neither zero results nor the reason its records are not imported, or with both"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Log Search Run",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/pubmed": {
+      "post": {
+        "description": "Run the query on PubMed, save it as a search and import every record it found.",
+        "operationId": "run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PubmedRunQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
+          },
+          "429": {
+            "description": "Over 5 searches a minute, retries included"
+          },
+          "502": {
+            "description": "PubMed did not answer, answered with an error, or did not list every record"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Run Pubmed Query",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/pubmed/check": {
+      "post": {
+        "description": "PubMed's count and reading of the query, and prumo's warnings. Nothing is saved.",
+        "operationId": "check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PubmedQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "A blank query, one over 50,000 characters or with NUL, or an unknown field"
+          },
+          "429": {
+            "description": "Over 30 checks a minute"
+          },
+          "502": {
+            "description": "PubMed did not answer, or answered with an error"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Check Pubmed Query",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/searches/{search_run_id}": {
       "patch": {
         "description": "Change the fields sent; each old value is kept in the search's history.",
@@ -29726,7 +30869,7 @@
             "description": "Not a member of the project, or no such project or search in it"
           },
           "422": {
-            "description": "No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo"
+            "description": "No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a count that leaves a search with neither records, zero results nor a reason, or 0 beside a reason, a full history, or a search that is withdrawn or was run in prumo"
           }
         },
         "security": [
@@ -29735,6 +30878,73 @@
           }
         ],
         "summary": "Correct Search Run",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/import": {
+      "post": {
+        "description": "Import again the records of the search that never got an answer.",
+        "operationId": "retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Search Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project or search in it"
+          },
+          "409": {
+            "description": "The search is still importing, or every record of it has been asked for"
+          },
+          "422": {
+            "description": "The search was withdrawn, or was not run in prumo"
+          },
+          "429": {
+            "description": "Over 5 searches a minute, retries included"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Retry Pubmed Import",
         "tags": [
           "searches"
         ]

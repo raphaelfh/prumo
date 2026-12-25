@@ -83,7 +83,7 @@ def test_queue_unavailable_is_a_503_app_error() -> None:
 def test_missing_ncbi_email_is_a_503_app_error() -> None:
     err = NcbiEmailMissingError()
     assert (err.status_code, err.code) == (503, "NCBI_EMAIL_NOT_CONFIGURED")
-    assert err.message == "PubMed import is not configured on this server."
+    assert err.message == "PubMed is not configured on this server."
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +198,15 @@ async def test_handler_failed_enqueue_marks_run_failed(harness: _Harness) -> Non
 
     harness.service.mark_failed.assert_awaited_once_with(project_id=PROJECT, sync_run_id=RUN)
     assert harness.order == ["commit", "delay", "mark_failed", "commit"]
+
+
+async def test_handler_a_run_that_cannot_be_failed_raises(harness: _Harness) -> None:
+    """The plain import has no saved search to report: the error is the answer."""
+    harness.delay.side_effect = ConnectionError("broker down")
+    harness.service.mark_failed.side_effect = OSError("database gone")
+
+    with pytest.raises(OSError, match="database gone"):
+        await harness.post(PubmedImportRequest(pmids=["1"]), Response())
 
 
 async def test_poll_handler_returns_the_run(harness: _Harness) -> None:

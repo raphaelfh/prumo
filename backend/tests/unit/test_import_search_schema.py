@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.article_import import RisImportRequest
-from app.schemas.search_run import ImportSearch, SearchCorrection
+from app.schemas.search_run import ImportSearch, SearchCorrection, SearchLog
 
 NEW: dict[str, Any] = {"source": "embase", "searched_on": "2026-03-01"}
 OTHER: dict[str, Any] = {**NEW, "source": "other", "source_label": "CINAHL", "kind": "database"}
@@ -31,6 +31,8 @@ def _today_plus(days: int) -> str:
         {**OTHER, "source_label": "x" * 200, "kind": "register"},
         {"id": str(uuid4())},
         {"id": str(uuid4()), "source": "embase"},
+        {**NEW, "reported_count": 1},
+        {**NEW, "reported_count": 2_147_483_647},
     ],
 )
 def test_accepted(body: dict[str, Any]) -> None:
@@ -49,6 +51,7 @@ def test_accepted(body: dict[str, Any]) -> None:
         {**NEW, "query_text": " \n "},
         {**NEW, "query_text": "x" * 50_001},
         {**NEW, "query_text": "a\x00b"},
+        {**NEW, "query_text": "a\ud800b"},
         {**NEW, "source_label": "CINAHL"},
         {**NEW, "kind": "database"},
         {k: v for k, v in OTHER.items() if k != "source_label"},
@@ -61,6 +64,9 @@ def test_accepted(body: dict[str, Any]) -> None:
         {"id": str(uuid4()), "query_text": "q"},
         {"id": str(uuid4()), "source": "other", "source_label": "CINAHL"},
         {"id": str(uuid4()), "kind": "database"},
+        {"id": str(uuid4()), "reported_count": 812},
+        {**NEW, "reported_count": 0},
+        {**NEW, "reported_count": 2_147_483_648},
     ],
 )
 def test_refused(body: dict[str, Any]) -> None:
@@ -157,3 +163,34 @@ def test_a_correction_is_accepted(body: dict[str, Any]) -> None:
 def test_a_correction_is_refused(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         SearchCorrection.model_validate(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"reported_count": 0},
+        {"reported_count": 0, "query_text": "q"},
+        {"not_imported_reason": "no export"},
+        {"not_imported_reason": "no export", "reported_count": 1},
+    ],
+)
+def test_a_log_is_accepted(body: dict[str, Any]) -> None:
+    SearchLog.model_validate({**NEW, **body})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"reported_count": 5},
+        {"reported_count": 0, "not_imported_reason": "no export"},
+        {"not_imported_reason": " "},
+        {"not_imported_reason": "x" * 2_001},
+        {"reported_count": 0, "found_ids": []},
+        {"reported_count": 0, "run_here": True},
+        {"reported_count": 0, "id": str(uuid4())},
+    ],
+)
+def test_a_log_is_refused(body: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SearchLog.model_validate({**NEW, **body})

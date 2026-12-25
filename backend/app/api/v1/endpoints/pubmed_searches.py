@@ -1,0 +1,200 @@
+"""PubMed searches of a project: check a query, run it, retry its import.
+
+Envelope and enqueue only; the role, the quota and the call live in
+``app.services.search.preview`` and ``app.services.search.pubmed_run``. A search that is
+saved is a 202, also when its import could not be queued.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, status
+
+from app.api.deps.pubmed import pubmed_opener
+from app.api.deps.security import get_current_user_sub
+from app.api.v1.endpoints.pubmed_import import enqueue_import
+from app.core.deps import DbSession
+from app.core.error_handler import ExternalServiceError
+from app.core.logging import get_logger
+from app.schemas.common import ApiResponse
+from app.schemas.pubmed_search import (
+    PubmedCheckRead,
+    PubmedQuery,
+    PubmedRunQuery,
+    PubmedSearchStarted,
+)
+from app.services.pubmed_client import MAX_SEARCH_RECORDS
+from app.services.search.preview import OpenPubMed, preview_search
+from app.services.search.pubmed_run import QueuedImport, retry_pubmed_search, run_pubmed_search
+from app.utils.rate_limiter import limiter
+
+logger = get_logger(__name__)
+
+router = APIRouter()
+
+
+@router.post(
+    "/{project_id}/searches/pubmed/check",
+    response_model=ApiResponse[PubmedCheckRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "A blank query, one over 50,000 characters or with NUL, or an unknown field"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "Over 30 checks a minute"},
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "PubMed did not answer, or answered with an error"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "NCBI_EMAIL unset"},
+    },
+)
+@limiter.limit("60/minute")
+async def check_pubmed_query(
+    project_id: UUID,
+    body: PubmedQuery,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+) -> ApiResponse[PubmedCheckRead]:
+    """PubMed's count and reading of the query, and prumo's warnings. Nothing is saved."""
+    (preview,) = await preview_search(
+        db,
+        body.query_text,
+        ["pubmed"],
+        0,
+        project_id=project_id,
+        user_id=user_sub,
+        open_client=open_client,
+    )
+    if preview.count is None or preview.reading is None:
+        raise ExternalServiceError("PubMed", "did not answer. Nothing was saved.")
+    read = PubmedCheckRead(
+        count=preview.count,
+        reading=preview.reading,
+        skipped=preview.skipped,
+        warnings=preview.warnings,
+        limit=MAX_SEARCH_RECORDS,
+    )
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+async def _started(
+    db: DbSession, request: Request, project_id: UUID, saved: QueuedImport
+) -> ApiResponse[PubmedSearchStarted]:
+    """Queue the saved import, if there is one, and say what became of it."""
+    trace_id = getattr(request.state, "trace_id", None)
+    import_status: Literal["pending", "failed"] | None = None
+    if saved.sync_run_id is not None:
+        try:
+            queued = await enqueue_import(
+                db,
+                project_id=project_id,
+                sync_run_id=saved.sync_run_id,
+                pmids=saved.pmids,
+                trace_id=trace_id,
+            )
+        except Exception as exc:
+            # Not queued, and its row still says ``pending``. The search is saved, so the
+            # answer says that; the run reads as failed once it is stale.
+            logger.error(
+                "pubmed_import_not_marked_failed",
+                sync_run_id=str(saved.sync_run_id),
+                error_type=type(exc).__name__,
+            )
+            queued = False
+        import_status = "pending" if queued else "failed"
+    started = PubmedSearchStarted(
+        search_id=saved.search_id,
+        sync_run_id=saved.sync_run_id,
+        count=saved.count,
+        import_status=import_status,
+    )
+    return ApiResponse.success(started, trace_id=trace_id)
+
+
+@router.post(
+    "/{project_id}/searches/pubmed",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ApiResponse[PubmedSearchStarted],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Over 5 searches a minute, retries included"
+        },
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "PubMed did not answer, answered with an error, or did not list every record"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def run_pubmed_query(
+    project_id: UUID,
+    body: PubmedRunQuery,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+) -> ApiResponse[PubmedSearchStarted]:
+    """Run the query on PubMed, save it as a search and import every record it found."""
+    saved = await run_pubmed_search(
+        db,
+        project_id=project_id,
+        user_id=user_sub,
+        query=body.query_text,
+        searched_on=body.searched_on,
+        open_client=open_client,
+    )
+    return await _started(db, request, project_id, saved)
+
+
+@router.post(
+    "/{project_id}/searches/{search_run_id}/import",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ApiResponse[PubmedSearchStarted],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project or search in it"
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "The search is still importing, or every record of it has been asked for"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "The search was withdrawn, or was not run in prumo"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Over 5 searches a minute, retries included"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def retry_pubmed_import(
+    project_id: UUID,
+    search_run_id: UUID,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[PubmedSearchStarted]:
+    """Import again the records of the search that never got an answer."""
+    saved = await retry_pubmed_search(
+        db, project_id=project_id, user_id=user_sub, search_run_id=search_run_id
+    )
+    return await _started(db, request, project_id, saved)

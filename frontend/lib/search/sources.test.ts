@@ -75,6 +75,12 @@ describe('isSearchDraftReady', () => {
     [draft({searchedOn: '2026-12-24'}), null],
     [draft({searchedOn: '2026-12-25'}), 'The date of the search cannot be in the future.'],
     [draft({source: null, searchedOn: '2026-12-25'}), null],
+    // Counted in code points, as the server does.
+    [draft({searchedOn: '2026-12-24', query: '𝛼'.repeat(50_000)}), null],
+    [
+      draft({searchedOn: '2026-12-24', query: 'a'.repeat(50_001)}),
+      'This query is longer than 50,000 characters, the most one search can take. Shorten it.',
+    ],
   ])('%j misses: %s', (value, problem) => {
     vi.useFakeTimers({now: new Date(2026, 11, 24, 12)});
 

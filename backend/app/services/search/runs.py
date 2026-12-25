@@ -74,6 +74,12 @@ async def _joined(
         raise ValidationError(
             "This search was run in prumo and takes no other records", field="search.id"
         )
+    if search.not_imported_reason is not None:
+        raise ValidationError(
+            "This search was logged without its records. Withdraw it and log it again with"
+            " its file.",
+            field="search.id",
+        )
     if source is not None and source != search.source:
         raise ValidationError("This search is of another source", field="search.source")
     return search
@@ -94,6 +100,7 @@ async def search_for_import(
         searched_on=requested.searched_on,
         query_text=requested.query_text,
         query_origin="not_recorded" if requested.query_text is None else "pasted",
+        reported_count=requested.reported_count,
     )
     db.add(search)
     await db.flush()

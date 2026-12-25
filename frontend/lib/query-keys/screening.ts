@@ -16,6 +16,8 @@ export const screeningKeys = {
   all: ['screening'] as const,
   project: (projectId: string) => [...screeningKeys.all, 'project', projectId] as const,
   config: (projectId: string) => [...screeningKeys.project(projectId), 'config'] as const,
+  /** The project's searches: under `project`, so every import, correction and withdrawal refreshes the list. */
+  searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

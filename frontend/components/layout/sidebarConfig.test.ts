@@ -5,7 +5,7 @@
  * tests stay small.
  */
 import {describe, expect, it} from 'vitest';
-import {deriveSidebarNav, sidebarItems, workspaceSectionTitle, type SidebarNavGroup} from './sidebarConfig';
+import {deriveSidebarNav, sidebarItems, tabIdToLabel, workspaceSectionTitle, type SidebarNavGroup} from './sidebarConfig';
 
 /** Every leaf entry of the groups, the nested children in place of their group. */
 const flatEntries = (groups: SidebarNavGroup[]) =>
@@ -47,6 +47,15 @@ describe('deriveSidebarNav', () => {
     expect(items.find((i) => i.id === 'articles')?.active).toBe(false);
     // Precondition: the workspace group is genuinely absent, not merely last.
     expect(groups.some((g) => g.title === workspaceSectionTitle)).toBe(false);
+  });
+
+  it('opens the Review group with Search, on `G F`', () => {
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'search', pathname: '/projects/p1', search: ''});
+
+    expect(groups[1].items.map((i) => i.id)).toEqual(['search', 'articles', 'screening', 'extraction', 'quality', 'prisma']);
+    expect(groups[1].items[0]).toMatchObject({shortcut: 'F', path: '/projects/p1?tab=search', active: true});
+    // What the breadcrumb reads.
+    expect(tabIdToLabel.search).toBe('Search');
   });
 
   it('keeps every project item on the G prefix', () => {
@@ -133,6 +142,7 @@ describe('deriveSidebarNav', () => {
       'overview',
       'protocol',
       'settings',
+      'search',
       'articles',
       'screening',
       'extraction',
