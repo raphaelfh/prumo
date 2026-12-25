@@ -186,6 +186,15 @@ export function backToQuestions(projectId: string): void {
 export const useChangingIdea = (projectId: string): string => useStartTextStore((state) => state.changing[projectId] ?? '');
 
 /**
+ * Drops the held text for good. The id a given-back draft left for it goes too: the same text typed
+ * again later is a new request.
+ */
+export function dismissStartText(projectId: string): void {
+  clearStartText(projectId);
+  keepRequests(projectId, (useStartTextStore.getState().sent[projectId] ?? []).filter((request) => !request.givenBack));
+}
+
+/**
  * Claims the one creation under way: its release, or null while another holds it. A new account
  * starts free, and the previous one's late release does nothing.
  */

@@ -1,4 +1,4 @@
-import {useId, useRef} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {ReviewLinkList} from '@/components/protocol/ExistingReviews';
@@ -12,30 +12,33 @@ import type {ProtocolDraftCandidate, ProtocolDraftState} from '@/services/protoc
 import {useUnsettled} from '@/stores/protocolStartText';
 import {REVIEW_TYPES} from '@/types/project';
 
-/** Past this an idea takes more than three lines on a phone. */
-const LONG_IDEA = 140;
-
-/** The idea as it was sent. A long one shows its first lines, and opens. */
+/** The idea as it was sent: three lines of it, and the rest on demand where that cuts it. */
 function Idea({text}: {text: string}) {
-  const label = t('protocolAsk', 'yourIdea');
-  const folds = text.length > LONG_IDEA || text.split('\n').length > 3;
-  const body = 'whitespace-pre-wrap break-words text-foreground';
+  const id = useId();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  // Measured while clamped, and again when the width changes: an open text is not cut, and says nothing.
+  useLayoutEffect(() => {
+    const node = paragraph.current;
+    if (!node || open) return;
+    const measure = () => setCut(node.scrollHeight > node.clientHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, open]);
   return (
     <div className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
-      {folds ? (
-        <>
-          <details className="peer">
-            <summary className={`${OUTCOME_CLASS} text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:content-center`}>
-              {label}
-            </summary>
-          </details>
-          <p className={`${body} line-clamp-3 peer-open:line-clamp-none`}>{text}</p>
-        </>
-      ) : (
-        <>
-          <p className="text-muted-foreground">{label}</p>
-          <p className={body}>{text}</p>
-        </>
+      <p className="text-muted-foreground">{t('protocolAsk', 'yourIdea')}</p>
+      <p ref={paragraph} id={id} className={`whitespace-pre-wrap break-words text-foreground ${open ? '' : 'line-clamp-3'}`}>
+        {text}
+      </p>
+      {cut && (
+        <Button type="button" variant="ghost" size="xs" className="mt-0.5" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          {t('protocol', open ? 'showLess' : 'showMore')}
+        </Button>
       )}
     </div>
   );
@@ -99,6 +102,8 @@ interface AskedQuestionsProps {
   asked: Asked;
   state: ProtocolDraftState;
   start: ReturnType<typeof useStartDraft>;
+  /** Another start on this screen is on its way. */
+  busy?: boolean;
   /** Absent while there are unsaved edits in the document: the box would hide them. */
   onChangeIdea?: () => void;
   /** Start box only. */
@@ -106,7 +111,7 @@ interface AskedQuestionsProps {
 }
 
 /** The questions an idea could mean, to draft from one, or to go on without them. */
-export function AskedQuestions({projectId, asked, state, start, onChangeIdea, onByHand}: AskedQuestionsProps) {
+export function AskedQuestions({projectId, asked, state, start, busy: elsewhere = false, onChangeIdea, onByHand}: AskedQuestionsProps) {
   const {ask, idea, draft} = asked;
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -118,7 +123,7 @@ export function AskedQuestions({projectId, asked, state, start, onChangeIdea, on
   const refused = unsettled && !named ? refusalSentence(start.error) : null;
   // A draft from one of these that gave nothing back. An engine that cannot be used says itself below.
   const failed = (draft.status === 'failed' || draft.status === 'nothing') && !(engine && isEngineCode(draft.error_code));
-  const busy = start.isPending;
+  const busy = start.isPending || elsewhere;
 
   return (
     <div className="min-w-0 space-y-4 break-words text-[13px]">

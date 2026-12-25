@@ -3,7 +3,7 @@ import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http} from 'msw';
 import {toast} from 'sonner';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -11,10 +11,11 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
+import {VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
 import {adoptDraftOwner, clearAllStartText, keepStartText, startTextOf, useDismissedDrafts, useStartTextStore} from '@/stores/protocolStartText';
-import {aDraft, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState, previousDraftState, type PostAnswer} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
 import {box, fillButton, mountDraft, typeIn} from './draftPage';
@@ -287,17 +288,6 @@ describe('the questions in the start box', () => {
     for (const link of within(first).getAllByRole('link')) expect(link.getAttribute('href')).not.toContain('x.example');
   });
 
-  it('a long idea folds, and opens', async () => {
-    const long = 'a long idea '.repeat(40).trim();
-    mountDraft({state: {draft: asked({input_text: long})}});
-    await title();
-    const text = screen.getByText(long);
-    expect(text).toHaveClass('line-clamp-3');
-    const disclosure = text.previousElementSibling as HTMLDetailsElement;
-    expect(disclosure.tagName).toBe('DETAILS');
-    expect(disclosure).toHaveTextContent('Your idea');
-  });
-
   it('an account switch keeps nothing of the change', async () => {
     mountDraft({state: {draft: asked()}});
     await title();
@@ -401,6 +391,189 @@ describe('the questions above the document', () => {
     expect(await screen.findByText(ENDED)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Put it in the review question'})).toBeInTheDocument();
     expect(startTextOf('p1')).toBe(IDEA);
+  });
+});
+
+describe('the idea, cut to three lines', () => {
+  const LONG = 'a long idea '.repeat(40).trim();
+  /** jsdom lays nothing out: the paragraph is as tall as `lines` says, and three lines fit. */
+  let lines = 3;
+  let resized: (() => void)[] = [];
+  const Real = globalThis.ResizeObserver;
+  beforeEach(() => {
+    lines = 3;
+    resized = [];
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => lines * 20);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => 60);
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        resized.push(() => callback([], this as unknown as ResizeObserver));
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+  afterEach(() => {
+    globalThis.ResizeObserver = Real;
+    vi.restoreAllMocks();
+  });
+  const more = () => screen.queryByRole('button', {name: 'Show more'});
+
+  it('a text that is cut opens and closes with a button that names it', async () => {
+    lines = 6;
+    mountDraft({state: {draft: asked({input_text: LONG})}});
+    await title();
+    const text = screen.getByText(LONG);
+    const button = await screen.findByRole('button', {name: 'Show more'});
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveAttribute('aria-controls', text.id);
+    expect(text.id).not.toBe('');
+    expect(text).toHaveClass('line-clamp-3');
+    await userEvent.click(button);
+    expect(screen.getByRole('button', {name: 'Show less'})).toHaveAttribute('aria-expanded', 'true');
+    expect(text).not.toHaveClass('line-clamp-3');
+  });
+
+  it('a text that fits has no button, until a narrower page cuts it', async () => {
+    mountDraft({state: {draft: asked({input_text: LONG})}});
+    await title();
+    expect(screen.getByText(LONG)).toHaveClass('line-clamp-3');
+    expect(more()).toBeNull();
+    lines = 5;
+    act(() => resized.forEach((fire) => fire()));
+    expect(more()).toBeInTheDocument();
+    lines = 2;
+    act(() => resized.forEach((fire) => fire()));
+    expect(more()).toBeNull();
+  });
+});
+
+describe('one start at a time, said where it was pressed', () => {
+  const EMPTY_FIELDS = 'Draft the empty fields';
+  const TOO_MANY = 'Too many requests. Wait a minute and try again.';
+  const toggle = () => screen.getByRole('button', {name: /(See|Hide) the questions/});
+
+  /** The next POSTs wait until released, and are then answered by the fake. */
+  function holdPosts() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post('*/api/v1/projects/p1/protocol/draft', async () => void (await held)));
+    return () => act(async () => release());
+  }
+
+  /** The document by hand, another text held beside the questions, the panel open. */
+  async function both(post: PostAnswer | null = null) {
+    // The bar's Versions button, where a finished start would send the focus.
+    const view = mountDraft({state: {draft: asked()}, beside: <button id={VERSIONS_BUTTON_ID}>Versions</button>});
+    await openDocument();
+    act(() => keepStartText('p1', 'another idea'));
+    await userEvent.click(await see());
+    view.fake.post = post;
+    return view;
+  }
+
+  it('a question on its way: the kept text cannot be drafted too', async () => {
+    const {fake} = await both();
+    const release = holdPosts();
+    await userEvent.click(draftFrom()[0]);
+    expect(screen.getByRole('button', {name: EMPTY_FIELDS})).toBeDisabled();
+    await release();
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toHaveLength(1);
+  });
+
+  it('the kept text on its way: every start of the questions is off', async () => {
+    const {fake} = await both();
+    const release = holdPosts();
+    await userEvent.click(screen.getByRole('button', {name: EMPTY_FIELDS}));
+    await waitFor(() => expect(ownWords()).toBeDisabled());
+    for (const button of draftFrom()) expect(button).toBeDisabled();
+    await release();
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toHaveLength(1);
+  });
+
+  it('a refused kept text is said by its toast, not over the questions', async () => {
+    await both({status: 429, code: 'RATE_LIMITED'});
+    await userEvent.click(screen.getByRole('button', {name: EMPTY_FIELDS}));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(TOO_MANY));
+    await waitFor(() => expect(screen.getByRole('button', {name: EMPTY_FIELDS})).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['question', () => draftFrom()[0]],
+    ['own words', ownWords],
+  ])('a refused %s is said over the questions, with no toast', async (_name, button) => {
+    await both({status: 429, code: 'RATE_LIMITED'});
+    await userEvent.click(button());
+    expect(await screen.findByRole('alert')).toHaveTextContent(TOO_MANY);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a refusal that arrives with the panel hidden opens it', async () => {
+    await both({status: 429, code: 'RATE_LIMITED'});
+    const release = holdPosts();
+    await userEvent.click(draftFrom()[0]);
+    await userEvent.click(toggle());
+    expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
+    await release();
+    expect(await screen.findByRole('alert')).toHaveTextContent(TOO_MANY);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([
+    ['a chosen question', () => draftFrom()[0]],
+    ['the kept text', () => screen.getByRole('button', {name: EMPTY_FIELDS})],
+  ])('typing while %s is on its way keeps the focus in the field', async (_name, button) => {
+    await both();
+    const release = holdPosts();
+    await userEvent.click(button());
+    const field = screen.getByLabelText('Title');
+    await userEvent.type(field, 'Mine');
+    await release();
+    await screen.findByText(RUNNING);
+    expect(field).toHaveFocus();
+  });
+
+  it('typing while the kept text is answered at once keeps the focus too', async () => {
+    const {fake} = await both();
+    fake.onPost = (body) => {
+      fake.state = draftState({draft: aDraft({request_id: body.request_id, status: 'failed', error_code: 'TIMEOUT'})});
+    };
+    const release = holdPosts();
+    await userEvent.click(screen.getByRole('button', {name: EMPTY_FIELDS}));
+    const field = screen.getByLabelText('Title');
+    await userEvent.type(field, 'Mine');
+    await release();
+    await waitFor(() => expect(screen.getByRole('button', {name: EMPTY_FIELDS})).toBeEnabled());
+    expect(field).toHaveFocus();
+  });
+
+  it('in the box, there is no way back while the text is on its way', async () => {
+    mountDraft({state: {draft: asked()}});
+    await title();
+    await userEvent.click(change());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Draft my protocol'})).toBeEnabled());
+    const release = holdPosts();
+    await userEvent.click(screen.getByRole('button', {name: 'Draft my protocol'}));
+    expect(screen.getByRole('button', {name: 'Back to the questions'})).toBeDisabled();
+    await release();
+    await screen.findByText(DRAFTING);
+  });
+
+  it("in the box, the form's refusal is not said again over the questions", async () => {
+    const {fake} = mountDraft({state: {draft: asked()}});
+    await title();
+    await userEvent.click(change());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Draft my protocol'})).toBeEnabled());
+    fake.post = {status: 429, code: 'RATE_LIMITED'};
+    await userEvent.click(screen.getByRole('button', {name: 'Draft my protocol'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent(TOO_MANY);
+    await userEvent.click(screen.getByRole('button', {name: 'Back to the questions'}));
+    await title();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

@@ -152,6 +152,17 @@ describe('the text still waiting', () => {
     expect(second).toEqual([body]);
   });
 
+  it('Dismiss lets go of the id a given-back draft left: the same text later is a new request', async () => {
+    const failed = aDraft({status: 'failed', error_code: 'TIMEOUT', kind: 'ask', input_text: 'Do statins help?'});
+    const {fake} = mountDraft({...written, state: {draft: failed}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
+    act(() => keepStartText('p1', 'Do statins help?'));
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toHaveLength(1);
+    expect(fake.posts[0].request_id).not.toBe(failed.id);
+  });
+
   it('Draft the empty fields over a protocol with text sends kind draft', async () => {
     keepStartText('p1', 'Do statins help?');
     const {fake} = mountDraft(written);

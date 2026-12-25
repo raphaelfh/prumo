@@ -312,6 +312,8 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
     document.getElementById(QUESTION_BOX_ID)?.focus();
   };
   const back = () => {
+    // What the form was refused was said there.
+    start.reset();
     flushSync(() => backToQuestions(projectId));
     document.querySelector<HTMLElement>('[data-draft-outcome]')?.focus();
   };
@@ -350,7 +352,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
         ) : (
           <>
             {changingAsked && (
-              <Button type="button" size="sm" variant="ghost" className="self-start" onClick={back}>
+              <Button type="button" size="sm" variant="ghost" className="self-start" disabled={start.isPending} onClick={back}>
                 {t('protocolAsk', 'back')}
               </Button>
             )}

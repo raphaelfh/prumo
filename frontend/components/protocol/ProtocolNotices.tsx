@@ -30,7 +30,7 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
-import {changeIdea, clearStartText, useStartText} from '@/stores/protocolStartText';
+import {changeIdea, clearStartText, dismissStartText, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -59,6 +59,8 @@ interface KeptTextProps {
   lead: string;
   failed: boolean;
   onDraft?: () => void;
+  /** A start is on its way: no other may be pressed. */
+  busy: boolean;
   /** Said in place of the button, when only the limit takes it away. */
   limit: string | null;
   /** The person asked just now and was refused. */
@@ -70,21 +72,20 @@ interface KeptTextProps {
  * colleague or an agent wrote while the person typed). It goes into the review question, as an
  * unsaved edit, when that field is empty and can hold it; otherwise it can be copied. Dismissing drops it.
  */
-function KeptText({doc, text, lead, failed, onDraft, limit, refused}: KeptTextProps) {
+function KeptText({doc, text, lead, failed, onDraft, busy, limit, refused}: KeptTextProps) {
   const goTo = useGoToField();
   const questionEmpty = useProtocolFact(doc, (edits, ledger) => {
     const value = QUESTION in edits ? edits[QUESTION] : readValue(ledger.read.document, QUESTION);
     return typeof value !== 'string' || value.trim() === '';
   });
-  const drop = () => clearStartText(doc.projectId);
   // The line goes with its button: focus goes to the bar, not to the page's top.
   const dismiss = () => {
-    drop();
+    dismissStartText(doc.projectId);
     focusVersionsControl();
   };
   const put = () => {
     doc.form.setValue(QUESTION, text, {shouldValidate: true});
-    drop();
+    clearStartText(doc.projectId);
     goTo(QUESTION);
   };
   const copy = async () => {
@@ -112,7 +113,7 @@ function KeptText({doc, text, lead, failed, onDraft, limit, refused}: KeptTextPr
           </Button>
         )}
         {onDraft && (
-          <Button size="sm" variant="outline" onClick={onDraft}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={onDraft}>
             {t('protocolStart', 'draftEmptyFields')}
           </Button>
         )}
@@ -172,7 +173,8 @@ function RunningLine({checkFailed, takeFocus, onFocused}: {checkFailed: boolean;
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!takeFocus) return;
-    line.current?.focus();
+    // Only from a control that went away with the press: a person who went on to a field stays there.
+    if (document.activeElement === document.body) line.current?.focus();
     onFocused();
   }, [takeFocus]);
   useFocusHandOff(line);
@@ -189,12 +191,14 @@ interface QuestionsProps {
   asked: Asked;
   state: ProtocolDraftState;
   start: ReturnType<typeof useStartDraft>;
+  /** The kept text's start is on its way. */
+  busy: boolean;
   open: boolean;
   onToggle: () => void;
 }
 
 /** Questions still waiting once the document is open: one line, which opens them where it stands. */
-function QuestionsLine({doc, asked, state, start, open, onToggle}: QuestionsProps) {
+function QuestionsLine({doc, asked, state, start, busy, open, onToggle}: QuestionsProps) {
   const panel = useId();
   const dirty = useProtocolFact(doc, isDirty);
   const change = () => {
@@ -215,7 +219,7 @@ function QuestionsLine({doc, asked, state, start, open, onToggle}: QuestionsProp
       {open && (
         // Three questions are taller than a phone: they scroll here, and the document stays in reach.
         <div id={panel} className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-border/40 px-4 py-3">
-          <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} onChangeIdea={dirty ? undefined : change} />
+          <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} busy={busy} onChangeIdea={dirty ? undefined : change} />
         </div>
       )}
     </>
@@ -229,6 +233,9 @@ function QuestionsLine({doc, asked, state, start, open, onToggle}: QuestionsProp
 function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: string}) {
   const state = useProtocolDraft(doc.projectId, true);
   const start = useStartDraft(doc.projectId);
+  // The questions' own start: what it is refused is said over them, what the kept text's is, by a toast.
+  const chosen = useStartDraft(doc.projectId);
+  const busy = start.isPending || chosen.isPending;
   const data = state.data;
   const draft = data?.draft;
   const dirty = useProtocolFact(doc, isDirty);
@@ -257,13 +264,16 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   const limit = draftable && data.engine_problem === 'PROTOCOL_DRAFT_LIMIT' ? engineSentence(data) : null;
   const ask = () => {
     setWantsFocus(true);
+    const pressed = document.activeElement;
     // Over written fields no question could be acted on: the draft is not told to ask.
     start.mutate(doc.ledger.read.is_empty ? undefined : {own: true}, {
       onSuccess: (answer) => {
         if (answer?.draft?.status === 'running') return;
         // Already over: no wait line comes, so nothing later may take the focus.
         setWantsFocus(false);
-        if (answer?.kept?.status !== 'done') focusVersionsControl();
+        // Not from somebody who went elsewhere meanwhile.
+        const stayed = document.activeElement === pressed || document.activeElement === document.body;
+        if (stayed && answer?.kept?.status !== 'done') focusVersionsControl();
       },
       onError: (error) => {
         // Refused because a draft runs: its line takes the button's place, and the focus.
@@ -278,21 +288,22 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
 
   // A question chosen here leaves with its button too: the running line takes the focus.
   const choose = {
-    ...start,
-    mutate: (how: Parameters<typeof start.mutate>[0]) => {
+    ...chosen,
+    mutate: (how: Parameters<typeof chosen.mutate>[0]) => {
       setWantsFocus(true);
-      // A refusal is said over the questions themselves.
-      start.mutate(how, {
+      chosen.mutate(how, {
         // No wait line comes, so nothing later may take the focus.
         onSuccess: (answer) => {
           if (answer?.draft?.status !== 'running') setWantsFocus(false);
         },
         onError: (error) => {
+          // The refusal is said in the panel, which may have been hidden meanwhile.
+          setOpen(true);
           if (!(error instanceof DraftRefused && error.why === null)) setWantsFocus(false);
         },
       });
     },
-  } as typeof start;
+  } as typeof chosen;
 
   const checkAgain = () => {
     setWantsFocus(true);
@@ -304,7 +315,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
       {running && (
         <RunningLine
           checkFailed={state.isError}
-          takeFocus={wantsFocus && !start.isPending}
+          takeFocus={wantsFocus && !busy}
           onFocused={() => setWantsFocus(false)}
         />
       )}
@@ -317,9 +328,9 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
         </div>
       )}
       {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} onCheckAgain={checkAgain} />}
-      <AlreadyDrafted projectId={doc.projectId} state={data} takeFocus={start.isSuccess} className={LINE} />
+      <AlreadyDrafted projectId={doc.projectId} state={data} takeFocus={start.isSuccess || chosen.isSuccess} className={LINE} />
       {asked && data && (
-        <QuestionsLine doc={doc} asked={asked} state={data} start={choose} open={open} onToggle={() => setOpen(!open)} />
+        <QuestionsLine doc={doc} asked={asked} state={data} start={choose} busy={start.isPending} open={open} onToggle={() => setOpen(!open)} />
       )}
       {waitingText !== '' && (
         <KeptText
@@ -328,6 +339,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
           lead={lead}
           failed={ended !== null}
           onDraft={canDraft ? ask : undefined}
+          busy={busy}
           limit={limit}
           refused={atLimit(start.error)}
         />
