@@ -1,7 +1,7 @@
 /**
  * ScreeningTab — the sub-view router: the config read gates everything
  * (loading, error), then the managerOnly redirect and the first-run landing
- * on Settings, the "not set up" states under an always-present toolbar, and
+ * on Settings, the "no records" and "not set up" states, and
  * the workspace once configured. Real English copy.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -137,7 +137,7 @@ function renderTab(path = '/projects/p1?tab=screening') {
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningTab projectId="p1" onOpenPubmedImport={vi.fn()} />
+          <ScreeningTab projectId="p1" />
           <LocationProbe />
         </MemoryRouter>
       </TooltipProvider>
@@ -279,7 +279,7 @@ describe('ScreeningTab', () => {
   });
 
   it('shows "not set up" with Open Settings to a manager on Title/abstract', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null}));
+    serveConfig(config({...MANAGER, reviewer_count: null, not_enrolled: 3}));
     const user = userEvent.setup();
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
     expect(await screen.findByText('Screening is not set up')).toBeInTheDocument();
@@ -292,14 +292,15 @@ describe('ScreeningTab', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the member "not set up" notice', async () => {
-    serveConfig(config({reviewer_count: null}));
+  it('shows the member "not set up" notice, with no import link once there are records', async () => {
+    serveConfig(config({reviewer_count: null, not_enrolled: 3}));
     renderTab();
     expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
     expect(
       screen.getByText('A project manager chooses who decides on each record.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Open Settings'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
     expect(params().get('screeningTab')).toBeNull();
   });
 
@@ -335,19 +336,19 @@ describe('ScreeningTab', () => {
   it.each([
     ['reviewer', {}],
     ['manager', MANAGER],
-  ])('shows the toolbar with Import from PubMed above the "not set up" notice (%s)', async (_who, roles) => {
+  ])('links a %s to Articles instead of "not set up" when there are no records', async (_who, roles) => {
     serveConfig(config({...roles, reviewer_count: null}));
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
-    const heading = await screen.findByRole('heading', {name: /Screening is not set up/});
-    const importButton = screen.getByRole('button', {name: 'Import from PubMed'});
-    expect(importButton.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Import records'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(screen.queryByText(/Screening is not set up/)).toBeNull();
   });
 
-  it('shows no Import from PubMed to a viewer above the "not set up" notice', async () => {
+  it('shows a viewer of a project with no records no link', async () => {
     serveConfig(config({...VIEWER, reviewer_count: null}));
     renderTab();
-    expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Import from PubMed'})).toBeNull();
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
   });
 
   it('renders the workspace once configured', async () => {

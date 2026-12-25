@@ -1,6 +1,5 @@
 /**
- * The workspace toolbar's actions: the PubMed import (every member except a
- * viewer), enrolment and "Send to full text" (manager), "Export excluded
+ * The workspace toolbar's actions: enrolment and "Send to full text" (manager), "Export excluded
  * reports" (every member, full text), the "Missing PDFs (n)" shortcut (full
  * text) and "Start screening" (a reviewer with
  * records left). Which ones render is the workspace's call.
@@ -118,21 +117,6 @@ export function EnrollAllButton({projectId, label, disabled = false, size, varia
         </AlertDialogContent>
       </AlertDialog>
     </>
-  );
-}
-
-interface PubMedImportButtonProps {
-  /** Opens the PubMed dialog (owned by ProjectView). Takes the button: Safari does not focus it on a click. */
-  onOpen: (opener: HTMLElement) => void;
-  className?: string;
-}
-
-/** Any project member may import (import role is membership); the dialog owns the rest. */
-export function PubMedImportButton({onOpen, className}: PubMedImportButtonProps) {
-  return (
-    <Button variant="outline" size="sm" className={className} onClick={(event) => onOpen(event.currentTarget)}>
-      {t('screening', 'importOpen')}
-    </Button>
   );
 }
 

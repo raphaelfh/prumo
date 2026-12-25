@@ -2,7 +2,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {vi} from 'vitest';
 import {MemoryRouter, useLocation} from 'react-router';
 
 import {ScreeningWorkspace} from '@/components/screening/ScreeningWorkspace';
@@ -166,7 +165,7 @@ export function renderWorkspace({
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} onOpenPubmedImport={vi.fn()} />
+          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} />
           <LocationProbe />
         </MemoryRouter>
       </HeaderActionsProvider>

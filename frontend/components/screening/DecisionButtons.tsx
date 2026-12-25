@@ -82,7 +82,7 @@ export function DecisionButtons({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (disabled || ignoresKey(event) || event.defaultPrevented) return;
-      // Another overlay (the PubMed import, a menu, a confirm) owns the keys.
+      // Another overlay (a menu, a confirm) owns the keys.
       if (isDialogOpen(reasonsOpen ? reasonsList.current : null)) return;
       const action = screeningKeyAction(event, reasonsOpen, phase);
       if (action === null) return;

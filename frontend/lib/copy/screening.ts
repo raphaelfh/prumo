@@ -71,7 +71,6 @@ export const screening = {
   enrollNew: 'Enroll {{n}} new',
 
   // PubMed import button
-  importOpen: 'Import from PubMed',
 
   // Decisions
   decisionInclude: 'Include',
@@ -114,8 +113,10 @@ export const screening = {
   nextRecordAnnouncement: 'Next record: {{title}}',
   notInPhase: 'This article is not in this phase',
   startScreening: 'Start screening',
-  noArticlesTitle: 'No articles yet',
-  noArticlesBody: 'Import articles to start screening.',
+  noArticlesTitle: 'No records yet',
+  noArticlesBody: 'Records you import in Articles or Search appear here.',
+  noArticlesViewerBody: 'Records appear here once a team member imports them.',
+  noArticlesAction: 'Import records',
 
   // Record panel
   panelPlaceholderTitle: 'Select a record',

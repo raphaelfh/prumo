@@ -117,7 +117,7 @@ function renderWorkspace() {
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
-          <ScreeningWorkspace projectId="p1" config={CONFIG} phase="title_abstract" onOpenPubmedImport={vi.fn()} />
+          <ScreeningWorkspace projectId="p1" config={CONFIG} phase="title_abstract" />
         </MemoryRouter>
       </HeaderActionsProvider>
     </QueryClientProvider>,
