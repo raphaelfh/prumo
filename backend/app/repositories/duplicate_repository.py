@@ -274,19 +274,23 @@ class DuplicateRepository:
     async def article_sources(
         self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
     ) -> list[CandidateSource]:
-        """The given project articles, removed ones included; ``None`` is every one.
-
-        It looks each article up in ten other tables. With statistics that expect a few rows in
-        a large one, Postgres reads all of it for each article, not its index: 48 s for 20,000
-        records, under the project lock of a check. So this statement alone goes by the indexes.
-        """
+        """The given project articles, removed ones included; ``None`` is every one."""
         stmt = _sources_stmt(project_id)
         if article_ids is not None:
             stmt = stmt.where(any_of(Article.id, article_ids))
+        return [_source(row) for row in await self._by_index(stmt)]
+
+    async def _by_index(self, stmt: Select[Any]) -> Sequence[Row[Any]]:
+        """The rows of a statement that looks each article up in many other tables.
+
+        With statistics that expect a few rows in a large one, Postgres reads all of it for each
+        article, not its index: 48 s for the 20,000 records of a check, under the project lock.
+        So this statement alone goes by the indexes.
+        """
         await self.db.execute(text("SET LOCAL enable_seqscan = off"))
         rows = (await self.db.execute(stmt)).all()
         await self.db.execute(text("SET LOCAL enable_seqscan TO DEFAULT"))
-        return [_source(row) for row in rows]
+        return rows
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
         """The latest verdict of each unordered pair whose two articles are in the project."""
@@ -511,8 +515,7 @@ class DuplicateRepository:
             _selected(Article).label("selected"),
             _in_study(Article).label("in_study"),
         ).where(Article.project_id == project_id, any_of(Article.id, article_ids))
-        rows = (await self.db.execute(stmt)).mappings().all()
-        return {row["article_id"]: dict(row) for row in rows}
+        return {row.article_id: dict(row._mapping) for row in await self._by_index(stmt)}
 
     async def compare_fields(
         self, *, project_id: UUID, article_ids: Sequence[UUID]

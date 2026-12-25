@@ -438,22 +438,28 @@ async def test_a_page_ends_after_sixty_copies(db_session: AsyncSession) -> None:
     assert [len(g["copies"]) for g in second["groups"]] == [2, 2]
 
 
-async def test_the_groups_never_say_what_a_colleague_answered(db_session: AsyncSession) -> None:
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+async def test_the_groups_never_say_what_a_colleague_answered(
+    db_session: AsyncSession, phase: str
+) -> None:
     db = db_session
     project_id = await make_project(db)
     reviewer = await add_member(db, project_id, "reviewer")
     a, b, c = await _articles(db, project_id, 3)
     await _wait(db, project_id, (b, a), (c, b))
-    (assignment,) = await enroll_articles(db, project_id, [b], by=BOSS)
+    (assignment,) = await enroll_articles(db, project_id, [b], by=BOSS, phase=phase)
 
     bodies = []
     for answer in ("include", "exclude", "maybe"):
         reason = "Not ML" if answer == "exclude" else None
-        await add_decision(db, assignment, reviewer, answer, reason=reason)
-        bodies.append(await _read(db, project_id, "groups"))
+        # Undone each time: an earlier answer would stand beside this one and hide a leak.
+        async with db.begin_nested() as only_answer:
+            await add_decision(db, assignment, reviewer, answer, reason=reason)
+            bodies.append(await _read(db, project_id, "groups"))
+            await only_answer.rollback()
 
     assert bodies[0] == bodies[1] == bodies[2]
-    assert bodies[0]["groups"][0]["copies"][0]["work"] == "title_abstract"
+    assert bodies[0]["groups"][0]["copies"][0]["work"] == phase
 
 
 async def test_removals_by_rule_and_by_person_newest_first(db_session: AsyncSession) -> None:

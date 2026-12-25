@@ -410,6 +410,17 @@ async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
     return project_id
 
 
+async def _whole_reads(db: AsyncSession) -> int:
+    """How often this transaction read all of the answers, or of what they belong to."""
+    scans = await db.scalar(
+        text(
+            "SELECT sum(seq_scan) FROM pg_stat_xact_user_tables WHERE schemaname = 'public'"
+            " AND relname IN ('screening_assignments', 'screening_decisions')"
+        )
+    )
+    return int(scans)
+
+
 @pytest.mark.performance
 @pytest.mark.parametrize("group_size", [2, 25])
 async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> None:
@@ -420,12 +431,14 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
     async def read(db: AsyncSession, project_id: UUID, path: str) -> tuple[dict[str, Any], str]:
         """The fastest of three: a full garbage collection of the test process takes 140 ms."""
         ms = float("inf")
+        whole = await _whole_reads(db)
         async with client_as(str(SEED.primary_profile), db) as client:
             for _ in range(3):
                 started = time.perf_counter()
                 response = await client.get(f"/api/v1/projects/{project_id}/duplicates/{path}")
                 ms = min(ms, (time.perf_counter() - started) * 1000)
         kb = len(response.content) / 1024
+        assert await _whole_reads(db) == whole, f"{path} reads the answers of every project"
         assert response.status_code == 200, response.text
         slow = f" OVER {ceilings_ms[path]} ms" if ms >= ceilings_ms[path] else ""
         big = " OVER 200 KB" if path in ("groups", "removed") and kb >= 200 else ""
