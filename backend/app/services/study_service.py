@@ -17,16 +17,15 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
 from app.models.article import Article
 from app.models.study import Study, StudyOverlapFlag, StudyReport
-from app.repositories.duplicate_predicates import in_project, removed_duplicate
+from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import LIVE_REPORT_LINK
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.common import ApiErrorCode
@@ -114,15 +113,16 @@ async def _hidden_primary(db: AsyncSession, project_id: UUID, study_id: UUID) ->
     Such a link is hidden from every read yet still holds ``uq_study_reports_live_primary``;
     the manager can reverse it by id, but only if told it exists.
     """
+    article = article_of(StudyReport.article_id)
     stmt = (
         select(StudyReport.article_id)
-        .join(Article, Article.id == StudyReport.article_id)
+        .join(article, true())
         .where(
             _live_report_where(project_id),
             StudyReport.study_id == study_id,
             StudyReport.role == "primary",
-            Article.project_id == project_id,
-            removed_duplicate(Article),
+            article.project_id == project_id,
+            removed_duplicate(article),
         )
     )
     return (await db.execute(stmt)).scalar_one_or_none()
@@ -176,15 +176,17 @@ async def _study_reads(
     )
     if not studies:
         return []
+    reported = article_of(StudyReport.article_id)
     rows = (
         await db.execute(
-            select(StudyReport, Article)
-            .join(Article, Article.id == StudyReport.article_id)
+            select(StudyReport, reported)
+            .select_from(StudyReport)
+            .join(reported, true())
             .where(
                 StudyReport.project_id == project_id,
-                in_project(StudyReport.article_id, project_id),
+                reported.project_id == project_id,
                 StudyReport.study_id.in_([study.id for study in studies]),
-                ~removed_duplicate(Article),
+                ~removed_duplicate(reported),
             )
             .order_by(StudyReport.created_at, StudyReport.id)
         )
@@ -193,12 +195,12 @@ async def _study_reads(
         (
             await db.execute(
                 select(StudyReport.study_id, func.count())
-                .join(Article, Article.id == StudyReport.article_id)
+                .join(reported, true())
                 .where(
                     _live_report_where(project_id),
                     StudyReport.study_id.in_([study.id for study in studies]),
-                    in_project(StudyReport.article_id, project_id),
-                    removed_duplicate(Article),
+                    reported.project_id == project_id,
+                    removed_duplicate(reported),
                 )
                 .group_by(StudyReport.study_id)
             )
@@ -368,18 +370,17 @@ async def owned_overlap_flag(
 async def _flag_reads(
     db: AsyncSession, project_id: UUID, flag_id: UUID | None = None
 ) -> list[OverlapFlagRead]:
-    first, second = aliased(Article), aliased(Article)
-    # The titles are joined by primary key and the project is asked through ``in_project``,
-    # which keeps the read off the project's whole article list for each flag.
+    first, second = article_of(StudyOverlapFlag.article_a), article_of(StudyOverlapFlag.article_b)
     rows = (
         await db.execute(
             select(StudyOverlapFlag, first.title, second.title)
-            .join(first, first.id == StudyOverlapFlag.article_a)
-            .join(second, second.id == StudyOverlapFlag.article_b)
+            .select_from(StudyOverlapFlag)
+            .join(first, true())
+            .join(second, true())
             .where(
                 _flag_where(project_id, flag_id),
-                in_project(StudyOverlapFlag.article_a, project_id),
-                in_project(StudyOverlapFlag.article_b, project_id),
+                first.project_id == project_id,
+                second.project_id == project_id,
                 ~removed_duplicate(first),
                 ~removed_duplicate(second),
             )

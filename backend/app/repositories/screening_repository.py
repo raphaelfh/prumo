@@ -16,7 +16,19 @@ from datetime import datetime
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, Text, and_, cast, exists, func, literal, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    and_,
+    cast,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +44,7 @@ from app.models.screening import (
     ScreeningDecision,
 )
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import in_project, removed_duplicate
+from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.schemas.screening import ScreeningPhase
 
 # THE assignment-to-article join condition. Members can move an article to
@@ -40,28 +52,33 @@ from app.schemas.screening import ScreeningPhase
 # project_id to the article's current project, so a moved article must read as
 # missing. Use it as the WHERE of an EXISTS / scalar subquery correlated to an outer
 # ``Article`` (duplicate_repository); never in a top-level ``.where``. A read that lists
-# a project's rows asks the same rule through ``duplicate_predicates.in_project``.
+# a project's rows asks the same rule through ``duplicate_predicates.article_of``.
 ARTICLE_STILL_IN_PROJECT = and_(
     Article.id == ScreeningAssignment.article_id,
     Article.project_id == ScreeningAssignment.project_id,
 )
 
 
+# The article of each :func:`live_assignments` row: what a caller selects, filters and orders by.
+LIVE_ARTICLE = article_of(ScreeningAssignment.article_id)
+
+
 def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[ScreeningAssignment]]:
     """The project's ``phase`` assignments whose article is still in the project
     and is not a removed duplicate.
 
-    :data:`ARTICLE_STILL_IN_PROJECT` asked through ``in_project``, whose lookup keeps the read
-    off the project's whole article list for each assignment.
+    :data:`ARTICLE_STILL_IN_PROJECT` asked of :data:`LIVE_ARTICLE`, whose lookup keeps the read
+    off the whole article list for each assignment.
     """
     return (
         select(ScreeningAssignment)
-        .join(Article, Article.id == ScreeningAssignment.article_id)
+        .select_from(ScreeningAssignment)
+        .join(LIVE_ARTICLE, true())
         .where(
             ScreeningAssignment.project_id == project_id,
-            in_project(ScreeningAssignment.article_id, project_id),
+            LIVE_ARTICLE.project_id == project_id,
             ScreeningAssignment.phase == phase,
-            ~removed_duplicate(Article),
+            ~removed_duplicate(LIVE_ARTICLE),
         )
     )
 
@@ -310,7 +327,7 @@ class ScreeningRepository:
         """The given live assignments with their articles, in queue order."""
         stmt = (
             live_assignments(project_id, phase)
-            .with_only_columns(ScreeningAssignment.id, Article)
+            .with_only_columns(ScreeningAssignment.id, LIVE_ARTICLE)
             .where(ScreeningAssignment.id.in_(assignment_ids))
             .order_by(*QUEUE_ORDER)
         )
@@ -325,26 +342,31 @@ class ScreeningRepository:
         The assignments and the articles are never outer joined: with statistics that know
         nothing of a new project, that pairs every article with every assignment.
         """
-        columns = (
-            Article.title,
-            Article.authors,
-            Article.publication_year,
-            Article.journal_title,
-            Article.pmid,
-            Article.doi,
-            Article.ingestion_source,
-            has_main_pdf(Article),
-        )
+
+        def columns(article: type[Article] | AliasedClass[Article]) -> tuple[Any, ...]:
+            return (
+                article.title,
+                article.authors,
+                article.publication_year,
+                article.journal_title,
+                article.pmid,
+                article.doi,
+                article.ingestion_source,
+                has_main_pdf(article),
+            )
+
         assigned = live_assignments(project_id, phase).order_by(
-            *QUEUE_ORDER, Article.created_at, Article.id
+            *QUEUE_ORDER, LIVE_ARTICLE.created_at, LIVE_ARTICLE.id
         )
         if phase == FULL_TEXT:
-            stmt = assigned.with_only_columns(Article.id, ScreeningAssignment.id, *columns)
+            stmt = assigned.with_only_columns(
+                LIVE_ARTICLE.id, ScreeningAssignment.id, *columns(LIVE_ARTICLE)
+            )
             return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
         ids = assigned.with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.id)
         by_article: dict[UUID, UUID] = dict((await self.db.execute(ids)).tuples().all())
         articles = (
-            select(Article.id, *columns)
+            select(Article.id, *columns(Article))
             .where(Article.project_id == project_id, ~removed_duplicate(Article))
             .order_by(Article.created_at, Article.id)
         )
@@ -367,14 +389,18 @@ class ScreeningRepository:
         """
         if not doi_keys and not pmids:
             return []
-        doi_key = doi_match_key(Article.doi)
+        doi_key = doi_match_key(LIVE_ARTICLE.doi)
         stmt = (
             live_assignments(project_id, FULL_TEXT)
             .with_only_columns(
-                Article.id, Article.title, doi_key, Article.pmid, has_main_pdf(Article)
+                LIVE_ARTICLE.id,
+                LIVE_ARTICLE.title,
+                doi_key,
+                LIVE_ARTICLE.pmid,
+                has_main_pdf(LIVE_ARTICLE),
             )
-            .where(or_(doi_key.in_(list(doi_keys)), Article.pmid.in_(list(pmids))))
-            .order_by(Article.created_at, Article.id)
+            .where(or_(doi_key.in_(list(doi_keys)), LIVE_ARTICLE.pmid.in_(list(pmids))))
+            .order_by(LIVE_ARTICLE.created_at, LIVE_ARTICLE.id)
         )
         return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
 
@@ -446,5 +472,7 @@ class ScreeningRepository:
         The same rows ``record_rows(project_id, FULL_TEXT)`` lists, with the same
         ``has_main_pdf`` test, so the count and the list's ``has_pdf`` cannot disagree.
         """
-        missing = live_assignments(project_id, FULL_TEXT).where(~has_main_pdf(Article)).subquery()
+        missing = (
+            live_assignments(project_id, FULL_TEXT).where(~has_main_pdf(LIVE_ARTICLE)).subquery()
+        )
         return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())

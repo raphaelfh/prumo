@@ -14,14 +14,14 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, select, update
+from sqlalchemy import Select, func, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository, live_assignments
@@ -65,21 +65,20 @@ async def owned_selections(
     return rows
 
 
+_SELECTED_ARTICLE = article_of(ExternalSelection.article_id)
+
+
 def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
     """Active selections whose article is still in the project and is not a removed duplicate."""
     return (
         select(ExternalSelection)
-        .join(
-            Article,
-            and_(
-                Article.id == ExternalSelection.article_id,
-                Article.project_id == ExternalSelection.project_id,
-            ),
-        )
+        .select_from(ExternalSelection)
+        .join(_SELECTED_ARTICLE, true())
         .where(
             ExternalSelection.project_id == project_id,
+            _SELECTED_ARTICLE.project_id == project_id,
             ACTIVE_SELECTION,
-            ~removed_duplicate(Article),
+            ~removed_duplicate(_SELECTED_ARTICLE),
         )
     )
 
@@ -246,7 +245,7 @@ async def read(
         _active_live(project_id)
         .with_only_columns(
             ExternalSelection.article_id,
-            Article.title,
+            _SELECTED_ARTICLE.title,
             ExternalSelection.source,
             ExternalSelection.selected_on,
             ExternalSelection.note,

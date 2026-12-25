@@ -26,13 +26,28 @@ def in_project(
     the project's articles, and with statistics that know nothing of a new project it pairs every
     article with every other. This is one primary key lookup per row, whatever the estimate.
 
-    Use it where a read lists many rows of a project that point at articles. Inside a subquery
-    correlated to an outer ``Article`` over assignments, use
-    ``screening_repository.ARTICLE_STILL_IN_PROJECT``.
+    Use it where a read lists many rows of a project that point at articles; one that also needs
+    the article itself joins :func:`article_of` instead. Inside a subquery correlated to an
+    outer ``Article`` over assignments, use ``screening_repository.ARTICLE_STILL_IN_PROJECT``.
     """
     article = aliased(Article)
     home = select(article.project_id).where(article.id == article_id).scalar_subquery()
     return home == project_id
+
+
+def article_of(article_id: ColumnElement[UUID] | InstrumentedAttribute[UUID]) -> type[Article]:
+    """The article a row points at, for a read that needs its columns or ``removed_duplicate``.
+
+    ``.join(article, true())`` it to the row's table and ask its ``project_id`` in the WHERE. A
+    LATERAL with OFFSET 0 on purpose, never a join on the id: with statistics that expect one
+    article in the whole table, Postgres reads the whole index once per row, and asks
+    ``removed_duplicate`` of every article it finds there, before it compares the ids. This is
+    one primary key lookup per row, and what the WHERE asks is asked of that article only.
+
+    The project stays out of the lookup: with it Postgres could take the project's index.
+    """
+    article = aliased(Article)
+    return aliased(Article, select(article).where(article.id == article_id).offset(0).lateral())
 
 
 def _looked_up(*where: ColumnElement[bool]) -> ColumnElement[bool]:
