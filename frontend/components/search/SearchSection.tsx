@@ -64,7 +64,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   const [files, setFiles] = useState<Files | null>(null);
   // Held here: a correction can move its row to the other group, which remounts it.
   const [change, setChange] = useState<Change | null>(null);
-  const form = useForm<LogSearchForm>({resolver: zodResolver(logSearchSchema), defaultValues: emptyLogValues()});
+  const form = useForm<LogSearchForm>({
+    resolver: zodResolver(logSearchSchema),
+    defaultValues: emptyLogValues(),
+    // The panel focuses the first refused field in the order of the screen.
+    shouldFocusError: false,
+  });
   const {isDirty} = useFormState({control: form.control});
   // The last search run here: said when its import did not start, and focused.
   const [saved, setSaved] = useState<PubmedSearchStarted | null>(null);

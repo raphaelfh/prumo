@@ -56,11 +56,13 @@ export default function ProjectView() {
     const closeImportDialog = (open: boolean, method: ImportMethod) =>
         setImportDialog(open ? method : importDialog === method ? null : importDialog);
     const importOpener = useRef<HTMLElement | null>(null);
-    const openImportDialog = (method: ImportMethod) => {
-        importOpener.current = focusedOpener();
+    // The tab's content is always there to take the focus when the opener is not.
+    const content = useRef<HTMLDivElement>(null);
+    const openImportDialog = (method: ImportMethod, opener = focusedOpener()) => {
+        importOpener.current = opener;
         setImportDialog(method);
     };
-    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current);
+    const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current, () => content.current);
 
     const closeArticleEditor = () => {
         setSearchParams(
@@ -324,7 +326,7 @@ export default function ProjectView() {
         );
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={() => openImportDialog('pubmed')} />;
+        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={(opener) => openImportDialog('pubmed', opener)} />;
 
       case 'prisma':
         return <ReportingTab projectId={projectId || ''} />;
@@ -342,7 +344,13 @@ export default function ProjectView() {
 
   return (
       <div className="h-full bg-background flex flex-col">
-      <div className="flex-1 overflow-y-auto">{renderContent()}</div>
+      <div
+          ref={content}
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+          {renderContent()}
+      </div>
 
           {/* Mounted only while open: it reads the member role, which no other tab needs. */}
           {importDialog === 'pubmed' && (

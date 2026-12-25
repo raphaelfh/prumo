@@ -1,4 +1,5 @@
 /** The forms of a search: its rules, and the requests they become. */
+import type {FieldErrors, FieldValues, Path, UseFormReturn} from 'react-hook-form';
 import {z} from 'zod';
 
 import {t} from '@/lib/copy';
@@ -10,6 +11,22 @@ import type {SearchCorrection, SearchLog, SearchRow} from '@/services/searchServ
 export const MAX_LABEL_LENGTH = 200;
 export const MAX_REASON_LENGTH = 2_000;
 const MAX_COUNT = 2_147_483_647;
+
+/** Each form's fields, as they stand on screen. */
+export const LOG_FIELD_ORDER = ['source', 'name', 'kind', 'date', 'query', 'outcome', 'reason', 'count'] as const;
+export const CORRECT_FIELD_ORDER = ['source', 'name', 'kind', 'platform', 'date', 'query', 'limits', 'count'] as const;
+
+/**
+ * For a refused submit of a form with `shouldFocusError: false`: react-hook-form
+ * focuses errors in the order the fields registered, and the name and kind register
+ * only once `other` is chosen.
+ */
+export const focusFirstError =
+  <T extends FieldValues>(form: UseFormReturn<T>, order: readonly Path<T>[]) =>
+  (errors: FieldErrors<T>) => {
+    const first = order.find((field) => errors[field]);
+    if (first) form.setFocus(first);
+  };
 
 /** `kept` is the date a row already has, which stands even when it is ahead of this person's day. */
 const searchDate = (kept?: string) =>

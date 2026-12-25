@@ -1,6 +1,6 @@
 /** The import dialogs open by state, with no trigger: closing gives the focus back to what opened them. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -102,5 +102,29 @@ describe('closing an import dialog', () => {
     await user.keyboard('{Escape}');
     await closed();
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  // Safari does not focus a button on a mouse click: `fireEvent.click` leaves the focus alone too.
+  it('on Screening, a button that was clicked without taking the focus gets it back', async () => {
+    const user = renderAt('screening');
+    const trigger = await screen.findByRole('button', {name: 'Import from PubMed'});
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await closed();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('gives the focus to the page content when the opener is gone', async () => {
+    const user = renderAt('screening');
+    const trigger = await screen.findByRole('button', {name: 'Import from PubMed'});
+    const content = trigger.parentElement!;
+    await user.click(trigger);
+    await screen.findByRole('dialog');
+    // As the empty state's button goes once an import brought articles.
+    trigger.remove();
+    await user.keyboard('{Escape}');
+    await closed();
+    await waitFor(() => expect(content).toHaveFocus());
   });
 });

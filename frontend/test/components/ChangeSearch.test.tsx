@@ -148,6 +148,16 @@ describe('correct', () => {
     await waitFor(() => expect(bodies).toEqual([{source: 'other', source_label: 'PsycINFO', kind: 'database'}]));
   });
 
+  it('the focus follows the screen: an empty name of Other comes before the date', async () => {
+    serveCorrect();
+    const {user, dialog, save} = await openCorrect();
+    await pickSource(user, dialog, 'Other');
+    await user.clear(within(dialog).getByLabelText('Date of the search'));
+    await user.click(save());
+    expect(await within(dialog).findByText('Write the name of the source.')).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByRole('textbox', {name: 'Name of the source'})).toHaveFocus());
+  });
+
   it('leaving other sends the source alone', async () => {
     const bodies = serveCorrect();
     const {user, dialog, save} = await openCorrect(() => [mine({source: 'other', source_label: 'PsycINFO'})]);

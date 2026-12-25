@@ -20,8 +20,10 @@ import {ApiError} from '@/integrations/api/client';
 import {useCorrectSearch} from '@/hooks/search/useChangeSearch';
 import {t} from '@/lib/copy';
 import {
+  CORRECT_FIELD_ORDER,
   correctSearchSchema,
   correctValuesOf,
+  focusFirstError,
   MAX_LABEL_LENGTH,
   MAX_REASON_LENGTH,
   toSearchCorrection,
@@ -54,14 +56,15 @@ export function CorrectSearchDialog(props: CorrectSearchDialogProps) {
   const form = useForm<CorrectSearchForm>({
     resolver: zodResolver(correctSearchSchema(kept)),
     defaultValues: kept,
+    shouldFocusError: false,
   });
   const {errors} = useFormState({control: form.control});
   const values = useWatch({control: form.control}) as CorrectSearchForm;
   const unchanged = Object.keys(toSearchCorrection(values, kept)).length === 0;
   const error = correct.error && !refusedField(correct.error) ? changeErrorMessage(correct.error) : null;
 
-  const submit = form.handleSubmit((sent) =>
-    correct.mutate(
+  const submit = form.handleSubmit(
+    (sent) => correct.mutate(
       {id: row.id, body: toSearchCorrection(sent, kept)},
       {
         onSuccess: onClose,
@@ -73,6 +76,7 @@ export function CorrectSearchDialog(props: CorrectSearchDialogProps) {
         },
       },
     ),
+    focusFirstError(form, CORRECT_FIELD_ORDER),
   );
 
   return (
@@ -94,7 +98,7 @@ export function CorrectSearchDialog(props: CorrectSearchDialogProps) {
                     <FormLabel>{t('search', 'importedFrom')}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
-                        <SelectTrigger size="sm">
+                        <SelectTrigger ref={field.ref} size="sm">
                           <SelectValue />
                         </SelectTrigger>
                       </FormControl>
@@ -143,7 +147,7 @@ export function CorrectSearchDialog(props: CorrectSearchDialogProps) {
                         <FormLabel>{t('search', 'kind')}</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl>
-                            <SelectTrigger size="sm">
+                            <SelectTrigger ref={field.ref} size="sm">
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>

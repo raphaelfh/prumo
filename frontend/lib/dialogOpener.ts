@@ -5,7 +5,9 @@
 
 /** What is opening something now: the focused control, or for a menu item the menu's button. */
 export function focusedOpener(): HTMLElement | null {
-  let opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // The body has the focus when nothing does, as after a click in Safari, which focuses no button.
+  const active = document.activeElement;
+  let opener = active instanceof HTMLElement && active !== document.body ? active : null;
   // A menu item is gone once its menu closes. A submenu's button is an item too.
   let menu = opener?.closest('[role="menu"]');
   while (menu) {

@@ -100,8 +100,12 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
           <Button
             size="sm"
             variant={canRun ? 'default' : 'outline'}
-            disabled={!canRun || run.isPending}
-            onClick={() => run.mutate(text, {onSuccess: onSaved})}
+            disabled={!canRun}
+            aria-disabled={run.isPending}
+            onClick={() => {
+              if (run.isPending) return;
+              run.mutate(text, {onSuccess: onSaved});
+            }}
           >
             {run.isPending
               ? t('search', 'running')

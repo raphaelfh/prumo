@@ -21,6 +21,8 @@ import {formatCalendarDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {rowStatus} from '@/lib/search/rowStatus';
 import {
+  focusFirstError,
+  LOG_FIELD_ORDER,
   MAX_LABEL_LENGTH,
   MAX_REASON_LENGTH,
   toFileSearch,
@@ -127,7 +129,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
     } else {
       save.mutate(toSearchLog(values), {onSuccess: (search) => onLogged(search.id)});
     }
-  });
+  }, focusFirstError(form, LOG_FIELD_ORDER));
   const busy = isSubmitting || save.isPending;
   // Once the list is read after a lost answer, it may show the search.
   const lostText = lost && t('search', lost === 'read' ? 'errLostCheck' : 'errLost');
@@ -196,7 +198,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
                   <FormLabel>{t('search', 'kind')}</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger size="sm">
+                      <SelectTrigger ref={field.ref} size="sm">
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>

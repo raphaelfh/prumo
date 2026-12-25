@@ -268,6 +268,30 @@ describe('running', () => {
     await waitFor(() => expect(runs.count).toBe(2));
   });
 
+  it('keeps the focus on Run and import while it runs and after it fails, and ignores a second press', async () => {
+    serveSearches(() => []);
+    post(CHECK_URL, () => ok(checked()));
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const runs = post(RUN_URL, async () => {
+      await gate;
+      return fail('CONFLICT', 409, 'Busy.');
+    });
+    renderSearch();
+    await check();
+    button('Run and import 12 records').focus();
+    await userEvent.keyboard('{Enter}');
+    const busy = await screen.findByRole('button', {name: 'Running...'});
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await act(async () => answer());
+    await screen.findByText('Busy.');
+    expect(runs.count).toBe(1);
+    expect(button('Run and import 12 records')).toHaveFocus();
+  });
+
   it('keeps the focus on Check while it checks, and ignores a second press', async () => {
     serveSearches(() => []);
     let answer = () => {};
@@ -345,7 +369,7 @@ describe('running', () => {
     const open = reads.hold();
     await userEvent.click(button(/Run and import/));
     await waitFor(() => expect(reads.count).toBe(before + 1));
-    expect(button('Running...')).toBeDisabled();
+    expect(button('Running...')).toHaveAttribute('aria-disabled', 'true');
     open();
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'No answer came back. The search may have been saved: look at the list before you try again.',
