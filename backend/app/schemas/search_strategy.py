@@ -1,0 +1,251 @@
+"""The search strategy of a project, document version 1.
+
+A slice that adds a field raises ``version``: the code before it forbids unknown keys.
+No validation message repeats the text it refuses.
+"""
+
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated, Literal, Self, TypeVar
+
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
+
+from app.schemas.common import KnownKeysOnly
+from app.schemas.project_protocol import PicotsSlotKey
+from app.schemas.search_run import Label, Note, QueryText
+
+# Above the largest document the bounds allow (about 1.1 MB).
+MAX_STRATEGY_BODY_BYTES = 2_000_000
+
+_PMID = re.compile(r"[1-9][0-9]{0,8}")
+_DOI = re.compile(r'10\.[0-9]{4,9}/[^\s"\[\]]{1,200}')
+
+
+def _has_control(value: str) -> bool:
+    # Control characters (U+0000 with them), lone surrogates and line separators.
+    return any(unicodedata.category(char) in {"Cc", "Cs", "Zl", "Zp"} for char in value)
+
+
+def _one_line(value: str, limit: int) -> str:
+    """``value`` trimmed, or a ``ValueError``: one line of 1 to ``limit`` characters."""
+    if _has_control(value):
+        raise ValueError("Control characters and line breaks are not allowed")
+    value = value.strip()
+    if not 1 <= len(value) <= limit:
+        raise ValueError(f"Write 1 to {limit} characters")
+    return value
+
+
+def _searchable(value: str) -> str:
+    """A term or heading: spaces collapsed, and nothing that would end its quotes or tag."""
+    if not _has_control(value):
+        value = " ".join(value.split())
+    value = _one_line(value, 200)
+    if not any(char.isalnum() for char in value):
+        raise ValueError("Write at least one letter or digit")
+    if any(char in value for char in '"[]'):
+        raise ValueError("Quotation marks and square brackets are not allowed")
+    return value
+
+
+def _nearby_words(value: str) -> str:
+    if "*" in value:
+        raise ValueError("A nearby term takes no *")
+    if sum(any(char.isalnum() for char in word) for word in value.split()) < 2:
+        raise ValueError("A nearby term needs two words or more")
+    return value
+
+
+def _reason(value: str) -> str:
+    return _one_line(value, 300)
+
+
+_Value = TypeVar("_Value")
+
+
+def _distinct(values: list[_Value]) -> list[_Value]:
+    if len(set(values)) != len(values):
+        raise ValueError("Each value may be listed once")
+    return values
+
+
+TermText = Annotated[str, AfterValidator(_searchable)]
+Heading = TermText
+Reason = Annotated[str, AfterValidator(_reason)]
+
+
+class MeshTerm(KnownKeysOnly):
+    """A MeSH heading; ``narrower`` also searches the headings below it."""
+
+    kind: Literal["mesh"]
+    heading: Heading
+    descriptor: Annotated[str, StringConstraints(pattern=r"^D[0-9]{6,9}$")]
+    narrower: bool = True
+
+
+class WordTerm(KnownKeysOnly):
+    """A word or phrase searched in titles and abstracts."""
+
+    kind: Literal["word"]
+    text: TermText
+
+
+class NearbyTerm(KnownKeysOnly):
+    """Words searched next to each other, in any order."""
+
+    kind: Literal["nearby"]
+    text: Annotated[TermText, AfterValidator(_nearby_words)]
+
+
+Term = Annotated[MeshTerm | WordTerm | NearbyTerm, Field(discriminator="kind")]
+
+
+class Concept(KnownKeysOnly):
+    """One block of the strategy: its terms are alternatives of each other."""
+
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,36}$")]
+    name: Label
+    element: PicotsSlotKey | None = None
+    terms: list[Term] = Field(max_length=100)
+
+
+class DateLimit(KnownKeysOnly):
+    """A limit on the publication date, open on one side at most."""
+
+    from_date: date | None = None
+    to_date: date | None = None
+    reason: Reason
+
+    @model_validator(mode="after")
+    def _a_range_in_order(self) -> Self:
+        if self.from_date is None and self.to_date is None:
+            raise ValueError("Send from_date, to_date or both")
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("from_date is after to_date")
+        return self
+
+
+Language = Literal[
+    "english",
+    "portuguese",
+    "spanish",
+    "french",
+    "german",
+    "italian",
+    "chinese",
+    "japanese",
+    "korean",
+    "russian",
+    "polish",
+    "turkish",
+]
+PublicationType = Literal[
+    "Randomized Controlled Trial",
+    "Controlled Clinical Trial",
+    "Clinical Trial",
+    "Multicenter Study",
+    "Comparative Study",
+    "Observational Study",
+    "Validation Study",
+    "Systematic Review",
+    "Meta-Analysis",
+    "Review",
+    "Case Reports",
+    "Guideline",
+]
+
+
+class LanguageLimit(KnownKeysOnly):
+    """A limit on the language of publication."""
+
+    languages: Annotated[list[Language], AfterValidator(_distinct)] = Field(
+        min_length=1, max_length=12
+    )
+    reason: Reason
+
+
+class TypeLimit(KnownKeysOnly):
+    """A limit on the publication type."""
+
+    types: Annotated[list[PublicationType], AfterValidator(_distinct)] = Field(
+        min_length=1, max_length=12
+    )
+    reason: Reason
+
+
+class HumansLimit(KnownKeysOnly):
+    """Leaves out the records that are about animals only."""
+
+    reason: Reason
+
+
+class Limits(KnownKeysOnly):
+    """The limits of the strategy, each with the reason for it."""
+
+    dates: DateLimit | None = None
+    languages: LanguageLimit | None = None
+    types: TypeLimit | None = None
+    humans: HumansLimit | None = None
+
+
+class KnownArticle(KnownKeysOnly):
+    """An article the search is expected to find."""
+
+    kind: Literal["pmid", "doi"]
+    value: str
+
+    @model_validator(mode="after")
+    def _an_identifier_of_its_kind(self) -> Self:
+        pattern = _PMID if self.kind == "pmid" else _DOI
+        if _has_control(self.value) or not pattern.fullmatch(self.value):
+            raise ValueError("Not a PMID or DOI of the kind sent")
+        # A DOI has no case; one spelling is stored.
+        self.value = self.value.lower()
+        return self
+
+
+class ReusedSource(KnownKeysOnly):
+    """A published strategy or filter that this one builds on."""
+
+    kind: Literal["strategy", "filter"]
+    note: Note
+    reference: Note
+
+
+def _unique_articles(articles: list[KnownArticle]) -> list[KnownArticle]:
+    _distinct([(article.kind, article.value) for article in articles])
+    return articles
+
+
+KnownArticles = Annotated[list[KnownArticle], AfterValidator(_unique_articles)]
+
+
+class BlocksStrategy(KnownKeysOnly):
+    """A strategy built from concepts: PubMed text is printed from it."""
+
+    version: Literal[1]
+    mode: Literal["blocks"]
+    concepts: list[Concept] = Field(max_length=10)
+    limits: Limits = Limits()
+    known_articles: KnownArticles = Field(max_length=20)
+    reused: list[ReusedSource] = Field(max_length=10)
+
+    @model_validator(mode="after")
+    def _one_concept_per_id(self) -> Self:
+        _distinct([concept.id for concept in self.concepts])
+        return self
+
+
+class TextStrategy(KnownKeysOnly):
+    """A strategy written as PubMed text."""
+
+    version: Literal[1]
+    mode: Literal["text"]
+    query_text: QueryText
+    limits_note: Note | None = None
+    known_articles: KnownArticles = Field(max_length=20)
+    reused: list[ReusedSource] = Field(max_length=10)
+
+
+StrategyDocument = Annotated[BlocksStrategy | TextStrategy, Field(discriminator="mode")]
