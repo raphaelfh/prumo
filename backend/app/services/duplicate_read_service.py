@@ -105,20 +105,25 @@ class DuplicateReadService:
         reads: list[DuplicateGroupRead] = []
         for group in page:
             members = {copy.article_id for copy in group.copies}
+            # A record deleted since the groups were read has no fields.
+            here = [c for c in group.copies[:_GROUP_COPIES] if c.article_id in fields]
+            if len(here) < 2 or here[0] is not group.copies[0]:
+                continue
             copies: list[DuplicateCopyRead] = []
-            for copy in group.copies[:_GROUP_COPIES]:
+            for copy in here:
                 through, apart = copy.joined_through, copy.told_apart
                 copies.append(
                     DuplicateCopyRead.model_validate(
                         {
                             **fields[copy.article_id],
                             "direct": copy.direct,
-                            "joined_through": through
-                            and {
+                            "joined_through": {
                                 "article_id": through,
                                 "title": fields[through]["title"],
                                 "removed": through not in members,
-                            },
+                            }
+                            if through in fields
+                            else None,
                             "told_apart": apart
                             and {
                                 "at": apart.created_at,
@@ -129,7 +134,9 @@ class DuplicateReadService:
                 )
             reads.append(
                 DuplicateGroupRead(
-                    version=group.version, copies=copies, more=len(group.copies) - len(copies)
+                    version=group.version,
+                    copies=copies,
+                    more=max(len(group.copies) - _GROUP_COPIES, 0),
                 )
             )
         return reads

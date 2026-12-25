@@ -15,6 +15,9 @@ from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.external_selection import ExternalSelection
 from app.models.study import Study, StudyReport
+from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_repository import ScreeningRepository
+from app.services.article_delete_service import delete_project_articles
 from app.services.duplicate_read_service import waiting_groups
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
@@ -436,6 +439,60 @@ async def test_a_page_ends_after_sixty_copies(db_session: AsyncSession) -> None:
 
     assert [(len(g["copies"]), g["more"]) for g in first["groups"]] == [(20, 5), (20, 5), (19, 0)]
     assert [len(g["copies"]) for g in second["groups"]] == [2, 2]
+
+
+def _delete_before(
+    monkeypatch: pytest.MonkeyPatch,
+    owner: type[DuplicateRepository] | type[ScreeningRepository],
+    read: str,
+    project_id: UUID,
+    article_ids: list[UUID],
+) -> None:
+    """Someone deletes the articles after the request began and before it runs ``read``."""
+    real = getattr(owner, read)
+
+    async def late(self: Any, **kwargs: Any) -> Any:
+        await delete_project_articles(self.db, project_id=project_id, article_ids=article_ids)
+        return await real(self, **kwargs)
+
+    monkeypatch.setattr(owner, read, late)
+
+
+async def test_a_record_deleted_while_the_groups_are_read_is_left_out(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c, kept_gone, d, e, alone, copy_gone = await _articles(db, project_id, 8)
+    await _wait(db, project_id, (b, a), (c, b), score=0.9)
+    await _wait(db, project_id, (d, kept_gone), (e, kept_gone), score=0.8)
+    await _wait(db, project_id, (copy_gone, alone), score=0.7)
+    gone = [b, kept_gone, copy_gone]
+    _delete_before(monkeypatch, DuplicateRepository, "group_fields", project_id, gone)
+
+    (group,) = (await _read(db, project_id, "groups"))["groups"]
+
+    # Its neighbour is gone, the kept copy of the second group too, and the third is one record.
+    assert _ids(group) == [str(a), str(c)]
+    assert (group["copies"][1]["direct"], group["copies"][1]["joined_through"]) == (False, None)
+    assert group["more"] == 0
+
+
+async def test_a_record_deleted_while_the_removals_are_read_is_no_error(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c, d = await _articles(db, project_id, 4)
+    await _rule(db, project_id, b, a, day=1)
+    await _rule(db, project_id, d, c, day=2)
+    _delete_before(monkeypatch, ScreeningRepository, "count_removed", project_id, [b, c])
+
+    data = await _read(db, project_id, "removed")
+
+    assert (data["total"], len(data["items"])) == (0, 2)
+    monkeypatch.undo()
+    assert await _read(db, project_id, "removed") == {"total": 0, "items": []}
 
 
 @pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
