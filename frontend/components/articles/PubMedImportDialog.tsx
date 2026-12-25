@@ -15,6 +15,7 @@ import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {Textarea} from '@/components/ui/textarea';
 import {
+  isGone,
   usePubmedDryRun,
   useImportRun,
   useStartPubmedImport,
@@ -136,8 +137,7 @@ function RunProgress({run, error, canManage, total}: {
   total: number;
 }) {
   if (error) {
-    const gone = error instanceof ApiError && error.status === 404;
-    return <Problem>{gone ? t('pubmedImport', 'importRunNotFound') : screeningErrorMessage(error)}</Problem>;
+    return <Problem>{isGone(error) ? t('pubmedImport', 'importRunNotFound') : screeningErrorMessage(error)}</Problem>;
   }
   if (run?.status === 'failed') {
     return <Problem>{t('pubmedImport', run.error_code ? FAILED_KEY[run.error_code] : 'importFailed')}</Problem>;
@@ -220,7 +220,7 @@ export function PubMedImportDialog({
   };
 
   const status = run.data?.status;
-  const inFlight = runId !== null && !run.isError && status !== 'completed' && status !== 'failed';
+  const inFlight = runId !== null && !isGone(run.error) && status !== 'completed' && status !== 'failed';
   const changeOpen = (next: boolean) => {
     // A run in flight keeps polling in the background; reopening shows it.
     if (!next && !inFlight) {

@@ -402,6 +402,20 @@ describe('PubMedImportDialog import', () => {
     expect(await screen.findByText('This import is no longer available.')).toBeInTheDocument();
   });
 
+  it.each([
+    ['keeps tracking a run whose read failed', 500, 'INTERNAL_ERROR', 's1'],
+    ['drops a run that disappeared', 404, 'NOT_FOUND', undefined],
+  ])('closing %s', async (_name, status, code, tracked) => {
+    server.use(http.get(RUN_URL, () => fail(status, code)));
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole('alert', {}, {timeout: 3000});
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(usePubmedImportRuns.getState().runs.p1?.runId).toBe(tracked);
+  });
+
   it('points a manager to enrollment and a member to the manager', async () => {
     serveImport([run({status: 'completed', persisted: 2, total_received: 4})]);
     const user = userEvent.setup();

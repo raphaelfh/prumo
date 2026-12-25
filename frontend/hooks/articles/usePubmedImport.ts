@@ -23,6 +23,8 @@ import {
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 const IMPORT_RUN_POLL_MS = 2000;
+/** After a failed read: several live runs share the person's limit of reads a minute. */
+const IMPORT_RUN_ERROR_POLL_MS = 10_000;
 
 export function usePubmedDryRun(projectId: string) {
   return useMutation<PubmedDryRunRead, Error, string[]>({
@@ -57,9 +59,10 @@ export function useTrackedImportRunId(projectId: string): string | null {
 
 const isActive = (status: ImportRunRead['status'] | undefined) => status === 'pending' || status === 'running';
 const isOver = (status: ImportRunRead['status'] | undefined) => status === 'completed' || status === 'failed';
-const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
+/** A 404: the run will not come back. */
+export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-/** One run's read, polled while it is in flight. */
+/** One run's read, polled until the run is over or gone. */
 function importRunQuery(projectId: string, syncRunId: string) {
   return queryOptions({
     queryKey: screeningKeys.importRun(projectId, syncRunId),
@@ -69,9 +72,14 @@ function importRunQuery(projectId: string, syncRunId: string) {
     refetchOnMount: 'always',
     // A run that is gone will not come back: do not retry its 404.
     retry: (failures, error) => !isGone(error) && failures < 1,
-    // Poll only while the run is in flight. After an error TanStack keeps the
-    // last `running` data, so the error itself must stop the poll (a 404 never recovers).
-    refetchInterval: (q) => (!q.state.error && isActive(q.state.data?.status) ? IMPORT_RUN_POLL_MS : false),
+    // A failed read (a deploy's 502, a 429) says nothing of the run: keep asking, more slowly,
+    // or nothing would refresh the project when the import ends.
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      if (isOver(status) || isGone(q.state.error)) return false;
+      if (q.state.error) return IMPORT_RUN_ERROR_POLL_MS;
+      return isActive(status) ? IMPORT_RUN_POLL_MS : false;
+    },
     queryFn: async (): Promise<ImportRunRead> => {
       const result = await fetchImportRun(projectId, syncRunId);
       if (!result.ok) throw result.error;

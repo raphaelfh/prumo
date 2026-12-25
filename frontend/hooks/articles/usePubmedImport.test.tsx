@@ -55,6 +55,20 @@ function serveRuns(statuses: string[]) {
   );
 }
 
+/** Serves each answer in turn, a number as that error status; the last repeats. Returns the read count. */
+function serveAnswers(answers: readonly (string | number)[]) {
+  let reads = 0;
+  server.use(
+    http.get(RUN_URL, () => {
+      const answer = answers[Math.min(reads, answers.length - 1)];
+      reads += 1;
+      if (typeof answer === 'string') return HttpResponse.json(runBody(answer));
+      return HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'down'}}, {status: answer});
+    }),
+  );
+  return () => reads;
+}
+
 function setup() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
   client.setQueryData(screeningKeys.config('p1'), {stub: 'config'});
@@ -94,6 +108,18 @@ describe('useImportRunTracker', () => {
     expect(client.getQueryState(screeningKeys.config('p1'))?.isInvalidated).toBe(true);
   });
 
+  it('reports a run that completes after its reads failed past the retry', async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    const reads = serveAnswers(['running', 500, 500, 'completed']);
+    const onFinished = vi.fn();
+    const {wrapper} = setup();
+    renderHook(() => useImportRunTracker('p1', onFinished), {wrapper});
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    vi.useRealTimers();
+  });
+
   it('does not report a settled run again after a remount', async () => {
     usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: true}}});
     serveRuns(['completed']);
@@ -111,6 +137,10 @@ describe('useImportRunTracker', () => {
 describe('useSearchImportTracker', () => {
   beforeEach(() => {
     usePubmedImportRuns.setState({runs: {}, searchRuns: {}});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   /** Each run answers what `statuses` holds for it now; 404 for a run it does not hold. */
@@ -187,11 +217,36 @@ describe('useSearchImportTracker', () => {
     expect(projectRefreshes(invalidate)).toBe(1);
   });
 
-  it('a run that answers 404 leaves the set', async () => {
+  it('a run that answers 404 leaves the set, refreshes the project and reports', async () => {
     serveById({});
-    mount();
+    const {onFinished, invalidate} = mount();
     track('gone');
     await waitFor(() => expect(searchRuns()).toEqual([]));
+    expect(projectRefreshes(invalidate)).toBe(1);
+    expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['after it was running', ['running', 500, 500, 'completed']],
+    ['from its first read', [500, 500, 'completed']],
+  ] as const)('keeps polling a run that fails past the retry %s, after a longer wait', async (_name, answers) => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    const reads = serveAnswers(answers);
+    const {onFinished, invalidate} = mount();
+    track('s1');
+    const failed = answers.length - 1;
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    await vi.advanceTimersByTimeAsync(4000);
+    await vi.waitFor(() => expect(reads()).toBe(failed));
+    // Several live runs share the read limit: no read at the normal interval.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reads()).toBe(failed);
+    expect(searchRuns()).toEqual(['s1']);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(searchRuns()).toEqual([]));
+    expect(projectRefreshes(invalidate)).toBe(1);
+    expect(onFinished).toHaveBeenCalledTimes(1);
   });
 
   it("a search's import does not appear in the dialog", () => {
