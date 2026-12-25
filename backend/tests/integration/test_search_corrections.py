@@ -556,6 +556,24 @@ async def test_a_count_that_breaks_the_rule_is_refused(
         )
 
 
+@pytest.mark.parametrize("first", ["not_found", "failed"])
+async def test_a_repeated_pmid_without_a_record_is_no_record(
+    session_factory: Factory, first: str
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(session_factory, pid, source="pubmed", reported_count=0)
+        async with session_factory() as session:
+            run = await add_run(session, pid, "pubmed", search=sid)
+            for status in (first, "duplicate_in_request"):
+                await add_event(session, run, None, status, rid="7", pmid="7")
+            await session.commit()
+
+        with pytest.raises(ValidationError) as refused:
+            await _correct(session_factory, pid, sid, reported_count=37)
+
+        assert refused.value.message == _NO_RECORDS
+
+
 @pytest.mark.parametrize("to", [40, None])
 async def test_a_count_beside_a_reason_is_corrected(
     session_factory: Factory, to: int | None

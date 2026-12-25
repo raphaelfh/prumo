@@ -35,6 +35,9 @@ FOUND_STATUSES = (
     "reactivated",
     "skipped",
 )
+#: The statuses that alone prove a found record. A repeat in one import proves nothing: the
+#: record's first event in the run has its real status, ``not_found`` or ``failed`` included.
+PROOF_STATUSES = tuple(status for status in FOUND_STATUSES if status != "duplicate_in_request")
 
 # ``src`` and ``lbl`` name a group together: ``lbl`` is the lower-cased label of
 # an ``other`` search and '' for everything else. ``n`` is the order of events.

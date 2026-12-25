@@ -6,6 +6,7 @@ NCBI or Zotero.
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from app.models.article_author import ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.schemas.search_run import ImportSearch, SearchListRead, SearchRow
 from app.services.article_delete_service import delete_project_articles
-from app.services.search.listing import list_searches
+from app.services.search.listing import _OUTSTANDING, list_searches
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import (
@@ -197,6 +198,26 @@ async def test_records_without_a_file_are_counted_once_over_all_runs(
         assert (row.not_found_count, row.not_found) == (1, ["3"])
 
 
+@pytest.mark.parametrize(
+    ("first", "missing"), [("not_found", ["7"]), ("failed", [])], ids=["not-found", "failed"]
+)
+async def test_a_repeated_pmid_without_a_record_is_not_imported(
+    session_factory: Factory, first: str, missing: list[str]
+) -> None:
+    """Its repeat only says that it was sent twice."""
+    async with throwaway_project(session_factory) as pid:
+        async with _writing(session_factory) as session:
+            sid = await add_search(session, pid, "pubmed")
+            run = await add_run(session, pid, "pubmed", search=sid)
+            await add_event(session, run, None, first, rid="7", pmid="7")
+            await add_event(session, run, None, "duplicate_in_request", rid="7", pmid="7")
+
+        row = await _only(session_factory, pid)
+
+        assert row.imported == 0
+        assert (row.not_found_count, row.not_found) == (len(missing), missing)
+
+
 async def test_only_the_first_200_ids_not_found_are_listed(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
         async with _writing(session_factory) as session:
@@ -241,7 +262,7 @@ async def test_a_row_says_who_and_when(session_factory: Factory) -> None:
         first, second = read.searches
         assert (first.id, second.id) == (newer, older)
         assert (first.created_by_name, second.created_by_name) == (
-            first.created_by_name,
+            "Integration Primary",
             "Screening Test User",
         )
         assert (first.reading, first.skipped, first.corrected_at) == (None, [], None)
@@ -249,7 +270,7 @@ async def test_a_row_says_who_and_when(session_factory: Factory) -> None:
         assert (second.reading, second.skipped) == ("asthma[All Fields]", ["x"])
         assert second.corrected_at == datetime(2026, 3, 2, tzinfo=UTC)
         assert second.withdrawn_at is not None
-        assert second.withdrawn_by_name == first.created_by_name
+        assert second.withdrawn_by_name == "Integration Primary"
         assert not second.can_change
 
 
@@ -428,7 +449,23 @@ async def test_the_list_makes_a_fixed_number_of_statements(session_factory: Fact
     one, many = await of(1), await of(30)
 
     assert len(one) == len(many)
-    assert not [s for s in many if "search_runs.found_ids" in s]
+    # ``corrections`` is read for its last date only.
+    loaded = re.compile(r"search_runs\.(?:found_ids|strategy_snapshot|corrections(?!\[))")
+    assert not [s for s in many if loaded.search(s)]
+
+
+async def test_ids_are_counted_only_for_a_search_run_here(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        here = await _run_here(session_factory, pid, events={"1": "inserted", "2": "failed"})
+        async with _writing(session_factory) as session:
+            pasted = await add_search(session, pid, "pubmed")
+            run = await add_run(session, pid, "pubmed", search=pasted)
+            await add_event(session, run, None, "inserted", rid="9", pmid="9")
+
+        async with session_factory() as session:
+            counts = (await session.execute(_OUTSTANDING, {"project_id": pid})).tuples().all()
+
+        assert counts == [(here.search_id, 3, 2)]
 
 
 # ---- who sees what

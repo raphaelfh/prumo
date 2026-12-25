@@ -1,6 +1,7 @@
 """The searches of a project, with what each one brought in.
 
-A fixed number of statements whatever the number of searches, and ``found_ids`` is never
+A fixed number of statements whatever the number of searches, and the columns that can be
+large and are not shown (``found_ids``, ``corrections``, ``strategy_snapshot``) are not
 loaded. Nothing is written: a run that stalled reads as failed and is failed by its retry.
 The caller has checked that the person is a member, and says what their role allows.
 """
@@ -28,7 +29,7 @@ from app.schemas.search_run import (
 )
 from app.services.profile_names import profile_names
 from app.services.pubmed_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
-from app.services.search.identified import FOUND_STATUSES
+from app.services.search.identified import PROOF_STATUSES
 
 _NOT_FOUND_SHOWN = 200
 
@@ -48,9 +49,11 @@ FROM (
         WHERE s.project_id = :project_id AND s.query_origin = 'run_here'
         UNION ALL
         SELECT r.search_run_id, e.event_payload ->> 'pmid', false, true
-        FROM public.article_sync_runs r
+        FROM public.search_runs s
+        JOIN public.article_sync_runs r
+          ON r.project_id = s.project_id AND r.search_run_id = s.id
         JOIN public.article_sync_events e ON e.sync_run_id = r.id
-        WHERE r.project_id = :project_id AND r.search_run_id IS NOT NULL
+        WHERE s.project_id = :project_id AND s.query_origin = 'run_here'
           AND e.status <> 'failed'
     ) stacked
     GROUP BY search_id, pmid
@@ -119,7 +122,7 @@ async def _records_without_a_file(db: AsyncSession, project_id: UUID) -> dict[UU
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.search_run_id.is_not(None),
             RUN_FILE_SHA256.is_(None),
-            ArticleSyncEvent.status.in_(FOUND_STATUSES),
+            ArticleSyncEvent.status.in_(PROOF_STATUSES),
         )
         .group_by(ArticleSyncRun.search_run_id)
     )
@@ -144,7 +147,7 @@ async def _not_found(db: AsyncSession, project_id: UUID) -> dict[UUID, tuple[int
         .group_by(ArticleSyncRun.search_run_id, pmid)
         .having(
             func.bool_or(ArticleSyncEvent.status == "not_found"),
-            ~func.bool_or(ArticleSyncEvent.status.in_(FOUND_STATUSES)),
+            ~func.bool_or(ArticleSyncEvent.status.in_(PROOF_STATUSES)),
         )
         .subquery()
     )
@@ -196,14 +199,17 @@ async def list_searches(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, can_review: bool, is_manager: bool
 ) -> SearchListRead:
     """The project's searches, newest first, and what this person may do with each."""
-    searches = list(
-        await db.scalars(
-            select(SearchRun)
-            .options(defer(SearchRun.found_ids, raiseload=True))
+    unread = (SearchRun.found_ids, SearchRun.corrections, SearchRun.strategy_snapshot)
+    listed = (
+        await db.execute(
+            select(SearchRun, SearchRun.corrections[-1]["at"].astext)
+            .options(*(defer(column, raiseload=True) for column in unread))
             .where(SearchRun.project_id == project_id)
             .order_by(SearchRun.created_at.desc(), SearchRun.id)
         )
-    )
+    ).tuples()
+    corrected_at = dict(listed.all())
+    searches = list(corrected_at)
     files = await _files(db, project_id)
     records = await _records_without_a_file(db, project_id)
     not_found = await _not_found(db, project_id)
@@ -245,7 +251,7 @@ async def list_searches(
                     "not_found_count": missing,
                     "not_found": pmids,
                     "created_by_name": names.get(search.created_by),
-                    "corrected_at": search.corrections[-1]["at"] if search.corrections else None,
+                    "corrected_at": corrected_at[search],
                     "withdrawn_by_name": names.get(search.withdrawn_by)
                     if search.withdrawn_by
                     else None,

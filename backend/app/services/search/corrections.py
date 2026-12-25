@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AuthorizationError, ValidationError
@@ -19,7 +19,7 @@ from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchCorrection, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
-from app.services.search.identified import FOUND_STATUSES
+from app.services.search.identified import PROOF_STATUSES
 from app.services.search.runs import kind_of, owned_search_run, relabel_runs
 
 #: The most entries a search's history keeps: each can hold a whole old query, and every read
@@ -58,7 +58,8 @@ def _merged(search: SearchRun, body: SearchCorrection) -> dict[str, object]:
     return values
 
 
-async def _holds_records(db: AsyncSession, search: SearchRun) -> bool:
+async def _has_event(db: AsyncSession, search: SearchRun, matching: ColumnElement[bool]) -> bool:
+    """Whether a run of the search wrote an event that is ``matching``."""
     return bool(
         await db.scalar(
             select(
@@ -66,22 +67,7 @@ async def _holds_records(db: AsyncSession, search: SearchRun) -> bool:
                 .where(ArticleSyncRun.project_id == search.project_id)
                 .where(ArticleSyncRun.search_run_id == search.id)
                 .where(ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
-                .where(ArticleSyncEvent.article_id.is_not(None))
-            )
-        )
-    )
-
-
-async def _found_records(db: AsyncSession, search: SearchRun) -> bool:
-    """Whether an import of the search ever found a record, its article deleted or not."""
-    return bool(
-        await db.scalar(
-            select(
-                exists()
-                .where(ArticleSyncRun.project_id == search.project_id)
-                .where(ArticleSyncRun.search_run_id == search.id)
-                .where(ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
-                .where(ArticleSyncEvent.status.in_(FOUND_STATUSES))
+                .where(matching)
             )
         )
     )
@@ -95,7 +81,10 @@ async def _check_count(db: AsyncSession, search: SearchRun, count: object) -> No
                 "This search says why its records are not imported, so its count cannot be 0.",
                 field="reported_count",
             )
-    elif count != 0 and not await _found_records(db, search):
+    # A record an import found counts, its article deleted or not.
+    elif count != 0 and not await _has_event(
+        db, search, ArticleSyncEvent.status.in_(PROOF_STATUSES)
+    ):
         raise ValidationError(
             "This search has no records. Its count must be 0, or withdraw it and log it again"
             " with a reason.",
@@ -134,7 +123,7 @@ async def correct_search(
     if (
         source != search.source
         and "pubmed" in (source, search.source)
-        and await _holds_records(db, search)
+        and await _has_event(db, search, ArticleSyncEvent.article_id.is_not(None))
     ):
         raise ValidationError(
             "Withdraw this search and import the file again under the right source",
