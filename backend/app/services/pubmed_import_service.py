@@ -257,14 +257,14 @@ class PubmedImportService:
                 try:
                     records = await client.efetch(to_fetch)
                     failed_in_a_row = 0
-                except PubMedFetchError:
+                except PubMedFetchError as exc:
                     failed_in_a_row += 1
                     if failed_in_a_row >= MAX_CONSECUTIVE_FAILED_BATCHES:
                         logger.error(
                             "pubmed_import_ncbi_unavailable",
                             sync_run_id=str(sync_run_id),
                             failed_batches=failed_in_a_row,
-                            exc_info=True,
+                            error_type=type(exc).__name__,
                         )
                         stopped = await self.mark_failed(
                             project_id=project_id,
@@ -277,7 +277,7 @@ class PubmedImportService:
                         "pubmed_efetch_failed",
                         sync_run_id=str(sync_run_id),
                         pmids=to_fetch,
-                        exc_info=True,
+                        error_type=type(exc).__name__,
                     )
                     records = None
 

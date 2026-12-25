@@ -1,12 +1,13 @@
 """
-PubMed E-utilities ``efetch`` client.
+PubMed E-utilities client: ``esearch`` and ``efetch``.
 
+Both send a POST form, so a query and the contact address are never in a URL.
 Parses with stdlib ``xml.etree.ElementTree``: the bundled expat refuses
 entity-expansion bombs and ElementTree never fetches external DTDs.
 
-Every request passes through a :class:`RequestGate` that keeps NCBI's
-3 requests/s. The default gate spaces one client's requests; the worker
-passes :class:`RedisIntervalGate`, one lock for every task and worker, so
+Every request passes through a :class:`RequestGate` that spaces request starts
+to keep NCBI's 3 requests/s. The default gate spaces one client's requests; the
+worker passes :class:`RedisIntervalGate`, one lock for every task and worker, so
 the whole deployment stays under the limit from its one IP.
 """
 
@@ -15,19 +16,21 @@ from __future__ import annotations
 import asyncio
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
 from redis.asyncio import Redis
-from redis.exceptions import LockError
+from redis.exceptions import RedisError
 
+ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 EFETCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 EFETCH_BATCH_SIZE = 200
+MAX_SEARCH_RECORDS = 9_999  # what PubMed's ESearch can list
 # NCBI allows 3 requests per second without an API key.
 MIN_REQUEST_INTERVAL_S = 0.34
-# Attempts per batch; the waits between them double from the first.
+# Attempts per request; the waits between them double from the first.
 MAX_ATTEMPTS = 4
 FIRST_BACKOFF_S = 1.0
 MAX_RETRY_AFTER_S = 30.0
@@ -38,16 +41,24 @@ Clock = Callable[[], float]
 
 
 class PubMedFetchError(Exception):
-    """The efetch call failed (transport, HTTP status, or unparseable XML)."""
+    """A PubMed request failed (transport, HTTP status, or an answer it cannot read)."""
 
 
 class GateBusyError(Exception):
-    """The shared throttle gate was not acquired within its blocking wait."""
+    """The shared throttle gate was not passed within its blocking wait."""
+
+
+@dataclass(frozen=True)
+class PubMedSearch:
+    count: int
+    ids: tuple[str, ...]
+    reading: str  # PubMed's ``querytranslation``
+    skipped: tuple[str, ...]  # distinct, in PubMed's order
 
 
 class RequestGate(Protocol):
-    def slot(self) -> AbstractAsyncContextManager[None]:
-        """Hold while one request is in flight; enter no sooner than the limit allows."""
+    async def wait(self) -> None:
+        """Return when a request may start."""
         ...
 
 
@@ -59,59 +70,38 @@ class IntervalGate:
         self._clock = clock
         self._last_start: float | None = None
 
-    @asynccontextmanager
-    async def slot(self) -> AsyncIterator[None]:
+    async def wait(self) -> None:
         if self._last_start is not None:
             remaining = MIN_REQUEST_INTERVAL_S - (self._clock() - self._last_start)
             if remaining > 0:
                 await self._sleep(remaining)
         self._last_start = self._clock()
-        yield
 
 
 class RedisIntervalGate:
-    """One Redis lock for every efetch of the deployment.
+    """One Redis lock for every PubMed request of the deployment.
 
-    The lock is held from a request's start until one interval has passed
-    since then, so two requests anywhere start at least that far apart. Its
-    timeout outlives one request (``PubMedClient`` timeout) plus the
-    interval, and a crashed holder frees it when it expires.
+    A request starts by setting the lock, which lives one interval and is never
+    released: two requests anywhere start at least that far apart, however long
+    they take, and a crashed process holds nothing.
     """
 
-    def __init__(
-        self,
-        redis: Redis,
-        *,
-        sleep: Sleep = asyncio.sleep,
-        clock: Clock = time.monotonic,
-        lock_timeout_s: float = 60.0,
-        blocking_timeout_s: float = 60.0,
-    ) -> None:
+    def __init__(self, redis: Redis, *, blocking_timeout_s: float = 60.0) -> None:
         self._redis = redis
-        self._sleep = sleep
-        self._clock = clock
-        self._lock_timeout_s = lock_timeout_s
         self._blocking_timeout_s = blocking_timeout_s
 
-    @asynccontextmanager
-    async def slot(self) -> AsyncIterator[None]:
+    async def wait(self) -> None:
         lock = self._redis.lock(
             GATE_LOCK_KEY,
-            timeout=self._lock_timeout_s,
+            timeout=MIN_REQUEST_INTERVAL_S,
             blocking_timeout=self._blocking_timeout_s,
         )
-        if not await lock.acquire():
-            raise GateBusyError(GATE_LOCK_KEY)
-        started = self._clock()
         try:
-            yield
-        finally:
-            remaining = MIN_REQUEST_INTERVAL_S - (self._clock() - started)
-            if remaining > 0:
-                await self._sleep(remaining)
-            # Expired and maybe taken over: nothing of ours left to release.
-            with suppress(LockError):
-                await lock.release()
+            acquired = await lock.acquire()
+        except RedisError as exc:
+            raise GateBusyError(GATE_LOCK_KEY) from exc
+        if not acquired:
+            raise GateBusyError(GATE_LOCK_KEY)
 
 
 def _retry_after_s(response: httpx.Response) -> float | None:
@@ -132,6 +122,7 @@ class PubMedClient:
         clock: Clock = time.monotonic,
         gate: RequestGate | None = None,
         timeout_s: float = 30.0,
+        max_attempts: int = MAX_ATTEMPTS,
     ) -> None:
         if not email or not email.strip():
             raise ValueError("PubMed E-utilities require a contact email (NCBI etiquette)")
@@ -140,57 +131,104 @@ class PubMedClient:
         self._sleep = sleep
         self._gate = gate or IntervalGate(sleep=sleep, clock=clock)
         self._timeout_s = timeout_s
+        self._max_attempts = max_attempts
+
+    async def esearch(self, query: str, *, limit: int) -> PubMedSearch:
+        """Run ``query`` on PubMed; ``ids`` holds at most ``limit`` of the ``count`` records."""
+        response = await self._post(
+            ESEARCH_URL, {"db": "pubmed", "retmode": "json", "term": query, "retmax": str(limit)}
+        )
+        return _parse_search(response)
 
     async def efetch(self, pmids: Sequence[str]) -> dict[str, ET.Element]:
-        """Fetch one batch; returns ``{pmid: <PubmedArticle>}`` (absent PMIDs are missing).
-
-        429, 5xx, timeouts, connection errors and a busy gate are retried
-        (``MAX_ATTEMPTS`` in total, backoff 1 s, 2 s, 4 s or the server's
-        ``Retry-After``); any other status and unparseable XML are not.
-        """
+        """Fetch one batch; returns ``{pmid: <PubmedArticle>}`` (absent PMIDs are missing)."""
         if not pmids:
             return {}
         if len(pmids) > EFETCH_BATCH_SIZE:
             raise ValueError(f"efetch batch is limited to {EFETCH_BATCH_SIZE} ids")
-        params = {
-            "db": "pubmed",
-            "retmode": "xml",
-            "tool": "prumo",
-            "email": self._email,
-            "id": ",".join(pmids),
-        }
+        response = await self._post(
+            EFETCH_URL, {"db": "pubmed", "retmode": "xml", "id": ",".join(pmids)}
+        )
+        return _parse(response.content)
+
+    async def _post(self, url: str, data: dict[str, str]) -> httpx.Response:
+        """One gated POST, answered 200.
+
+        429, 5xx, timeouts, connection errors, a busy gate and a body with a
+        top-level ``error`` (NCBI's rate limit) are retried (``max_attempts`` in
+        total, backoff 1 s, 2 s, 4 s or the server's ``Retry-After``); any other
+        status is not. Redirects are not followed.
+        """
+        name = url.rsplit("/", 1)[-1].removesuffix(".fcgi")
+        form = {**data, "tool": "prumo", "email": self._email}
         backoff = FIRST_BACKOFF_S
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self._max_attempts + 1):
             wait = backoff
             try:
-                response = await self._get(params)
+                await self._gate.wait()
+                async with httpx.AsyncClient(
+                    transport=self._transport,
+                    timeout=self._timeout_s,
+                    follow_redirects=False,
+                ) as client:
+                    response = await client.post(url, data=form)
             except GateBusyError as exc:
-                error = PubMedFetchError("efetch throttle gate busy")
+                error = PubMedFetchError(f"{name} throttle gate busy")
                 error.__cause__ = exc
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                error = PubMedFetchError(f"efetch request failed: {type(exc).__name__}")
+                error = PubMedFetchError(f"{name} request failed: {type(exc).__name__}")
                 error.__cause__ = exc
             except httpx.HTTPError as exc:
-                raise PubMedFetchError(f"efetch request failed: {type(exc).__name__}") from exc
+                raise PubMedFetchError(f"{name} request failed: {type(exc).__name__}") from exc
             else:
-                if response.status_code == 200:
-                    return _parse(response.content)
-                error = PubMedFetchError(f"efetch returned HTTP {response.status_code}")
-                if response.status_code != 429 and response.status_code < 500:
+                refused = _has_error_body(response)
+                if response.status_code == 200 and not refused:
+                    return response
+                error = PubMedFetchError(f"{name} returned HTTP {response.status_code}")
+                if not refused and response.status_code != 429 and response.status_code < 500:
                     raise error
                 wait = _retry_after_s(response) or backoff
-            if attempt == MAX_ATTEMPTS:
+            if attempt == self._max_attempts:
                 raise error
             await self._sleep(wait)
             backoff *= 2
         raise AssertionError("unreachable")  # pragma: no cover
 
-    async def _get(self, params: dict[str, str]) -> httpx.Response:
-        async with (
-            self._gate.slot(),
-            httpx.AsyncClient(transport=self._transport, timeout=self._timeout_s) as client,
-        ):
-            return await client.get(EFETCH_URL, params=params)
+
+def _has_error_body(response: httpx.Response) -> bool:
+    """A JSON object with a top-level ``error``."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and "error" in body
+
+
+def _parse_search(response: httpx.Response) -> PubMedSearch:
+    """Read an ``esearch`` JSON answer. No error here carries any of its text."""
+    malformed = "esearch returned a malformed answer"
+    try:
+        result = response.json()["esearchresult"]
+        if "ERROR" in result:
+            raise PubMedFetchError("esearch returned an error")
+        count, ids, reading = int(result["count"]), result["idlist"], result["querytranslation"]
+        errors, warnings = result.get("errorlist", {}), result.get("warninglist", {})
+        skipped = [
+            *errors.get("phrasesnotfound", []),
+            *errors.get("fieldsnotfound", []),
+            *warnings.get("quotedphrasesnotfound", []),
+            *warnings.get("phrasesignored", []),
+        ]
+        if not isinstance(ids, list):
+            raise PubMedFetchError(malformed)
+        return PubMedSearch(
+            count=count,
+            ids=tuple(ids),
+            reading=reading,
+            skipped=tuple(dict.fromkeys(skipped)),
+        )
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise PubMedFetchError(malformed) from None
 
 
 def _parse(content: bytes) -> dict[str, ET.Element]:

@@ -15,7 +15,11 @@ import redis
 from redis.asyncio import Redis
 
 from app.core.config import settings
-from app.services.pubmed_client import MIN_REQUEST_INTERVAL_S, RedisIntervalGate
+from app.services.pubmed_client import (
+    GATE_LOCK_KEY,
+    MIN_REQUEST_INTERVAL_S,
+    RedisIntervalGate,
+)
 
 
 @pytest.fixture(scope="module")
@@ -36,8 +40,8 @@ async def test_two_processes_start_requests_one_interval_apart(redis_uri: str) -
     starts: list[float] = []
 
     async def request(gate: RedisIntervalGate) -> None:
-        async with gate.slot():
-            starts.append(time.monotonic())
+        await gate.wait()
+        starts.append(time.monotonic())
 
     try:
         await asyncio.gather(
@@ -53,3 +57,48 @@ async def test_two_processes_start_requests_one_interval_apart(redis_uri: str) -
     gaps = [later - earlier for earlier, later in zip(starts, starts[1:], strict=False)]
     assert len(gaps) == 2
     assert all(gap >= MIN_REQUEST_INTERVAL_S - 0.01 for gap in gaps), gaps
+
+
+async def test_a_slow_request_does_not_delay_the_next_start(redis_uri: str) -> None:
+    a, b = Redis.from_url(redis_uri), Redis.from_url(redis_uri)
+    starts: list[float] = []
+
+    async def request(gate: RedisIntervalGate, takes: float) -> None:
+        await gate.wait()
+        starts.append(time.monotonic())
+        await asyncio.sleep(takes)
+
+    try:
+        slow = asyncio.create_task(request(RedisIntervalGate(a), 2.0))
+        while not starts:
+            await asyncio.sleep(0.01)
+        await request(RedisIntervalGate(b), 0.0)
+        await slow
+    finally:
+        await a.aclose()
+        await b.aclose()
+
+    first, second = starts
+    assert 0.33 <= second - first <= 1.0, second - first
+
+
+async def test_the_gate_waits_for_a_lock_the_old_code_holds(redis_uri: str) -> None:
+    """During a deploy an old worker holds the key through its whole request."""
+    a, b = Redis.from_url(redis_uri), Redis.from_url(redis_uri)
+    old = a.lock(GATE_LOCK_KEY, timeout=60)
+
+    async def release_later() -> float:
+        await asyncio.sleep(0.5)
+        released = time.monotonic()
+        await old.release()
+        return released
+
+    try:
+        assert await old.acquire()
+        releasing = asyncio.create_task(release_later())
+        await RedisIntervalGate(b).wait()
+        passed = time.monotonic()
+        assert passed >= await releasing
+    finally:
+        await a.aclose()
+        await b.aclose()

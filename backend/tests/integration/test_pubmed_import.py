@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock
+from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
 import httpx
@@ -54,6 +55,10 @@ EMPTY_SET = b"<?xml version='1.0'?><PubmedArticleSet></PubmedArticleSet>"
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _asked(request: httpx.Request) -> list[str]:
+    return parse_qs(request.content.decode())["id"][0].split(",")
 
 
 async def _article(db: AsyncSession, project_id: UUID = P, **fields: Any) -> Article:
@@ -235,7 +240,8 @@ async def test_ncbi_failure_fails_its_batch_and_continues(db_session: AsyncSessi
     assert failure["log_level"] == "warning"
     assert failure["sync_run_id"] == str(run_id)
     assert failure["pmids"] == ["42908551", "42875467"]
-    assert failure["exc_info"] is True
+    assert failure["error_type"] == "PubMedFetchError"
+    assert "exc_info" not in failure
     by_pmid = {e.event_payload["pmid"]: e for e in await _events(db_session, run_id)}
     for pmid in ("42908551", "42875467"):
         assert (by_pmid[pmid].status, by_pmid[pmid].error_code) == ("failed", "NCBI_UNAVAILABLE")
@@ -286,7 +292,7 @@ async def test_batches_are_serial_and_at_most_200(db_session: AsyncSession) -> N
         if state["in_flight"]:
             state["overlapped"] = True
         state["in_flight"] = True
-        sizes.append(len(request.url.params["id"].split(",")))
+        sizes.append(len(_asked(request)))
         await asyncio.sleep(0)
         state["in_flight"] = False
         return httpx.Response(200, content=EMPTY_SET)
@@ -377,7 +383,7 @@ def _failing_for(ids: set[str]) -> Any:
     requested: list[list[str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        batch = request.url.params["id"].split(",")
+        batch = _asked(request)
         requested.append(batch)
         if ids & set(batch):
             return httpx.Response(503)
@@ -406,7 +412,8 @@ async def test_three_consecutive_failed_batches_fail_the_run(db_session: AsyncSe
     assert (run.status, run.failure_summary) == ("failed", {"error_code": "NCBI_UNAVAILABLE"})
     assert run.completed_at is not None
     [aborted] = [log for log in logs if log["event"] == "pubmed_import_ncbi_unavailable"]
-    assert aborted["exc_info"] is True
+    assert aborted["error_type"] == "PubMedFetchError"
+    assert "exc_info" not in aborted
     assert aborted["sync_run_id"] == str(run_id)
 
 
@@ -523,7 +530,7 @@ async def test_reimporting_complete_records_makes_no_ncbi_request(
     requested: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        batch = request.url.params["id"].split(",")
+        batch = _asked(request)
         requested.extend(batch)
         body = "".join(_complete_record(p) for p in batch)
         return httpx.Response(200, content=f"<PubmedArticleSet>{body}</PubmedArticleSet>")

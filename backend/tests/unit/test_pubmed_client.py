@@ -1,21 +1,34 @@
+"""The E-utilities client and its throttle gate, over ``httpx.MockTransport``.
+
+The ``esearch_*.json`` and ``rate_limited.json`` fixtures copy what PubMed answered on
+2026-12-24. No recording exists of a full id list, the reading of ``esearch_ok``, the
+count of ``esearch_short_wildcard``, the status and headers of a 429, a timeout, or
+``efetch`` by POST: those parts are written by hand. ``rate_limited.json`` is the body
+NCBI's own page shows.
+"""
+
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.core.config import Settings
 from app.services.pubmed_client import (
     EFETCH_BATCH_SIZE,
     EFETCH_URL,
+    ESEARCH_URL,
     MIN_REQUEST_INTERVAL_S,
     PubMedClient,
     PubMedFetchError,
     RedisIntervalGate,
 )
 
-_FIXTURE_BYTES = (Path(__file__).parents[1] / "fixtures/pubmed/efetch_batch.xml").read_bytes()
+_FIXTURES = Path(__file__).parents[1] / "fixtures/pubmed"
+_FIXTURE_BYTES = (_FIXTURES / "efetch_batch.xml").read_bytes()
 _PMIDS = ["42908551", "42875467", "42706533", "49999999"]
 
 
@@ -34,10 +47,9 @@ async def test_efetch_sends_etiquette_and_ids() -> None:
 
     assert len(seen) == 1
     request = seen[0]
-    assert request.method == "GET"
-    assert str(request.url).startswith(EFETCH_URL)
-    params = dict(request.url.params)
-    assert params == {
+    assert request.method == "POST"
+    assert str(request.url) == EFETCH_URL  # no query string: nothing sent is in the URL
+    assert _form(request) == {
         "db": "pubmed",
         "retmode": "xml",
         "tool": "prumo",
@@ -46,6 +58,10 @@ async def test_efetch_sends_etiquette_and_ids() -> None:
     }
     assert set(result) == {"42908551", "42875467", "42706533"}
     assert all(isinstance(v, ET.Element) and v.tag == "PubmedArticle" for v in result.values())
+
+
+def _form(request: httpx.Request) -> dict[str, str]:
+    return {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
 
 
 async def test_efetch_spaces_requests_at_most_three_per_second() -> None:
@@ -214,31 +230,194 @@ async def test_efetch_does_not_retry_permanent_failures(failure: object) -> None
 
 
 # ---------------------------------------------------------------------------
+# ESearch
+# ---------------------------------------------------------------------------
+
+
+def _answer(name: str, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, content=(_FIXTURES / f"{name}.json").read_bytes())
+
+
+async def test_esearch_posts_the_query() -> None:
+    handler, calls = _scripted(_answer("esearch_ok"))
+    query = '"heart failure"[mh] AND "machine learning"[mh]'
+
+    await _client(handler).esearch(query, limit=25)
+
+    [request] = calls
+    assert request.method == "POST"
+    assert str(request.url) == ESEARCH_URL
+    assert _form(request) == {
+        "db": "pubmed",
+        "retmode": "json",
+        "term": query,
+        "retmax": "25",
+        "tool": "prumo",
+        "email": "dev@prumo.test",
+    }
+
+
+@pytest.mark.parametrize(
+    ("fixture", "count", "ids", "reading"),
+    [
+        (
+            "esearch_ok",
+            3267,
+            ("41000001", "41000002", "41000003"),
+            '"heart failure"[MeSH Terms] AND "machine learning"[MeSH Terms]',
+        ),
+        ("esearch_skipped", 154074, (), '"asthma"[MeSH Terms]'),
+        (
+            "esearch_short_wildcard",
+            1,
+            (),
+            '"hea"[Title/Abstract] OR "heart fail*"[Title/Abstract] '
+            'OR "heart attack"[Title/Abstract:~2]',
+        ),
+    ],
+    ids=["ok", "skipped", "short-wildcard"],
+)
+async def test_esearch_reads_count_ids_and_reading(
+    fixture: str, count: int, ids: tuple[str, ...], reading: str
+) -> None:
+    handler, _ = _scripted(_answer(fixture))
+
+    found = await _client(handler).esearch("asthma", limit=10)
+
+    assert (found.count, found.ids, found.reading) == (count, ids, reading)
+    if fixture != "esearch_skipped":
+        assert found.skipped == ()
+
+
+@pytest.mark.parametrize(
+    ("fixture", "count", "skipped"),
+    [
+        (
+            "esearch_skipped",
+            154074,
+            ('"zqxv flurbonic cardiopathy"[tiab]', '"Heart Failurez"[mh]'),
+        ),
+        ("esearch_nothing", 0, ("zzqqxxnotaword", '"purple zebra telemetry syndrome"')),
+    ],
+    ids=["skipped", "nothing"],
+)
+async def test_esearch_lists_what_was_skipped(
+    fixture: str, count: int, skipped: tuple[str, ...]
+) -> None:
+    handler, _ = _scripted(_answer(fixture))
+
+    found = await _client(handler).esearch("asthma", limit=10)
+
+    assert (found.count, found.skipped) == (count, skipped)
+
+
+async def test_esearch_lists_each_skipped_part_once_in_every_list() -> None:
+    body = {
+        "count": "0",
+        "idlist": [],
+        "querytranslation": "",
+        "errorlist": {"phrasesnotfound": ["b", "a"], "fieldsnotfound": ["c"]},
+        "warninglist": {"quotedphrasesnotfound": ["a", "d"], "phrasesignored": ["e", "b"]},
+    }
+    handler, _ = _scripted(httpx.Response(200, json={"esearchresult": body}))
+
+    found = await _client(handler).esearch("a", limit=10)
+
+    assert found.skipped == ("b", "a", "c", "d", "e")
+
+
+async def test_esearch_error_body_fails_without_its_text() -> None:
+    handler, calls = _scripted(_answer("esearch_error"))
+
+    with pytest.raises(PubMedFetchError) as raised:
+        await _client(handler).esearch("asthma", limit=10)
+
+    said = f"{raised.value} {raised.value!r}"
+    assert "retstart" not in said
+    assert "Search Backend" not in said
+    assert len(calls) == 1  # not retried
+
+
+@pytest.mark.parametrize("status", [200, 429])
+async def test_esearch_retries_the_rate_limit_body(status: int) -> None:
+    handler, calls = _scripted(_answer("rate_limited", status), _answer("esearch_ok"))
+    sleeps, sleep = _recording_sleep()
+
+    found = await _client(handler, sleep=sleep, clock=lambda: 0.0).esearch("asthma", limit=10)
+
+    assert len(calls) == 2
+    assert found.count == 3267
+    assert _backoffs(sleeps) == [1.0]
+
+
+async def test_esearch_gives_up_after_max_attempts() -> None:
+    handler, calls = _scripted(httpx.ReadTimeout)
+    sleeps, sleep = _recording_sleep()
+    client = _client(handler, sleep=sleep, clock=lambda: 0.0, max_attempts=2)
+
+    with pytest.raises(PubMedFetchError, match="ReadTimeout"):
+        await client.esearch("asthma", limit=10)
+
+    assert len(calls) == 2
+    assert _backoffs(sleeps) == [1.0]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html>Service unavailable</html>",
+        b"{}",
+        b'{"esearchresult":{"count":"many","idlist":[],"querytranslation":""}}',
+        b'{"esearchresult":{"count":"1","idlist":"41000001","querytranslation":""}}',
+    ],
+    ids=["html", "empty", "count", "ids"],
+)
+async def test_esearch_refuses_a_malformed_answer(body: bytes) -> None:
+    handler, calls = _scripted(httpx.Response(200, content=body))
+
+    with pytest.raises(PubMedFetchError, match="malformed"):
+        await _client(handler).esearch("asthma", limit=10)
+
+    assert len(calls) == 1
+
+
+async def test_redirects_are_not_followed() -> None:
+    handler, calls = _scripted(
+        httpx.Response(302, headers={"Location": "https://elsewhere.test/"}),
+        _answer("esearch_ok"),
+    )
+
+    with pytest.raises(PubMedFetchError, match="302"):
+        await _client(handler).esearch("asthma", limit=10)
+
+    assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------
 # Shared throttle gate
 # ---------------------------------------------------------------------------
 
 
 class _FakeLock:
-    """One shared lock; records acquire/release on a shared timeline."""
+    """A lock that is free, busy, or behind a Redis that does not answer."""
 
     def __init__(self, owner: "_FakeRedis") -> None:
         self._owner = owner
 
     async def acquire(self) -> bool:
-        if not self._owner.grant:
-            return False
-        self._owner.timeline.append(("acquire", self._owner.now[0]))
-        return True
+        if self._owner.down:
+            raise RedisConnectionError("refused")
+        return self._owner.grant
 
     async def release(self) -> None:
-        self._owner.timeline.append(("release", self._owner.now[0]))
+        self._owner.releases += 1
 
 
 class _FakeRedis:
-    def __init__(self, now: list[float], *, grant: bool = True) -> None:
-        self.now = now
+    def __init__(self, *, grant: bool = True, down: bool = False) -> None:
         self.grant = grant
-        self.timeline: list[tuple[str, float]] = []
+        self.down = down
+        self.releases = 0
         self.lock_calls: list[dict[str, Any]] = []
 
     def lock(self, name: str, **kwargs: Any) -> _FakeLock:
@@ -246,92 +425,38 @@ class _FakeRedis:
         return _FakeLock(self)
 
 
-async def test_redis_gate_holds_the_lock_one_interval_from_request_start() -> None:
-    now = [100.0]
+async def test_redis_gate_sets_the_lock_and_never_releases_it() -> None:
+    redis = _FakeRedis()
+    handler, calls = _scripted(200)
+    client = _client(handler, gate=RedisIntervalGate(redis))  # type: ignore[arg-type]
 
-    async def fake_sleep(seconds: float) -> None:
-        now[0] += seconds
-
-    redis = _FakeRedis(now)
-    gate = RedisIntervalGate(
-        redis,  # type: ignore[arg-type]
-        sleep=fake_sleep,
-        clock=lambda: now[0],
-    )
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-        now[0] += 0.1  # the request itself takes 100 ms
-        return httpx.Response(200, content=_FIXTURE_BYTES)
-
-    client = _client(handler, gate=gate, sleep=fake_sleep, clock=lambda: now[0])
     await client.efetch(["42908551"])
     await client.efetch(["42908551"])
 
-    assert [event for event, _ in redis.timeline] == ["acquire", "release"] * 2
-    first_acquire, first_release, second_acquire, _ = (t for _, t in redis.timeline)
-    assert first_release - first_acquire == pytest.approx(MIN_REQUEST_INTERVAL_S)
-    assert second_acquire - first_acquire >= MIN_REQUEST_INTERVAL_S
+    assert len(calls) == 2
     [call, _] = redis.lock_calls
     assert call["name"] == "pubmed:efetch"
-    assert call["timeout"] > 30.0 + MIN_REQUEST_INTERVAL_S  # outlives one request
+    assert call["timeout"] == 0.34  # the lock lives one interval: its expiry frees it
     assert call["blocking_timeout"] > 0
+    assert redis.releases == 0
 
 
-async def test_redis_gate_does_not_sleep_after_a_slow_request() -> None:
-    now = [0.0]
-    sleeps: list[float] = []
-
-    async def fake_sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        now[0] += seconds
-
-    redis = _FakeRedis(now)
-    gate = RedisIntervalGate(
-        redis,  # type: ignore[arg-type]
-        sleep=fake_sleep,
-        clock=lambda: now[0],
-    )
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-        now[0] += 2.0
-        return httpx.Response(200, content=_FIXTURE_BYTES)
-
-    await _client(handler, gate=gate, sleep=fake_sleep, clock=lambda: now[0]).efetch(["1"])
-
-    assert sleeps == []
-    assert [event for event, _ in redis.timeline] == ["acquire", "release"]
-
-
-async def test_redis_gate_releases_the_lock_when_the_request_fails() -> None:
-    now = [0.0]
-    redis = _FakeRedis(now)
-    sleeps, sleep = _recording_sleep()
-    gate = RedisIntervalGate(
-        redis,  # type: ignore[arg-type]
-        sleep=sleep,
-        clock=lambda: now[0],
-    )
-    handler, _ = _scripted(404)
-
-    with pytest.raises(PubMedFetchError):
-        await _client(handler, gate=gate, sleep=sleep, clock=lambda: now[0]).efetch(["1"])
-
-    assert [event for event, _ in redis.timeline] == ["acquire", "release"]
-
-
-async def test_busy_redis_gate_is_retried_then_fails_the_fetch() -> None:
-    redis = _FakeRedis([0.0], grant=False)
+async def _assert_gate_refusal(redis: _FakeRedis) -> None:
     sleeps, sleep = _recording_sleep()
     handler, calls = _scripted(200)
-    gate = RedisIntervalGate(
-        redis,  # type: ignore[arg-type]
-        sleep=sleep,
-        clock=lambda: 0.0,
-    )
+    gate = RedisIntervalGate(redis)  # type: ignore[arg-type]
 
     with pytest.raises(PubMedFetchError, match="gate"):
-        await _client(handler, gate=gate, sleep=sleep, clock=lambda: 0.0).efetch(["1"])
+        await _client(handler, gate=gate, sleep=sleep).efetch(["1"])
 
     assert calls == []
     assert len(redis.lock_calls) == 4
-    assert _backoffs(sleeps) == [1.0, 2.0, 4.0]
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+async def test_busy_redis_gate_is_retried_then_fails_the_fetch() -> None:
+    await _assert_gate_refusal(_FakeRedis(grant=False))
+
+
+async def test_an_unreachable_redis_counts_as_a_busy_gate() -> None:
+    await _assert_gate_refusal(_FakeRedis(down=True))
