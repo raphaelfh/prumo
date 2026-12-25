@@ -53,7 +53,7 @@ Migration 0110 already gave `protocol_drafts` all this slice stores: `kind` take
 One function, `again_basis`, checks in this order, cheap checks first:
 
 1. The project's last `done` idea draft is the caller's, and it is the draft the page named. Else `DRAFTED_AGAIN`.
-2. Screening has not begun: `ScreeningRepository.first_enrolled_at` is `None`. Else `SCREENING_BEGUN`.
+2. Screening has not begun: `screening_policy.screening_began_at(db, project_id)` is `None` (a stored choice or an answer; enrolment alone does not count). Else `SCREENING_BEGUN`.
 3. The review question is idea text, and equals the one in that draft's `result.values`. Else `QUESTION_CHANGED`.
 4. **Slice `final` adds "the protocol is not final" here, as one more check with its own code, and nowhere else.** This slice builds nothing for it.
 
@@ -169,7 +169,7 @@ async def test_offered_to_the_author_of_the_last_idea_draft()    # Basis; idea_f
 async def test_not_offered(change, code)                         # parametrized:
     # not the author, no idea draft, only a pasted draft, an older id: DRAFTED_AGAIN
     # question saved by the author, by a colleague, by an agent, changed outside: QUESTION_CHANGED
-    # one record enrolled: SCREENING_BEGUN
+    # a stored screening choice; again with one answer and no stored choice; a record only enrolled is still offered: SCREENING_BEGUN
 async def test_another_projects_drafts_count_for_nothing()       # same author, newer idea draft in B: A unchanged; B's id in A: DRAFTED_AGAIN
 async def test_whose_text_it_is(change, field_stays_idea_text)   # one case per row of "Who last wrote a field"
 async def test_a_restore_to_an_older_question_is_not_offered()   # R2; restored back, or drawn again word for word: offered
@@ -239,9 +239,9 @@ async def test_a_redraw_is_one_version_and_can_be_restored()     # +1 version; r
 async def test_stale_criteria_go()                               # old inclusion and exclusion criteria, none in the reply: []
 async def test_what_changed_meanwhile_is_kept(who)               # author's save, colleague's save: kept and named; agent: kept
 async def test_an_edited_question_writes_nothing()               # failed / QUESTION_CHANGED, versions unchanged, use stays
-async def test_a_screening_that_begins_meanwhile_writes_nothing()     # enrolled during the call
+async def test_a_screening_that_begins_meanwhile_writes_nothing()     # a screening choice stored during the call
 async def test_an_enrolment_waits_for_the_write()                # two sessions: enrol blocks until the redraw commits
-async def test_refused_before_the_call_gives_the_use_back()      # enrolled before the run: no llm call, no 'draft' use
+async def test_refused_before_the_call_gives_the_use_back()      # a screening choice stored before the run: no llm call, no 'draft' use
 async def test_a_reply_that_is_no_use_changes_nothing(end)       # empty, invalid, error, timeout
 async def test_a_choice_with_a_reply_of_no_use_changes_nothing(reply)  # only a kept field; only the question and type: nothing, versions unchanged
 async def test_an_emptied_field_has_no_ai_mark()                 # not in read_protocol().ai_fields; replaced ones are
