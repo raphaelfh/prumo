@@ -125,8 +125,9 @@ export function useDuplicateGroups(projectId: string, enabled: boolean, article:
     queryKey: screeningKeys.duplicateGroups(projectId, where.request),
     queryFn: () => unwrap(fetchDuplicateGroups(projectId, where.request)),
     enabled: enabled && Boolean(projectId),
-    // Writes made elsewhere never reach this cache.
-    refetchOnMount: 'always',
+    // Writes made elsewhere never reach this cache. Not `refetchOnMount`: going back to a
+    // page mounts nothing, and reads again only when its cached data is stale.
+    staleTime: 0,
   });
   const page = query.data;
   const spot = page ? settle(where, page, query.isFetching) : null;

@@ -55,7 +55,13 @@ export function sameLabel(group: DuplicateGroupRead, ticks: Ticks): string {
   const {same, different} = answerFor(group, ticks, 'same');
   if (isPair(group) || same.length === 0) return t('duplicates', 'sameRecord');
   const label = t('duplicates', 'sameRecordRemove').replace('{{n}}', String(same.length));
-  const next = group.copies.length - 1 - same.length - different.length + group.more;
+  const sent = new Set([...same, ...different]);
+  // The kept one and a copy told apart from it are not asked again once the copy that joined them goes.
+  const asked = group.copies
+    .slice(1)
+    .filter((copy) => !sent.has(copy.article_id))
+    .filter((copy) => !(copy.told_apart && copy.joined_through && same.includes(copy.joined_through.article_id)));
+  const next = asked.length + group.more;
   return next === 0 ? label : t('duplicates', 'sameRecordMore').replace('{{label}}', label).replace('{{n}}', String(next));
 }
 
@@ -71,11 +77,11 @@ export function whyUnticked(group: DuplicateGroupRead, copy: DuplicateCopyRead, 
     return t('duplicates', 'whySaidDifferent').replace('{{name}}', apart.by_name).replace('{{date}}', date);
   }
   if (copy.direct || !through) return null;
-  if (through.removed) return t('duplicates', 'whyLooksLikeRemoved').replace('{{title}}', through.title);
+  if (through.removed) return t('duplicates', 'whyLooksLikeRemoved').replace('{{title}}', () => through.title);
   // Copies are numbered as shown, the kept one first.
   const at = group.copies.findIndex((other) => other.article_id === through.article_id);
   return at < 0
-    ? t('duplicates', 'whyLooksLike').replace('{{title}}', through.title)
+    ? t('duplicates', 'whyLooksLike').replace('{{title}}', () => through.title)
     : t('duplicates', 'whyLooksLikeCopy').replace('{{n}}', String(at + 1));
 }
 

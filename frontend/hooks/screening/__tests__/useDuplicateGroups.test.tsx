@@ -11,6 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {useDuplicateGroups, useDuplicateRemoved, useRemovedDuplicateIds} from '@/hooks/screening/useDuplicateGroups';
+import {queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {DuplicateGroupRead} from '@/services/duplicateGroupsService';
 import {group} from '@/test/helpers/duplicateGroups';
@@ -177,6 +178,51 @@ describe('useDuplicateGroups', () => {
     await act(() => hook.result.current.undo.mutateAsync({verdictIds: ['v1'], keptId: 'k1'}));
     expect(body).toEqual({verdict_ids: ['v1']});
     await shows('k1');
+  });
+
+  it('shows the undone group again when the page on screen was already read by its id', async () => {
+    server.use(
+      http.post(`${BASE}/answers`, () => {
+        groups = [named(2), named(3)];
+        return ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []});
+      }),
+      http.post(`${BASE}/undo`, () => {
+        groups = [named(2), named(3), named(1)];
+        return ok({written: 1});
+      }),
+    );
+    const {hook, shows, queryClient} = setup('k1');
+    await shows('k1');
+    await act(() =>
+      hook.result.current.answer.mutateAsync({version: 'v-k1', kept_article_id: 'k1', same: ['c1'], different: []}),
+    );
+    await shows('k2');
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await act(() => hook.result.current.undo.mutateAsync({verdictIds: ['v1'], keptId: 'k1'}));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await shows('k1');
+  });
+
+  it('reads a page again when it comes back to it, under the defaults of the app', async () => {
+    groups = Array.from({length: 25}, (_, i) => named(i + 1));
+    const {hook, queryClient, shows, next} = setup('k20');
+    queryClient.setDefaultOptions(queryDefaultOptions);
+    await shows('k20');
+    // Page two was read a moment ago; another manager has settled group 21 since.
+    queryClient.setQueryData(screeningKeys.duplicateGroups('p1', {offset: 20}), {
+      total: 25,
+      offset: 20,
+      groups: groups.slice(20),
+    });
+    hook.rerender();
+    act(() => hook.result.current.previous());
+    await shows('k19');
+    groups = groups.filter((g) => keptOf(g) !== 'k21');
+    asked = [];
+    next();
+    await shows('k20');
+    next();
+    await waitFor(() => expect(asked).toContain('limit=20&offset=20'));
   });
 
   it('falls to the first group when the held one is gone', async () => {

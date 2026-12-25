@@ -72,7 +72,7 @@ export interface DuplicateCheckRequest {
   /** The last request was refused, so the check it asked for never began. */
   requestFailed: boolean;
   request: (options?: {onError?: (error: ApiError) => void}) => void;
-  /** Polling gave up after five failed reads in a row. */
+  /** It cannot be read: refused, failed at the first read, or five times in a row. */
   stopped: boolean;
   /** Read the check again and go back to polling. */
   retry: () => void;
@@ -113,8 +113,10 @@ export function useDuplicateCheck(projectId: string, enabled: boolean): Duplicat
     setCounted({projectId, errors: query.errorUpdateCount});
   }
   const check = query.data?.check;
+  // Nothing reads it again by itself: refused, never read, or five failures in a row.
   const stopped =
-    query.isError && !isRefused(query.error) && query.errorUpdateCount - errorsBefore >= POLL_DELAYS_MS.length;
+    query.isError &&
+    (isRefused(query.error) || !query.data || query.errorUpdateCount - errorsBefore >= POLL_DELAYS_MS.length);
 
   const {mutate, isPending, isError, variables} = useMutation<DuplicateCheckRead, ApiError, string>({
     mutationFn: async (id) => {

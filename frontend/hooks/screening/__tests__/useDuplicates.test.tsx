@@ -177,6 +177,18 @@ describe('useDuplicateCheck', () => {
     await waitFor(() => expect(state.reads).toBe(2));
     await wait(120_000);
     expect(state.reads).toBe(2);
+    // Not "checking" for good: nothing will read it again but Retry.
+    expect(hook.result.current.check.stopped).toBe(true);
+  });
+
+  it.each([500, 404])('offers Retry when the first read fails (%s), then asks for the check', async (code) => {
+    const {state, hook} = setup(NEVER);
+    state.failing = code;
+    await waitFor(() => expect(hook.result.current.check.stopped).toBe(true));
+    expect(state.posts).toBe(0);
+    state.failing = 0;
+    act(() => hook.result.current.check.retry());
+    await waitFor(() => expect(state.posts).toBe(1));
     expect(hook.result.current.check.stopped).toBe(false);
   });
 

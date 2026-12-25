@@ -72,6 +72,19 @@ describe('sameLabel', () => {
     expect(sameLabel({...three, more: 10}, NONE)).toBe('Same record: remove 2. 11 more to compare');
   });
 
+  it('does not count a copy told apart whose look-alike goes: nothing asks about it again', () => {
+    const apart = groupCopy('b', {
+      direct: false,
+      joined_through: {article_id: 'a', title: 'Title a', removed: false},
+      told_apart: {at: '2026-11-03T12:00:00Z', by_name: 'Ana'},
+    });
+    const three = group('k', ['a', apart]);
+    expect(sameLabel(three, NONE)).toBe('Same record: remove 1');
+    expect(sameLabel(group('k', ['a', 'c', apart]), new Map([['a', false]]))).toBe(
+      'Same record: remove 1. 1 more to compare',
+    );
+  });
+
   it('is plain with nothing ticked', () => {
     expect(sameLabel(group('k', ['a', 'b']), new Map([['a', false], ['b', false]]))).toBe('Same record');
   });
@@ -93,6 +106,11 @@ describe('whyUnticked', () => {
 
   it('names the copy it looks like', () => {
     expect(why('c')).toBe('Looks like copy 2, not like the kept one');
+  });
+
+  it('shows a title as it is written', () => {
+    const odd = groupCopy('d', {direct: false, joined_through: {...removedNeighbour, title: "Cost in US$' and $&"}});
+    expect(whyUnticked(FOUR, odd)).toContain("'Cost in US$' and $&'");
   });
 
   it('names a removed record it looks like, and one that was not sent', () => {
