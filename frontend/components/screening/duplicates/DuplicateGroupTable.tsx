@@ -248,7 +248,7 @@ function Tick({
 }) {
   const id = tickId(copy.article_id);
   return (
-    <div className="flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+    <div className="flex items-center gap-2">
       <Checkbox
         id={id}
         checked={checked}
@@ -256,9 +256,12 @@ function Tick({
         aria-label={t('duplicates', 'sameAsKeptCopy').replace('{{n}}', String(number))}
         aria-describedby={whyId(copy)}
         onCheckedChange={(value) => onChange(value === true)}
-        onFocus={() => showCopy(copy.article_id)}
+        // Only for the keyboard: a scroll between press and release takes the tick from under the finger.
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) showCopy(copy.article_id);
+        }}
       />
-      <label htmlFor={id} className="flex-1 text-foreground [@media(pointer:coarse)]:py-3">
+      <label htmlFor={id} className="flex flex-1 items-center text-foreground [@media(pointer:coarse)]:min-h-11">
         {t('duplicates', 'sameAsKept')}
       </label>
       {number <= LAST_KEY && <KbdBadge keys={[String(number)]} />}
