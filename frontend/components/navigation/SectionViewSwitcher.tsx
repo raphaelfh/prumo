@@ -35,12 +35,15 @@ const FOLD = {
   },
 };
 
+/** On touch the Screening tabs just fit from 740: under 810 a count is only read out, or it would push the bell under the panel toggle. */
+const TAB_COUNT_FOLD = '[@media(pointer:coarse)]:@max-[50.625rem]/headerbar:sr-only';
+
 /** A view's name, then how much waits in it; nothing at zero. */
-function ViewLabel({ label, count }: { label: string; count: number }) {
+function ViewLabel({ label, count, countClassName }: { label: string; count: number; countClassName?: string }) {
   if (count === 0) return label;
   return (
     <>
-      <span>{label}</span> <span className="tabular-nums opacity-70">{count}</span>
+      <span>{label}</span> <span className={cn('tabular-nums opacity-70', countClassName)}>{count}</span>
     </>
   );
 }
@@ -93,7 +96,7 @@ export function SectionViewSwitcher() {
             onClick={() => select(value)}
             className={PILL}
           >
-            <ViewLabel label={label} count={countOf(value)} />
+            <ViewLabel label={label} count={countOf(value)} countClassName={TAB_COUNT_FOLD} />
           </button>
         ))}
       </div>

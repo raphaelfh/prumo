@@ -454,7 +454,7 @@ async def _reads(db: AsyncSession, world: Held) -> dict[str, tuple[int, str]]:
                 "overview",
                 "articles/scope",
                 "reporting/methods",
-                "duplicates/status",
+                "duplicates/check",
                 "duplicates/groups",
                 "duplicates/removed",
             )
@@ -472,6 +472,8 @@ async def _reads(db: AsyncSession, world: Held) -> dict[str, tuple[int, str]]:
     for method, path, body in calls:
         response = await request(db, MANAGER, method, path, body)
         assert response.status_code < 500, response.text
+        # A path that is gone answers the same whatever the colleague did.
+        assert response.status_code not in (404, 405), path
         payload = response.json()
         payload.pop("trace_id", None)
         seen[f"{method} {path} {body}"] = (response.status_code, json.dumps(payload))

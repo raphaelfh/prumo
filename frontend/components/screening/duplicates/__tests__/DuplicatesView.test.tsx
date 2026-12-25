@@ -85,6 +85,19 @@ describe('DuplicatesView: three or more', () => {
     expect(api.answers[0]).toMatchObject({same: ['c2'], different: ['b2']});
   });
 
+  it('scrolls to a tick the keyboard reaches, never under a finger that presses it', async () => {
+    await start([THREE]);
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const user = userEvent.setup();
+    await user.click(tick(3));
+    expect(tick(3)).toHaveFocus();
+    expect(tick(3)).toBeChecked();
+    expect(scrolled).not.toHaveBeenCalled();
+    await user.tab({shift: true});
+    expect(tick(2)).toHaveFocus();
+    expect(scrolled.mock.contexts).toContain(tick(2));
+  });
+
   it('S is off with nothing ticked, by key too', async () => {
     const {api} = await start([THREE]);
     press('2');

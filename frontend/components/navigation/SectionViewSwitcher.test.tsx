@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
@@ -134,10 +134,14 @@ describe('SectionViewSwitcher', () => {
     status.groups = 12;
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('screening');
-    expect(await screen.findByRole('tab', { name: 'tabDuplicates 12' })).toBeInTheDocument();
+    const tab = await screen.findByRole('tab', { name: 'tabDuplicates 12' });
+    // The tabs of a touch bar have no room for it under 810: folded for the eye only.
+    const folded = '[@media(pointer:coarse)]:@max-[50.625rem]/headerbar:sr-only';
+    expect(within(tab).getByText('12')).toHaveClass(folded);
     expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'tabTitleAbstract' }));
-    expect(await screen.findByRole('menuitem', { name: 'tabDuplicates 12' })).toBeInTheDocument();
+    const item = await screen.findByRole('menuitem', { name: 'tabDuplicates 12' });
+    expect(within(item).getByText('12')).not.toHaveClass(folded);
   });
 
   it.each([false, true])('shows no count at zero or when it cannot be read (failing: %s)', async (failing) => {
