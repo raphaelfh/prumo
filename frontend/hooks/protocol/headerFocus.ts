@@ -1,3 +1,5 @@
+import {isShown} from '@/lib/isShown';
+
 /** The header controls focus is sent to when the control that held it has gone (Save after a save, a banner button after its choice). */
 export const VERSIONS_BUTTON_ID = 'protocol-versions-button';
 export const MORE_BUTTON_ID = 'protocol-more-button';
@@ -7,14 +9,6 @@ export const CLASH_NOTICE_ID = 'protocol-clash-notice';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
 /** The start box's heading: where the focus goes when the box takes the document's place. */
 export const START_HEADING_ID = 'protocol-start-heading';
-
-/** Drawn: no ancestor is `display: none`, which is how the header folds a control at a narrow width. */
-export function isShown(element: HTMLElement): boolean {
-  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
-    if (getComputedStyle(node).display === 'none') return false;
-  }
-  return true;
-}
 
 /** Focus the first of these controls that the bar draws. */
 function focusFirstShown(ids: string[]): void {

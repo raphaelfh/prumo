@@ -7,6 +7,9 @@ import { cn } from '@/lib/utils';
  * actually truncated (scrollWidth > clientWidth). Tooltip on hover AND focus
  * (focusable trigger). No tooltip — and no focus stop — when the text fits, nor when
  * it is drawn for screen readers only (`sr-only` leaves a box of one pixel).
+ *
+ * The span is one node for the component's life, cut or not: the observer and the
+ * focus are on the node, so a tree that changed with `truncated` would lose both.
  */
 export function TruncatedText({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -26,24 +29,26 @@ export function TruncatedText({ text, className }: { text: string; className?: s
     return () => ro.disconnect();
   }, [text]);
 
-  const span = (
-    <span
-      ref={ref}
-      tabIndex={truncated ? 0 : undefined}
-      className={cn(
-        'block truncate',
-        truncated && 'outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-        className,
-      )}
-    >
-      {text}
-    </span>
-  );
-  if (!truncated) return span;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{span}</TooltipTrigger>
-      <TooltipContent>{text}</TooltipContent>
+      <TooltipTrigger
+        asChild
+        // Radix opens on a pointer move unless it is prevented: a text that fits opens nothing.
+        onPointerMove={truncated ? undefined : (event) => event.preventDefault()}
+      >
+        <span
+          ref={ref}
+          tabIndex={truncated ? 0 : undefined}
+          className={cn(
+            'block truncate',
+            truncated && 'outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+            className,
+          )}
+        >
+          {text}
+        </span>
+      </TooltipTrigger>
+      {truncated && <TooltipContent>{text}</TooltipContent>}
     </Tooltip>
   );
 }

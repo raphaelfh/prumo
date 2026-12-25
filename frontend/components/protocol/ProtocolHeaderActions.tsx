@@ -15,7 +15,6 @@ import {
   CONNECT_BUTTON_ID,
   focusConnectControl,
   focusVersionsControl,
-  isShown,
   MORE_BUTTON_ID,
   VERSIONS_BUTTON_ID,
 } from '@/hooks/protocol/headerFocus';
@@ -24,6 +23,7 @@ import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtoco
 import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
+import {isShown} from '@/lib/isShown';
 import {applyEdits, isFieldKey, isToRegister, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {waitingSlots} from '@/lib/protocol/frames';
@@ -38,14 +38,12 @@ const MISSING_TOTAL_ID = 'protocol-missing-total';
 const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
- * Where the bar folds (container `headerbar`, the top bar's own width; measured with a 62-character
- * project name and unsaved edits). Above 48rem the right half of the bar is half the free width.
- * The missing total, Connect AI agent and Versions are buttons where they fit and items of More
- * actions below that. Connect has its words from 70rem. Versions joins it from 90rem, or from
- * 68rem for a member who has no Connect. The Save label comes from 52rem. On a small phone the
- * missing total would crowd the section name: below 25rem it is in the menu, and "Nothing missing" is drawn from 30rem. Copy and Export are in the menu at every
- * width. Tailwind needs the class names written out in full, so these widths are repeated below:
- * change them together.
+ * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
+ * Versions are buttons from 24rem (384px) and items of More actions below that. From 46.25rem
+ * (740px) they and Save have words; below, the icon stays and `title` holds the words. The missing
+ * total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing" is
+ * drawn from the same width. Copy and Export are in the menu at every width. Tailwind needs the
+ * class names written out in full, so these widths are repeated below: change them together.
  */
 
 /** One action of the bar: a menu item, or a button and a menu item in turn. */
@@ -67,11 +65,11 @@ interface Foldable {
   inert?: boolean;
 }
 
-function LabelledButton({action: {label, short, icon: Icon, onSelect}, id, className}: {action: HeaderAction; id: string; className: string}) {
+function LabelledButton({action: {label, short, icon: Icon, onSelect}, id}: {action: HeaderAction; id: string}) {
   return (
-    <Button id={id} variant="ghost" size="sm" className={className} aria-label={short && label} onClick={onSelect}>
-      <Icon className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-      {short ?? label}
+    <Button id={id} variant="ghost" size="sm" className="hidden @[24rem]/headerbar:inline-flex" title={label} aria-label={short && label} onClick={onSelect}>
+      <Icon className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
+      <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{short ?? label}</span>
     </Button>
   );
 }
@@ -178,7 +176,6 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     icon: History,
     onSelect: () => setVersionsOpen(true),
   };
-  const versionsClass = canEdit ? 'hidden @[90rem]/headerbar:inline-flex' : 'hidden @[68rem]/headerbar:inline-flex';
   // In the order of the bar, which is the order of the menu too.
   const foldable: Foldable[] = [
     ...(!starting && left > 0
@@ -188,11 +185,11 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             buttonId: MISSING_TOTAL_ID,
             inert: !canEdit,
             button: canEdit ? (
-              <Button key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[25rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
+              <Button key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[37.5rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
                 {total}
               </Button>
             ) : (
-              <span key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[25rem]/headerbar:inline">
+              <span key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[37.5rem]/headerbar:inline">
                 {total}
               </span>
             ),
@@ -204,12 +201,12 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           {
             action: connect,
             buttonId: CONNECT_BUTTON_ID,
-            button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} className="hidden @[70rem]/headerbar:inline-flex" />,
+            button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} />,
           },
         ]
       : []),
     ...(hasVersions
-      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} className={versionsClass} />}]
+      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} />}]
       : []),
   ];
   const measureFolded = (open: boolean) => {
@@ -233,7 +230,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   useSetHeaderActions(
     <div className="flex items-center gap-1.5">
       {!starting && left === 0 && (
-        <span className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[30rem]/headerbar:inline">{total}</span>
+        <span className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[37.5rem]/headerbar:inline">{total}</span>
       )}
       {foldable.map(({button}) => button)}
       <DropdownMenu onOpenChange={measureFolded}>
@@ -243,7 +240,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             id={MORE_BUTTON_ID}
             variant="ghost"
             size="sm"
-            className={cn(starting && (hasVersions ? '@[90rem]/headerbar:hidden' : '@[70rem]/headerbar:hidden'))}
+            className={cn(starting && '@[24rem]/headerbar:hidden')}
             aria-label={t('protocol', 'headerMore')}>
             <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </Button>
@@ -280,11 +277,12 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           id={SAVE_BUTTON_ID}
           size="sm"
           className="shrink-0"
+          title={t('common', 'save')}
           disabled={doc.saving || clashing}
           aria-describedby={clashing ? CLASH_NOTICE_ID : undefined}
           onClick={() => void save()}>
-          <Save className="h-3.5 w-3.5 @[52rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
-          <span className="sr-only @[52rem]/headerbar:not-sr-only">{t('common', 'save')}</span>
+          <Save className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
+          <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{t('common', 'save')}</span>
         </Button>
       )}
     </div>,
