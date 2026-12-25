@@ -3760,11 +3760,19 @@ _R110_PROJECTS: dict[str, tuple[dict[str, object], tuple[str, str] | None]] = {
     "absent": ({"full_text_reviewer_count": 2}, None),
     "bool": ({"reviewer_count": True}, None),
     "string": ({"reviewer_count": "2"}, None),
+    "float": ({"reviewer_count": 2.0}, None),
     "four": ({"reviewer_count": 4}, None),
     "unset": ({}, None),
 }
+# label -> whole settings that are not objects; only a choice saved later reaches them
+_R110_ODD_SETTINGS: dict[str, object] = {
+    "null_settings": None,
+    "null_screening": {"screening": None},
+    "list_screening": {"screening": [1]},
+}
 _R110_IDS = {
-    label: f"01100000-0000-4000-8000-{n:012d}" for n, label in enumerate(_R110_PROJECTS, start=1)
+    label: f"01100000-0000-4000-8000-{n:012d}"
+    for n, label in enumerate([*_R110_PROJECTS, *_R110_ODD_SETTINGS], start=1)
 }
 _R110_ENROLLED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 _R110_PROJECT_IDS = "(" + ", ".join(f"'{pid}'" for pid in _R110_IDS.values()) + ")"
@@ -3831,7 +3839,11 @@ async def test_0110_screening_policies_roundtrip(
             text("INSERT INTO public.profiles (id, email) VALUES (:id, :email)"),
             {"id": _R110_PROFILE, "email": email},
         )
-        for label, (screening, _) in _R110_PROJECTS.items():
+        seeded = {
+            label: {"screening": {**screening, "ai_visible": False}}
+            for label, (screening, _) in _R110_PROJECTS.items()
+        }
+        for label, settings in {**seeded, **_R110_ODD_SETTINGS}.items():
             await session.execute(
                 text(
                     "INSERT INTO public.projects (id, name, created_by_id, is_active, settings) "
@@ -3841,7 +3853,7 @@ async def test_0110_screening_policies_roundtrip(
                     "id": _R110_IDS[label],
                     "name": f"Policy 0110 {label}",
                     "uid": _R110_PROFILE,
-                    "settings": json.dumps({"screening": {**screening, "ai_visible": False}}),
+                    "settings": json.dumps(settings),
                 },
             )
         assignments = []
@@ -3915,6 +3927,7 @@ async def test_0110_screening_policies_roundtrip(
             ("three", "full_text", "none"),
             ("unset", "title_abstract", "one_person"),
             ("unset", "full_text", "none"),
+            *((label, "title_abstract", "one_person") for label in _R110_ODD_SETTINGS),
         ):
             await session.execute(
                 _R110_CHOICE, {"pid": _R110_IDS[label], "phase": phase, "d": decides}
@@ -3933,6 +3946,7 @@ async def test_0110_screening_policies_roundtrip(
                 label: {"screening": {**keys, "ai_visible": False}}
                 for label, keys in changed.items()
             },
+            **{label: {"screening": {"reviewer_count": 1}} for label in _R110_ODD_SETTINGS},
         }
 
         _run_alembic("upgrade", "head", database_url=migration_db_url)

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.security import get_current_user
 from app.main import app
-from app.models.screening import FULL_TEXT, ScreeningDecision, ScreeningPolicy
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningDecision, ScreeningPolicy
 from app.schemas.screening import ScreeningPolicyWrite
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy, screening_began_at
@@ -218,6 +218,21 @@ async def test_the_full_text_step_stays_once_it_has_work(
         assert (await _save(db_session, project_id, "one_person", "none"))["can_remove_full_text"]
 
 
+async def test_title_abstract_work_leaves_the_step_removable(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await _save(db_session, project_id, "one_person", "one_person")
+    article = await make_screening_article(db_session, project_id)
+    (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(db_session, assignment, MANAGER, "include")
+    await add_ruling(db_session, assignment, MANAGER, "include")
+
+    read = (await _call_as(db_session, MANAGER, "GET", _path(project_id))).json()["data"]
+
+    assert read["can_remove_full_text"] is True
+    saved = await _save(db_session, project_id, "one_person", "none")
+    assert saved["full_text"]["decides"] == "none"
+
+
 @pytest.mark.parametrize("role", ["reviewer", "viewer", None])
 async def test_only_a_manager_reads_or_sets_the_choice(
     db_session: AsyncSession, role: str | None
@@ -230,6 +245,24 @@ async def test_only_a_manager_reads_or_sets_the_choice(
         response = await _call_as(db_session, user, method, _path(project_id), body)
         assert response.status_code == 403
     assert await _rows(db_session, project_id) == []
+
+
+async def test_choices_of_one_instant_are_ordered_by_id(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    at = datetime.now(UTC)
+    for row_id, decides in ((2, "two_people"), (1, "one_person")):
+        db_session.add(
+            ScreeningPolicy(
+                id=UUID(int=row_id),
+                project_id=project_id,
+                phase=TITLE_ABSTRACT,
+                decides=decides,
+                created_at=at,
+            )
+        )
+        await db_session.flush()
+
+    assert (await load_policy(db_session, project_id)).title_abstract.current == "two_people"
 
 
 async def test_another_projects_rows_are_never_read(db_session: AsyncSession) -> None:

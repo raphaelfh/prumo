@@ -181,6 +181,11 @@ def upgrade() -> None:
     )
 
 
+def _as_object(value: str) -> str:
+    # ``||`` on a JSON null, scalar or array would build an array.
+    return f"CASE WHEN jsonb_typeof({value}) = 'object' THEN {value} ELSE jsonb_build_object() END"
+
+
 def _write_count_key(phase: str, key: str) -> None:
     """Put the phase's current choice in ``settings.screening.<key>``, where it differs."""
     value = f"(p.settings -> 'screening' -> '{key}')::text"
@@ -188,9 +193,9 @@ def _write_count_key(phase: str, key: str) -> None:
         f"""
         UPDATE public.projects p SET settings = CASE latest.decides
             WHEN 'none' THEN p.settings #- ARRAY['screening', '{key}']
-            ELSE coalesce(p.settings, jsonb_build_object()) || jsonb_build_object(
+            ELSE {_as_object("p.settings")} || jsonb_build_object(
                 'screening',
-                coalesce(p.settings -> 'screening', jsonb_build_object())
+                {_as_object("p.settings -> 'screening'")}
                 || jsonb_build_object(
                     '{key}', CASE latest.decides WHEN 'one_person' THEN 1 ELSE 2 END))
             END
