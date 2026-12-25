@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {formatCalendarDate, formatLocalFrom, formatTimestamp} from '@/lib/format-date';
+import {formatCalendarDate, formatLocalDate, formatLocalFrom, formatTimestamp} from '@/lib/format-date';
 
 describe('formatCalendarDate', () => {
   it('formats a calendar date as typed, whatever the local time zone', () => {
@@ -12,6 +12,13 @@ describe('formatCalendarDate', () => {
 describe('formatTimestamp', () => {
   it('shows a moment in UTC, with the zone, whatever the local time zone', () => {
     expect(formatTimestamp('2026-12-01T10:05:00Z')).toBe('Dec 1, 2026, 10:05 AM UTC');
+  });
+});
+
+describe('formatLocalDate', () => {
+  it('gives the day the moment had for the reader', () => {
+    expect(formatLocalDate(new Date(2026, 11, 12, 0, 5).toISOString())).toBe('Dec 12, 2026');
+    expect(formatLocalDate(new Date(2026, 11, 12, 23, 55).toISOString())).toBe('Dec 12, 2026');
   });
 });
 

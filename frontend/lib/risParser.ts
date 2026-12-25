@@ -144,7 +144,7 @@ function all(record: ParsedRisRecord, tag: string): string[] {
 /**
  * The first value of the first of these tags that has one, or null
  */
-function first(record: ParsedRisRecord, ...tags: string[]): string | null {
+export function first(record: ParsedRisRecord, ...tags: string[]): string | null {
     return tags.flatMap(tag => all(record, tag))[0] ?? null;
 }
 
@@ -225,7 +225,7 @@ function buildDoi(record: ParsedRisRecord): string | null {
 }
 
 /** Whether an address in this tag is on this domain or a subdomain of it; the scheme may be missing. */
-function pointsTo(record: ParsedRisRecord, tag: string, domain: string): boolean {
+export function pointsTo(record: ParsedRisRecord, tag: string, domain: string): boolean {
     return all(record, tag).some(address => {
         const host = /^(?:https?:\/\/)?(?:[^/?#@]*@)?([^/?#:]+)/i.exec(address)?.[1]?.toLowerCase();
         return host === domain || (host?.endsWith(`.${domain}`) ?? false);

@@ -4,6 +4,7 @@
  */
 import React, {useRef, useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
+import {PIN_ROOM} from './pinRoom';
 import {ROW_BASE} from './sidebarRow';
 import {cn} from '@/lib/utils';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -26,9 +27,11 @@ interface SidebarHeaderProps {
   projectName?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Leave room in the row for the shell's pinned sidebar toggle. */
+  pinnedToggle?: boolean;
 }
 
-export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange}) => {
+export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange, pinnedToggle}) => {
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useGuardedNavigate();
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -36,7 +39,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
   const {create, isCreating} = useCreateProject(() => setShowAddDialog(false));
 
   return (
-    <div className="h-12 flex items-center px-3 border-b border-border/40">
+    <div className={cn('h-12 flex items-center px-3 border-b border-border/40', pinnedToggle && PIN_ROOM.sidebarRow)}>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
           <button

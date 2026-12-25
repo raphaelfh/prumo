@@ -5,18 +5,29 @@ Article and file persistence layer.
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
 from app.models.article import Article, ArticleFile
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
+from app.models.search_run import SearchRun
 from app.repositories.base import BaseRepository
+
+# The ONE expression for a run's file hash: a run the old code opened has it only in the
+# JSON. Nothing compares ``file_sha256`` alone.
+RUN_FILE_SHA256 = func.coalesce(
+    ArticleSyncRun.file_sha256, ArticleSyncRun.failure_summary["file"]["sha256"].astext
+)
+#: The same for the file's name.
+RUN_FILE_NAME = func.coalesce(
+    ArticleSyncRun.file_name, ArticleSyncRun.failure_summary["file"]["name"].astext
+)
 
 
 def doi_match_key(
@@ -45,16 +56,28 @@ def _is_blank(value: Any) -> bool:
     return False
 
 
+@dataclass(frozen=True, slots=True)
+class StoredArticle:
+    """An article of the project, and what tells whether a row is the same record."""
+
+    id: UUID
+    title: str
+    pmid: str | None
+    doi: str | None  # as ``doi_match_key`` gives it
+
+
 @dataclass(slots=True)
 class IdentityIndex:
     """A batch's view of ``get_by_canonical_identity``: PMID, then DOI, then URL.
 
-    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article.
+    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article. ``articles``
+    are the stored ones the keys lead to.
     """
 
     by_pmid: dict[str, UUID]
     by_doi: dict[str, UUID]
     by_url: dict[str, UUID]
+    articles: list[StoredArticle] = field(default_factory=list)
 
     def find(self, *, pmid: str | None, doi: str | None, url_landing: str | None) -> UUID | None:
         for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
@@ -185,7 +208,7 @@ class ArticleRepository(BaseRepository[Article]):
         """The project's articles matching any of the keys, read in one statement."""
         doi_key = doi_match_key(Article.doi)
         rows = await self.db.execute(
-            select(Article.id, Article.pmid, doi_key, Article.url_landing)
+            select(Article.id, Article.title, Article.pmid, doi_key, Article.url_landing)
             .where(Article.project_id == project_id)
             .where(
                 or_(
@@ -197,7 +220,8 @@ class ArticleRepository(BaseRepository[Article]):
             .order_by(Article.created_at.asc(), Article.id.asc())
         )
         index = IdentityIndex({}, {}, {})
-        for article_id, pmid, doi, url in rows.tuples():
+        for article_id, title, pmid, doi, url in rows.tuples():
+            index.articles.append(StoredArticle(article_id, title, pmid, doi))
             index.add(article_id, pmid=pmid, doi=doi, url_landing=url)
         return index
 
@@ -346,6 +370,9 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         requested_by_user_id: UUID,
         source: str,
         source_collection_key: str | None,
+        file_name: str | None = None,
+        file_sha256: str | None = None,
+        search_run_id: UUID | None = None,
     ) -> ArticleSyncRun:
         run = ArticleSyncRun(
             project_id=project_id,
@@ -354,6 +381,9 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
             status="pending",
             source=source,
             source_collection_key=source_collection_key,
+            file_name=file_name,
+            file_sha256=file_sha256,
+            search_run_id=search_run_id,
         )
         return await self.create(run)
 
@@ -405,21 +435,24 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         """The id of the requester's run a file's first batch goes on in, if any.
 
         Always one of the same bytes and size: the run of this ``import_id``
-        whatever its status, else the newest unfinished one. A candidate only: the caller
-        joins it through ``run_in_project``.
+        whatever its status and also when its search was withdrawn, else the newest unfinished
+        one with no search or a live one: a new import never goes on in a run of a withdrawn
+        search. Later batches name their run and do not pass here. A candidate only: the
+        caller joins it through ``run_in_project``.
         """
         file = ArticleSyncRun.failure_summary["file"]
         same_import = file["import_id"].astext == str(import_id)
         unfinished = ArticleSyncRun.status.in_(("pending", "running"))
         result = await self.db.execute(
             select(ArticleSyncRun.id)
+            .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
             .where(
                 ArticleSyncRun.project_id == project_id,
                 ArticleSyncRun.requested_by_user_id == requested_by,
                 ArticleSyncRun.source == source,
-                file["sha256"].astext == sha256,
+                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
                 ArticleSyncRun.total_received == total,
-                or_(same_import, unfinished),
+                or_(same_import, and_(unfinished, SearchRun.withdrawn_at.is_(None))),
             )
             .order_by(case((same_import, 0), else_=1), ArticleSyncRun.created_at.desc())
             .limit(1)
@@ -469,6 +502,7 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
         error_code: str | None = None,
         error_message: str | None = None,
         event_payload: dict[str, Any] | None = None,
+        source_record_id: str | None = None,
     ) -> ArticleSyncEvent:
         event = ArticleSyncEvent(
             project_id=project_id,
@@ -480,6 +514,7 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
             error_code=error_code,
             error_message=error_message,
             event_payload=event_payload,
+            source_record_id=source_record_id,
             processed_at=datetime.now(UTC),
         )
         return await self.create(event)

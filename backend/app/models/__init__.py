@@ -72,6 +72,7 @@ from app.models.protocol_draft import ProtocolDraft, ProtocolDraftUse
 from app.models.protocol_version import ProtocolVersion
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.search_run import SearchRun
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 
 # Models without dependencies (or with minimal dependencies)
@@ -137,6 +138,7 @@ __all__ = [
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "SearchRun",
     "Study",
     "StudyOverlapFlag",
     "StudyReport",

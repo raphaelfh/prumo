@@ -1,7 +1,7 @@
 /**
  * Articles tab: the table on the left, the article panel on the right.
  *
- * The layout, the Topbar toggle and its shortcuts live in
+ * The layout, the panel toggle and its shortcuts live in
  * `ListDetailSplitShell`; this file owns the article panel, its dirty-discard
  * guard and the selection edge. Articles opts out of the shell's maximize and
  * Escape-closes behaviours.
@@ -68,7 +68,7 @@ export function ArticlesSplitShell({
   // Open on mount when the URL already carries a selection (deep link, reload).
   const [panelOpen, setPanelOpen] = useState(hasSelection);
   const [dirty, setDirty] = useState(false);
-  // Collapsing (the header toggle or its shortcut) and swapping the article
+  // Collapsing (the panel toggle or its shortcut) and swapping the article
   // both wait on the same discard dialog, so one pending action models both:
   // which thing is waiting on the confirm.
   const [pendingAction, setPendingAction] = useState<

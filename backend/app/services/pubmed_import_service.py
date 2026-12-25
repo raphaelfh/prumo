@@ -40,12 +40,14 @@ from app.repositories.article_repository import (
 )
 from app.schemas.common import ApiErrorCode
 from app.schemas.pubmed_import import ImportRunErrorCode, ImportRunRead, PubmedDryRunRead
+from app.schemas.search_run import ImportSearch
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import (
     PUBMED_FILL_FIELDS,
     normalize_pubmed_record,
 )
 from app.services.pubmed_client import EFETCH_BATCH_SIZE, PubMedClient, PubMedFetchError
+from app.services.search.runs import search_for_import
 from app.worker import queue_health
 
 logger = get_logger(__name__)
@@ -105,6 +107,19 @@ def run_counts(status_counts: Mapping[str, int], *, total_received: int) -> dict
     }
 
 
+async def logged_search_id(
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, requested: ImportSearch | None
+) -> UUID | None:
+    """The id of the search a new run belongs to, under the import lock; none when none is named."""
+    if requested is None:
+        return None
+    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    search = await search_for_import(
+        db, project_id=project_id, user_id=user_id, requested=requested
+    )
+    return search.id
+
+
 class PubmedImportService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -125,8 +140,10 @@ class PubmedImportService:
             new=len(distinct) - already,
         )
 
-    async def start(self, project_id: UUID, requester_id: UUID) -> UUID:
-        """Write the ``pending`` run the worker will fill; flush only."""
+    async def start(
+        self, project_id: UUID, requester_id: UUID, search: ImportSearch | None = None
+    ) -> UUID:
+        """Write the ``pending`` run the worker will fill, and its search; flush only."""
         if not (settings.NCBI_EMAIL or "").strip():
             raise NcbiEmailMissingError()
         if not queue_health.is_queue_available():
@@ -136,6 +153,9 @@ class PubmedImportService:
             requested_by_user_id=requester_id,
             source=_SOURCE,
             source_collection_key=None,
+            search_run_id=await logged_search_id(
+                self.db, project_id=project_id, user_id=requester_id, requested=search
+            ),
         )
         return run.id
 
@@ -347,6 +367,7 @@ class PubmedImportService:
                 article_id=article_id,
                 error_code=error_code if index == 0 else None,
                 event_payload={"pmid": pmid},
+                source_record_id=pmid,
             )
 
     async def _save_counts(self, run: ArticleSyncRun, *, total_received: int, status: str) -> None:

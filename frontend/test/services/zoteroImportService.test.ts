@@ -129,3 +129,40 @@ describe('ZoteroImportService sync methods', () => {
         expect(result.status).toBe('running');
     });
 });
+
+describe('ZoteroImportService startSync and the search', () => {
+    const options = {
+        downloadPdfs: true,
+        onlyPdfs: true,
+        updateExisting: false,
+        importTags: true,
+        conflictResolution: 'update',
+    } as const;
+    const body = {
+        projectId: 'project-1',
+        collectionKey: 'collection-1',
+        maxItems: 1000,
+        includeAttachments: true,
+        updateExisting: false,
+    };
+
+    async function sentBody(search?: {source: 'embase'; searched_on: string}) {
+        const service = new ZoteroImportService();
+        const spy = vi
+            .spyOn(service as unknown as {
+                callZoteroApi: (action: string, payload?: Record<string, unknown>) => Promise<unknown>
+            }, 'callZoteroApi')
+            .mockResolvedValue({syncRunId: 'run-1'});
+        await service.startSync('project-1', 'collection-1', {...options, search});
+        return spy.mock.calls[0]?.[1];
+    }
+
+    it('sends a named search with the collection', async () => {
+        const search = {source: 'embase', searched_on: '2026-12-01'} as const;
+        expect(await sentBody(search)).toStrictEqual({...body, search});
+    });
+
+    it('has no search key without one', async () => {
+        expect(await sentBody()).toStrictEqual(body);
+    });
+});

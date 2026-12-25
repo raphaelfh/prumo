@@ -18,7 +18,7 @@
  * The switcher (`SidebarHeader`) owns the retry; this bar only has to name
  * what happened.
  */
-import React from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
 import {ChevronRight, Info} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {useLocation} from 'react-router';
@@ -27,14 +27,80 @@ import {TruncatedText} from '@/components/runs/header/TruncatedText';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
 import {tabIdToLabel} from '@/components/layout/sidebarConfig';
-import {sectionDescriptionKey} from '@/components/layout/sectionViews';
+import {getSectionViews, hasWideViews, sectionDescriptionKey} from '@/components/layout/sectionViews';
+import {useSidebar} from '@/contexts/SidebarContext';
 import {t} from '@/lib/copy';
+import {isShown} from '@/lib/isShown';
 
 type BreadcrumbRoot = {kind: 'loading'} | {kind: 'text'; text: string};
+
+/**
+ * How the root crumb folds: `text` for the name, which stays for screen
+ * readers, `box` for the chevron and the shimmer. `wide` is Screening, whose
+ * tabs leave no room for the name under a 1024px window. The widths are the
+ * bar's own (container `headerbar`); each string has one class that unfolds,
+ * so no two compete.
+ */
+const ROOT_FOLD = {
+  usual: {
+    onlyHere: {
+      text: 'sr-only @[50rem]/headerbar:not-sr-only',
+      box: 'hidden @[50rem]/headerbar:block',
+    },
+    inSidebar: {
+      text: 'sr-only max-lg:@[50rem]/headerbar:not-sr-only',
+      box: 'hidden max-lg:@[50rem]/headerbar:block',
+    },
+  },
+  wide: {
+    onlyHere: {
+      text: 'sr-only lg:@[50rem]/headerbar:not-sr-only',
+      box: 'hidden lg:@[50rem]/headerbar:block',
+    },
+    inSidebar: {text: 'sr-only', box: 'hidden'},
+  },
+};
+
+/** Focus the sidebar's control that this window draws: the pinned toggle, or the hamburger. */
+function focusSidebarControl() {
+  const controls = document.querySelectorAll<HTMLElement>(
+    'button[data-sidebar-control], [data-sidebar-control] button',
+  );
+  Array.from(controls).find(isShown)?.focus();
+}
+
+/**
+ * One crumb. A cut crumb is a Tab stop; one that fits or has folded is not, and
+ * the browser drops focus to the body when the element that holds it stops being
+ * one. So the crumb hands focus over first: `TruncatedText` only sets state when
+ * it hears of the new size, and this observer hears of it before React renders.
+ */
+function Crumb({text, className, textClassName}: {text: string; className: string; textClassName: string}) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const wrapper = ref.current;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const focused = document.activeElement;
+      if (!focused || !wrapper.contains(focused)) return;
+      if (focused.clientWidth <= 1 || focused.scrollWidth <= focused.clientWidth) focusSidebarControl();
+    });
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <span ref={ref} className={className}>
+      <TruncatedText className={textClassName} text={text} />
+    </span>
+  );
+}
 
 export const AppBreadcrumb: React.FC = () => {
   const {projectId, activeSection} = useShellLocation();
   const location = useLocation();
+  const {sidebarCollapsed} = useSidebar();
   const {data: projects, isError} = useProjectsQuery();
 
   const project = projectId === null ? undefined : projects?.find((p) => p.id === projectId);
@@ -62,37 +128,45 @@ export const AppBreadcrumb: React.FC = () => {
     root = {kind: 'text', text: t('navigation', 'breadcrumbProjectNotFound')};
   }
 
+  // Beside a section the root folds on a narrow bar. With the sidebar open it also folds from a
+  // 1024px window up, where the sidebar itself shows the name (or its loading). A name that could
+  // not be found is said only here, so it keeps the closed-sidebar rule.
+  const besideSection = projectId !== null && activeSection !== null;
+  const inSidebar = !sidebarCollapsed && (project !== undefined || root.kind === 'loading');
+  const fold = ROOT_FOLD[besideSection && hasWideViews(activeSection) ? 'wide' : 'usual'][inSidebar ? 'inSidebar' : 'onlyHere'];
+  const besideViews = besideSection && getSectionViews(activeSection).length > 0;
+
   return (
     <nav
       aria-label={t('navigation', 'breadcrumbAria')}
       className="flex min-w-0 items-center gap-1.5 px-2"
     >
       {root.kind === 'loading' ? (
-        // Project route whose name has not resolved yet: the same skeleton the
-        // Topbar already uses for its loading state, so the bar does not jump
-        // — plus a name, because an aria-hidden shimmer is not a breadcrumb.
+        // The name has not resolved yet: a shimmer that folds as the name will, so nothing
+        // flashes and goes, plus words, because an aria-hidden shimmer is not a breadcrumb.
         <>
-          <span className="h-[13px] w-24 animate-pulse rounded bg-muted" aria-hidden="true" />
+          <span
+            className={cn('h-[13px] w-24 animate-pulse rounded bg-muted', besideSection && fold.box)}
+            aria-hidden="true"
+          />
           <span className="sr-only">{t('layout', 'loadingProjects')}</span>
         </>
       ) : (
-        // The ancestor gives way first: capped on a narrow bar so the current page keeps its name.
-        <TruncatedText
-          className={cn(
-            'max-w-[7rem] text-header-title font-medium text-foreground @[34rem]/headerbar:max-w-none',
-            // With a section crumb beside it, the project folds to sr-only on a compact bar: a
-            // 2-letter stub is no name, and the current section is what the bar is for.
-            projectId !== null && activeSection !== null && 'sr-only @[34rem]/headerbar:not-sr-only @[34rem]/headerbar:overflow-hidden @[34rem]/headerbar:whitespace-nowrap',
-          )}
+        // The root gives way first: the section is what the bar is for. The factor is that large
+        // because a section squeezed by a tenth of a pixel is already cut to an ellipsis.
+        <Crumb
+          className={cn('min-w-0 shrink-[99999]', besideSection && fold.text)}
+          textClassName="text-header-title font-medium text-foreground"
           text={root.text}
         />
       )}
 
-      {projectId !== null && activeSection !== null && (
+      {besideSection && (
         <>
-          <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground @[34rem]/headerbar:block" aria-hidden="true" />
-          <TruncatedText
-            className="min-w-0 text-header-title text-muted-foreground @[34rem]/headerbar:shrink-0"
+          <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground', fold.box)} aria-hidden="true" />
+          <Crumb
+            className={cn('min-w-0', !besideViews && '@[50rem]/headerbar:shrink-0')}
+            textClassName="text-header-title text-muted-foreground"
             text={tabIdToLabel[activeSection] ?? ''}
           />
           {descriptionKey !== undefined && (
@@ -100,7 +174,7 @@ export const AppBreadcrumb: React.FC = () => {
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="hidden rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 @[34rem]/headerbar:inline-flex"
+                    className="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 @[46.25rem]/headerbar:inline-flex"
                     aria-label={t('navigation', descriptionKey)}
                   >
                     <Info className="h-3.5 w-3.5" strokeWidth={1.5} />

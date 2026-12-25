@@ -1,9 +1,9 @@
 """Facts for the Methods paragraph, read from stored rows only.
 
 ``prisma_counts`` is called once and returned whole, so every number in the
-paragraph is the diagram's number: source counts come from ``counts.identified``
-(this module only adds the import date range) and removed duplicates are the
-ones the live removal predicate names. The AI-assisted pre-screening statement is
+paragraph is the diagram's number: the sources, with their counts and dates,
+are ``counts.identified`` (``identified_by_source``) and removed duplicates are
+the ones the live removal predicate names. The AI-assisted pre-screening statement is
 not built here; the client composes it from the AI run state, which every member
 reads. Nothing below depends on a pending, conflict or peer decision.
 """
@@ -11,9 +11,7 @@ reads. Nothing below depends on a pending, conflict or peer decision.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -28,44 +26,16 @@ from app.repositories.duplicate_predicates import current_duplicate_verdict, in_
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.prisma import PrismaSourceCount
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
     MethodsEligibilityChanges,
     MethodsFactsRead,
-    MethodsSource,
 )
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_settings import reviewer_count_of
 
 MATCHED_AT_IMPORT = "matched_at_import"
-_MANUAL = "manual"
-
-
-async def _import_dates(db: AsyncSession, project_id: UUID) -> dict[str, tuple[datetime, datetime]]:
-    source = func.lower(func.coalesce(Article.ingestion_source, _MANUAL))
-    stmt = (
-        select(source.label("source"), func.min(Article.created_at), func.max(Article.created_at))
-        .where(Article.project_id == project_id)
-        .group_by(source)
-    )
-    return {row[0]: (row[1], row[2]) for row in (await db.execute(stmt)).all()}
-
-
-def sources_with_dates(
-    identified: Sequence[PrismaSourceCount], dates: dict[str, tuple[datetime, datetime]]
-) -> list[MethodsSource]:
-    """Each identified source with its import date range, or ``None`` dates when no article has it."""
-    out: list[MethodsSource] = []
-    for item in identified:
-        first, last = dates.get(item.source, (None, None))
-        out.append(
-            MethodsSource(
-                source=item.source, count=item.count, first_imported=first, last_imported=last
-            )
-        )
-    return out
 
 
 @dataclass(frozen=True)
@@ -170,7 +140,7 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     settings = project.settings if project else None
     removals = await _removals(db, project_id)
     return MethodsFactsRead(
-        sources=sources_with_dates(counts.identified, await _import_dates(db, project_id)),
+        sources=counts.identified,
         dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
         duplicates_by_rule=removals.by_rule,
         duplicates_by_person=removals.by_person,

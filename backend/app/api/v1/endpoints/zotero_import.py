@@ -196,6 +196,7 @@ async def zotero_action(
                 sync_run = await import_service.create_sync_run(
                     project_id=project_id,
                     collection_key=sync_req.collection_key,
+                    search=sync_req.search,
                 )
                 await db.commit()
                 _ = import_zotero_collection_task.delay(
@@ -268,6 +269,7 @@ async def zotero_action(
                 retry_run = await import_service.create_sync_run(
                     project_id=run.project_id,
                     collection_key=run.source_collection_key,
+                    search_run_id=run.search_run_id,
                 )
                 await db.commit()
                 retry_failed_zotero_sync_task.delay(

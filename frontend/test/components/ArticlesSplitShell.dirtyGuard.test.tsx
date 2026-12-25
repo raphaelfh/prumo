@@ -29,16 +29,16 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 import {fireEvent} from '@testing-library/react';
 
 import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
-import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {isMac} from '@/lib/platform';
 
-/** Renders whatever the current page filled into the header-actions slot —
- *  stands in for the real Topbar's `{headerActions}`. */
-function HeaderActionsOutlet() {
-    return <>{useHeaderActions()}</>;
+/** Renders whatever the current page filled into the panel-toggle slot —
+ *  stands in for the shell's pinned box. */
+function PanelToggleOutlet() {
+    return <>{usePanelToggle()}</>;
 }
 
-/** The header slot's toggle: `t()` is mocked to the raw key, so its
+/** The panel slot's toggle: `t()` is mocked to the raw key, so its
  *  accessible name is the `articles.panelToggle` key. `hidden: true` because
  *  several assertions read it while Radix's alert dialog has marked the rest
  *  of the tree `aria-hidden` — that hides it from the a11y tree, not from the
@@ -83,14 +83,14 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
     const {rerender} = render(
         <HeaderActionsProvider>
             <ArticlesSplitShell {...props} />
-            <HeaderActionsOutlet />
+            <PanelToggleOutlet />
         </HeaderActionsProvider>,
     );
     const rerenderShell = (nextOverrides: Partial<Parameters<typeof ArticlesSplitShell>[0]> = {}) => {
         rerender(
             <HeaderActionsProvider>
                 <ArticlesSplitShell {...props} {...nextOverrides} />
-                <HeaderActionsOutlet />
+                <PanelToggleOutlet />
             </HeaderActionsProvider>,
         );
     };

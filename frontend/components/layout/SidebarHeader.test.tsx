@@ -33,6 +33,7 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
   createProject: vi.fn(),
 }));
 
+import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {SidebarHeader} from '@/components/layout/SidebarHeader';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {createProject} from '@/services/projectsService';
@@ -101,6 +102,29 @@ describe('SidebarHeader project switcher', () => {
 
     expect(within(menu).getByRole('menuitem', {name: 'Create new project'})).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', {name: 'Back to projects'})).toBeInTheDocument();
+  });
+});
+
+describe('SidebarHeader row', () => {
+  function row(pinnedToggle?: boolean) {
+    listState = {projects: [ALPHA], loading: false, isError: false};
+    const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <SidebarHeader projectName="Alpha" pinnedToggle={pinnedToggle} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return screen.getByRole('button', {name: /Alpha/}).parentElement!;
+  }
+
+  it('without pinnedToggle keeps exactly the class string the run routes have', () => {
+    expect(row().className).toBe('h-12 flex items-center px-3 border-b border-border/40');
+  });
+
+  it('with pinnedToggle leaves room for the toggle', () => {
+    expect(row(true)).toHaveClass('px-3', ...PIN_ROOM.sidebarRow.split(' '));
   });
 });
 

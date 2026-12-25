@@ -5,6 +5,7 @@
  */
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {wrapText} from '@/lib/reporting/wrapText';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {PrismaCountsRead} from '@/services/screeningService';
 
@@ -38,17 +39,25 @@ const RIGHT = {x: 400, w: 340};
 const LINE = 16;
 const PAD = 12;
 const GAP = 28;
-/** Widest label that fits the narrow column at 12px; the count is never clipped. */
+/** The size the figure draws a box line at. */
+const LINE_FONT = 12;
+/** Widest exclusion reason that fits the narrow column; the count is never clipped. */
 const MAX_LABEL = 36;
 
 function clip(label: string): string {
   return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
 }
 
-/** A box line: the clipped text for the SVG and the full text for the text alternative. */
-type Line = string | {box: string; full: string};
+/**
+ * A box line. A clipped one carries the full text for the text alternative; a
+ * `wrap` one is drawn whole, over as many rows as the box needs.
+ */
+type Line = string | {box: string; full: string} | {wrap: string; full: string};
 
-const boxText = (l: Line): string => (typeof l === 'string' ? l : l.box);
+function boxRows(l: Line, width: number): string[] {
+  if (typeof l === 'string') return [l];
+  return 'wrap' in l ? wrapText(l.wrap, width, LINE_FONT) : [l.box];
+}
 const fullText = (l: Line): string => (typeof l === 'string' ? l : l.full);
 
 interface Spec {
@@ -67,10 +76,8 @@ function reasonLines(items: {reason: string; count: number}[]): Line[] {
 }
 
 function sourceLine(source: string, n: number): Line {
-  return {
-    box: fill(t('reporting', 'lineSource'), {source: clip(source), n}),
-    full: fill(t('reporting', 'lineSource'), {source, n}),
-  };
+  const full = fill(t('reporting', 'lineSource'), {source, n});
+  return {wrap: full, full};
 }
 
 function specs(c: PrismaCountsRead): Spec[] {
@@ -90,7 +97,7 @@ function specs(c: PrismaCountsRead): Spec[] {
     {
       id: 'identification', title: t('reporting', 'boxIdentification'), col: 'left', row: 0,
       lines: [
-        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source), s.count)),
+        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count)),
         fill(t('reporting', 'lineTotal'), {n: c.identified_total}),
       ],
     },
@@ -164,10 +171,13 @@ function specs(c: PrismaCountsRead): Spec[] {
 }
 
 export function buildFlow(c: PrismaCountsRead): FlowModel {
-  const list = specs(c);
+  const list = specs(c).map((s) => {
+    const {x, w} = s.col === 'left' ? LEFT : RIGHT;
+    return {...s, x, w, shown: s.lines.flatMap((l) => boxRows(l, w - PAD * 2))};
+  });
   const rows = Math.max(...list.map((s) => s.row)) + 1;
   const heights = Array.from({length: rows}, (_, r) =>
-    Math.max(...list.filter((s) => s.row === r).map((s) => PAD * 2 + LINE * (1 + s.lines.length))),
+    Math.max(...list.filter((s) => s.row === r).map((s) => PAD * 2 + LINE * (1 + s.shown.length))),
   );
   const tops: number[] = [];
   heights.reduce((y, h, r) => {
@@ -178,10 +188,10 @@ export function buildFlow(c: PrismaCountsRead): FlowModel {
   const boxes: FlowBox[] = list.map((s) => ({
     id: s.id,
     title: s.title,
-    lines: s.lines.map(boxText),
-    x: s.col === 'left' ? LEFT.x : RIGHT.x,
+    lines: s.shown,
+    x: s.x,
     y: tops[s.row],
-    w: s.col === 'left' ? LEFT.w : RIGHT.w,
+    w: s.w,
     h: heights[s.row],
   }));
 

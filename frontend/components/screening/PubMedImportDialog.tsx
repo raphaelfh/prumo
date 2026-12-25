@@ -2,7 +2,8 @@
  * Import records from PubMed into the project: a CSV export or pasted PMIDs,
  * checked locally, counted by a dry run, then imported. The started run is
  * tracked per project (`usePubmedImportRuns`); the project view's tracker
- * reloads the articles when it ends, and reopening this dialog shows it. Any
+ * reloads the articles when it ends, and reopening this dialog shows it. The
+ * import names its search (PubMed, today, unless changed). Any
  * project member may import; whether the new articles then need a manager to
  * enroll them is the last line of the result.
  */
@@ -10,6 +11,7 @@ import {Loader2} from 'lucide-react';
 import {useId, useState, type ChangeEvent, type DragEvent} from 'react';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
+import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {Textarea} from '@/components/ui/textarea';
 import {
@@ -23,6 +25,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {parsePmidCsv, parsePmidText, type PmidParseResult} from '@/lib/screening/pmidInput';
+import {emptySearchDraft, searchDraftProblem, toImportSearch, type SearchDraft} from '@/lib/search/sources';
 import type {ImportRunRead} from '@/services/screeningService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
@@ -178,6 +181,9 @@ export function PubMedImportDialog({
   const [tab, setTab] = useState<InputTab>('csv');
   const [text, setText] = useState('');
   const [csv, setCsv] = useState<{name: string; result: PmidParseResult} | null>(null);
+  // Dated the day the dialog opens: the page mounts it anew each time.
+  const [draft, setDraft] = useState(() => emptySearchDraft('pubmed'));
+  const searchProblemId = useId();
 
   const dryRun = usePubmedDryRun(projectId);
   const start = useStartPubmedImport(projectId);
@@ -202,6 +208,12 @@ export function PubMedImportDialog({
     setText(event.target.value);
     discardCheck();
   };
+  // The dry run does not depend on the search, so its counts stay.
+  const changeSearch = (next: SearchDraft) => {
+    setDraft(next);
+    start.reset();
+  };
+  const searchProblem = searchDraftProblem(draft);
   const chooseFile = async (file: File | null) => {
     discardCheck();
     setCsv(file ? {name: file.name, result: await parsePmidCsv(file)} : null);
@@ -230,10 +242,12 @@ export function PubMedImportDialog({
     if (parsed?.ok) dryRun.mutate(parsed.pmids);
   };
   let confirmDisabled = !parsed?.ok;
+  let confirmDescribedBy: string | undefined;
   if (counts && checkedPmids) {
     confirmLabel = fill(t('screening', 'importConfirm'), {n: counts.distinct});
-    confirm = () => start.mutate(checkedPmids);
-    confirmDisabled = false;
+    confirm = () => start.mutate({pmids: checkedPmids, search: toImportSearch(draft)});
+    confirmDisabled = searchProblem !== null;
+    if (searchProblem) confirmDescribedBy = searchProblemId;
   } else if (dryRun.isPending) {
     confirmLabel = t('screening', 'importChecking');
   }
@@ -250,8 +264,16 @@ export function PubMedImportDialog({
       confirmLabel={confirmLabel}
       onConfirm={confirm}
       confirmDisabled={confirmDisabled}
+      confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
       cancelLabel={showRun ? t('screening', 'importClose') : undefined}
+      footerNote={
+        !showRun && confirmDescribedBy && (
+          <p id={confirmDescribedBy} className="text-[13px] text-muted-foreground">
+            {searchProblem}
+          </p>
+        )
+      }
     >
       {showRun ? (
         <RunProgress run={run.data} error={run.error} canManage={canManage} total={counts?.distinct ?? 0} />
@@ -278,6 +300,7 @@ export function PubMedImportDialog({
             </TabsContent>
           </Tabs>
           {counts && <DryRunCounts counts={counts} />}
+          <ImportSearchFields value={draft} onChange={changeSearch} />
           {submitError && <Problem>{importErrorMessage(submitError)}</Problem>}
         </div>
       )}

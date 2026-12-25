@@ -4112,6 +4112,54 @@
         "title": "ApiResponse[ReviewerDecisionResponse]",
         "type": "object"
       },
+      "ApiResponse_RisFileSeen_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RisFileSeen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RisFileSeen]",
+        "type": "object"
+      },
       "ApiResponse_RisImportResult_": {
         "properties": {
           "data": {
@@ -4734,6 +4782,54 @@
           "ok"
         ],
         "title": "ApiResponse[ScreeningRecordsRead]",
+        "type": "object"
+      },
+      "ApiResponse_SearchRunRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SearchRunRead]",
         "type": "object"
       },
       "ApiResponse_SectionDeleteResponse_": {
@@ -10629,6 +10725,108 @@
         "title": "ImportRunRead",
         "type": "object"
       },
+      "ImportSearch": {
+        "additionalProperties": false,
+        "description": "The search whose records are imported: a new one, or by ``id`` one the project has.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Join this search. Only ``source`` may come with it, to check that it is the one meant.",
+            "title": "Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only and always with ``other``.",
+            "title": "Kind"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required without ``id``; at most tomorrow in UTC.",
+            "title": "Searched On"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pubmed",
+                  "embase",
+                  "central",
+                  "scopus",
+                  "wos",
+                  "lilacs",
+                  "ictrp",
+                  "clinicaltrials",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required without ``id``.",
+            "title": "Source"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name; only and always with ``other``.",
+            "title": "Source Label"
+          }
+        },
+        "title": "ImportSearch",
+        "type": "object"
+      },
       "InstanceIdentityUpdateRequest": {
         "additionalProperties": false,
         "description": "Rename and/or re-key one extraction instance (the run form's rename\ndialog). ``entity_key`` is the identity an AI re-run matches against; the\nserver normalizes it and appends the change to ``entity_key_history``.\nAt least one of ``label`` / ``entity_key`` must be present, and neither\nmay be blank \u2014 a smuggled ``{\"label\": \"\"}`` must never blank a column.",
@@ -11492,8 +11690,9 @@
             "title": "Reports Not Retrieved"
           },
           "sources": {
+            "description": "The same rows as `counts.identified`.",
             "items": {
-              "$ref": "#/components/schemas/MethodsSource"
+              "$ref": "#/components/schemas/PrismaSourceCount"
             },
             "title": "Sources",
             "type": "array"
@@ -11527,53 +11726,6 @@
           "counts"
         ],
         "title": "MethodsFactsRead",
-        "type": "object"
-      },
-      "MethodsSource": {
-        "properties": {
-          "count": {
-            "description": "Records identified from this source (`counts.identified`).",
-            "title": "Count",
-            "type": "integer"
-          },
-          "first_imported": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Earliest created_at of the project's articles from this source; null if none.",
-            "title": "First Imported"
-          },
-          "last_imported": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Latest created_at of the project's articles from this source; null if none.",
-            "title": "Last Imported"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "count",
-          "first_imported",
-          "last_imported"
-        ],
-        "title": "MethodsSource",
         "type": "object"
       },
       "OAuthConnectionRead": {
@@ -13485,10 +13637,89 @@
         "type": "object"
       },
       "PrismaSourceCount": {
+        "description": "Records identified from one source, with when it was searched and imported.",
         "properties": {
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "first_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest import of a record of this source; null when only an import without a logged search matched it.",
+            "title": "First Imported"
+          },
+          "first_searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Searched On"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no logged search names this source.",
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the source was given; only with source `other`.",
+            "title": "Label"
+          },
+          "last_imported": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest import of a record of this source; null as above.",
+            "title": "Last Imported"
+          },
+          "last_searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Searched On"
           },
           "source": {
             "title": "Source",
@@ -16503,6 +16734,17 @@
             "minItems": 1,
             "title": "Pmids",
             "type": "array"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportSearch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search these PMIDs come from; a dry run writes nothing of it."
           }
         },
         "required": [
@@ -17315,6 +17557,52 @@
         "title": "RisArticleRecord",
         "type": "object"
       },
+      "RisFileSeen": {
+        "description": "The last finished import of a file in the project; all null when there is none.",
+        "properties": {
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchRunRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search a new import of the file would join; null when it would join none."
+          }
+        },
+        "required": [
+          "imported_at",
+          "file_name",
+          "search"
+        ],
+        "title": "RisFileSeen",
+        "type": "object"
+      },
       "RisImportFailure": {
         "description": "A record that was not imported.",
         "properties": {
@@ -17426,6 +17714,17 @@
             "title": "Records",
             "type": "array"
           },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportSearch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one."
+          },
           "sync_run_id": {
             "anyOf": [
               {
@@ -17459,6 +17758,23 @@
             },
             "title": "Failed",
             "type": "array"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchRunRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search the import belongs to; not always the one it named."
+          },
+          "search_existed": {
+            "default": false,
+            "description": "True when ``search`` was there before this import; false when this import made it, or there is none.",
+            "title": "Search Existed",
+            "type": "boolean"
           },
           "skipped": {
             "title": "Skipped",
@@ -19724,6 +20040,394 @@
           "rows"
         ],
         "title": "ScreeningRecordsRead",
+        "type": "object"
+      },
+      "SearchCorrection": {
+        "additionalProperties": false,
+        "description": "What to change in a logged search: only the fields sent change.",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "database",
+                  "register"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with ``other``, which needs it; a known source has its own kind.",
+            "title": "Kind"
+          },
+          "limits_note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Note"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Never null; at most tomorrow in UTC.",
+            "title": "Searched On"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pubmed",
+                  "embase",
+                  "central",
+                  "scopus",
+                  "wos",
+                  "lilacs",
+                  "ictrp",
+                  "clinicaltrials",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Never null.",
+            "title": "Source"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name; only with ``other``, which needs it.",
+            "title": "Source Label"
+          }
+        },
+        "title": "SearchCorrection",
+        "type": "object"
+      },
+      "SearchCorrectionEntry": {
+        "description": "One changed field of a search, with the value it had.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "source",
+              "source_label",
+              "kind",
+              "platform",
+              "searched_on",
+              "query_text",
+              "limits_note",
+              "reported_count"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "field",
+          "old"
+        ],
+        "title": "SearchCorrectionEntry",
+        "type": "object"
+      },
+      "SearchRunRead": {
+        "description": "A logged search with everything kept about it.",
+        "properties": {
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCorrectionEntry"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "register"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limits_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Note"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "query_origin": {
+            "enum": [
+              "run_here",
+              "as_copied",
+              "changed",
+              "pasted",
+              "not_recorded"
+            ],
+            "title": "Query Origin",
+            "type": "string"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawn_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn By"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "searched_on",
+          "kind",
+          "platform",
+          "query_text",
+          "query_origin",
+          "limits_note",
+          "reported_count",
+          "created_by",
+          "corrections",
+          "withdrawn_at",
+          "withdrawn_by"
+        ],
+        "title": "SearchRunRead",
+        "type": "object"
+      },
+      "SearchRunRef": {
+        "description": "The search an import belongs to.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "searched_on"
+        ],
+        "title": "SearchRunRef",
         "type": "object"
       },
       "SectionCreateRequest": {
@@ -25191,13 +25895,13 @@
             "description": "A member without a reviewer-capable role (a viewer)"
           },
           "404": {
-            "description": "Not a member of the project, or no such project, or no such RIS run of the caller in it"
+            "description": "Not a member of the project, or no such project, or no such RIS run of the caller or search in it"
           },
           "413": {
             "description": "A request body over 16,000,000 bytes"
           },
           "422": {
-            "description": "Empty batch, more than 500 records, a batch past the end of the file, or an unknown or invalid field"
+            "description": "Empty batch, more than 500 records, a batch past the end of the file, an unknown or invalid field, or a search that is withdrawn, was run in prumo or is of another source"
           }
         },
         "security": [
@@ -25206,6 +25910,66 @@
           }
         ],
         "summary": "Import Ris Articles",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/articles/import/ris/seen": {
+      "get": {
+        "description": "When the project last imported this file to the end, and the search it would join.",
+        "operationId": "ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hash of the file's bytes.",
+            "in": "query",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "description": "Hash of the file's bytes.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RisFileSeen_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer-capable role (a viewer)"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "The hash is not 64 lower-case hexadecimal digits"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Ris File Seen",
         "tags": [
           "articles"
         ]
@@ -26843,6 +27607,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such search in this project"
           },
           "422": {
             "content": {
@@ -28714,6 +29481,132 @@
         "summary": "Get Screening Records",
         "tags": [
           "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/{search_run_id}": {
+      "patch": {
+        "description": "Change the fields sent; each old value is kept in the search's history.",
+        "operationId": "correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Search Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchRunRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A viewer, or a member who neither made the search nor manages the project"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project or search in it"
+          },
+          "422": {
+            "description": "No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Correct Search Run",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/withdraw": {
+      "post": {
+        "description": "Take the search out of the figures; its articles stay. Sent again, nothing changes.",
+        "operationId": "withdraw_search_run_api_v1_projects__project_id__searches__search_run_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Search Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchRunRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A viewer, or a member who neither made the search nor manages the project"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project or search in it"
+          },
+          "422": {
+            "description": "An id that is not a UUID"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Withdraw Search Run",
+        "tags": [
+          "searches"
         ]
       }
     },

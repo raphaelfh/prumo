@@ -145,10 +145,9 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
   }, roots);
 }
 
-/** Versions is a button on a wide bar only; on this window it is an item of More actions. */
+/** Versions is a button of the bar at this window; on a phone it is an item of More actions. */
 async function openVersions(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: /^Versions/ }).click();
+  await page.getByRole("button", { name: /^Versions/ }).click();
 }
 
 test.describe("Protocol page", () => {
@@ -487,7 +486,7 @@ test.describe("Protocol page", () => {
     await expectNoSidewaysScroll(page, "document");
     expect(await smallTargets(page, surface), "document targets").toEqual([]);
 
-    // The bar: Save stays; below 400px the missing total is the first item of the menu, with the rest.
+    // The bar: Save stays; on a phone the missing total is the first item of the menu, with the rest.
     await expect(page.getByRole("button", { name: /^\d+ left$/ })).toBeHidden();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Versions/ })).toBeHidden();
