@@ -5,10 +5,12 @@ import type {ReactNode} from 'react';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
+import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {lastSearched, rowStatus} from '@/lib/search/rowStatus';
+import {searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, searchSourceLabel} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import type {SearchRow} from '@/services/searchService';
@@ -57,7 +59,55 @@ function Details({row}: {row: SearchRow}) {
   );
 }
 
-export function SearchListRow({row, isLatest}: {row: SearchRow; isLatest: boolean}) {
+/** What the list's rows need to offer their writes. */
+export interface RowActions {
+  projectId: string;
+  /** Absent for who may not run a search. */
+  onRunAgain?: (query: string) => void;
+  /** The row's own answer to a retry replaces what the section said before. */
+  onRetry: () => void;
+}
+
+/** *Try again* on a failed import, *Run again* on a PubMed query that was kept. */
+function Writes({row, projectId, onRunAgain, onRetry}: RowActions & {row: SearchRow}) {
+  const retry = useRetrySearchImport(projectId);
+  const canRetry = row.import_run?.can_retry ?? false;
+  const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
+  return (
+    <>
+      {canRetry && (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={retry.isPending}
+          onClick={() => {
+            onRetry();
+            retry.mutate(row.id);
+          }}
+        >
+          {t('search', 'retry')}
+        </Button>
+      )}
+      {query && (
+        <Button variant="ghost" size="xs" onClick={() => onRunAgain?.(query)}>
+          {t('search', 'runAgain')}
+        </Button>
+      )}
+      {retry.data?.import_status === 'failed' && (
+        <p role="status" className="basis-full text-muted-foreground">
+          {t('search', 'savedNotStarted')}
+        </p>
+      )}
+      {retry.error && (
+        <p role="alert" className="basis-full text-destructive">
+          {searchErrorMessage(retry.error)}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLatest: boolean; actions: RowActions}) {
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
@@ -66,7 +116,15 @@ export function SearchListRow({row, isLatest}: {row: SearchRow; isLatest: boolea
   const Identity = withdrawn ? 's' : 'div';
 
   return (
-    <li data-search-id={row.id} className={cn(isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2')}>
+    <li
+      data-search-id={row.id}
+      // Takes the focus after its search is run.
+      tabIndex={-1}
+      className={cn(
+        'focus-visible:outline-2 focus-visible:outline-ring',
+        isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
+      )}
+    >
       <div className={cn('flex gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
         <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
           <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
@@ -87,16 +145,19 @@ export function SearchListRow({row, isLatest}: {row: SearchRow; isLatest: boolea
         </div>
       </div>
       <Collapsible>
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="xs" className="group -ml-2 mt-0.5 text-muted-foreground">
-            <ChevronRight
-              className="transition-transform group-data-[state=open]:rotate-90"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            {t('search', 'showQuery')}
-          </Button>
-        </CollapsibleTrigger>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+              <ChevronRight
+                className="transition-transform group-data-[state=open]:rotate-90"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              {t('search', 'showQuery')}
+            </Button>
+          </CollapsibleTrigger>
+          <Writes row={row} {...actions} />
+        </div>
         <CollapsibleContent>
           <Details row={row} />
         </CollapsibleContent>

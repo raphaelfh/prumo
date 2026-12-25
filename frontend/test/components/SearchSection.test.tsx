@@ -1,4 +1,4 @@
-import {act, render, screen, within} from '@testing-library/react';
+import {act, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -7,65 +7,8 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {SearchSection} from '@/components/search/SearchSection';
-import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
+import {renderSearch, searchRow as row, serveSearches as serve, SEARCHES_URL as URL} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
-import type {SearchRow} from '@/services/searchService';
-
-const URL = '*/api/v1/projects/:projectId/searches';
-
-const row = (over: Partial<SearchRow>): SearchRow => ({
-  id: 's1',
-  source: 'embase',
-  source_label: null,
-  searched_on: '2026-12-01',
-  kind: 'database',
-  platform: null,
-  query_text: null,
-  query_origin: 'pasted',
-  limits_note: null,
-  reported_count: 812,
-  not_imported_reason: null,
-  reading: null,
-  skipped: [],
-  imported: 812,
-  refused: 0,
-  files: [],
-  import_run: null,
-  not_found_count: 0,
-  not_found: [],
-  created_at: '2026-12-01T10:00:00Z',
-  created_by_name: 'Ana',
-  corrected_at: null,
-  withdrawn_at: null,
-  withdrawn_by_name: null,
-  can_change: false,
-  ...over,
-});
-
-const answer = (searches: SearchRow[], can_review = true) =>
-  HttpResponse.json({ok: true, data: {searches, can_review}});
-
-/** Serves the list; returns how many times it was read. */
-function serve(searches: () => SearchRow[], canReview = true) {
-  const reads = {count: 0};
-  server.use(
-    http.get(URL, () => {
-      reads.count += 1;
-      return answer(searches(), canReview);
-    }),
-  );
-  return reads;
-}
-
-function setup() {
-  const {wrapper: Wrapper} = createQueryWrapper();
-  return render(
-    <Wrapper>
-      <SearchSection projectId="p1" />
-    </Wrapper>,
-  );
-}
 
 const rows = (group: string) =>
   within(screen.getByRole('region', {name: group}))
@@ -82,7 +25,7 @@ describe('SearchSection', () => {
       row({id: 'reg', source: 'ictrp', kind: 'register', imported: 0, reported_count: 0}),
       row({id: 'new', source: 'pubmed', searched_on: '2026-12-20'}),
     ]);
-    setup();
+    renderSearch();
     expect(screen.getByTestId('search-list-skeleton')).toBeInTheDocument();
 
     await screen.findByRole('region', {name: 'Databases'});
@@ -99,7 +42,7 @@ describe('SearchSection', () => {
 
   it('says there is no search yet', async () => {
     serve(() => []);
-    setup();
+    renderSearch();
     expect(await screen.findByText('No search yet')).toBeInTheDocument();
     expect(screen.getByText(/Every search is kept here/)).toBeInTheDocument();
     expect(screen.queryByRole('region')).toBeNull();
@@ -109,7 +52,7 @@ describe('SearchSection', () => {
     server.use(
       http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),
     );
-    setup();
+    renderSearch();
     expect(await screen.findByText('Could not load the searches')).toBeInTheDocument();
     serve(() => [row({})]);
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
@@ -118,22 +61,23 @@ describe('SearchSection', () => {
 
   it('a viewer reads the rows, is told why, and gets no write control', async () => {
     serve(() => [row({})], false);
-    setup();
+    renderSearch();
     expect(await screen.findByText(/Only reviewers and managers/)).toBeInTheDocument();
     expect(rows('Databases')).toHaveLength(1);
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Show the query']);
+    const section = screen.getByText(/Only reviewers and managers/).parentElement!;
+    expect(within(section).getAllByRole('button').map((button) => button.textContent)).toEqual(['Show the query']);
   });
 
   it('a reviewer is not told they can only read', async () => {
     serve(() => [row({})]);
-    setup();
+    renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     expect(screen.queryByText(/Only reviewers and managers/)).toBeNull();
   });
 
   it('a withdrawn search is struck and says who and when', async () => {
     serve(() => [row({withdrawn_at: '2026-12-10T12:00:00Z', withdrawn_by_name: 'Bia'})]);
-    setup();
+    renderSearch();
     expect(await screen.findByText('Withdrawn by Bia on Dec 10, 2026')).toBeInTheDocument();
     expect(screen.getByText('Embase').closest('s')).not.toBeNull();
   });
@@ -145,7 +89,7 @@ describe('SearchSection', () => {
       row({id: 'older', searched_on: '2026-09-01'}),
       row({id: 'other', source: 'other', source_label: 'PsycINFO', searched_on: '2026-08-01'}),
     ]);
-    setup();
+    renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     const dated = rows('Databases')
       .filter((item) => within(item).queryByText(/^Last searched/))
@@ -166,7 +110,7 @@ describe('SearchSection', () => {
       }),
       row({id: 'none', searched_on: '2026-11-01'}),
     ]);
-    setup();
+    renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     expect(screen.queryByText('asthma AND hea*')).toBeNull();
     expect(screen.queryByText('111, 222')).toBeNull();
@@ -191,7 +135,7 @@ describe('SearchSection', () => {
     const reads = serve(() => [
       row({import_run: {sync_run_id: 'r1', status: current, error_code: null, done: 0, total: 812, can_retry: false}}),
     ]);
-    setup();
+    renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     expect(reads.count).toBe(1);
 

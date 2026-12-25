@@ -1,7 +1,7 @@
 /** The searches in two groups, databases and registers, each newest first. */
 import {useId} from 'react';
 
-import {SearchListRow} from '@/components/search/SearchListRow';
+import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
@@ -18,7 +18,14 @@ function latestOfEachSource(newestFirst: SearchRow[]): Set<string> {
   return new Set(bySource.values());
 }
 
-function Group({title, rows, latest}: {title: string; rows: SearchRow[]; latest: Set<string>}) {
+interface GroupProps {
+  title: string;
+  rows: SearchRow[];
+  latest: Set<string>;
+  actions: RowActions;
+}
+
+function Group({title, rows, latest, actions}: GroupProps) {
   const headingId = useId();
   const isNarrow = useIsNarrow();
   if (rows.length === 0) return null;
@@ -29,14 +36,14 @@ function Group({title, rows, latest}: {title: string; rows: SearchRow[]; latest:
       </h2>
       <ul className={isNarrow ? 'space-y-2' : 'divide-y divide-border/40'}>
         {rows.map((row) => (
-          <SearchListRow key={row.id} row={row} isLatest={latest.has(row.id)} />
+          <SearchListRow key={row.id} row={row} isLatest={latest.has(row.id)} actions={actions} />
         ))}
       </ul>
     </section>
   );
 }
 
-export function SearchList({searches}: {searches: SearchRow[]}) {
+export function SearchList({searches, actions}: {searches: SearchRow[]; actions: RowActions}) {
   // Stable: searches of one day keep the server's order, newest logged first.
   const newestFirst = [...searches].sort((a, b) => b.searched_on.localeCompare(a.searched_on));
   const latest = latestOfEachSource(newestFirst);
@@ -46,11 +53,13 @@ export function SearchList({searches}: {searches: SearchRow[]}) {
         title={t('search', 'groupDatabases')}
         rows={newestFirst.filter((row) => row.kind === 'database')}
         latest={latest}
+        actions={actions}
       />
       <Group
         title={t('search', 'groupRegisters')}
         rows={newestFirst.filter((row) => row.kind === 'register')}
         latest={latest}
+        actions={actions}
       />
     </div>
   );
