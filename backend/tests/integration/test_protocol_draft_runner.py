@@ -123,6 +123,8 @@ async def _start(
                 "system_prompt": prompt.system_prompt(source),
             },
             deployment_key=deployment_key,
+            kind="draft",
+            choice=None,
             seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )

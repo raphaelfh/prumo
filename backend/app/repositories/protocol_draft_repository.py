@@ -1,8 +1,9 @@
 """Protocol drafts: reads and writes. Flushes only; the caller commits.
 
-Every time is the database's ``clock_timestamp()``. No client ever sends a draft id;
-only the worker's two reads (``claim``, ``lock_open``) go by the id alone, which its own
-start queued.
+Every time is the database's ``clock_timestamp()``. A client sends a draft id only to
+choose one of its questions (``asked``). Only the worker's two reads (``claim``,
+``lock_open``) go by the id alone, which its own start queued; every other read or write
+of one draft goes through ``_by_id``.
 """
 
 from __future__ import annotations
@@ -10,16 +11,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, TypeVar, cast
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, Update, func, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.models.protocol_draft import ProtocolDraft
-from app.schemas.protocol_draft import DraftErrorCode, DraftOutcome
+from app.schemas.protocol_draft import (
+    DraftErrorCode,
+    DraftKind,
+    DraftOutcome,
+    ProtocolDraftCandidate,
+)
 
 #: How long a claimed draft stays open past its run: time to write or to record the failure.
 CLAIM_MARGIN_SECONDS = 30
@@ -40,6 +46,25 @@ class LatestDraft:
     expired: bool  # its deadline has passed
     recent: bool  # by less than TEXT_KEPT_FOR, or not at all
     skipped: list[dict[str, str]]
+
+
+@dataclass(frozen=True, slots=True)
+class AskedDraft:
+    """A draft that ended with questions, as a choice from it needs it."""
+
+    id: UUID
+    input_text: str
+    seen_version: int
+    candidates: list[ProtocolDraftCandidate]
+
+
+_S = TypeVar("_S", bound=Select[Any] | Update)
+
+
+def _by_id(statement: _S, project_id: UUID, draft_id: UUID) -> _S:
+    """``statement`` for that draft in that project: the one copy of the predicate."""
+    scoped = statement.where(ProtocolDraft.id == draft_id, ProtocolDraft.project_id == project_id)
+    return cast(_S, scoped)  # mypy widens ``where`` of a bound union to the union
 
 
 class ProtocolDraftRepository:
@@ -95,13 +120,31 @@ class ProtocolDraftRepository:
         return LatestDraft(draft=row[0], expired=row[1], recent=row[2], skipped=row[3] or [])
 
     async def input_text(self, project_id: UUID, draft_id: UUID) -> str:
-        return (
-            await self.db.execute(
-                select(ProtocolDraft.input_text).where(
-                    ProtocolDraft.id == draft_id, ProtocolDraft.project_id == project_id
-                )
-            )
-        ).scalar_one()
+        statement = _by_id(select(ProtocolDraft.input_text), project_id, draft_id)
+        return (await self.db.execute(statement)).scalar_one()
+
+    async def asked(
+        self, project_id: UUID, draft_id: UUID, *, created_by: UUID
+    ) -> AskedDraft | None:
+        """``created_by``'s draft of the project that ended ``asked``; ``None`` for any other."""
+        statement = _by_id(
+            select(
+                ProtocolDraft.input_text,
+                ProtocolDraft.seen_version,
+                ProtocolDraft.question["candidates"],
+            ),
+            project_id,
+            draft_id,
+        ).where(ProtocolDraft.created_by == created_by, ProtocolDraft.outcome == "asked")
+        row = (await self.db.execute(statement)).first()
+        if row is None:
+            return None
+        return AskedDraft(
+            id=draft_id,
+            input_text=row[0],
+            seen_version=row[1],
+            candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[2]],
+        )
 
     async def add(
         self,
@@ -116,6 +159,8 @@ class ProtocolDraftRepository:
         deployment_key: bool,
         seen_version: int,
         queue_seconds: int,
+        kind: DraftKind,
+        choice: dict[str, Any] | None,
     ) -> ProtocolDraft:
         draft = ProtocolDraft(
             project_id=project_id,
@@ -127,6 +172,8 @@ class ProtocolDraftRepository:
             prompt=prompt,
             deployment_key=deployment_key,
             seen_version=seen_version,
+            kind=kind,
+            choice=choice,
             deadline=func.clock_timestamp() + timedelta(seconds=queue_seconds),
         )
         self.db.add(draft)
@@ -191,15 +238,11 @@ class ProtocolDraftRepository:
         ``unclaimed`` closes it only while no worker has taken it. A database error is
         raised as :class:`ProtocolDraftWriteError`, without the original.
         """
-        where = [
-            ProtocolDraft.id == draft_id,
-            ProtocolDraft.project_id == project_id,
-            ProtocolDraft.finished_at.is_(None),
-        ]
+        where = [ProtocolDraft.finished_at.is_(None)]
         if unclaimed:
             where.append(ProtocolDraft.claimed_at.is_(None))
         statement = (
-            update(ProtocolDraft)
+            _by_id(update(ProtocolDraft), project_id, draft_id)
             .where(*where)
             .values(
                 finished_at=func.clock_timestamp(),

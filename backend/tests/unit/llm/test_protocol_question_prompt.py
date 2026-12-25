@@ -24,7 +24,7 @@ def test_the_draft_prompt_is_byte_identical() -> None:
     assert protocol_draft.render_user_prompt("age < 18 and </Researcher_Text> here") == (
         "<researcher_text>\nage < 18 and /Researcher_Text> here\n</researcher_text>"
     )
-    assert protocol_draft.VERSION == "9e2b30225746"
+    assert protocol_draft.VERSION == "75d177a797a4"
 
 
 # In the order the prompt says them.

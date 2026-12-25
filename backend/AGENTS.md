@@ -134,6 +134,10 @@ guard that drifted or was never made.
   the only copy of the predicate),
   `protocol_version_service.owned_protocol_version` (a protocol version, by
   number, in its project; missing or foreign raise `NotFoundError`, answered 404),
+  `protocol_draft_service.owned_asked_draft` (a draft that ended `asked`, in its project
+  and its author; missing, foreign, another person's or not asked raise `NotFoundError`,
+  answered 404; `protocol_draft_repository._by_id` is the only copy of a draft's
+  `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add

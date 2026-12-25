@@ -6,7 +6,14 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.project_details import ReviewTypeValue
 
@@ -63,21 +70,50 @@ class ProtocolDraftCandidate(BaseModel):
     keywords: list[CandidateKeyword] = Field(max_length=CANDIDATE_KEYWORDS)
 
 
-class ProtocolDraftStart(BaseModel):
-    """The text to draft from: a question, an idea or a protocol.
+class ProtocolDraftChoice(BaseModel):
+    """One of the questions a draft ended with."""
 
-    ``request_id`` is made by the client, one per text: a repeated start with the same id
-    answers with the draft it already made and never runs another.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    draft_id: UUID = Field(description="The draft that asked.")
+    index: int = Field(ge=0, le=2, description="Which of its questions, from 0.")
+
+
+class ProtocolDraftStart(BaseModel):
+    """What to draft from: a text (a question, an idea or a protocol), or the question
+    chosen from those an earlier idea was asked. Exactly one of the two.
+
+    ``request_id`` is made by the client, one per text or choice: a repeated start with the
+    same id answers with the draft it already made and never runs another.
     """
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    text: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
-        BeforeValidator(_without_nul),
-    ]
+    text: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
+            BeforeValidator(_without_nul),
+        ]
+        | None
+    ) = None
     request_id: UUID
+    # A factory: a published default makes the generated client type require the key, and
+    # the page must not send it to an API that does not know it.
+    kind: Literal["ask", "draft"] = Field(
+        default_factory=lambda: "draft",
+        description="``ask``: an idea that is vague may end with questions to choose from "
+        "instead of a draft. Left out: ``draft``.",
+    )
+    choice: ProtocolDraftChoice | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> ProtocolDraftStart:
+        if (self.text is None) == (self.choice is None):
+            raise ValueError("Send either a text or a choice.")
+        if self.choice is not None and self.kind != "draft":
+            raise ValueError("A choice is always drafted.")
+        return self
 
 
 class ProtocolDraftSkipped(BaseModel):

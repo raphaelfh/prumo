@@ -1439,7 +1439,8 @@ export interface paths {
         put?: never;
         /**
          * Start Protocol Draft
-         * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
+         * @description Keep the text, or the question chosen from an earlier idea, as a draft and queue
+         *     the run that fills the empty protocol fields.
          *
          *     The same ``request_id`` again answers with the draft it already made, and queues that
          *     one again while no worker has taken it.
@@ -8811,6 +8812,23 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftChoice
+         * @description One of the questions a draft ended with.
+         */
+        ProtocolDraftChoice: {
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description The draft that asked.
+             */
+            draft_id: string;
+            /**
+             * Index
+             * @description Which of its questions, from 0.
+             */
+            index: number;
+        };
+        /**
          * ProtocolDraftEngine
          * @description What the caller's next draft runs on.
          */
@@ -8886,19 +8904,27 @@ export interface components {
         };
         /**
          * ProtocolDraftStart
-         * @description The text to draft from: a question, an idea or a protocol.
+         * @description What to draft from: a text (a question, an idea or a protocol), or the question
+         *     chosen from those an earlier idea was asked. Exactly one of the two.
          *
-         *     ``request_id`` is made by the client, one per text: a repeated start with the same id
-         *     answers with the draft it already made and never runs another.
+         *     ``request_id`` is made by the client, one per text or choice: a repeated start with the
+         *     same id answers with the draft it already made and never runs another.
          */
         ProtocolDraftStart: {
+            choice?: components["schemas"]["ProtocolDraftChoice"] | null;
+            /**
+             * Kind
+             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. Left out: ``draft``.
+             * @enum {string}
+             */
+            kind?: "ask" | "draft";
             /**
              * Request Id
              * Format: uuid
              */
             request_id: string;
             /** Text */
-            text: string;
+            text?: string | null;
         };
         /**
          * ProtocolDraftState
@@ -15773,6 +15799,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The chosen question is not one the caller can draft from */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
             409: {
                 headers: {
@@ -15780,7 +15813,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description text is empty, too long or invalid */
+            /** @description neither a text nor a choice, both, or an invalid one */
             422: {
                 headers: {
                     [name: string]: unknown;

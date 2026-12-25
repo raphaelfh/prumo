@@ -69,7 +69,7 @@ async function draftRoute(page: Page) {
           id: crypto.randomUUID(),
           request_id: start.request_id,
           status: "running",
-          source: start.text.length < 1000 ? "idea" : "protocol",
+          source: (start.text ?? "").length < 1000 ? "idea" : "protocol",
           mine: true,
           author_name: "E2E Owner",
           created_at: new Date().toISOString(),

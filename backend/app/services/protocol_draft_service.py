@@ -19,6 +19,7 @@ text, and an ended one only until the protocol is saved again.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -30,12 +31,17 @@ from app.core.logging import get_logger
 from app.llm.catalog import find_entry
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.project_repository import ProjectRepository
-from app.repositories.protocol_draft_repository import LatestDraft, ProtocolDraftRepository
+from app.repositories.protocol_draft_repository import (
+    AskedDraft,
+    LatestDraft,
+    ProtocolDraftRepository,
+)
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.protocol_draft import (
     DraftErrorCode,
     EngineProblem,
+    ProtocolDraftChoice,
     ProtocolDraftEngine,
     ProtocolDraftRead,
     ProtocolDraftState,
@@ -73,6 +79,21 @@ def _limit_reached(until: datetime) -> AppError:
     )
 
 
+def _questions_gone() -> NotFoundError:
+    return NotFoundError("Questions", message="Those questions are no longer there.")
+
+
+async def owned_asked_draft(
+    db: AsyncSession, project_id: UUID, draft_id: UUID, *, user_id: UUID
+) -> AskedDraft:
+    """The guard of a draft id a client sends: ``user_id``'s draft of the project that
+    ended ``asked``. Missing, foreign, another person's and not asked are one answer."""
+    asked = await ProtocolDraftRepository(db).asked(project_id, draft_id, created_by=user_id)
+    if asked is None:
+        raise _questions_gone()
+    return asked
+
+
 async def _seen_version(db: AsyncSession, project_id: UUID) -> int:
     return await latest_version_number(db, project_id) or 0
 
@@ -83,10 +104,14 @@ async def start_draft(
     *,
     user_id: UUID,
     request_id: UUID,
-    text: str,
+    text: str | None,
     engine: DraftEngine,
+    kind: Literal["ask", "draft"] = "draft",
+    choice: ProtocolDraftChoice | None = None,
 ) -> UUID | None:
-    """One open draft for the project, to be queued (flush only). ``text`` is already cleaned.
+    """One open draft for the project, to be queued (flush only). It takes ``text``, already
+    cleaned, or ``choice``: then it drafts from the idea that was asked and the question
+    chosen from it.
 
     The same request again makes no other: it answers with its draft while that one still
     waits for a worker, as its message may be lost, and with ``None`` once a worker took it
@@ -100,6 +125,19 @@ async def start_draft(
     if made is not None:
         waits = made.draft.claimed_at is None and made.draft.outcome is None and not made.expired
         return made.draft.id if waits else None
+    # After the repeat: its answer never depends on the choice still being there.
+    stored_choice = None
+    if choice is not None:
+        asked = await owned_asked_draft(db, project_id, choice.draft_id, user_id=user_id)
+        if choice.index >= len(asked.candidates):
+            raise _questions_gone()
+        text = asked.input_text
+        stored_choice = {
+            "draft_id": str(asked.id),
+            "index": choice.index,
+            "candidate": asked.candidates[choice.index].model_dump(mode="json"),
+        }
+    assert text is not None  # the request model takes exactly one of text and choice
     seen = await _seen_version(db, project_id)
     found = await drafts.latest(project_id)
     if found is not None and found.draft.outcome is None:
@@ -116,7 +154,8 @@ async def start_draft(
         until = await locked_full_until(db, user_id, kind="draft")
         if until is not None:
             raise _limit_reached(until)
-    source = source_of(text)
+    # A choice was asked as an idea, however long it is.
+    source = "idea" if choice is not None else source_of(text)
     try:
         draft = await drafts.add(
             project_id=project_id,
@@ -128,11 +167,13 @@ async def start_draft(
             prompt={
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
-                "system_prompt": prompt.system_prompt(source),
+                "system_prompt": prompt.system_prompt(source, chosen=choice is not None),
             },
             deployment_key=engine.deployment_key,
             seen_version=seen,
             queue_seconds=QUEUE_SECONDS,
+            kind=kind,
+            choice=stored_choice,
         )
     except DBAPIError as error:
         # The database's error quotes the row, text included: it goes no further.

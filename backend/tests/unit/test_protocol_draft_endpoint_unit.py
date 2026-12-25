@@ -30,7 +30,11 @@ from app.llm.observability import instrument_api
 from app.main import create_app
 from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
-from app.schemas.protocol_draft import ProtocolDraftStart, ProtocolDraftState
+from app.schemas.protocol_draft import (
+    ProtocolDraftChoice,
+    ProtocolDraftStart,
+    ProtocolDraftState,
+)
 from app.services.llm_connection_service import MissingCredentialError
 from app.services.protocol_draft_engine import DraftEngine
 from app.utils.rate_limiter import limiter
@@ -110,10 +114,38 @@ async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
         "request_id": request_id,
         "text": "Does X help?",
         "engine": _ENGINE,
+        "kind": "draft",
+        "choice": None,
     }
     assert collaborators.kicks == [collaborators.start.return_value]
     assert collaborators.state.await_args.kwargs == {"user_id": manager, "request_id": request_id}
     assert (answer.data, answer.trace_id) == (_STATE, "t-1")
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        {"choice": {"draft_id": str(uuid4()), "index": 2}},
+        {"text": "Does X help?", "kind": "ask"},
+    ],
+    ids=["choice", "ask"],
+)
+async def test_a_start_passes_its_kind_and_choice_on(
+    collaborators: SimpleNamespace, sent: dict[str, Any]
+) -> None:
+    manager, request_id = uuid4(), uuid4()
+    body = ProtocolDraftStart.model_validate({**sent, "request_id": str(request_id)})
+
+    await _start(uuid4(), body, _request(), collaborators.db, manager)
+
+    assert collaborators.start.await_args.kwargs == {
+        "user_id": manager,
+        "request_id": request_id,
+        "text": sent.get("text"),
+        "engine": _ENGINE,
+        "kind": sent.get("kind", "draft"),
+        "choice": ProtocolDraftChoice(**sent["choice"]) if "choice" in sent else None,
+    }
 
 
 async def test_a_repeated_start_commits_and_kicks_nothing(collaborators: SimpleNamespace) -> None:

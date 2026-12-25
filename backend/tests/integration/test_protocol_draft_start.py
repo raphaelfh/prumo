@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import traceback
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock
@@ -18,6 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
+from app.core.config import settings
 from app.core.error_handler import (
     AppError,
     NotFoundError,
@@ -26,8 +29,13 @@ from app.core.error_handler import (
 )
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
-from app.schemas.protocol_draft import ProtocolDraftRead, ProtocolDraftStart
+from app.schemas.protocol_draft import (
+    ProtocolDraftChoice,
+    ProtocolDraftRead,
+    ProtocolDraftStart,
+)
 from app.services import protocol_draft_service as service
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
@@ -72,10 +80,15 @@ async def _start(
 
 
 async def _ask(
-    db: AsyncSession, pid: UUID, request_id: UUID, body: str = "my words", user: UUID = _USER
+    db: AsyncSession,
+    pid: UUID,
+    request_id: UUID,
+    body: str = "my words",
+    user: UUID = _USER,
+    **more: Any,
 ) -> UUID | None:
     return await service.start_draft(
-        db, pid, user_id=user, request_id=request_id, text=body, engine=_ENGINE
+        db, pid, user_id=user, request_id=request_id, text=body, engine=_ENGINE, **more
     )
 
 
@@ -814,3 +827,227 @@ async def test_a_failed_insert_puts_no_text_in_the_log_or_the_answer(
     # ``exc_info=True`` renders this traceback.
     assert _MARKER not in "".join(traceback.format_exception(raised.value))
     assert _MARKER.encode() not in bytes(answer.body)
+
+
+_CANDIDATES = [
+    {
+        "question": f"Does walking help adults with {noun}?",
+        "review_type": "interventional",
+        "choose_if": "whether walking helps",
+        "assumes": "That you want to test an action.",
+        "condition": noun,
+        "keywords": ["walking"],
+    }
+    for noun in ("stroke", "diabetes")
+]
+_GONE = "Those questions are no longer there."
+
+
+async def _asked(
+    db: AsyncSession, pid: UUID, user: UUID = _USER, body: str = "a vague idea"
+) -> UUID:
+    """A draft of ``user`` that ended with two questions to choose from."""
+    draft_id = await _ask(db, pid, uuid4(), body, user, kind="ask")
+    assert draft_id is not None
+    await db.execute(
+        text(
+            "UPDATE public.protocol_drafts SET claimed_at = clock_timestamp(), "
+            "finished_at = clock_timestamp(), outcome = 'asked', "
+            "question = CAST(:q AS jsonb) WHERE id = :id"
+        ),
+        {"id": str(draft_id), "q": json.dumps({"ending": "vague", "candidates": _CANDIDATES})},
+    )
+    return draft_id
+
+
+async def _choose(
+    db: AsyncSession,
+    pid: UUID,
+    asked_id: UUID,
+    index: int = 0,
+    *,
+    request_id: UUID | None = None,
+    user: UUID = _USER,
+    engine: DraftEngine = _ENGINE,
+) -> UUID | None:
+    return await service.start_draft(
+        db,
+        pid,
+        user_id=user,
+        request_id=request_id or uuid4(),
+        text=None,
+        engine=engine,
+        choice=ProtocolDraftChoice(draft_id=asked_id, index=index),
+    )
+
+
+async def _without_choice(db: AsyncSession, draft_id: UUID) -> bool:
+    """SQL NULL, not a stored JSON ``null``."""
+    return await db.scalar(
+        text("SELECT choice IS NULL FROM public.protocol_drafts WHERE id = :id"),
+        {"id": str(draft_id)},
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_start_that_says_nothing_is_a_draft(db_session: AsyncSession) -> None:
+    """The page and the agents of before send neither a kind nor a choice."""
+    pid = await make_project(db_session)
+
+    draft_id = await _start(db_session, pid)
+
+    [row] = await _rows(db_session, pid)
+    assert row["kind"] == "draft"
+    assert await _without_choice(db_session, draft_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", ["a question", "word " * 300], ids=["idea", "long"])
+async def test_an_ask_keeps_its_kind(db_session: AsyncSession, body: str) -> None:
+    pid = await make_project(db_session)
+
+    draft_id = await _ask(db_session, pid, uuid4(), body, kind="ask")
+
+    assert draft_id is not None
+    [row] = await _rows(db_session, pid)
+    assert row["kind"] == "ask"
+    assert await _without_choice(db_session, draft_id)
+
+
+@pytest.mark.asyncio
+async def test_a_choice_reads_the_stored_idea_and_question(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    idea = "word " * 300  # long enough to read as a protocol, but it was asked as an idea
+    asked_id = await _asked(db_session, pid, body=idea)
+    [before] = await _rows(db_session, pid)
+
+    draft_id = await _choose(db_session, pid, asked_id, 1)
+
+    asked, row = await _rows(db_session, pid)
+    assert asked == before
+    assert row["id"] == draft_id
+    assert (row["kind"], row["source"], row["input_text"]) == ("draft", "idea", idea)
+    assert row["choice"] == {
+        "draft_id": str(asked_id),
+        "index": 1,
+        "candidate": _CANDIDATES[1],
+    }
+    assert row["prompt"]["system_prompt"] == prompt.system_prompt("idea", chosen=True)
+    assert row["prompt"]["system_prompt"] != prompt.system_prompt("idea")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["missing", "other_project", "other_manager", "not_asked", "past_the_last"]
+)
+async def test_a_choice_that_is_not_the_callers_is_not_found(
+    db_session: AsyncSession, case: str
+) -> None:
+    pid = await make_project(db_session)
+    other = await make_project(db_session)
+    asked_id, index = uuid4(), 0
+    if case == "other_project":
+        asked_id = await _asked(db_session, other)
+    elif case == "other_manager":
+        asked_id = await _asked(db_session, pid, _OTHER)
+    elif case == "not_asked":
+        asked_id = await _ended(db_session, pid, "nothing")
+    elif case == "past_the_last":
+        asked_id, index = await _asked(db_session, pid), 2
+    before = await _rows(db_session, pid)
+
+    with pytest.raises(NotFoundError) as raised:
+        await _choose(db_session, pid, asked_id, index)
+
+    assert (raised.value.status_code, raised.value.message) == (404, _GONE)
+    assert raised.value.details == {"resource": "Questions", "id": None}
+    assert await _rows(db_session, pid) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["running", "limit", "no_worker"])
+async def test_a_refused_choice_leaves_the_questions(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    engine = _ENGINE
+    if why == "running":
+        await _start(db_session, pid, "their words", _OTHER)
+    elif why == "limit":
+        engine = replace(_ENGINE, deployment_key=True)
+        monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 1)
+        await ProtocolDraftUseRepository(db_session).add(_USER, uuid4(), kind="draft")
+    else:
+        monkeypatch.setattr(queue_health, "is_worker_alive", lambda: False)
+    before = await _rows(db_session, pid)
+
+    with pytest.raises((AppError, QueueUnavailableError)) as raised:
+        await _choose(db_session, pid, asked_id, engine=engine)
+
+    refusal = getattr(raised.value, "code", type(raised.value).__name__)
+    assert (
+        refusal
+        == {
+            "running": "PROTOCOL_DRAFT_ACTIVE",
+            "limit": "PROTOCOL_DRAFT_LIMIT",
+            "no_worker": "QueueUnavailableError",
+        }[why]
+    )
+    assert await _rows(db_session, pid) == before
+
+
+@pytest.mark.asyncio
+async def test_a_choice_after_a_save_still_starts(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    await _add_version(db_session, pid, 1)
+
+    draft_id = await _choose(db_session, pid, asked_id)
+
+    _, row = await _rows(db_session, pid)
+    assert (row["id"], row["outcome"], row["seen_version"]) == (draft_id, None, 1)
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_choice_makes_one_draft_and_one_use(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    engine, request_id = replace(_ENGINE, deployment_key=True), uuid4()
+    count = text("SELECT count(*) FROM public.protocol_draft_uses WHERE user_id = :u")
+    before = await db_session.scalar(count, {"u": str(_USER)})
+
+    first = await _choose(db_session, pid, asked_id, request_id=request_id, engine=engine)
+    again = await _choose(db_session, pid, asked_id, request_id=request_id, engine=engine)
+    # A repeat never depends on the choice: its draft answers also when the questions are gone.
+    gone = await _choose(db_session, pid, uuid4(), request_id=request_id, engine=engine)
+
+    assert first is not None and (again, gone) == (first, first)
+    assert len(await _rows(db_session, pid)) == 2
+    assert await db_session.scalar(count, {"u": str(_USER)}) == before + 1
+
+
+@pytest.mark.asyncio
+async def test_two_choices_at_once_make_one_draft(
+    session_factory: async_sessionmaker[AsyncSession],  # noqa: F811
+    project_id: UUID,  # noqa: F811
+) -> None:
+    async with session_factory() as db:
+        asked_id = await _asked(db, project_id)
+        await db.commit()
+    refused: list[str] = []
+
+    async def first(db: AsyncSession) -> None:
+        await _choose(db, project_id, asked_id, 0)
+
+    async def second(db: AsyncSession) -> None:
+        try:
+            await _choose(db, project_id, asked_id, 1)
+        except AppError as error:
+            refused.append(error.code)
+
+    await race(session_factory, first, second)
+
+    assert refused == ["PROTOCOL_DRAFT_ACTIVE"]
+    async with session_factory() as db:
+        assert [row["kind"] for row in await _rows(db, project_id)] == ["ask", "draft"]
