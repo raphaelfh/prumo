@@ -1,5 +1,6 @@
 /**
  * AppDialog - Dialog with configurable size and footer.
+ * On close the focus returns to what opened it, unless `onCloseAutoFocus` is given.
  *
  * Usage:
  * <AppDialog
@@ -16,7 +17,7 @@
  * </AppDialog>
  */
 
-import React from 'react';
+import React, {useState} from 'react';
 import {
     Dialog,
     DialogBody,
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import {Button, type ButtonProps} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {focusedOpener, returnFocus} from '@/lib/dialogOpener';
 
 interface AppDialogProps {
   open: boolean;
@@ -70,6 +72,10 @@ export function AppDialog({
   isLoading = false,
   showFooter = true,
 }: AppDialogProps) {
+  // Read during the render that opens: by the effects, the menu that held the opener is closed.
+  const [opening, setOpening] = useState(() => ({open, opener: open ? focusedOpener() : null}));
+  if (opening.open !== open) setOpening({open, opener: open ? focusedOpener() : opening.opener});
+
   const handleCancel = () => {
     if (onCancel) {
       onCancel();
@@ -80,7 +86,10 @@ export function AppDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size={size} onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        size={size}
+        onCloseAutoFocus={onCloseAutoFocus ?? ((event) => returnFocus(event, opening.opener))}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
