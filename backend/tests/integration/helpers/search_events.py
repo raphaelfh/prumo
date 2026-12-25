@@ -26,14 +26,21 @@ async def add_search(
     label: str | None = None,
     withdrawn: bool = False,
     searched_on: date = date(2026, 1, 2),
+    reported_count: int | None = None,
+    reason: str | None = None,
+    query: str | None = None,
 ) -> UUID:
-    """A search of ``source``; an ``other`` one needs its ``label``."""
+    """A search of ``source``; an ``other`` one needs its ``label``.
+
+    ``reason`` says why its records stay out; ``query`` makes it one that prumo ran.
+    """
     search_id = uuid4()
     await db.execute(
         text(
             "INSERT INTO public.search_runs (id, project_id, created_by, source, kind,"
-            " source_label, searched_on, query_origin)"
-            " VALUES (:id, :pid, :uid, :source, :kind, :label, :on, 'not_recorded')"
+            " source_label, searched_on, query_origin, query_text, reported_count,"
+            " not_imported_reason) VALUES (:id, :pid, :uid, :source, :kind, :label, :on,"
+            " :origin, :query, :reported, :reason)"
         ),
         {
             "id": search_id,
@@ -43,6 +50,10 @@ async def add_search(
             "kind": "register" if source in _REGISTERS else "database",
             "label": label,
             "on": searched_on,
+            "origin": "not_recorded" if query is None else "run_here",
+            "query": query,
+            "reported": reported_count,
+            "reason": reason,
         },
     )
     if withdrawn:

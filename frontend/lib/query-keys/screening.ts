@@ -23,6 +23,8 @@ export const screeningKeys = {
     [...screeningKeys.policy(projectId), 'preview', change] as const,
   /** Mutation key of every write that answers a record: while one runs, the others wait. */
   answer: (projectId: string) => [...screeningKeys.project(projectId), 'answer'] as const,
+  /** The project's searches: under `project`, so every import, correction and withdrawal refreshes the list. */
+  searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

@@ -3,16 +3,18 @@
 ``waiting`` is one number, so an unanswered record, a held one and a disagreement read alike.
 A fact with no stored row is ``None`` or an empty list; the client prints "not
 recorded". The nested ``counts`` is the one ``prisma_counts`` read, so every
-number in the paragraph is the diagram's number.
+number in the paragraph is the diagram's number. A search that brought no records
+is named beside those figures and is in none of them.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
 from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
+from app.schemas.search_run import SearchSource
 
 
 class MethodsDedupBasis(BaseModel):
@@ -57,6 +59,23 @@ class MethodsPhaseFacts(BaseModel):
     )
 
 
+class MethodsSearchWithoutRecords(BaseModel):
+    """A live search that brought no records: zero results, or records left out for a reason.
+
+    It never enters a figure: not `counts`, not the sources, and not their labels or dates.
+    """
+
+    source: SearchSource
+    label: str | None = Field(description="The name of an `other` source; null for the rest.")
+    searched_on: date
+    reported_count: int | None = Field(
+        description="The results the source reported; null when nobody recorded them."
+    )
+    reason: str | None = Field(
+        description="Why its records were not imported; null when no reason was recorded."
+    )
+
+
 class MethodsFactsRead(BaseModel):
     sources: list[PrismaSourceCount] = Field(description="The same rows as `counts.identified`.")
     dedup_bases: list[MethodsDedupBasis] = Field(
@@ -89,3 +108,7 @@ class MethodsFactsRead(BaseModel):
         "not recorded."
     )
     counts: PrismaCountsRead
+    searches_without_records: list[MethodsSearchWithoutRecords] = Field(
+        description="Searches that brought no records, oldest search date first. None of them "
+        "is in `counts` or `sources`."
+    )

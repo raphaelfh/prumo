@@ -28,6 +28,7 @@ import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
 import {screeningAi} from './screeningAi';
+import {pubmedImport} from './pubmedImport';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {protocolFields} from './protocolFields';
@@ -41,6 +42,7 @@ import {overview} from './overview';
 import {analysis} from './analysis';
 import {reviewTypes} from './reviewTypes';
 import {search} from './search';
+import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
 import {protocolAsk} from './protocolAsk';
 import {protocolTexts} from './protocolTexts';
@@ -82,6 +84,7 @@ const copy = {
     connectedApps,
     screening,
     screeningAi,
+    pubmedImport,
     duplicates,
     protocol,
     protocolFields,
@@ -95,6 +98,7 @@ const copy = {
     analysis,
     reviewTypes,
     search,
+    searchGuide,
     protocolFrames,
     protocolAsk,
     protocolTexts,

@@ -19,7 +19,7 @@ vi.mock('@/components/screening/ScreeningTab', async () => {
     ),
   };
 });
-vi.mock('@/components/screening/PubMedImportDialog', () => ({
+vi.mock('@/components/articles/PubMedImportDialog', () => ({
   PubMedImportDialog: ({open}: {open: boolean}) => (open ? <div role="dialog" aria-label="pubmed dialog"/> : null),
 }));
 vi.mock('@/components/articles/ZoteroImportDialog', () => ({ZoteroImportDialog: () => null}));

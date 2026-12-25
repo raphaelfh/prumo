@@ -11,7 +11,8 @@ A run stops as ``failed`` with an error code in ``failure_summary``: after
 ``MAX_CONSECUTIVE_FAILED_BATCHES`` failed fetches in a row
 (``NCBI_UNAVAILABLE``), at the task's soft time limit (``IMPORT_TIME_LIMIT``),
 or when it is still live ``IMPORT_RUN_STALE_AFTER`` after its creation
-(``IMPORT_STALE``: written when the task starts on it, derived on poll).
+(``IMPORT_STALE``: written when the task starts on it or its search is retried,
+derived on poll).
 
 Lock order, everywhere: the per-project advisory lock, then the run row.
 :meth:`PubmedImportService.mark_failed` takes only the run row, so the two
@@ -39,8 +40,8 @@ from app.repositories.article_repository import (
     ArticleSyncRunRepository,
 )
 from app.schemas.common import ApiErrorCode
-from app.schemas.pubmed_import import ImportRunErrorCode, ImportRunRead, PubmedDryRunRead
-from app.schemas.search_run import ImportSearch
+from app.schemas.pubmed_import import ImportRunRead, PubmedDryRunRead
+from app.schemas.search_run import ImportRunErrorCode, ImportSearch
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import (
     PUBMED_FILL_FIELDS,
@@ -62,14 +63,14 @@ MAX_CONSECUTIVE_FAILED_BATCHES = 3
 IMPORT_RUN_STALE_AFTER = timedelta(hours=1)
 
 
-def _is_stale(run: ArticleSyncRun, now: datetime) -> bool:
+def is_stale(run: ArticleSyncRun, now: datetime) -> bool:
     """Only a PubMed run: its task has a time limit, a file goes on when the user does."""
     if run.source != _SOURCE:
         return False
     return run.status in LIVE_RUN_STATUSES and run.created_at <= now - IMPORT_RUN_STALE_AFTER
 
 
-def _error_code(run: ArticleSyncRun) -> ImportRunErrorCode | None:
+def run_error_code(run: ArticleSyncRun) -> ImportRunErrorCode | None:
     code = (run.failure_summary or {}).get("error_code")
     return code if code in get_args(ImportRunErrorCode) else None
 
@@ -78,7 +79,7 @@ class NcbiEmailMissingError(AppError):
     def __init__(self) -> None:
         super().__init__(
             code=ApiErrorCode.NCBI_EMAIL_NOT_CONFIGURED.value,
-            message="PubMed import is not configured on this server.",
+            message="PubMed is not configured on this server.",
             status_code=503,
         )
 
@@ -94,6 +95,14 @@ class ImportQueueUnavailableError(AppError):
 
 class ImportRunNotFoundError(Exception):
     """No run with that id was requested by the caller in that project."""
+
+
+def ensure_import_can_start() -> None:
+    """503 when PubMed is not configured, then when the queue does not answer."""
+    if not (settings.NCBI_EMAIL or "").strip():
+        raise NcbiEmailMissingError()
+    if not queue_health.is_queue_available():
+        raise ImportQueueUnavailableError()
 
 
 def run_counts(status_counts: Mapping[str, int], *, total_received: int) -> dict[str, int]:
@@ -144,10 +153,7 @@ class PubmedImportService:
         self, project_id: UUID, requester_id: UUID, search: ImportSearch | None = None
     ) -> UUID:
         """Write the ``pending`` run the worker will fill, and its search; flush only."""
-        if not (settings.NCBI_EMAIL or "").strip():
-            raise NcbiEmailMissingError()
-        if not queue_health.is_queue_available():
-            raise ImportQueueUnavailableError()
+        ensure_import_can_start()
         run = await self._runs.create_run(
             project_id=project_id,
             requested_by_user_id=requester_id,
@@ -187,8 +193,8 @@ class PubmedImportService:
         if run is None:
             raise ImportRunNotFoundError()
         by_status = await self._events.status_counts(run.id)
-        status, error_code = run.status, _error_code(run)
-        if _is_stale(run, datetime.now(UTC)):
+        status, error_code = run.status, run_error_code(run)
+        if is_stale(run, datetime.now(UTC)):
             status, error_code = "failed", "IMPORT_STALE"
         return ImportRunRead.model_validate(
             {
@@ -228,7 +234,7 @@ class PubmedImportService:
             return None
         if run.status not in LIVE_RUN_STATUSES:
             return run.status
-        if _is_stale(run, datetime.now(UTC)):
+        if is_stale(run, datetime.now(UTC)):
             await self._runs.update_counts(
                 run, {}, "failed", failure_summary={"error_code": "IMPORT_STALE"}
             )
@@ -254,17 +260,20 @@ class PubmedImportService:
             to_fetch = [pmid for pmid in batch if pmid not in complete]
             records: dict[str, ET.Element] | None = {}
             if to_fetch:
+                # No transaction stays open while NCBI answers.
+                await self.db.commit()
                 try:
                     records = await client.efetch(to_fetch)
                     failed_in_a_row = 0
-                except PubMedFetchError:
+                except PubMedFetchError as exc:
                     failed_in_a_row += 1
                     if failed_in_a_row >= MAX_CONSECUTIVE_FAILED_BATCHES:
                         logger.error(
                             "pubmed_import_ncbi_unavailable",
                             sync_run_id=str(sync_run_id),
                             failed_batches=failed_in_a_row,
-                            exc_info=True,
+                            error_type=type(exc).__name__,
+                            reason=str(exc),
                         )
                         stopped = await self.mark_failed(
                             project_id=project_id,
@@ -277,7 +286,8 @@ class PubmedImportService:
                         "pubmed_efetch_failed",
                         sync_run_id=str(sync_run_id),
                         pmids=to_fetch,
-                        exc_info=True,
+                        error_type=type(exc).__name__,
+                        reason=str(exc),
                     )
                     records = None
 

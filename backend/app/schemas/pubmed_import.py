@@ -6,14 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.schemas.search_run import ImportSearch
+from app.schemas.search_run import ImportRunErrorCode, ImportRunStatus, ImportSearch
 
 MAX_PMIDS = 10_000
-
-ImportRunStatus = Literal["pending", "running", "completed", "failed"]
-# Why a run failed, when known: NCBI kept failing, the task hit its time
-# limit, or the run stayed live past the stale cutoff.
-ImportRunErrorCode = Literal["NCBI_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
 
 
 class PubmedImportRequest(BaseModel):

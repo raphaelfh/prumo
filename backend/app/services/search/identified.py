@@ -25,6 +25,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.prisma import PrismaSourceCount
 
+#: The statuses of an event that found a record.
+FOUND_STATUSES = (
+    "inserted",
+    "updated",
+    "unchanged",
+    "duplicate_in_request",
+    "success",
+    "reactivated",
+    "skipped",
+)
+#: The statuses that alone prove a found record. A repeat in one import proves nothing: the
+#: record's first event in the run has its real status, ``not_found`` or ``failed`` included.
+PROOF_STATUSES = tuple(status for status in FOUND_STATUSES if status != "duplicate_in_request")
+
 # ``src`` and ``lbl`` name a group together: ``lbl`` is the lower-cased label of
 # an ``other`` search and '' for everything else. ``n`` is the order of events.
 #
@@ -32,7 +46,7 @@ from app.schemas.prisma import PrismaSourceCount
 # and read by window per article. Just after a large import the planner still
 # expects a handful of rows, and a join between such sets becomes a nested loop
 # that does not finish.
-_IDENTIFIED = text("""
+_IDENTIFIED = text(f"""
 WITH searches AS (
     SELECT id, source AS src, CASE WHEN source = 'other' THEN lower(source_label) ELSE '' END AS lbl,
            source_label, kind, searched_on, created_at, withdrawn_at IS NULL AS live
@@ -60,8 +74,7 @@ stacked AS (
     FROM runs r
     JOIN public.article_sync_events e ON e.sync_run_id = r.id
     WHERE e.article_id IS NOT NULL
-      AND e.status IN ('inserted', 'updated', 'unchanged', 'duplicate_in_request',
-                       'success', 'reactivated', 'skipped')
+      AND e.status IN {FOUND_STATUSES}
 ),
 -- ``art_chan`` stays null for an article that is not in the project now.
 found AS (
@@ -151,7 +164,8 @@ parts AS (
     WHERE live AND logged
     GROUP BY src, lbl
 ),
--- A search whose import never wrote an event (it was not queued) says nothing of the records.
+-- Only a search that found a record lends its date, label and kind: one whose import was not
+-- queued, or whose events all failed or found nothing, says nothing of the records.
 searched AS (
     SELECT src, lbl, min(searched_on) AS first_on, max(searched_on) AS last_on,
            (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label,
@@ -162,6 +176,7 @@ searched AS (
         FROM public.article_sync_runs r
         JOIN public.article_sync_events e ON e.sync_run_id = r.id
         WHERE r.project_id = :project_id AND r.search_run_id = searches.id
+          AND e.status IN {PROOF_STATUSES}
     )
     GROUP BY src, lbl
 )

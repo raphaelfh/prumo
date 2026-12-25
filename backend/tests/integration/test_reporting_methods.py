@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -29,7 +29,12 @@ from tests.integration.helpers.screening_fixtures import (
     remove_duplicate,
     set_policy,
 )
-from tests.integration.helpers.search_events import add_event, add_run, add_search
+from tests.integration.helpers.search_events import (
+    add_event,
+    add_run,
+    add_search,
+    withdraw_search,
+)
 from tests.integration.helpers.shared_fixtures import make_project
 
 pytestmark = pytest.mark.asyncio
@@ -216,6 +221,7 @@ async def test_empty_project_has_empty_facts(db_session: AsyncSession) -> None:
     assert facts["sources"] == [] and facts["dedup_bases"] == []
     assert facts["external_groups"] == []
     assert facts["title_abstract"]["waiting"] == 0
+    assert facts["searches_without_records"] == []
 
 
 async def test_viewer_reads_the_same_facts_as_the_manager(db_session: AsyncSession) -> None:
@@ -549,3 +555,105 @@ async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: 
         policy=await load_policy(db, project_id),
     )
     return states[assignment].state.phase
+
+
+async def _search_with_records(
+    db: AsyncSession, project_id: UUID, search: UUID, *, count: int
+) -> None:
+    """A file of ``count`` new records imported for ``search``."""
+    run = await add_run(db, project_id, "ris", search=search)
+    for n in range(count):
+        article = await make_screening_article(db, project_id, ingestion_source="RIS")
+        await add_event(db, run, article, "inserted", f"{search}-{n}")
+
+
+def _without(
+    source: str,
+    on: str,
+    *,
+    label: str | None = None,
+    reported_count: int | None = None,
+    reason: str | None = None,
+) -> dict:
+    return {
+        "source": source,
+        "label": label,
+        "searched_on": on,
+        "reported_count": reported_count,
+        "reason": reason,
+    }
+
+
+async def test_searches_without_records_are_named_not_counted(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    embase = await add_search(db, project_id, "embase", reported_count=3)
+    await _search_with_records(db, project_id, embase, count=3)
+    _, before = await _facts(db, project_id)
+
+    await add_search(
+        db,
+        project_id,
+        "ictrp",
+        searched_on=date(2026, 3, 1),
+        reported_count=37,
+        reason="No export",
+    )
+    await add_search(db, project_id, "lilacs", searched_on=date(2026, 2, 1), reported_count=0)
+    pubmed = await add_search(
+        db, project_id, "pubmed", searched_on=date(2026, 4, 1), reported_count=0, query="asthma"
+    )
+    await add_run(db, project_id, "pubmed", search=pubmed)
+
+    _, body = await _facts(db, project_id)
+    facts = body["data"]
+    assert facts["searches_without_records"] == [
+        _without("lilacs", "2026-02-01", reported_count=0),
+        _without("ictrp", "2026-03-01", reported_count=37, reason="No export"),
+        _without("pubmed", "2026-04-01", reported_count=0),
+    ]
+    assert [s["source"] for s in facts["sources"]] == ["embase"]
+    assert facts["counts"] == before["data"]["counts"]
+
+
+async def test_their_dates_do_not_reach_a_source_with_records(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    march = await add_search(db, project_id, "embase", searched_on=date(2026, 3, 5))
+    await _search_with_records(db, project_id, march, count=1)
+    await add_search(db, project_id, "embase", searched_on=date(2026, 5, 5), reported_count=0)
+
+    _, body = await _facts(db, project_id)
+    facts = body["data"]
+    [embase] = facts["sources"]
+    assert (embase["first_searched_on"], embase["last_searched_on"]) == ("2026-03-05",) * 2
+    assert facts["searches_without_records"] == [_without("embase", "2026-05-05", reported_count=0)]
+
+
+async def test_only_a_live_search_of_this_project_that_brought_nothing_is_named(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    gone = await add_search(db, project_id, "lilacs", reported_count=0)
+    await withdraw_search(db, gone)
+    # Failed before its first record: no zero and no reason, so nothing is known of it.
+    failed = await add_search(db, project_id, "pubmed", reported_count=12, query="asthma")
+    await add_run(db, project_id, "pubmed", search=failed)
+    # Zero results, then a file came.
+    later = await add_search(db, project_id, "scopus", reported_count=0)
+    await _search_with_records(db, project_id, later, count=1)
+    await add_search(db, await make_project(db), "wos", reported_count=0)
+    # A repeat of an id that was not found is no record.
+    repeated = await add_search(
+        db, project_id, "other", label="Grey", reported_count=2, reason="Not found"
+    )
+    run = await add_run(db, project_id, "pubmed", search=repeated)
+    for status in ("not_found", "duplicate_in_request"):
+        await add_event(db, run, None, status, pmid="5")
+
+    _, body = await _facts(db, project_id)
+
+    assert body["data"]["searches_without_records"] == [
+        _without("other", "2026-01-02", label="Grey", reported_count=2, reason="Not found")
+    ]

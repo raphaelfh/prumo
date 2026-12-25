@@ -157,6 +157,9 @@ guard that drifted or was never made.
   the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read
   the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
   written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
+- **Counting a query in a source** → `search.preview.preview_search`
+  (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
+  itself, and never commits the caller's session.
 - **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
   `interventional` or `other` alone does not say so. Confirming a stored type is
   `protocol_version_service.record_review_type`, the only version without a change.

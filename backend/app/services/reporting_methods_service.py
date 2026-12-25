@@ -6,7 +6,8 @@ are ``counts.identified`` (``identified_by_source``) and removed duplicates are
 the ones the live removal predicate names. The per-phase figures are a recount of
 the derived assignment states. The AI-assisted pre-screening statement is
 not built here; the client composes it from the AI run state, which every member
-reads. Nothing below tells a pending, held or conflict record from another: one
+reads. Searches that brought no records are named beside those figures, never in
+them. Nothing below tells a pending, held or conflict record from another: one
 ``waiting`` figure counts them together.
 """
 
@@ -36,6 +37,7 @@ from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_assignment_states import LoadedAssignments, load_assignments
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
+from app.services.search.listing import searches_without_records
 
 MATCHED_AT_IMPORT = "matched_at_import"
 
@@ -168,4 +170,5 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         external_groups=counts.externally_selected_groups,
         eligibility_changes_after_screening=await _eligibility_changes(db, project_id),
         counts=counts,
+        searches_without_records=await searches_without_records(db, project_id),
     )

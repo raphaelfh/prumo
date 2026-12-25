@@ -8,7 +8,7 @@
  * read: it says when the history does not reach back that far.
  */
 import {t} from '@/lib/copy';
-import {formatCalendarDate} from '@/lib/format-date';
+import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {MethodsFactsRead} from '@/services/reportingService';
@@ -45,16 +45,12 @@ function sourceItem(s: MethodsFacts['sources'][number]): string {
   if (!s.first_imported || !s.last_imported) {
     return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched});
   }
-  const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);
-  return sameDay
-    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: formatCalendarDate(s.first_imported)})
-    : fill(t('reporting', 'mSourceItem'), {
-        source,
-        n: s.count,
-        searched,
-        from: formatCalendarDate(s.first_imported),
-        to: formatCalendarDate(s.last_imported),
-      });
+  // Imports are moments, so their days are the reader's own; a searched day is already a date.
+  const from = formatLocalDate(s.first_imported);
+  const to = formatLocalDate(s.last_imported);
+  return from === to
+    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from})
+    : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to});
 }
 
 function reports(n: number): string {
@@ -65,6 +61,29 @@ function sourcesLine(facts: MethodsFacts): string {
   return facts.sources.length === 0
     ? t('reporting', 'mSourcesNone')
     : fill(t('reporting', 'mSources'), {list: facts.sources.map(sourceItem).join('; ')});
+}
+
+function noRecordsItem(s: MethodsFacts['searches_without_records'][number]): string {
+  const n = s.reported_count;
+  const found =
+    n === null
+      ? t('reporting', 'mNoRecordsUnknown')
+      : n === 1
+        ? t('reporting', 'mNoRecordsCountOne')
+        : fill(t('reporting', 'mNoRecordsCount'), {n});
+  return fill(t('reporting', 'mNoRecordsItem'), {
+    source: prismaSourceLabel(s.source, s.label),
+    found,
+    date: formatCalendarDate(s.searched_on),
+    reason: s.reason ? fill(t('reporting', 'mNoRecordsReason'), {reason: s.reason}) : '',
+  });
+}
+
+function noRecordsLines(facts: MethodsFacts): string[] {
+  // An older server sends no such field.
+  const searches = facts.searches_without_records ?? [];
+  if (searches.length === 0) return [];
+  return [fill(t('reporting', 'mNoRecords'), {list: searches.map(noRecordsItem).join('; ')})];
 }
 
 function dedupLine(facts: MethodsFacts): string {
@@ -166,6 +185,7 @@ function externalLines(facts: MethodsFacts): string[] {
 export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
+    ...noRecordsLines(facts),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),

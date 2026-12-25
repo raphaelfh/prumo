@@ -1,0 +1,51 @@
+/**
+ * The writes of a PubMed search: check a query, run it, import again what a
+ * search still lacks. Run and retry stay pending until the list is read again,
+ * so a second press cannot make a second search.
+ */
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+
+import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
+import type {ErrorResult} from '@/lib/error-utils';
+import {invalidateScreening} from '@/lib/query-keys/screening';
+import {
+  checkPubmedQuery,
+  retrySearchImport,
+  runPubmedQuery,
+  type PubmedCheckRead,
+  type PubmedSearchStarted,
+} from '@/services/searchService';
+import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
+
+async function unwrap<T>(answer: Promise<ErrorResult<T>>): Promise<T> {
+  const result = await answer;
+  if (!result.ok) throw result.error;
+  return result.data;
+}
+
+export function useCheckPubmedQuery(projectId: string) {
+  return useMutation<PubmedCheckRead, Error, string>({
+    mutationFn: (query) => unwrap(checkPubmedQuery(projectId, query)),
+  });
+}
+
+function useSearchWrite(projectId: string, write: (input: string) => Promise<ErrorResult<PubmedSearchStarted>>) {
+  const queryClient = useQueryClient();
+  const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
+  return useSingleFlightMutation<PubmedSearchStarted, string>({
+    mutationFn: (input) => unwrap(write(input)),
+    // At hook level, so it lands even if the panel or the row is gone by then.
+    onSuccess: ({sync_run_id, import_status}) => {
+      if (sync_run_id && import_status !== 'failed') trackSearch(projectId, sync_run_id);
+    },
+    onSettled: () => invalidateScreening(queryClient, projectId),
+  });
+}
+
+export function useRunPubmedQuery(projectId: string) {
+  return useSearchWrite(projectId, (query) => runPubmedQuery(projectId, query));
+}
+
+export function useRetrySearchImport(projectId: string) {
+  return useSearchWrite(projectId, (searchId) => retrySearchImport(projectId, searchId));
+}

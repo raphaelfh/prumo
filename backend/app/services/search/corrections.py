@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AuthorizationError, ValidationError
@@ -19,6 +19,7 @@ from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchCorrection, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.search.identified import PROOF_STATUSES
 from app.services.search.runs import kind_of, owned_search_run, relabel_runs
 
 #: The most entries a search's history keeps: each can hold a whole old query, and every read
@@ -57,7 +58,8 @@ def _merged(search: SearchRun, body: SearchCorrection) -> dict[str, object]:
     return values
 
 
-async def _holds_records(db: AsyncSession, search: SearchRun) -> bool:
+async def _has_event(db: AsyncSession, search: SearchRun, matching: ColumnElement[bool]) -> bool:
+    """Whether a run of the search wrote an event that is ``matching``."""
     return bool(
         await db.scalar(
             select(
@@ -65,10 +67,29 @@ async def _holds_records(db: AsyncSession, search: SearchRun) -> bool:
                 .where(ArticleSyncRun.project_id == search.project_id)
                 .where(ArticleSyncRun.search_run_id == search.id)
                 .where(ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
-                .where(ArticleSyncEvent.article_id.is_not(None))
+                .where(matching)
             )
         )
     )
+
+
+async def _check_count(db: AsyncSession, search: SearchRun, count: object) -> None:
+    """The rule of the log: a search without records says zero results, or why they stay out."""
+    if search.not_imported_reason is not None:
+        if count == 0:
+            raise ValidationError(
+                "This search says why its records are not imported, so its count cannot be 0.",
+                field="reported_count",
+            )
+    # A record an import found counts, its article deleted or not.
+    elif count != 0 and not await _has_event(
+        db, search, ArticleSyncEvent.status.in_(PROOF_STATUSES)
+    ):
+        raise ValidationError(
+            "This search has no records. Its count must be 0, or withdraw it and log it again"
+            " with a reason.",
+            field="reported_count",
+        )
 
 
 async def correct_search(
@@ -94,12 +115,15 @@ async def correct_search(
         raise ValidationError("This search was run in prumo and cannot be corrected")
 
     values = _merged(search, body)
+    count = values.get("reported_count", search.reported_count)
+    if count != search.reported_count:
+        await _check_count(db, search, count)
     source = values.get("source", search.source)
     # PubMed numbers a record by its PMID, any other source by its own number.
     if (
         source != search.source
         and "pubmed" in (source, search.source)
-        and await _holds_records(db, search)
+        and await _has_event(db, search, ArticleSyncEvent.article_id.is_not(None))
     ):
         raise ValidationError(
             "Withdraw this search and import the file again under the right source",
