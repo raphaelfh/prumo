@@ -1860,6 +1860,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/heading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Mesh Heading
+         * @description One heading by its name, with its synonyms.
+         */
+        post: operations["read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Mesh Headings
+         * @description The MeSH headings that contain a text. The text goes to NLM and is not stored.
+         */
+        post: operations["search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches": {
         parameters: {
             query?: never;
@@ -4063,6 +4103,40 @@ export interface components {
         ApiResponse_MatchFilesResult_: {
             /** @description Response data */
             data?: components["schemas"]["MatchFilesResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingRead] */
+        ApiResponse_MeshHeadingRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingsRead] */
+        ApiResponse_MeshHeadingsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7926,6 +8000,52 @@ export interface components {
              * @description One entry per requested file, in request order.
              */
             results: components["schemas"]["FileMatchResult"][];
+        };
+        /**
+         * MeshHeadingHit
+         * @description A MeSH heading and its descriptor.
+         */
+        MeshHeadingHit: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingQuery
+         * @description The name of a MeSH heading, in any case.
+         */
+        MeshHeadingQuery: {
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingRead
+         * @description A heading that exists, with the other names MeSH gives it.
+         */
+        MeshHeadingRead: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+            /** Synonyms */
+            synonyms: string[];
+        };
+        /**
+         * MeshHeadingsRead
+         * @description The headings that match, in NLM's order, at most 10.
+         */
+        MeshHeadingsRead: {
+            /** Headings */
+            headings: components["schemas"]["MeshHeadingHit"][];
+        };
+        /**
+         * MeshSearch
+         * @description A word to look for in the names of MeSH headings.
+         */
+        MeshSearch: {
+            /** Text */
+            text: string;
         };
         /**
          * MeshTerm
@@ -18258,6 +18378,142 @@ export interface operations {
             };
             /** @description The strategy was saved by a newer version of prumo */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshHeadingQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No heading with this name (MESH_HEADING_UNKNOWN), an invalid name, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A text under 3 or over 200 characters, with quotation marks or square brackets, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

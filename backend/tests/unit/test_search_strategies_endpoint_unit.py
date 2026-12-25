@@ -16,11 +16,15 @@ import pytest
 from app.api.v1.endpoints import search_strategies as ep
 from app.core.error_handler import NotFoundError
 from app.schemas.search_strategy import (
+    MeshHeadingQuery,
+    MeshHeadingRead,
+    MeshSearch,
     StrategyPageRead,
     StrategyRead,
     StrategySave,
     TextStrategy,
 )
+from app.services.mesh_client import MeshHeading
 
 _DOCUMENT = TextStrategy(version=1, mode="text", query_text="sepsis", known_articles=[], reused=[])
 
@@ -85,4 +89,51 @@ async def test_a_save_is_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     gate.assert_awaited_once_with("db", project_id, user_sub)
     service.assert_awaited_once_with(
         "db", project_id=project_id, user_id=user_sub, row_version=3, document=_DOCUMENT
+    )
+
+
+async def test_the_headings_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    service = AsyncMock(return_value=[MeshHeading(descriptor="D006333", heading="Heart Failure")])
+    monkeypatch.setattr(ep, "find_headings", service)
+
+    response = await ep.search_mesh_headings.__wrapped__(
+        project_id=project_id,
+        body=MeshSearch(text="heart"),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        client="client",
+    )
+
+    assert response.data is not None
+    assert [hit.model_dump() for hit in response.data.headings] == [
+        {"descriptor": "D006333", "heading": "Heart Failure"}
+    ]
+    assert response.trace_id == "t-1"
+    service.assert_awaited_once_with(
+        "db", project_id=project_id, user_id=user_sub, text="heart", client="client"
+    )
+
+
+async def test_a_heading_is_returned_with_its_synonyms(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    read = MeshHeadingRead(
+        descriptor="D006333", heading="Heart Failure", synonyms=["Cardiac Failure"]
+    )
+    service = AsyncMock(return_value=read)
+    monkeypatch.setattr(ep, "known_heading", service)
+
+    response = await ep.read_mesh_heading.__wrapped__(
+        project_id=project_id,
+        body=MeshHeadingQuery(heading="heart failure"),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        client="client",
+    )
+
+    assert (response.data, response.trace_id) == (read, "t-1")
+    service.assert_awaited_once_with(
+        "db", project_id=project_id, user_id=user_sub, heading="heart failure", client="client"
     )

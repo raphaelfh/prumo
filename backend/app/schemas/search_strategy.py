@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal, Self, TypeVar, cast
 from pydantic import (
     AfterValidator,
     BaseModel,
+    ConfigDict,
     Field,
     GetCoreSchemaHandler,
     StringConstraints,
@@ -66,6 +67,12 @@ def _nearby_words(value: str) -> str:
         raise ValueError("A nearby term takes no *")
     if sum(any(char.isalnum() for char in word) for word in value.split()) < 2:
         raise ValueError("A nearby term needs two words or more")
+    return value
+
+
+def _three_or_more(value: str) -> str:
+    if len(value) < 3:
+        raise ValueError("Write 3 characters or more")
     return value
 
 
@@ -335,3 +342,36 @@ class StrategyPageRead(BaseModel):
     concepts: list[ConceptProposal]
     keywords: list[str]
     can_review: bool = Field(description="Whether the caller may save.")
+
+
+class MeshSearch(KnownKeysOnly):
+    """A word to look for in the names of MeSH headings."""
+
+    text: Annotated[TermText, AfterValidator(_three_or_more)]
+
+
+class MeshHeadingQuery(KnownKeysOnly):
+    """The name of a MeSH heading, in any case."""
+
+    heading: Heading
+
+
+class MeshHeadingHit(BaseModel):
+    """A MeSH heading and its descriptor."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    descriptor: str
+    heading: str
+
+
+class MeshHeadingsRead(BaseModel):
+    """The headings that match, in NLM's order, at most 10."""
+
+    headings: list[MeshHeadingHit]
+
+
+class MeshHeadingRead(MeshHeadingHit):
+    """A heading that exists, with the other names MeSH gives it."""
+
+    synonyms: list[str]

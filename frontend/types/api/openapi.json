@@ -2870,6 +2870,102 @@
         "title": "ApiResponse[MatchFilesResult]",
         "type": "object"
       },
+      "ApiResponse_MeshHeadingRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeshHeadingRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[MeshHeadingRead]",
+        "type": "object"
+      },
+      "ApiResponse_MeshHeadingsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeshHeadingsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[MeshHeadingsRead]",
+        "type": "object"
+      },
       "ApiResponse_MethodsFactsRead_": {
         "properties": {
           "data": {
@@ -12259,6 +12355,99 @@
           "results"
         ],
         "title": "MatchFilesResult",
+        "type": "object"
+      },
+      "MeshHeadingHit": {
+        "description": "A MeSH heading and its descriptor.",
+        "properties": {
+          "descriptor": {
+            "title": "Descriptor",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          }
+        },
+        "required": [
+          "descriptor",
+          "heading"
+        ],
+        "title": "MeshHeadingHit",
+        "type": "object"
+      },
+      "MeshHeadingQuery": {
+        "additionalProperties": false,
+        "description": "The name of a MeSH heading, in any case.",
+        "properties": {
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          }
+        },
+        "required": [
+          "heading"
+        ],
+        "title": "MeshHeadingQuery",
+        "type": "object"
+      },
+      "MeshHeadingRead": {
+        "description": "A heading that exists, with the other names MeSH gives it.",
+        "properties": {
+          "descriptor": {
+            "title": "Descriptor",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "descriptor",
+          "heading",
+          "synonyms"
+        ],
+        "title": "MeshHeadingRead",
+        "type": "object"
+      },
+      "MeshHeadingsRead": {
+        "description": "The headings that match, in NLM's order, at most 10.",
+        "properties": {
+          "headings": {
+            "items": {
+              "$ref": "#/components/schemas/MeshHeadingHit"
+            },
+            "title": "Headings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "headings"
+        ],
+        "title": "MeshHeadingsRead",
+        "type": "object"
+      },
+      "MeshSearch": {
+        "additionalProperties": false,
+        "description": "A word to look for in the names of MeSH headings.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "MeshSearch",
         "type": "object"
       },
       "MeshTerm": {
@@ -32078,6 +32267,140 @@
           }
         ],
         "summary": "Save Search Strategy",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/mesh/heading": {
+      "post": {
+        "description": "One heading by its name, with its synonyms.",
+        "operationId": "read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeshHeadingQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MeshHeadingRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "No heading with this name (MESH_HEADING_UNKNOWN), an invalid name, or an unknown field"
+          },
+          "429": {
+            "description": "Over 30 MeSH lookups a minute"
+          },
+          "502": {
+            "description": "MeSH did not answer"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Mesh Heading",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/mesh/search": {
+      "post": {
+        "description": "The MeSH headings that contain a text. The text goes to NLM and is not stored.",
+        "operationId": "search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeshSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MeshHeadingsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "A text under 3 or over 200 characters, with quotation marks or square brackets, or an unknown field"
+          },
+          "429": {
+            "description": "Over 30 MeSH lookups a minute"
+          },
+          "502": {
+            "description": "MeSH did not answer"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Search Mesh Headings",
         "tags": [
           "searches"
         ]

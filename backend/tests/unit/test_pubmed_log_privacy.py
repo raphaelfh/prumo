@@ -7,48 +7,21 @@ and ``httpcore`` write nothing below WARNING.
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
 import logfire
 import pytest
-import structlog
 from logfire.testing import TestExporter
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from structlog.testing import capture_logs
 
-from app.core.config import settings
-from app.core.logging import configure_logging
 from app.llm import observability
 from app.services.pubmed_client import PubMedClient, PubMedFetchError
+from tests.unit.helpers.log_privacy import assert_sent_nowhere
 
 _MARKER = "zz-marker-query"
 _FIXTURES = Path(__file__).parents[1] / "fixtures/pubmed"
-_QUIET = ("httpx", "httpcore")
-
-
-@pytest.fixture(params=[False, True], ids=["info", "debug"])
-def logging_set_up(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> Iterator[None]:
-    """``configure_logging`` as the app runs it, undone afterwards."""
-    levels = {name: logging.getLogger(name).level for name in (*_QUIET, "openai", "anthropic")}
-    structlog_config = structlog.get_config()
-    monkeypatch.delenv("LOGFIRE_TOKEN", raising=False)
-    monkeypatch.setattr(settings, "DEBUG", request.param)
-    for name in _QUIET:
-        logging.getLogger(name).setLevel(logging.NOTSET)
-    configure_logging()
-    # The root may already have pytest's handlers, so basicConfig set no level.
-    caplog.set_level(logging.DEBUG if request.param else logging.INFO)
-    yield
-    structlog.configure(**structlog_config)
-    for name, level in levels.items():
-        logging.getLogger(name).setLevel(level)
 
 
 def _answering(case: str) -> httpx.MockTransport:
@@ -101,14 +74,4 @@ async def test_what_is_sent_is_in_no_log_and_no_span(
                 outcomes.append("failed")
 
     assert outcomes == ["answered"] + ["failed"] * (len(cases) - 1)
-    spans = exporter.exported_spans_as_dict(_include_pending_spans=True)
-    assert spans
-    assert _MARKER not in repr(spans)
-    assert _MARKER not in repr(logs)
-    assert _MARKER not in caplog.text + repr([record.__dict__ for record in caplog.records])
-    chatty = [
-        (record.name, record.getMessage())
-        for record in caplog.records
-        if record.name.split(".")[0] in _QUIET and record.levelno < logging.WARNING
-    ]
-    assert chatty == []
+    assert_sent_nowhere(_MARKER, exporter, logs, caplog)

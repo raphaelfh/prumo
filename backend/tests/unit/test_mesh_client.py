@@ -1,0 +1,185 @@
+"""The NLM MeSH lookup client, on recorded answers. No test reaches NLM.
+
+No complete ``details`` answer, ``match=contains`` answer, error or redirect of NLM was
+recorded: those pin what prumo sends and how it reads the known shape.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import logfire
+import pytest
+from logfire.testing import TestExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from structlog.testing import capture_logs
+
+from app.llm import observability
+from app.services.mesh_client import MeshClient, MeshFetchError, MeshHeading
+from tests.unit.helpers.log_privacy import assert_sent_nowhere
+
+_FIXTURES = Path(__file__).parents[1] / "fixtures/mesh"
+_MARKER = "zz-marker-word"
+_HEART_FAILURE = MeshHeading(descriptor="D006333", heading="Heart Failure")
+
+
+def _fixture(name: str) -> bytes:
+    return (_FIXTURES / name).read_bytes()
+
+
+def _client(
+    answer: Callable[[httpx.Request], httpx.Response], seen: list[httpx.Request] | None = None
+) -> MeshClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        return answer(request)
+
+    return MeshClient(transport=httpx.MockTransport(handler))
+
+
+def _answers(content: bytes, status: int = 200) -> Callable[[httpx.Request], httpx.Response]:
+    return lambda _request: httpx.Response(status, content=content)
+
+
+def _sent(request: httpx.Request) -> tuple[str, str, str, str, dict[str, str]]:
+    url = request.url
+    return request.method, url.scheme, url.host, url.path, dict(url.params)
+
+
+async def test_an_exact_heading() -> None:
+    seen: list[httpx.Request] = []
+
+    found = await _client(_answers(_fixture("exact.json")), seen).exact("Heart Failure")
+
+    assert found == _HEART_FAILURE
+    assert [_sent(request) for request in seen] == [
+        (
+            "GET",
+            "https",
+            "id.nlm.nih.gov",
+            "/mesh/lookup/descriptor",
+            {"label": "Heart Failure", "match": "exact"},
+        )
+    ]
+
+
+async def test_an_exact_heading_in_another_case_keeps_nlm_s_spelling() -> None:
+    client = _client(_answers(_fixture("exact.json")))
+
+    assert await client.exact("HEART failure") == _HEART_FAILURE
+
+
+async def test_a_made_up_heading_is_none() -> None:
+    client = _client(_answers(_fixture("exact_none.json")))
+
+    assert await client.exact("Heart Failurez") is None
+
+
+async def test_the_entry_terms_without_the_preferred_one() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(_answers(_fixture("details_partial.json")), seen)
+
+    terms = await client.entry_terms("D006333")
+
+    assert terms == [
+        "Cardiac Failure",
+        "Congestive Heart Failure",
+        "Heart Decompensation",
+        "Myocardial Failure",
+    ]
+    assert [_sent(request)[3:] for request in seen] == [
+        ("/mesh/lookup/details", {"descriptor": "D006333"})
+    ]
+
+
+async def test_an_inverted_entry_term_is_left_out() -> None:
+    details = json.loads(_fixture("details_partial.json"))
+    details["terms"].insert(1, {"label": "Failure, Heart"})
+
+    terms = await _client(_answers(json.dumps(details).encode())).entry_terms("D006333")
+
+    assert "Failure, Heart" not in terms and len(terms) == 4
+
+
+async def test_contains_keeps_the_order_of_the_answer() -> None:
+    labels = [f"Heart {letter}" for letter in "ZABCDEFGHIJK"]
+    answer = [
+        {"resource": f"http://id.nlm.nih.gov/mesh/D{n:06d}", "label": label}
+        for n, label in enumerate(labels)
+    ]
+    seen: list[httpx.Request] = []
+
+    found = await _client(_answers(json.dumps(answer).encode()), seen).search("heart")
+
+    assert [hit.heading for hit in found] == labels[:10]
+    assert found[0] == MeshHeading(descriptor="D000000", heading="Heart Z")
+    assert [_sent(request)[3:] for request in seen] == [
+        ("/mesh/lookup/descriptor", {"label": "heart", "match": "contains", "limit": "10"})
+    ]
+
+
+async def test_a_redirect_is_a_failure() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(
+        lambda _r: httpx.Response(302, headers={"Location": "https://elsewhere.test/mesh"}), seen
+    )
+
+    with pytest.raises(MeshFetchError, match="302"):
+        await client.search("heart")
+
+    assert len(seen) == 1
+
+
+def _timing_out(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout(f"timed out: {request.url}", request=request)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _answers(b"[]", 429),
+        _answers(b"[]", 500),
+        _timing_out,
+        _answers(b"<html>zz-marker-word</html>"),
+        _answers(b'{"label": "zz-marker-word"}'),
+        _answers(b'[{"resource":"http://elsewhere.test/mesh/D006333","label":"zz-marker-word"}]'),
+    ],
+    ids=["429", "500", "timeout", "not-json", "wrong-shape", "other-host"],
+)
+@pytest.mark.parametrize("call", ["search", "exact"])
+async def test_an_answer_it_cannot_use_is_a_failure(
+    answer: Callable[[httpx.Request], httpx.Response], call: str
+) -> None:
+    with pytest.raises(MeshFetchError) as failed:
+        await getattr(_client(answer), call)(_MARKER)
+
+    assert _MARKER not in str(failed.value)
+    # A chained error would carry the URL or the answer into a traceback.
+    assert failed.value.__context__ is None or failed.value.__suppress_context__
+
+
+@pytest.mark.usefixtures("logging_set_up")
+async def test_nothing_sent_is_in_a_log_or_a_span(caplog: pytest.LogCaptureFixture) -> None:
+    exporter = TestExporter()
+    observability.configure_observability(
+        service_name="test", span_processors=[SimpleSpanProcessor(exporter)]
+    )
+    answers = [_answers(_fixture("exact_none.json")), _answers(b"[]", 500), _timing_out]
+    outcomes: list[str] = []
+
+    with capture_logs() as logs:
+        for answer in answers:
+            for call in ("search", "exact"):
+                try:
+                    with logfire.span("probe"):
+                        await getattr(_client(answer), call)(_MARKER)
+                    outcomes.append("answered")
+                except MeshFetchError:
+                    outcomes.append("failed")
+
+    assert outcomes == ["answered"] * 2 + ["failed"] * 4
+    assert_sent_nowhere(_MARKER, exporter, logs, caplog)

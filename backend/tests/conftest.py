@@ -6,6 +6,7 @@ Supports mock-based tests and integration tests against a real database.
 """
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -13,6 +14,7 @@ import logfire
 import pydantic_ai.models
 import pytest
 import pytest_asyncio
+import structlog
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
@@ -32,8 +34,37 @@ pydantic_ai.models.ALLOW_MODEL_REQUESTS = False
 
 from app.core.config import settings  # noqa: E402
 from app.core.deps import get_db, get_supabase  # noqa: E402
+from app.core.logging import configure_logging  # noqa: E402
 from app.core.security import TokenPayload, get_current_user  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.unit.helpers.log_privacy import QUIET_LOGGERS  # noqa: E402
+
+# =================== LOGGING ===================
+
+
+@pytest.fixture(params=[False, True], ids=["info", "debug"])
+def logging_set_up(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> Generator[None, None, None]:
+    """``configure_logging`` as the app runs it, undone afterwards."""
+    levels = {
+        name: logging.getLogger(name).level for name in (*QUIET_LOGGERS, "openai", "anthropic")
+    }
+    structlog_config = structlog.get_config()
+    monkeypatch.delenv("LOGFIRE_TOKEN", raising=False)
+    monkeypatch.setattr(settings, "DEBUG", request.param)
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.NOTSET)
+    configure_logging()
+    # The root may already have pytest's handlers, so basicConfig set no level.
+    caplog.set_level(logging.DEBUG if request.param else logging.INFO)
+    yield
+    structlog.configure(**structlog_config)
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
+
 
 # =================== MOCK-BASED FIXTURES (for lightweight tests) ===================
 
