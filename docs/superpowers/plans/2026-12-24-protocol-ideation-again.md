@@ -21,18 +21,15 @@ owner: '@raphaelfh'
 - **Your seat.** Tasks 1-4: read `$WT/.claude/agents/ship-implementer-backend.md` first. Tasks 5-7: `$WT/.claude/agents/ship-implementer-frontend.md`, and load `frontend-ux`. Where a seat file and this plan differ, this plan wins.
 - **Worktree.** `WT=/Users/agent/claude-remote/Apps/prumo/.claude/worktrees/protocol-again`, branch `feat/protocol-again`. Absolute paths; run `pwd` first. Never push. Code facts below are of `dev` 6523700a: find the symbol, not the line.
 - **Red first:** every named test is written and seen failing before its implementation step, unless the step says it passes at once.
-- **No AI model is called.** Tests use `RecordedLlm` and hand-written fixtures.
-- **Database.** No migration (see below). Integration tests run on the database named in this worktree's `backend/.env`; if it is not at head 0110 or later, report `blocked`. Never `make db-fresh`, `make reset-db`, `supabase db reset`, `alembic stamp`.
+- **No AI model is called:** `RecordedLlm` and hand-written fixtures. **Database:** No migration (see below). Integration tests run on the database named in this worktree's `backend/.env`; if it is not at head 0110 or later, report `blocked`. Never `make db-fresh`, `make reset-db`, `supabase db reset`, `alembic stamp`.
 - English only. Ruff line length 100, Python 3.11 syntax. `npx --no-install`. Never print a `.env`.
-- **Layers:** endpoint → service → repository → model. Services `flush()`; the endpoint commits once; the runner commits by itself. Request models `extra="forbid"`, `hide_input_in_errors=True`.
+- **Layers and locks:** endpoint → service → repository → model. Services `flush()`; the endpoint commits once; the runner commits by itself. Request models `extra="forbid"`, `hide_input_in_errors=True`. Project row first, then the draft or the person; no lock and no open transaction during a model call.
 - **Privacy.** The idea, the questions and the choice are the author's: never in a log line, span, error, `details` or another person's read. A log line has ids, codes, counts and type names only.
-- **Locks.** Project row, then the draft or the person. No lock and no open transaction during a model call.
 - Nothing on screen or asked of the model gives a score, a rank, a recommendation or a claim about the literature. Copy is used word for word.
 - `frontend/types/api/{openapi.json,schema.d.ts}` are generated (`npm run generate:api-types`) in each task that changes a schema. New response and request keys use `default_factory`, so the generated type leaves them optional.
 - React Compiler: no `try/finally` in a hook or component, no `form.watch()`, no ref read or written during render. Copy goes through `t(ns, key)`.
 - Before each commit. Backend: `cd "$WT/backend" && uv run ruff check --fix . && uv run ruff format .`, then `check_scope_guards.py`, `check_layered_arch.py`, `check_protocol_boundary.py`, and `scripts/vulture_baseline.py`. Frontend: `npm run typecheck && npm run lint && npm run deadcode && npm run deadcode:production`. Single scripts: `uv --directory backend run python ../scripts/fitness/check_<name>.py`.
-- **Not ours:** `sidebarConfig.ts`, `ImportMenu.tsx`, `docs/ROADMAP.md`, `AppShell`, `Topbar`.
-- Commit messages end with the attribution line of the session that commits.
+- **Not ours:** `sidebarConfig.ts`, `ImportMenu.tsx`, `docs/ROADMAP.md`, `AppShell`, `Topbar`. Commit messages end with the attribution line of the session that commits.
 
 ## No migration
 
@@ -71,14 +68,14 @@ Every place that relies on it calls it: the state read (`again` is an object or 
 | Kept fields | `draft.kept_fields` is not empty | absent: none |
 
 - **Old tab, new API:** it cannot send `again`, so it can never replace. A finished redraw reads as a finished draft. A suggestion reads as an ended draft with no questions and no text, so it changes nothing there.
-- **Worker and API.** A previous worker that takes a `suggest` row would draft the empty fields; one that takes a redraw fills empty fields only. Deploy note for the PR: the worker first, or both together. In the minutes between, nothing is ever replaced.
-- **Rolling back:** no schema step. The previous API cannot read the new codes, so first, with web and worker stopped: `UPDATE protocol_drafts SET error_code = 'STOPPED' WHERE error_code IN ('DRAFTED_AGAIN','QUESTION_CHANGED','SCREENING_BEGUN','PROTOCOL_QUESTION_LIMIT')`, and close open `suggest` rows as `failed` / `STOPPED`.
+- **Previous worker, new API**, in the minutes of a deploy. It would run a `suggest` row as a draft. So that row's `prompt` has a name and a version and no `system_prompt`: the previous `_draft` stops on the missing key before its call, and the row ends `failed` with nothing written. A redraw it takes fills empty fields only.
+- **Rolling back:** no schema step. The previous API cannot read the new codes, so first, with web and worker stopped: `UPDATE public.protocol_drafts SET error_code = 'STOPPED' WHERE error_code IN ('DRAFTED_AGAIN','QUESTION_CHANGED','SCREENING_BEGUN','PROTOCOL_QUESTION_LIMIT')`. Open `suggest` rows need nothing: they end as above.
 
 ## Review Focus
 
 1. **Somebody edits a criterion, or the question, while the redraw runs** → that criterion is kept and named; an edited question means nothing at all is written. Tests: Task 2.
 2. **Screening starts while the redraw runs** → nothing is written, and the page says why. Tests: Task 2, on two real sessions.
-3. **A reply with no usable value for a replaceable field** → not one field is emptied. Tests: Task 2.
+3. **A reply with no usable value for a replaceable field, also from a chosen question** → not one field is emptied. Tests: Task 2, both ways.
 4. **Two tabs: one redraws, the other then presses its old question** → refused before any call, because it names the older draft. Tests: Tasks 1 and 5.
 5. **An ordinary draft, an old tab or a colleague** → never replaces, never sees the idea or the questions. Tests: Tasks 1, 2 and 4.
 
@@ -92,7 +89,7 @@ Made while planning. "Behaviour" marks what a person could notice.
 | R2 | **Behaviour.** The question must also equal the one that draft proposed, not only be idea text | After a restore to an older idea draft's question, the kept idea is another one's | One condition |
 | R3 | **Behaviour.** A colleague's "Draft the empty fields" from an idea makes theirs the last idea draft. The first author loses the offer, and the colleague gets it only if the question is as their draft proposed | The spec's words, "the author of the last idea draft that wrote something" | One query |
 | R4 | **Behaviour.** Suggestions stay until a newer idea draft writes, or the offer ends; not at the next save. A failed redraw brings the same ones back | Saving other edits first is what a careful person does | One condition |
-| R5 | **Behaviour.** The reply must have a value for at least one replaceable field, or nothing changes, not even emptying | "The whole reply is empty or unusable": one that only answers kept fields is as empty for the page | One condition |
+| R5 | **Behaviour.** The reply itself must have a value for at least one replaceable field, or nothing changes, not even emptying. With a choice, its question and review type do not count: code sets those | "The whole reply is empty or unusable": one that only answers kept fields, or repeats the choice, is as empty for the page | One condition |
 | R6 | **Behaviour.** Named as kept: fields an idea draft can fill, not empty, last written by a person, a colleague too. Agent and pasted text stays, unnamed | The sentence says "you changed it" | One filter |
 | R7 | **Behaviour.** The kept fields are named until the protocol is saved again or another draft or suggestion starts, as the "Drafted with AI" line is | The list is kept with the draft, so it survives a reload | Showing one more older draft |
 | R8 | **Behaviour.** The offer is checked once more just before each model call | A redraw that can no longer be written should not cost a call; it gives its draft use back | None |
@@ -119,13 +116,14 @@ Made while planning. "Behaviour" marks what a person could notice.
 **Files:**
 - Create: `backend/app/services/protocol_draft_again.py`, `backend/tests/integration/test_protocol_draft_again.py`
 - Modify: `protocol_history.py`, `protocol_draft_repository.py`, `protocol_draft_service.py`, `schemas/protocol_draft.py`, `schemas/common.py` (`ApiErrorCode`), `api/v1/endpoints/protocol_draft.py`, generated API types
-- Test: also `tests/unit/test_protocol_history.py`, `tests/integration/test_protocol_draft_{start,api}.py` (its `may_replace` 422 case stays; the key is still unknown)
+- Test: also `tests/unit/test_protocol_history.py`, `tests/unit/test_protocol_draft_endpoint_unit.py` (two cases assert the exact arguments of `start_draft`), `tests/integration/test_protocol_draft_{start,api}.py` (its `may_replace` 422 case stays; the key is still unknown)
 
 **Interfaces:**
 
 ```python
 # services/protocol_history.py
 def last_writes(history: Sequence[VersionFacts]) -> dict[str, VersionFacts]   # field_origins maps it to Writer
+def changed_since(history: Sequence[VersionFacts], number: int) -> set[str]   # moved out of _still_empty, which calls it
 
 # repositories/protocol_draft_repository.py
 @dataclass(frozen=True, slots=True)
@@ -165,18 +163,16 @@ again: UUID | None      # default_factory None
 ```python
 # test_protocol_history.py
 def test_the_last_write_is_the_version_that_made_it()            # draft v1, edit v2 of one field: {a: 1, b: 2}
-def test_a_restore_brings_back_the_versions_of_that_state()      # v1 draft, v2 edit, v3 restores 1: a -> 1
-def test_nobodys_versions_forget_their_fields()                  # baseline, external
+def test_restores_bring_back_and_nobodys_versions_forget()       # v3 restores 1: a -> 1; baseline, external
 # test_protocol_draft_again.py
 async def test_offered_to_the_author_of_the_last_idea_draft()    # Basis; idea_fields == what it filled
-@pytest.mark.parametrize("change, code", [...])
-async def test_not_offered(change, code)
+async def test_not_offered(change, code)                         # parametrized:
     # not the author, no idea draft, only a pasted draft, an older id: DRAFTED_AGAIN
     # question saved by the author, by a colleague, by an agent, changed outside: QUESTION_CHANGED
     # one record enrolled: SCREENING_BEGUN
+async def test_another_projects_drafts_count_for_nothing()       # same author, newer idea draft in B: A unchanged; B's id in A: DRAFTED_AGAIN
 async def test_whose_text_it_is(change, field_stays_idea_text)   # one case per row of "Who last wrote a field"
-async def test_a_question_drawn_again_word_for_word_is_still_offered()
-async def test_a_restore_to_an_older_question_is_not_offered()   # R2; restored back to the latest: offered
+async def test_a_restore_to_an_older_question_is_not_offered()   # R2; restored back, or drawn again word for word: offered
 async def test_another_edited_field_leaves_the_offer()
 # test_protocol_draft_start.py
 async def test_a_start_that_names_the_draft_may_replace()        # may_replace true, with own words and with a choice
@@ -188,16 +184,18 @@ async def test_an_older_draft_named_by_a_second_tab_is_refused()
 async def test_again_is_refused_with_its_code()                  # 409, error.code, no text in the body
 async def test_again_takes_no_ask_and_no_long_text()             # 422; 999 characters pass
 async def test_again_is_for_managers()                           # 403 reviewer, outsider
+# test_protocol_draft_endpoint_unit.py
+async def test_a_start_passes_the_draft_it_reconsiders_on()
 ```
 
-- [ ] **Step 2: Run** `cd "$WT/backend" && uv run pytest tests/unit/test_protocol_history.py tests/integration/test_protocol_draft_again.py tests/integration/test_protocol_draft_start.py tests/integration/test_protocol_draft_api.py -q`. Expected: FAIL on the new names; after the implementation, PASS.
+- [ ] **Step 2: Run** `cd "$WT/backend" && uv run pytest tests/unit/test_protocol_history.py tests/unit/test_protocol_draft_endpoint_unit.py tests/integration/test_protocol_draft_again.py tests/integration/test_protocol_draft_start.py tests/integration/test_protocol_draft_api.py -q`. Expected: FAIL on the new names; after the implementation, PASS.
 - [ ] **Step 3: Implement**, generate the API types, run the gates.
 - [ ] **Step 4: Commit** `feat(protocol): know which text an idea draft wrote, and when it may be redrawn`
 
 ### Task 2: The redraw replaces, empties and keeps
 
 **Files:**
-- Modify: `protocol_draft_again.py`, `protocol_draft_runner.py`, `schemas/protocol_draft.py` (`DraftErrorCode` gains the three codes), `frontend/components/protocol/draftCopy.ts` and `frontend/lib/copy/protocolAgain.ts` (`FAILURES` must name each code or typecheck fails), `frontend/lib/copy/index.ts`, generated types
+- Modify: `protocol_draft_again.py`, `protocol_draft_runner.py`, `protocol_page_service.py` (the AI mark), `schemas/protocol_draft.py` (`DraftErrorCode` gains the three codes), `frontend/components/protocol/draftCopy.ts` and `frontend/lib/copy/protocolAgain.ts` (`FAILURES` must name each code or typecheck fails), `frontend/lib/copy/index.ts`, generated types
 - Test: `test_protocol_draft_runner.py`, `tests/unit/test_protocol_draft_again_unit.py` (new)
 
 **Interfaces:**
@@ -210,15 +208,17 @@ class Redraw:
     filled: list[str]                       # fields the reply gave a value for, changed or not; empty with no edits
     kept: list[str]
 def redraw(basis: Basis, values: Mapping[str, ProtocolFieldValue],
-           empty: Mapping[str, ProtocolFieldValue], *, seen_version: int) -> Redraw
-    """``empty``: today's answer for the fields still empty (``_still_empty``)."""
+           empty: Mapping[str, ProtocolFieldValue], *, replied: Collection[str], seen_version: int) -> Redraw
+    """``empty``: today's answer for the fields still empty (``_still_empty``).
+    ``replied``: the fields the reply itself gave a value for."""
 ```
 
 **Rules:**
 - `_write` under the lock, for a `may_replace` draft: `lock_open`, `_still_manager`, `again_basis` (a code raises `_GivenUpError(code)`), then `redraw`. Every other draft keeps today's path untouched.
-- Replaceable = `basis.idea_fields` within the fields an idea draft can fill (`DRAFT_RULES`), minus any field in `changed_fields` of a version after `seen_version`.
-- If no value of the reply is for a replaceable field: no edits, outcome `nothing` (R5). Else the edits are `empty`, the replaceable values that differ, and the empty value of each replaceable field the reply left out: `""` for text, `[]` for a list, `None` for the review type; the same shape the page's own save stores for a cleared field. No edits after all: `nothing`.
-- With a choice, `_as_chosen` holds as today. If the review type is the person's, it stays, and is named.
+- Replaceable = `basis.idea_fields` within the fields an idea draft can fill (`DRAFT_RULES`), minus `changed_since(history, seen_version)`.
+- `replied` is taken from the accepted values **before** `_as_chosen` adds the choice, and with a choice leaves out the two fields it sets. If it has no replaceable field: no edits, outcome `nothing` (R5). Else the edits are `empty`, the replaceable values that differ, and `canonical_value(key, None)` for each replaceable field with no value. No edits after all: `nothing`.
+- With a choice and something replied, `_as_chosen` holds as today. If the review type is the person's, it stays, and is named.
+- An emptied field is still idea text for the next redraw, but `read_protocol` leaves an empty field out of `ai_fields`, so it carries no AI mark. `ai_marked_fields` does not change.
 - `kept`: fields an idea draft can fill, not empty after the write, last written by an `edit` version. Stored as `result["kept"]` (keys only). The reply's values for them stay in `result["values"]`, as today.
 - All in one `versioned_write` with origin `ai_draft`: one version, marked AI, restorable. The three codes are raised before any column is written.
 - `_draft` asks `again_basis` again before the call (R8). `trace.snapshot` is still unset then, so the existing failure path gives the draft use back.
@@ -242,8 +242,9 @@ async def test_an_edited_question_writes_nothing()               # failed / QUES
 async def test_a_screening_that_begins_meanwhile_writes_nothing()     # enrolled during the call
 async def test_an_enrolment_waits_for_the_write()                # two sessions: enrol blocks until the redraw commits
 async def test_refused_before_the_call_gives_the_use_back()      # enrolled before the run: no llm call, no 'draft' use
-@pytest.mark.parametrize("end", ["empty", "invalid", "error", "timeout"])
-async def test_a_reply_that_is_no_use_changes_nothing(end)
+async def test_a_reply_that_is_no_use_changes_nothing(end)       # empty, invalid, error, timeout
+async def test_a_choice_with_a_reply_of_no_use_changes_nothing(reply)  # only a kept field; only the question and type: nothing, versions unchanged
+async def test_an_emptied_field_has_no_ai_mark()                 # not in read_protocol().ai_fields; replaced ones are
 async def test_an_ordinary_idea_draft_replaces_nothing()         # over a colleague's idea text; may_replace false
 async def test_a_persons_review_type_stays_and_is_kept()         # Confirm, then a choice of another type
 async def test_a_protocol_whose_type_was_emptied_still_reads()   # read_protocol with review_type None
@@ -277,25 +278,22 @@ async def ask_question(*, text, ..., current: str | None = None) -> Asked
 - Start with `kind: 'suggest'`: needs `again` and a text, takes no choice. It takes no draft use. On the deployment's key, `locked_full_until(kind="question")` not `None` → 429 `PROTOCOL_QUESTION_LIMIT` with `details.limit_until`, no row. It is not refused for drafts used up.
 - Run, for `kind == "suggest"`: `_engine`, `again_basis` (a code ends it), the limit once more and the question use, commit, `ask_question` with the question of the protocol, `keep_question`, then end `asked`. It never reaches `_draft`. `_question`'s "take the use" part becomes one helper that both kinds call.
 - Other endings: `limit` → `PROTOCOL_QUESTION_LIMIT`, `timeout` → `TIMEOUT`, `unusable` → `INVALID_OUTPUT`, `failed` → `DRAFT_FAILED`. A question use once taken stays.
+- The stored `prompt` is `{name, version}`, with no `system_prompt` (see "Previous worker"); the question's record keeps the whole prompt, as today.
 - `_end_as_asked` takes over the end; its "the protocol got text meanwhile" check is for `ask` only.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-# prompt
 def test_the_question_prompt_is_byte_identical()                 # sha256 of system_prompt() and VERSION, taken before the change
 def test_the_suggest_prompt_says_each_rule()                     # its three lines; no "When in doubt"
 def test_both_forbid_the_same()                                  # every "- Never" line in both
 def test_neither_text_can_close_a_fence()                        # idea and current question
-# reply
 def test_the_present_question_is_not_offered_again()             # case and spacing differ; one left: unusable
 def test_answerable_is_not_an_answer_to_a_suggestion()           # true with three candidates: vague
-# start
 async def test_a_suggestion_takes_no_draft_use()                 # also with 10 drafts used
 async def test_the_21st_suggestion_is_refused_before_any_call()  # 429, code, time, no row
 async def test_own_key_is_never_refused_for_questions()
 async def test_a_suggestion_needs_the_draft_it_reconsiders()     # 422 without again, with a choice, without a text
-# run
 async def test_a_suggestion_never_drafts()                       # one call, question prompt; versions unchanged; asked
 async def test_a_failed_suggestion_says_why_and_costs_no_draft(ending, code)   # four endings; uses == ['question'] or []
 async def test_nothing_is_asked_once_the_offer_is_gone()         # question edited, screening begun: no call, no use
@@ -303,6 +301,8 @@ async def test_no_transaction_is_open_during_the_call()
 async def test_two_runs_at_the_last_question_use_make_one_call() # two projects at once
 async def test_the_trace_names_the_suggest_prompt()
 async def test_nothing_of_the_text_is_logged()
+async def test_a_worker_that_does_not_know_suggest_writes_nothing()   # the row set to kind 'draft' by SQL, then run: failed, no call
+async def test_suggest_choose_redraw()                           # suggest -> asked -> choice with again -> one version with the chosen question
 ```
 
 - [ ] **Step 2: Run** the six test files. Expected: red, then PASS.
@@ -348,6 +348,8 @@ async def test_a_done_redraw_ends_them()                         # new draft_id,
 async def test_an_unused_text_comes_back_when_the_offer_ends()   # input_text null before, the text after; not after 7 days
 async def test_no_question_left_says_until_when()                # own key: null
 async def test_kept_fields_survive_a_reload_until_the_next_save()
+async def test_another_projects_suggestions_are_not_mine_here()  # same author, project B: A's idea and ask unchanged
+async def test_an_ended_suggestion_is_no_news_to_a_colleague(end)     # asked, failed: draft and kept are null
 async def test_a_colleague_reads_no_idea_no_question_no_kept_field()   # marker text in no response of theirs
 ```
 
@@ -385,6 +387,7 @@ nothingReplaced: 'The AI gave back nothing it could use, so nothing was changed.
 - The request id is one per text, kind, choice **and** `again`. A given-back id never serves a request with `again` or of kind `suggest`, and `kindFor` ignores both.
 - `sendDraft` sends `again` and `suggest` only as given, and `StartHow` with them exists only where `state.again` does. A 409 with one of the three codes, or a 429 `PROTOCOL_QUESTION_LIMIT`, reads the state again and says that reason; `refusalSentence` has the words.
 - `settle` first drops the request. For a `suggest` or `replaces` draft with no `input_text` it stops there: it never clears or fills the start box's text. With one (the offer ended), it is a kept text as any other, and `endedSentence` says why.
+- `endedSentence` answers `nothingReplaced` for a `replaces` draft that ended `nothing`. The panel says it (Task 6); once the offer has ended, the kept text's line does.
 - The running line says which of the three it is, to everybody. It is not drawn for the caller's own suggestion: the panel says it.
 - Under the done line, one item per kept field: its label as a link button (`useGoToField`), then `kept`. The list scrolls inside a bounded height on a phone, as the clash list does. It follows the done line's own rules: gone after the next save, waiting while the page has unsaved edits and an older text.
 
@@ -396,7 +399,7 @@ it('a given-back id never serves a suggestion or a redraw')
 it('sends what it reconsiders, and only then')                          // three bodies, exact keys
 it('a refusal says its own reason, and reads the state again')          // three codes; the limit with its time
 it('a suggestion leaves the text in the start box alone')               // held text kept through running, asked and failed
-it('a text whose offer ended comes back as a kept text, with why')
+it('a text whose offer ended comes back as a kept text, with why')     // failed codes; nothing: nothingReplaced, never draftNothing
 it('says a suggestion or a redraw runs, to a colleague too')
 it('names each kept field with a link that goes to it')                 // review type too; press: focus in the field
 it('the kept fields are there after a remount, and gone after a save')
@@ -411,7 +414,7 @@ it('the previous API: the notices of today')                            // previ
 
 **Files:**
 - Create: `frontend/components/protocol/TryAnother.tsx`, `frontend/components/protocol/__tests__/TryAnother.test.tsx`
-- Modify: `ProtocolField.tsx` (under the review question only), `AskedQuestions.tsx` (optional `title` and `lead`), `lib/copy/protocolAgain.ts`, `hooks/protocol/headerFocus.ts` (the running line's id)
+- Modify: `ProtocolField.tsx` (under the review question only), `AskedQuestions.tsx` (optional `title` and `lead`), `lib/copy/protocolAgain.ts`, `hooks/protocol/headerFocus.ts` (the running line's id), `hooks/protocol/useAskedQuestions.ts` (its re-read becomes `useReadPast(projectId, id, at, version)`, used by both)
 
 ```ts
 link: 'Try another question',
@@ -430,22 +433,21 @@ close: 'Close',
 ```
 
 **Rules:**
-- Shown when `state.again` is an object, `ai_fields` has the review question, that field has no unsaved edit (R10), and the caller can edit. When the page's protocol version passes `again.version`, the draft state is read again, once per version; typed text and an open panel stay meanwhile.
-- A link-styled button with `aria-expanded`; the panel opens in place, inside the page's own width, with minimal colour. It starts open when there are suggestions, one is running, or the last own suggestion or redraw failed. Closing holds until the `draft_id` changes.
+- Shown when `state.again` is an object, `ai_fields` has the review question, that field has no unsaved edit (R10), and the caller can edit. When the page's protocol version passes `again.version`, `useReadPast` reads the draft state again, once per `draft_id` and version; typed text and an open panel stay meanwhile.
+- A link-styled button with `aria-expanded`; the panel opens in place, inside the page's own width, with minimal colour. It starts open when there are suggestions, one is running, or the last own suggestion or redraw failed or gave nothing. Closing holds until the `draft_id` changes.
 - Form: the idea in a textarea, at most 999 characters, with the existing counter pattern; **Suggest questions**. What is typed lives in the start-text store under a key of its own, so a remount keeps it and leaving warns as for any unsent text; a start that is accepted drops it, since the server has it.
 - Waiting: `waiting` takes the focus of the button that was pressed, and hands it to the outcome (`useFocusHandOff`).
 - Suggestions: `AskedQuestions` with `title` and `lead`, its starts carrying `again`. "Change my idea" there shows the form again, with the idea; nothing is sent.
 - After a failed or refused suggestion: the reason, **Draft from my own words** with its note, and **Suggest again** when time or another try can help. With `questions_until` set: `limit` with the time, own words, and no suggest button. With an `engine_problem`: `NoEngine` in place of the draft buttons; at the drafts' limit suggesting still works.
 - Own words send `kind: 'draft'` with `again`: never asked again, never a suggestion first.
-- Starting a redraw takes the panel away. If its button had the focus, the running line takes it. A failed one brings the panel back open, with the reason and the same suggestions.
+- Starting a redraw takes the panel away. If its button had the focus, the running line takes it. One that failed or gave nothing brings the panel back open, with `endedSentence` over the same suggestions, or over the form when there are none.
 - Every control is off while a start is on its way. Targets 44 px on touch.
 
 - [ ] **Step 1: Write the failing tests** (with `mountDraft`)
 
 ```tsx
 it('is under the review question, for its author only')                 // again null, absent, reader: no link
-it('goes while the question is being edited, and comes back')
-it('another unsaved edit does not hide it')
+it('goes while the question is being edited, and comes back; another unsaved edit does not hide it')
 it('suggest sends the idea as typed, and drafts nothing')               // one POST: kind suggest, again
 it('999 characters at most')
 it('waits, then shows two or three questions, and the title has the focus')
@@ -454,9 +456,11 @@ it('a failed suggestion says why, and own words are not asked again')   // body 
 it('no question left: the time, own words, no suggest button')
 it('drafts used up: suggesting works, drafting says until when')
 it('a failed redraw opens it again with the same questions and why')
+it('a redraw that gave nothing says so there, also after a remount')    // nothingReplaced, with questions and with own words
 it('refused because screening began: the link goes and the reason is said')
 it('a remount in each state draws the same, typed text too')            // form, waiting, questions, failed
 it('a save elsewhere keeps the questions and the open panel')
+it('a newer version reads the state once, and the link goes when it is no longer offered')   // exactly one GET per version
 it('a second tab that redrew: the old question is refused and the panel follows')
 it('shows no score, rank or recommendation')
 it('the previous API: the field of today')
@@ -501,7 +505,7 @@ git diff --stat origin/dev...HEAD -- backend/alembic docs/ROADMAP.md frontend/co
 ```
 
   Expected: green, no baseline grew, and the last command prints nothing.
-- [ ] **Step 4: Commit** `test(protocol): another question in the browser; docs say what a redraw may touch`. The PR body carries the deploy note and the rollback step.
+- [ ] **Step 4: Commit** `test(protocol): another question in the browser; docs say what a redraw may touch`. The PR body carries the rollback step.
 
 ---
 
@@ -511,26 +515,22 @@ git diff --stat origin/dev...HEAD -- backend/alembic docs/ROADMAP.md frontend/co
 |---|---|
 | Offered and not offered, each condition | Task 1 `test_not_offered`, `test_whose_text_it_is`; Task 4; Task 6 first three |
 | Every condition at the start and at the write | Task 1 refused starts; Task 2 edited question, screening |
-| Suggestions never start a draft | Task 3 `test_a_suggestion_never_drafts`; Task 6 |
+| Suggestions never start a draft | Task 3 `test_a_suggestion_never_drafts`, `test_a_worker_that_does_not_know_suggest_writes_nothing`; Task 6 |
 | Own words after a failed suggestion are not asked again | Task 6; Task 7 e2e 2 |
 | The 21st suggestion calls nothing; a failed one costs no draft | Task 3 |
 | An ordinary idea draft over a colleague's replaces nothing | Task 2 |
-| Only idea text is replaced; pasted, agent and edited text stay | Tasks 1 and 2 |
-| Stale AI criteria go; empty or failed reply changes nothing | Task 2 |
-| One version, restorable | Task 2 |
+| One version, restorable; only idea text is replaced; pasted, agent and edited text stay | Tasks 1 and 2 |
+| Stale AI criteria go; empty or failed reply changes nothing | Task 2 `test_stale_criteria_go`, `test_a_choice_with_a_reply_of_no_use_changes_nothing` |
+| Nothing written, with the reason | Task 5 kept text; Task 6 'gave nothing' and 'refused because'; Task 7 e2e 3 |
 | Kept fields named, with links, after a reload too | Tasks 2, 4 and 5; Task 7 e2e 1 |
 | Suggestions survive a reload and come back after a failed redraw | Tasks 4 and 6 |
-| Double press, repeated request, two tabs | Task 1 last two starts; Tasks 5 and 6 |
-| Unsaved edits | Task 5 clash; Task 6; Task 7 e2e 4 |
-| No text, question or kept field to a colleague, nor in logs | Tasks 3 and 4 |
-| Trace of the suggestion | Task 3 |
+| Double press, repeated request, two tabs; unsaved edits | Task 1 last two starts; Tasks 5 and 6; Task 7 e2e 4 |
+| No text, question or kept field to a colleague, nor in logs; the suggestion's trace | Tasks 3 and 4 |
 | Previous API and old tab | Task 1 "any other start"; Tasks 5 and 6 last; Task 7 e2e 5 |
 | 360 px, 44 px, keyboard, dark, axe | Task 7 e2e 1 and 6 |
 
-## Not verified while planning
+## Not verified while planning (nothing was run)
 
-- No test, gate, server or migration was run.
 - Every reader of a null review type. The column is nullable, and `labels_for`, `waiting_slots`, `review_type_chosen` and `ReviewTypeField` take null; Task 2 tests the protocol read.
 - That text stored by a draft equals the text in its `result.values` character for character. `_still_empty` already compares the two shapes; `test_offered_to_the_author_of_the_last_idea_draft` fails if not.
 - That the default model gives two usable questions that differ from the present one. If not, the person reads "could not suggest" and can use their own words.
-- Whether Coolify can deploy the worker before the API; the deploy note names the effect if it cannot.
