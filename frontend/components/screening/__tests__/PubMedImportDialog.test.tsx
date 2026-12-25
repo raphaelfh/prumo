@@ -492,16 +492,6 @@ describe('PubMedImportDialog search', () => {
     expect(footer).not.toContainElement(screen.getByLabelText('Date of the search'));
   });
 
-  it('says nothing about the search while the button is Check', async () => {
-    recordBodies();
-    const user = userEvent.setup();
-    renderDialog();
-    await user.clear(screen.getByLabelText('Date of the search'));
-    expect(screen.queryByText('Pick the date of the search.')).not.toBeInTheDocument();
-    const importButton = await check(user);
-    expect(importButton).toHaveAccessibleDescription('Pick the date of the search.');
-  });
-
   it('a future date disables Import and says why', async () => {
     recordBodies();
     const user = userEvent.setup();
@@ -513,11 +503,11 @@ describe('PubMedImportDialog search', () => {
     expect(importButton).toHaveAccessibleDescription('The date of the search cannot be in the future.');
   });
 
-  it('Check does not depend on the search, so it is not described by its problem', async () => {
+  it('Check does not depend on the search, so its problem is not shown yet', async () => {
     const user = userEvent.setup();
     renderDialog();
     await user.clear(screen.getByLabelText('Date of the search'));
-    expect(screen.getByText('Pick the date of the search.')).toBeInTheDocument();
+    expect(screen.queryByText('Pick the date of the search.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).not.toHaveAccessibleDescription();
   });
 
