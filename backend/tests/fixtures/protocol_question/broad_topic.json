@@ -1,0 +1,39 @@
+{
+  "name": "broad_topic",
+  "note": "A broad topic: many questions fit.",
+  "text": "sleep and school",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "Do later school start times improve sleep in adolescents?",
+        "review_type": "interventional",
+        "choose_if": "whether changing the start of the school day helps teenagers sleep",
+        "assumes": "That you mean teenagers and a change a school could make.",
+        "condition": "Short sleep",
+        "keywords": [
+          "school start time",
+          "adolescent sleep"
+        ]
+      },
+      {
+        "question": "Is short sleep linked to lower school performance in children and adolescents?",
+        "review_type": "prognostic",
+        "choose_if": "whether children who sleep little do worse at school later",
+        "assumes": "That sleep comes first and school results follow.",
+        "condition": "Short sleep",
+        "keywords": [
+          "sleep duration",
+          "academic performance"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "vague",
+    "questions": [
+      "Do later school start times improve sleep in adolescents?",
+      "Is short sleep linked to lower school performance in children and adolescents?"
+    ]
+  }
+}

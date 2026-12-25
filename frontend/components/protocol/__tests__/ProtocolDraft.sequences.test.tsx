@@ -279,7 +279,7 @@ describe('one request id per text', () => {
     await screen.findByText(TOOK_LONG);
     await userEvent.click(draftButton());
     await screen.findByText(WAIT);
-    expect(view.fake.posts).toEqual([{text: TEXT, request_id: failed.id}]);
+    expect(view.fake.posts).toEqual([{text: TEXT, request_id: failed.id, kind: 'ask'}]);
   });
 });
 

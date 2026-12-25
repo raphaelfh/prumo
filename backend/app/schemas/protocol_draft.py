@@ -6,9 +6,19 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from app.schemas.project_details import ReviewTypeValue
 
 DRAFT_MAX_CHARS = 60_000
+CANDIDATE_KEYWORDS = 8
 
 DraftErrorCode = Literal[
     "MISSING_API_KEY",
@@ -20,7 +30,9 @@ DraftErrorCode = Literal[
     "ACCESS_LOST",
     "DRAFT_FAILED",
 ]
-DraftOutcome = Literal["done", "nothing", "failed"]
+DraftKind = Literal["ask", "draft", "suggest"]
+UseKind = Literal["draft", "question"]
+DraftOutcome = Literal["done", "nothing", "failed", "asked"]
 SkipReason = Literal["too_long", "invalid", "not_in_text"]
 EngineProblem = Literal[
     "MISSING_API_KEY",
@@ -36,21 +48,77 @@ def _without_nul(value: Any) -> Any:
     return value.replace("\x00", "") if isinstance(value, str) else value
 
 
-class ProtocolDraftStart(BaseModel):
-    """The text to draft from: a question, an idea or a protocol.
+# NUL, the zero-width space and the bidi controls: nobody sees them, and the controls
+# reorder what is read. The joiners U+200C and U+200D stay: some languages need them.
+_UNSEEN = dict.fromkeys([0x00, 0x200B, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
 
-    ``request_id`` is made by the client, one per text: a repeated start with the same id
-    answers with the draft it already made and never runs another.
+
+def _one_line(value: Any) -> Any:
+    return " ".join(value.translate(_UNSEEN).split()) if isinstance(value, str) else value
+
+
+_Line = BeforeValidator(_one_line)
+CandidateCondition = Annotated[str, StringConstraints(max_length=120), _Line]
+CandidateKeyword = Annotated[str, StringConstraints(min_length=1, max_length=80), _Line]
+
+
+class ProtocolDraftCandidate(BaseModel):
+    """A question offered to choose from. It carries no claim, score or rank."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    question: Annotated[str, StringConstraints(min_length=1, max_length=400), _Line]
+    review_type: ReviewTypeValue
+    choose_if: Annotated[str, StringConstraints(min_length=1, max_length=200), _Line]
+    assumes: Annotated[str, StringConstraints(min_length=1, max_length=300), _Line]
+    condition: CandidateCondition
+    keywords: list[CandidateKeyword] = Field(max_length=CANDIDATE_KEYWORDS)
+
+
+class ProtocolDraftChoice(BaseModel):
+    """One of the questions a draft ended with."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    draft_id: UUID = Field(description="The draft that asked.")
+    index: int = Field(ge=0, le=2, description="Which of its questions, from 0.")
+
+
+class ProtocolDraftStart(BaseModel):
+    """What to draft from: a text (a question, an idea or a protocol), or the question
+    chosen from those an earlier idea was asked. Exactly one of the two.
+
+    ``request_id`` is made by the client, one per text or choice: a repeated start with the
+    same id answers with the draft it already made and never runs another.
     """
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    text: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
-        BeforeValidator(_without_nul),
-    ]
+    text: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=DRAFT_MAX_CHARS),
+            BeforeValidator(_without_nul),
+        ]
+        | None
+    ) = None
     request_id: UUID
+    # A factory: a published default makes the generated client type require the key, and
+    # the page must not send it to an API that does not know it.
+    kind: Literal["ask", "draft"] = Field(
+        default_factory=lambda: "draft",
+        description="``ask``: an idea that is vague may end with questions to choose from "
+        "instead of a draft. Left out: ``draft``.",
+    )
+    choice: ProtocolDraftChoice | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> ProtocolDraftStart:
+        if (self.text is None) == (self.choice is None):
+            raise ValueError("Send either a text or a choice.")
+        if self.choice is not None and self.kind != "draft":
+            raise ValueError("A choice is always drafted.")
+        return self
 
 
 class ProtocolDraftSkipped(BaseModel):
@@ -63,12 +131,28 @@ class ProtocolDraftSkipped(BaseModel):
     )
 
 
+class ProtocolDraftAsk(BaseModel):
+    """The questions an idea was asked, for its author to choose from."""
+
+    draft_id: UUID = Field(description="The draft that asked: what a choice names.")
+    candidates: list[ProtocolDraftCandidate]
+    version: int = Field(description="The protocol version they were made at; 0: none.")
+
+
 class ProtocolDraftRead(BaseModel):
     """One AI draft of the protocol, as one caller sees it."""
 
     id: UUID
     request_id: UUID | None = Field(description="The id its author sent; null for anybody else.")
-    status: Literal["running", "done", "nothing", "failed"]
+    status: Literal["running", "done", "nothing", "failed", "asked"]
+    # A factory, here and below: the previous API sends none of these keys, so the generated
+    # client type must not require them.
+    kind: DraftKind = Field(default_factory=lambda: "draft")
+    reading: bool = Field(
+        default_factory=lambda: False,
+        description="The caller's own draft is still deciding whether to ask which question "
+        "is meant. False for anybody else's.",
+    )
     source: Literal["idea", "protocol"]
     mine: bool
     author_name: str | None
@@ -78,6 +162,11 @@ class ProtocolDraftRead(BaseModel):
     filled: list[str]
     skipped: list[ProtocolDraftSkipped]
     input_text: str | None
+    ask: ProtocolDraftAsk | None = Field(
+        default_factory=lambda: None,
+        description="The caller's own questions, while nothing was saved since they were "
+        "made; also on a draft chosen from them that gave back nothing.",
+    )
 
 
 class ProtocolDraftEngine(BaseModel):
@@ -93,6 +182,11 @@ class ProtocolDraftEngine(BaseModel):
 class ProtocolDraftState(BaseModel):
     """Whether the caller can start a draft, the latest one, and their own unused text."""
 
+    asks: bool = Field(
+        default_factory=lambda: True,
+        description="This API can ask which question is meant: a start may send ``kind`` and "
+        "``choice``. Always true.",
+    )
     engine_problem: EngineProblem | None = Field(
         description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
         "used all of theirs on the deployment's key; ``limit_until`` says when the next is free. "

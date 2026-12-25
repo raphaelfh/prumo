@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -44,6 +44,18 @@ class ProtocolVersionRepository:
                 select(ProtocolVersion.number)
                 .where(ProtocolVersion.project_id == project_id)
                 .order_by(ProtocolVersion.number.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+    async def saved_after(self, project_id: UUID, number: int, *, within: timedelta) -> bool | None:
+        """Of the first version after ``number``: whether it is younger than ``within``, by
+        the database's clock. ``None``: there is none."""
+        return (
+            await self.db.execute(
+                select(ProtocolVersion.created_at > func.clock_timestamp() - within)
+                .where(ProtocolVersion.project_id == project_id, ProtocolVersion.number > number)
+                .order_by(ProtocolVersion.number)
                 .limit(1)
             )
         ).scalar_one_or_none()

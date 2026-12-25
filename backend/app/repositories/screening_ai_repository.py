@@ -21,7 +21,7 @@ from app.models.article import Article
 from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
-from app.repositories.screening_repository import QUEUE_ORDER, live_assignments
+from app.repositories.screening_repository import LIVE_ARTICLE, QUEUE_ORDER, live_assignments
 from app.schemas.screening_ai import RunKey
 
 
@@ -253,7 +253,10 @@ class ScreeningAiRepository:
         stmt = (
             live_assignments(project_id, TITLE_ABSTRACT)
             .with_only_columns(
-                ScreeningAssignment.id, Article.id, Article.title, ScreeningAssignment.enrolled_at
+                ScreeningAssignment.id,
+                LIVE_ARTICLE.id,
+                LIVE_ARTICLE.title,
+                ScreeningAssignment.enrolled_at,
             )
             .order_by(*QUEUE_ORDER)
         )

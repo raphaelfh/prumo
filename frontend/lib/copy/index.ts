@@ -44,6 +44,7 @@ import {reviewTypes} from './reviewTypes';
 import {search} from './search';
 import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
+import {protocolAsk} from './protocolAsk';
 import {protocolTexts} from './protocolTexts';
 
 export {
@@ -99,6 +100,7 @@ const copy = {
     search,
     searchGuide,
     protocolFrames,
+    protocolAsk,
     protocolTexts,
 } as const;
 

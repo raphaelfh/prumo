@@ -1,0 +1,34 @@
+{
+  "name": "clear_question",
+  "note": "Answerable. The candidates sent with it are not used.",
+  "text": "In adults with chronic low back pain, does yoga reduce pain compared with usual care?",
+  "reply": {
+    "answerable": true,
+    "candidates": [
+      {
+        "question": "Does yoga reduce pain in adults with chronic low back pain?",
+        "review_type": "interventional",
+        "choose_if": "whether yoga helps",
+        "assumes": "Nothing.",
+        "condition": "Low back pain",
+        "keywords": [
+          "yoga"
+        ]
+      },
+      {
+        "question": "How do adults with low back pain experience yoga?",
+        "review_type": "qualitative",
+        "choose_if": "what people think of yoga",
+        "assumes": "Nothing.",
+        "condition": "Low back pain",
+        "keywords": [
+          "yoga"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "clear",
+    "questions": []
+  }
+}

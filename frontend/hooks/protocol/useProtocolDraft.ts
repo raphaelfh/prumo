@@ -11,10 +11,12 @@ import {fetchDraft, startDraft, type ProtocolDraft, type ProtocolDraftState} fro
 import {
   forThisAccount,
   gaveNothing,
+  kindFor,
   requestIdOf,
   settleDrafts,
   startTextOf,
   useReturnedDraft,
+  type DraftRequest,
 } from '@/stores/protocolStartText';
 
 export const DRAFT_POLL_MS = 2000;
@@ -109,13 +111,24 @@ export class DraftRefused extends Error {
 export const refusalState = (error: Error | null) =>
   error instanceof DraftRefused && typeof error.why === 'object' ? error.why : null;
 
-/** Sends the text held for the project, under that text's id. */
-async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined) {
+/**
+ * How a start is asked for: in the author's own words, or from a question chosen for a text. With
+ * nothing said, the held text goes, and may be answered with questions.
+ */
+type StartHow = {own: true; text?: string} | {choice: NonNullable<DraftRequest['choice']>; text: string} | undefined;
+
+/** Sends the text, under the id of that request. */
+async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined, how: StartHow) {
   const options = readOptions(queryClient, projectId, userId);
   const {queryKey} = options;
-  const text = startTextOf(projectId);
-  const id = requestIdOf(projectId, text);
-  const result = await forThisAccount(startDraft(projectId, {text, request_id: id}));
+  // The previous API sends no `asks`, and refuses the keys that come with it.
+  const asks = queryClient.getQueryData<ProtocolDraftState>(queryKey)?.asks === true;
+  const text = how?.text ?? startTextOf(projectId);
+  const choice = how && 'choice' in how ? how.choice : null;
+  const kind = !asks || how ? 'draft' : kindFor(projectId, text);
+  const id = requestIdOf(projectId, {text, kind, choice});
+  const body = !asks ? {text, request_id: id} : choice ? {request_id: id, choice} : {text, request_id: id, kind};
+  const result = await forThisAccount(startDraft(projectId, body));
   // A read already on its way would put the old state back.
   await forThisAccount(queryClient.cancelQueries({queryKey}));
   if (result.ok) {
@@ -136,7 +149,10 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
 }
 
 /** `onRefusedAway` hears a refusal that comes when the screen that asked, and would say it, is gone. */
-export function useStartDraft(projectId: string, onRefusedAway?: (error: Error) => void): UseMutationResult<ProtocolDraftState | null, Error, void> {
+export function useStartDraft(
+  projectId: string,
+  onRefusedAway?: (error: Error) => void,
+): UseMutationResult<ProtocolDraftState | null, Error, StartHow | void> {
   const queryClient = useQueryClient();
   const {user} = useAuth();
   const away = useRef(false);
@@ -146,8 +162,8 @@ export function useStartDraft(projectId: string, onRefusedAway?: (error: Error) 
       away.current = true;
     };
   }, []);
-  return useMutation<ProtocolDraftState | null, Error, void>({
-    mutationFn: () => sendDraft(queryClient, projectId, user?.id),
+  return useMutation<ProtocolDraftState | null, Error, StartHow | void>({
+    mutationFn: (how) => sendDraft(queryClient, projectId, user?.id, how || undefined),
     onError: (error) => {
       if (away.current) onRefusedAway?.(error);
     },
