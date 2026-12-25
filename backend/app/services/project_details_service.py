@@ -4,13 +4,14 @@ REST (``PATCH /projects/{id}/details``) and the researcher MCP tool call
 :func:`update_details`; the browser no longer writes ``public.projects``
 through PostgREST (migration 0077 revokes the grant). The row is locked, every
 changed key is compared against the caller's ``expected`` value by canonical
-JSON equality, and nothing is written when any of them moved. Flushes only:
-the caller commits.
+JSON equality, and nothing is written when any of them moved.
+``protocol_metadata`` is then laid over the stored object, so a key the caller
+left out is kept. Flushes only: the caller commits.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -54,6 +55,25 @@ def _values(project: Project, keys: Iterable[str]) -> dict[str, Any]:
     return {key: getattr(project, key) for key in keys}
 
 
+def merged_metadata(stored: Any, sent: Mapping[str, Any]) -> dict[str, Any]:
+    """``stored`` with the keys of ``sent`` laid over it; ``review_stage`` phase by phase.
+
+    Returns a new object. A stored value that is not a mapping reads as ``{}``.
+    """
+    base = dict(stored) if isinstance(stored, Mapping) else {}
+    merged = {**base, **sent}
+    phases = sent.get("review_stage")
+    if phases is not None:
+        kept = base.get("review_stage")
+        if phases:
+            merged["review_stage"] = {**(kept if isinstance(kept, Mapping) else {}), **phases}
+        elif "review_stage" in base:
+            merged["review_stage"] = kept
+        else:
+            del merged["review_stage"]
+    return merged
+
+
 async def update_details(
     db: AsyncSession,
     *,
@@ -73,6 +93,10 @@ async def update_details(
     }
     if contested:
         raise StaleProjectValueError(current=contested)
+    if "protocol_metadata" in changes:
+        changes["protocol_metadata"] = merged_metadata(
+            project.protocol_metadata, changes["protocol_metadata"]
+        )
     await write_project_columns(db, project, columns=changes)
     await db.refresh(project)
     details = ProjectDetailsRead.model_validate(

@@ -120,7 +120,7 @@ describe('ClashSides', () => {
     expect(side('Theirs')).toHaveTextContent(/^TheirsNo$/);
     expect(side('Yours')).toHaveTextContent(/^YoursYes$/);
     rerender(<ClashSides fieldKey="review_type" theirs="diagnostic" mine={null} />);
-    expect(side('Theirs')).toHaveTextContent('Diagnostic Tests');
+    expect(side('Theirs')).toHaveTextContent('Diagnostic tests');
     expect(side('Yours')).toHaveTextContent('Empty');
   });
 

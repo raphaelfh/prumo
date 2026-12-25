@@ -65,6 +65,7 @@ const TEXT: Partial<Record<ProtocolFieldKey, number>> = {
   'protocol_metadata.subgroups': 4000,
   'protocol_metadata.reporting_bias': 2000,
   'protocol_metadata.certainty': 2000,
+  'protocol_metadata.planned_ai_use': 4000,
   'protocol_metadata.start_date': 50,
   'protocol_metadata.completion_date': 50,
   'protocol_metadata.publication_plans': 2000,

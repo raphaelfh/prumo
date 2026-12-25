@@ -1,13 +1,12 @@
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {writeFields} from '@/hooks/protocol/writeFields';
 import {moveCriterion, type ColumnId, type MoveResult} from '@/lib/protocol/criteria';
-import {readValue, sameValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import type {ProtocolFieldKey} from '@/lib/protocol/fields';
 
 /**
- * Writes a move to the form: the destination first, so the criterion is never in neither list.
- *
- * The one exception: the page takes a waiting newer read the moment nothing is edited. When writing
- * the destination first would leave both lists as stored for that moment, the second write would land
- * on the newer read unseen, so the source is written first.
+ * Writes a move to the form: the destination first, so the criterion is not in neither list between the
+ * two writes. Only when the destination alone returns to what is stored does the source go first (see
+ * `writeFields`).
  */
 export function applyMove(
   doc: ProtocolDocumentApi,
@@ -16,16 +15,11 @@ export function applyMove(
   to: ColumnId,
   at?: number,
 ): MoveResult | null {
-  const values = doc.form.getValues();
-  const stored = doc.ledger.read.document;
-  const result = moveCriterion(values, stored, from, index, to, at);
+  const result = moveCriterion(doc.form.getValues(), doc.ledger.read.document, from, index, to, at);
   if (!result || 'already' in result) return result;
-  const writes: [ProtocolFieldKey, string[]][] = [
+  writeFields(doc, [
     [result.to, result.target],
     [result.from, result.source],
-  ];
-  const asStored = (key: ProtocolFieldKey, list: FieldValue) => sameValue(list, readValue(stored, key), key);
-  if (asStored(result.to, result.target) && asStored(from, readValue(values, from))) writes.reverse();
-  for (const [key, list] of writes) doc.form.setValue(key, list as never, {shouldValidate: true, shouldTouch: true});
+  ]);
   return result;
 }

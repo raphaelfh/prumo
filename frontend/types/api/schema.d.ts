@@ -8815,6 +8815,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
+            /** @description Merged key by key: a key left out is kept, an explicit empty value clears it. review_stage is merged by phase: not_started clears a phase, and {} changes nothing. */
             protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;
@@ -9536,6 +9537,11 @@ export interface components {
              */
             other_registration_details: string;
             /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
+            /**
              * Publication Plans
              * @default
              */
@@ -9619,7 +9625,7 @@ export interface components {
         };
         /**
          * ProtocolMetadataRead
-         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         * @description ``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.
          */
         ProtocolMetadataRead: {
             /**
@@ -9714,6 +9720,11 @@ export interface components {
              * @default
              */
             other_registration_details: string;
+            /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
             /**
              * Publication Plans
              * @default

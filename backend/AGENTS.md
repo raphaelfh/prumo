@@ -145,6 +145,9 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+  A details or MCP write merges `protocol_metadata` key by key
+  (`project_details_service.merged_metadata`); a new metadata key needs a registry
+  entry, a draft rule and its place in `fields.ts`.
 - **Reading the protocol from another module** → `protocol_facts_service.protocol_facts`
   (`docs/reference/protocol-facts.md`). It checks no membership: the caller has passed
   the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read

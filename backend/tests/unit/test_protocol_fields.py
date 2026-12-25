@@ -50,7 +50,7 @@ def _snap(**over: Any) -> dict[str, Any]:
 
 def test_registry_names_every_leaf_of_the_document_once() -> None:
     keys = [f.key for f in PROTOCOL_FIELDS]
-    assert len(keys) == len(set(keys)) == 67
+    assert len(keys) == len(set(keys)) == 68
     assert set(keys) == set(field_values(_snap()))
     assert {
         k.removeprefix("protocol_metadata.") for k in keys if k.startswith("protocol_metadata.")
@@ -64,7 +64,7 @@ def test_sections_hold_the_fields_of_the_spec_table() -> None:
         "question": 9,
         "eligibility": 27,
         "searches": 8,
-        "methods": 7,
+        "methods": 8,
         "registration": 16,
     }
 

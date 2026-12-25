@@ -1,17 +1,9 @@
 /** The shell's top bar as painted: set to a width, and what is wrong with it. */
 import { expect, type Page } from "@playwright/test";
 
-/**
- * Nothing is moving or fading: panels slide, menus zoom in, colours fade between themes. A loading
- * skeleton pulses without end and moves nothing, so it is not waited for.
- */
-export async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().endTime === Infinity),
-  );
-}
+import { settled } from "./settled";
+
+export { settled };
 
 /** The window set so that the top bar is `target` px wide, whatever the sidebar takes of it. */
 export async function setBarWidth(page: Page, target: number): Promise<void> {
