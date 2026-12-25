@@ -294,7 +294,12 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 |---|---|
 | `AlertDialog` | A decision blocks the page: confirm, discard, delete. |
 | `Dialog` | A short, one-step form or a transient picker. |
-| `Sheet` | Persistent context beside a page that stays readable (inspector, history, diff). |
+| `Sheet` | Publishing review (diff), the phone menu, batch details; and the inspector and history sheets until they become views. |
+
+**Persistent context beside a page is a view of the right panel** (`components/layout/SidePanel`
+with `useSidePanel`), not a new `Sheet` and not a second split: one panel per page, a portal into
+`AppShell`, so the page keeps its state. A page has a split shell or `SidePanel`, never both (same
+shortcut). Rules: `docs/superpowers/design-system/sidebar-and-panels.md` § 10.
 
 **One frame, three sizes — never a width, height or padding class on the content**
 (`check_ui_primitives.py` gates it):

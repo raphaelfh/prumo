@@ -1,16 +1,16 @@
 ---
 status: stable
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-24 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-25 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
-This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
+This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, the page's right panel, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent. Where §1 and §10 differ, §10 holds for the right panel.
 
 ## 1. Behavior model
 
@@ -32,7 +32,7 @@ This document is the **single source of truth** for any side panel in Prumo: the
 | Panel | Default width | Min | Max | Snap-collapse |
 |---|---:|---:|---:|---:|
 | Main sidebar | 280 px | 240 | 400 | 150 |
-| Article detail (future) | 420 px | 320 | 640 | 280 |
+| Page right panel (§10) | 360 px | 320 | 640, or half the room | none |
 | Filters / inspector (future) | 280 px | 240 | 400 | 200 |
 
 Anything new must declare these four values explicitly in its `<ResizablePanel>` props.
@@ -134,3 +134,36 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 3. Pick a `⌘<letter>` toggle shortcut not already used.
 4. Use `<NavItem>` and `<SidebarSection>` for any nav inside it (or document why you can't).
 5. Reference this file in your component's top-of-file comment.
+
+
+## 10. The page's right panel
+
+`components/layout/SidePanel.tsx` with `hooks/useSidePanel.ts`. Design:
+`docs/superpowers/specs/2026-12-24-layout-standard-design.md`.
+
+```tsx
+const panel = useSidePanel('duplicates'); // page type
+<SidePanel panel={panel} views={[{id, label, icon, shortcut, content}]} />
+```
+
+- **One panel per page, one view at a time.** `AppShell` holds the slot; the page's content goes
+  there through a portal and keeps the page's context and state. `panel.show(id)` opens a view for
+  an action that asks for it. It never opens by itself. A page without views has no toggle.
+- **Top row**, level with the header: the view's name, a menu of the views, and the shell's pinned
+  toggle over its end (`PIN_ROOM.panelRow`). While it is docked the header leaves no room for the
+  toggle. Nothing chosen: the views as a list with icon, name and key, never a count.
+- **Size:** 360, 320 to 640 or half the room it shares with the content. The content keeps 480,
+  measured live; when the narrowest panel cannot leave that, the sidebar steps aside while the
+  panel is open (`sidebarAside`, never saved). `mod+B` then opens the sidebar and closes the panel.
+- **Resizer:** named; drag, arrows in the visual direction, Home and End, double-click resets.
+  A click, Enter, Space or a drag never closes: only the toggle, `mod+Shift+B`, Escape and Close do.
+  44 px on a coarse pointer.
+- **Remembered** per person and page type, in this browser: open state, view, width.
+- **Focus:** toggling leaves it alone. Choosing a view focuses its heading. Closing with the focus
+  inside returns it to the toggle. Escape closes, except in a field or under an overlay or tooltip.
+- **Role** `complementary`, not a dialog: page keys stay live, so a page pauses its own where a
+  view asks for that.
+- **Under 800 px, or a phone on its side** (`useIsPanelCover`): the view covers everything below
+  the header, with **Close**. One content tree on both sides of the switch.
+- **A view stays mounted** once shown, also while closed. A view that must not request anything
+  unseen checks `panel.open` and `panel.view`.

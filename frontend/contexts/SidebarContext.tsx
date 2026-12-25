@@ -1,7 +1,17 @@
 import {createContext, ReactNode, useContext, useEffect, useState} from 'react';
 
+/** Why the sidebar stepped aside: a panel that takes its room, and how to close it. */
+interface SidebarAside {
+    close: () => void;
+}
+
 interface SidebarContextType {
+    /** What shows: collapsed by the person, or stepped aside. */
     sidebarCollapsed: boolean;
+    /** Out of the way for a page's panel. Never saved or synced. */
+    sidebarAside: boolean;
+    /** Stable: a panel sets it while it needs the room, and `null` after. */
+    setSidebarAside: (aside: SidebarAside | null) => void;
     toggleSidebar: () => void;
     setSidebarCollapsed: (collapsed: boolean) => void;
     mobileOpen: boolean;
@@ -39,7 +49,7 @@ interface SidebarProviderProps {
 }
 
 export function SidebarProvider({children, defaultCollapsed = false, persist = true}: SidebarProviderProps) {
-    const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
+    const [savedCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
         persist ? readInitialCollapsed(defaultCollapsed) : defaultCollapsed,
     );
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -47,11 +57,11 @@ export function SidebarProvider({children, defaultCollapsed = false, persist = t
     useEffect(() => {
         if (!persist) return;
         try {
-            localStorage.setItem(STORAGE_KEY, String(sidebarCollapsed));
+            localStorage.setItem(STORAGE_KEY, String(savedCollapsed));
         } catch {
             /* ignore */
         }
-    }, [sidebarCollapsed, persist]);
+    }, [savedCollapsed, persist]);
 
     useEffect(() => {
         if (!persist) return undefined;
@@ -64,12 +74,20 @@ export function SidebarProvider({children, defaultCollapsed = false, persist = t
         return () => window.removeEventListener('storage', onStorage);
     }, [persist]);
 
-    const toggleSidebar = () => setSidebarCollapsed((p) => !p);
+    const [aside, setSidebarAside] = useState<SidebarAside | null>(null);
+    const sidebarAside = aside !== null;
+    const sidebarCollapsed = savedCollapsed || sidebarAside;
+
+    // Stepped aside, the person wants it back: the panel gives the room up.
+    const toggleSidebar = () => {
+        if (aside) aside.close();
+        else setSidebarCollapsed((p) => !p);
+    };
     const toggleMobile = () => setMobileOpen((p) => !p);
 
     return (
         <SidebarContext.Provider
-            value={{sidebarCollapsed, toggleSidebar, setSidebarCollapsed, mobileOpen, toggleMobile, setMobileOpen}}
+            value={{sidebarCollapsed, sidebarAside, setSidebarAside, toggleSidebar, setSidebarCollapsed, mobileOpen, toggleMobile, setMobileOpen}}
         >
             {children}
         </SidebarContext.Provider>

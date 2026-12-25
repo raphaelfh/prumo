@@ -233,3 +233,116 @@ describe('ResizablePanel', () => {
     expect(handle).not.toHaveAttribute('title');
   });
 });
+
+describe('ResizablePanel options', () => {
+  const base = {id: 'test-panel', defaultWidth: 360, minWidth: 320, maxWidth: 640, snapCollapseAt: 300, side: 'left' as const};
+  const handle = () => screen.getByRole('separator');
+  const aside = () => document.getElementById('test-panel')!;
+  const drag = (from: number, to: number) => {
+    act(() => {
+      fireEvent.mouseDown(handle(), {clientX: from});
+    });
+    act(() => {
+      fireEvent.mouseMove(document, {clientX: to});
+    });
+    act(() => {
+      fireEvent.mouseUp(document, {clientX: to});
+    });
+  };
+
+  beforeEach(() => localStorage.clear());
+
+  it('keeps the content mounted while collapsed', () => {
+    const view = (collapsed: boolean) => (
+      <ResizablePanel {...base} keepMounted collapsed={collapsed}>
+        <input aria-label="Note" />
+      </ResizablePanel>
+    );
+    const {rerender} = render(view(true));
+    const input = screen.getByLabelText('Note');
+    expect(aside()).not.toBeVisible();
+
+    rerender(view(false));
+    expect(aside()).toBeVisible();
+    expect(screen.getByLabelText('Note')).toBe(input);
+  });
+
+  it('never collapses when it is not collapsible', () => {
+    const onCollapse = vi.fn();
+    render(
+      <ResizablePanel {...base} collapsible={false} onCollapse={onCollapse}>
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    drag(100, 100);
+    fireEvent.keyDown(handle(), {key: 'Enter'});
+    fireEvent.keyDown(handle(), {key: ' '});
+    drag(100, 900);
+
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(aside().style.width).toBe('320px');
+  });
+
+  it('moves the handle the way the arrow points', () => {
+    render(
+      <ResizablePanel {...base} arrowsFollowSide>
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    fireEvent.keyDown(handle(), {key: 'ArrowLeft'});
+    expect(aside().style.width).toBe('376px');
+    fireEvent.keyDown(handle(), {key: 'ArrowRight'});
+    expect(aside().style.width).toBe('360px');
+  });
+
+  it('jumps to the ends with Home and End, and a double-click resets', () => {
+    render(
+      <ResizablePanel {...base} homeEndKeys resetOnDoubleClick handleLabel="Resize it">
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    expect(screen.getByRole('separator', {name: 'Resize it'})).toBeInTheDocument();
+    fireEvent.keyDown(handle(), {key: 'End'});
+    expect(aside().style.width).toBe('640px');
+    fireEvent.keyDown(handle(), {key: 'Home'});
+    expect(aside().style.width).toBe('320px');
+    fireEvent.doubleClick(handle());
+    expect(aside().style.width).toBe('360px');
+    expect(localStorage.getItem('prumo:test-panel:width')).toBe('360');
+  });
+
+  it('follows a maximum that changes, and keeps the chosen width for later', () => {
+    localStorage.setItem('prumo:test-panel:width', '600');
+    const view = (maxWidth: number) => (
+      <ResizablePanel {...base} maxWidth={maxWidth}>
+        <div>content</div>
+      </ResizablePanel>
+    );
+    const {rerender} = render(view(400));
+    expect(aside().style.width).toBe('400px');
+    expect(handle()).toHaveAttribute('aria-valuenow', '400');
+    rerender(view(640));
+    expect(aside().style.width).toBe('600px');
+  });
+
+  it('has a 44px target on a coarse pointer when asked, and covers without a handle', () => {
+    const {rerender} = render(
+      <ResizablePanel {...base} coarseTarget ariaLabel="Named">
+        <div data-testid="content">content</div>
+      </ResizablePanel>,
+    );
+    expect(screen.getByRole('complementary', {name: 'Named'})).toBeInTheDocument();
+    expect(handle().className).toContain('[@media(pointer:coarse)]:w-11');
+    expect(handle().className).toContain('[@media(pointer:coarse)]:h-11');
+    const content = screen.getByTestId('content');
+
+    rerender(
+      <ResizablePanel {...base} cover ariaLabel="Named">
+        <div data-testid="content">content</div>
+      </ResizablePanel>,
+    );
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(aside().style.width).toBe('');
+    expect(screen.getByTestId('content')).toBe(content);
+  });
+});
