@@ -5,7 +5,7 @@
  * refetch reorders: when it leaves the page it is looked up by that id. An answer, Undo
  * and Restore refetch the screening family.
  */
-import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData} from '@tanstack/react-query';
 import {useState} from 'react';
 
 import type {ApiError} from '@/integrations/api/client';
@@ -24,6 +24,7 @@ import {
   type DuplicateGroupRead,
   type DuplicateGroupsRead,
   type DuplicateGroupsRequest,
+  type DuplicateRemovedRead,
   type DuplicateRestoreResult,
   type DuplicateUndoResult,
 } from '@/services/duplicateGroupsService';
@@ -112,7 +113,23 @@ export function useDuplicateRestore(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<DuplicateRestoreResult, ApiError, string>({
     mutationFn: (articleId) => unwrap(postDuplicateRestore(projectId, articleId)),
-    onSettled: () => void invalidateScreening(queryClient, projectId),
+    onSettled: (_result, error, articleId) => {
+      // Restored, or not removed anymore: its row leaves before the list is read again.
+      if (!error || error.code === 'DUPLICATE_NOT_REMOVED') {
+        queryClient.setQueryData<InfiniteData<DuplicateRemovedRead>>(
+          screeningKeys.duplicatesRemoved(projectId),
+          (list) =>
+            list && {
+              ...list,
+              pages: list.pages.map((page) => ({
+                total: page.total - 1,
+                items: page.items.filter((item) => item.article_id !== articleId),
+              })),
+            },
+        );
+      }
+      void invalidateScreening(queryClient, projectId);
+    },
   });
 }
 

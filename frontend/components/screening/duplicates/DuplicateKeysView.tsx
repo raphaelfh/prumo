@@ -9,6 +9,7 @@ const KEYS = [
   [['U'], 'undo'],
   [['J'], 'nextGroup'],
   [['K'], 'previousGroup'],
+  [['?'], 'keyShowKeys'],
 ] as const;
 
 export function DuplicateKeysView() {

@@ -1,14 +1,15 @@
 /**
  * The Duplicates screen (screening rethink spec, 3.3): one group of copies at a time.
  * `S` says that the ticked copies are the kept record, `D` that none is, a digit ticks its
- * copy, `U` takes the last answer back, `J` and `K` move. The buttons do the same.
+ * copy, `U` takes the last answer back, `J` and `K` move. The buttons do the same. The side
+ * panel has the removed records and, on `?`, the keys.
  *
  * `?article=` opens the group that holds that record. Nothing here toasts: what an answer
  * did stands in the bar and is read once by `DuplicateAnnouncer`, the only live region.
  * While a write is on its way buttons, ticks and keys are off. The keys also wait while
  * Keys is open, or any panel view covers the page.
  */
-import {ChevronDown, ChevronUp, Keyboard} from 'lucide-react';
+import {ChevronDown, ChevronUp, Keyboard, Trash2} from 'lucide-react';
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
 
@@ -17,7 +18,7 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
-import {useDuplicateGroups} from '@/hooks/screening/useDuplicateGroups';
+import {useDuplicateGroups, useDuplicateRestore, useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
@@ -37,6 +38,7 @@ import {DuplicateCheckLine} from './DuplicateCheckLine';
 import {DuplicateConfirmDialog} from './DuplicateConfirmDialog';
 import {DuplicateGroupTable, showCopy} from './DuplicateGroupTable';
 import {DuplicateKeysView} from './DuplicateKeysView';
+import {RemovedView} from './RemovedView';
 
 const NO_TICKS: Ticks = new Map();
 const KEYS_VIEW = 'keys';
@@ -97,7 +99,9 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
   const [problem, setProblem] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
-  const busy = answer.isPending || undo.isPending;
+  const restore = useDuplicateRestore(projectId);
+  const unrestore = useDuplicateUndo(projectId);
+  const busy = answer.isPending || undo.isPending || restore.isPending || unrestore.isPending;
   // Two keys can arrive before a render says busy.
   const sendingRef = useRef(false);
   const allow = useAnswerGuard(group?.version);
@@ -192,6 +196,21 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
     showCopy(copy.article_id);
   };
 
+  /** For the panel's writes: one write at a time across the screen. */
+  const startWrite = () => {
+    if (sendingRef.current) return false;
+    sendingRef.current = true;
+    setProblem(null);
+    return true;
+  };
+  const endWrite = () => {
+    sendingRef.current = false;
+  };
+
+  useKeyboardShortcuts({
+    enabled: true,
+    bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => panel.show(KEYS_VIEW)}],
+  });
   const keysOpen = panel.open && panel.view === KEYS_VIEW;
   useScreenKeys(!busy && !keysOpen && !(panel.open && narrow), {
     same: () => give('same'),
@@ -316,7 +335,31 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
       )}
       <SidePanel
         panel={panel}
-        views={[{id: KEYS_VIEW, label: t('duplicates', 'keysView'), icon: Keyboard, content: <DuplicateKeysView />}]}
+        views={[
+          {
+            id: 'removed',
+            label: t('duplicates', 'removedView'),
+            icon: Trash2,
+            content: (
+              <RemovedView
+                projectId={projectId}
+                restore={restore}
+                undo={unrestore}
+                busy={busy}
+                start={startWrite}
+                done={endWrite}
+                onNews={(text) => setAnnouncement({text})}
+              />
+            ),
+          },
+          {
+            id: KEYS_VIEW,
+            label: t('duplicates', 'keysView'),
+            icon: Keyboard,
+            shortcut: ['?'],
+            content: <DuplicateKeysView />,
+          },
+        ]}
       />
     </div>
   );

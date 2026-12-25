@@ -90,13 +90,14 @@ export function sameParts(group: DuplicateGroupRead, ticks: Ticks): {label: stri
   return {label, more: next === 0 ? null : t('duplicates', 'moreToCompare').replace('{{n}}', String(next))};
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+/** A date as the screen words it: "3 Nov". */
+export const shortDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
 
 /** Why a copy starts unticked, or null when it starts ticked. `myName` words a ruling of one's own. */
 export function whyUnticked(group: DuplicateGroupRead, copy: DuplicateCopyRead, myName?: string): string | null {
   const {told_apart: apart, joined_through: through} = copy;
   if (apart) {
-    const date = day(apart.at);
+    const date = shortDay(apart.at);
     if (!apart.by_name) return t('duplicates', 'whyMarkedDifferent').replace('{{date}}', date);
     if (apart.by_name === myName) return t('duplicates', 'whyYouSaidDifferent').replace('{{date}}', date);
     return t('duplicates', 'whySaidDifferent').replace('{{name}}', apart.by_name).replace('{{date}}', date);
