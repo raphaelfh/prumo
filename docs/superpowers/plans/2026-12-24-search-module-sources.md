@@ -469,17 +469,17 @@ onAnswerLost?: () => void;                             // the import stopped and
 export const searchFields: {...};                      // source, name, kind, date: shared with Task 10
 export const logSearchSchema; export type LogSearchForm = z.infer<typeof logSearchSchema>;
 // lib/search/sourceGuide.ts
-interface SourceGuide {kind: SearchKind; steps: readonly GuideKey[]; limit: GuideKey | null; page: {label: GuideKey; url: string} | null}
+interface SourceGuide {kind: SearchKind; steps: readonly GuideKey[]; limit: GuideKey | null; pages: readonly {label: GuideKey; url: string}[]}
 export const SOURCE_GUIDE: Record<SearchSource, SourceGuide>;
 ```
 
-| Source | Steps (copy, in order) | Limit | Page |
+| Source | Steps (copy, in order) | Limit | Pages |
 |---|---|---|---|
-| `embase` | Tick the results and choose Export; choose RIS with "Citations and Abstracts" or "Full Record"; export and download | 10,000 records per export when signed in | https://www.elsevier.support/embase/answer/how-do-i-export-my-search-results |
-| `scopus` | Select the results and choose Export; choose RIS and tick "Abstract and Keywords"; export (sign in first) | 20,000 records per export | https://www.elsevier.support/scopus/answer/how-do-i-export-documents-from-scopus |
-| `wos` | Choose Export, then RIS; give the record range; choose "Full Record"; repeat for the next range | 1,000 records per file | https://library-guides.ucl.ac.uk/web-of-science/exporting (a university guide) |
-| `central` | Tick "Select all" on the Trials tab; choose "Export selected citation(s)"; choose RIS | not confirmed | https://library-guides.ucl.ac.uk/cochrane/export-results (a university guide) |
-| `lilacs` | Choose "Exportar"; choose RIS and all results | not confirmed | https://wiki.bireme.org/pt/index.php/Tutorial_de_pesquisa_LILACS |
+| `embase` | Tick the results and choose Export; choose RIS with "Citations and Abstracts" or "Full Record"; export and download | 10,000 records per export for registered users | https://www.elsevier.support/embase/answer/how-do-i-export-my-search-results |
+| `scopus` | Select the documents and choose Export; sign in when Scopus asks; choose RIS and tick "Abstract and Keywords"; select Export | 20,000 records per export | https://www.elsevier.support/scopus/answer/how-do-i-export-documents-from-scopus |
+| `wos` | Choose Export, then RIS; give the record range; include the abstracts; repeat for the next range | 1,000 records per file | https://library.bath.ac.uk/web-of-science-all-databases/saving and https://library-guides.ucl.ac.uk/web-of-science/exporting (university guides) |
+| `central` | Choose "Accept All" cookies, or nothing exports; under Trials, tick "Select all" above the results; choose "Export selected citation(s)"; choose RIS | 20,000 records per search | https://library-guides.ucl.ac.uk/cochrane/export-results (a university guide) |
+| `lilacs` | Choose "Enviar resultado", then "Exportar seleção"; choose RIS | not confirmed | https://wiki.bireme.org/pt/index.php/Tutorial_de_pesquisa_LILACS |
 | `ictrp` | Export is CSV or XML, which prumo does not read: log the search with "records not imported" | not confirmed | https://www.who.int/tools/clinical-trials-registry-platform/network/who-data-set/downloading-records-from-the-ictrp-database |
 | `clinicaltrials`, `other` | none | not confirmed | none |
 | `pubmed` | Paste the query here and prumo runs it | 9,999 records per search | https://www.ncbi.nlm.nih.gov/books/NBK25499/ |

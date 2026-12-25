@@ -1,4 +1,4 @@
-/** How to export from the chosen source, its limit, and the page that says so. */
+/** How to export from the chosen source, its limit, and the pages that say so. */
 import {useId} from 'react';
 
 import {Button} from '@/components/ui/button';
@@ -10,7 +10,7 @@ import {searchSourceLabel, type SearchSource} from '@/lib/search/sources';
 
 export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: () => void}) {
   const id = useId();
-  const {steps, limit, page} = SOURCE_GUIDE[source];
+  const {steps, limit, pages} = SOURCE_GUIDE[source];
   return (
     <section aria-labelledby={id} className="max-w-[36em] space-y-2">
       <h3 id={id} className={SECTION_HEADING}>
@@ -32,8 +32,8 @@ export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: (
         </ol>
       )}
       <p className="text-muted-foreground">{limit ? t('searchGuide', limit) : t('search', 'limitUnknown')}</p>
-      {page && (
-        <p className="text-muted-foreground">
+      {pages.map((page) => (
+        <p key={page.url} className="text-muted-foreground">
           <a
             className="underline underline-offset-2 hover:text-foreground"
             href={page.url}
@@ -43,7 +43,7 @@ export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: (
             {fill(t('search', 'guidePage'), {page: t('searchGuide', page.label)})}
           </a>
         </p>
-      )}
+      ))}
     </section>
   );
 }

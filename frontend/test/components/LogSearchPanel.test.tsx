@@ -121,17 +121,26 @@ describe('the guide', () => {
     await chooseSource('Embase');
     expect(inPanel().getByRole('heading', {name: 'How to export from Embase'})).toBeInTheDocument();
     expect(inPanel().getByText('Tick the results and choose Export.')).toBeInTheDocument();
-    expect(inPanel().getByText('10,000 records per export when signed in')).toBeInTheDocument();
+    expect(inPanel().getByText('10,000 records per export for registered users')).toBeInTheDocument();
     expect(inPanel().getByRole('link', {name: /^From: /})).toHaveAttribute(
       'href',
       'https://www.elsevier.support/embase/answer/how-do-i-export-my-search-results',
     );
   });
 
-  it.each(['CENTRAL', 'LILACS', 'ICTRP', 'ClinicalTrials.gov', 'Other'])('says %s has no confirmed limit', async (name) => {
+  it.each(['LILACS', 'ICTRP', 'ClinicalTrials.gov', 'Other'])('says %s has no confirmed limit', async (name) => {
     await open();
     await chooseSource(name);
     expect(inPanel().getByText('Export limit not confirmed')).toBeInTheDocument();
+  });
+
+  it('links every page a source cites', async () => {
+    await open();
+    await chooseSource('Web of Science');
+    expect(inPanel().getAllByRole('link', {name: /^From: /}).map((link) => link.getAttribute('href'))).toEqual([
+      'https://library.bath.ac.uk/web-of-science-all-databases/saving',
+      'https://library-guides.ucl.ac.uk/web-of-science/exporting',
+    ]);
   });
 
   it('offers the paste panel for PubMed', async () => {
@@ -386,6 +395,48 @@ describe('the files of a logged search', () => {
     await waitFor(() => expect(document.querySelector('[data-search-id="new"]')).toHaveFocus());
     expect(noPanel()).toBeNull();
     expect(screen.queryByRole('button', {name: 'Leave without saving'})).toBeNull();
+  });
+
+  it('gives the focus to the panel when the first file made the search and the dialog closes', async () => {
+    serveImport();
+    await open();
+    await toFiles();
+    await importFile();
+    await screen.findByText('1 imported');
+    await closeDialog();
+    await waitFor(noDialog);
+    await waitFor(() => expect(inPanel().getByRole('heading', {name: OPEN})).toHaveFocus());
+  });
+
+  it('after a lost answer asks to look for the search in the list, and keeps the form for one that is not', async () => {
+    // The server saved the search and the answer was lost.
+    const bodies = serveImport({failures: {1: 504}});
+    let rows: SearchRow[] = [];
+    const reads = serveSearches(() => rows);
+    renderSearch(LOG_PATH);
+    await screen.findByRole('region', {name: OPEN});
+    await toFiles();
+    const release = reads.hold();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await importFile();
+    await screen.findByText(/Broke\./);
+    await closeDialog();
+    await waitFor(noDialog);
+    expect(inPanel().queryByText(/Check whether this search is already in the list/)).toBeNull();
+    // Add file waits for the list, so the focus goes to the panel.
+    await waitFor(() => expect(inPanel().getByRole('heading', {name: OPEN})).toHaveFocus());
+    rows = [searchRow({id: 'new', imported: 1, reported_count: null})];
+    await act(async () => release());
+    expect(
+      await inPanel().findByText(
+        'No answer came back. Check whether this search is already in the list: if it is, add the file on its row. If it is not, add it here.',
+      ),
+    ).toBeInTheDocument();
+    const row = document.querySelector<HTMLElement>('[data-search-id="new"]')!;
+    expect(within(row).getByRole('button', {name: 'Add file'})).toBeInTheDocument();
+    expect(button('Add file')).toBeEnabled();
+    expect(query()).toHaveValue(MARKER);
+    expect(bodies).toHaveLength(1);
   });
 
   it('a first file that stopped has already made the search', async () => {
