@@ -21,6 +21,10 @@ SearchSource = Literal[
 ]
 SearchKind = Literal["database", "register"]
 QueryOrigin = Literal["run_here", "as_copied", "changed", "pasted", "not_recorded"]
+ImportRunStatus = Literal["pending", "running", "completed", "failed"]
+# Why a run failed, when known: NCBI kept failing, the task hit its time
+# limit, or the run stayed live past the stale cutoff.
+ImportRunErrorCode = Literal["NCBI_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
 CorrectableField = Literal[
     "source",
     "source_label",
@@ -32,7 +36,7 @@ CorrectableField = Literal[
     "reported_count",
 ]
 
-_Label = Annotated[
+Label = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$"),
 ]
@@ -41,7 +45,7 @@ QueryText = Annotated[
     str,
     StringConstraints(min_length=1, max_length=50_000, pattern=r"^[^\x00]*[^\x00\s][^\x00]*$"),
 ]
-_Note = Annotated[
+Note = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=2_000, pattern=r"^[^\x00]*$"),
 ]
@@ -54,7 +58,7 @@ def _not_after_tomorrow(value: date) -> date:
     return value
 
 
-_SearchedOn = Annotated[date, AfterValidator(_not_after_tomorrow)]
+SearchedOn = Annotated[date, AfterValidator(_not_after_tomorrow)]
 
 
 class ImportSearch(KnownKeysOnly):
@@ -65,14 +69,20 @@ class ImportSearch(KnownKeysOnly):
         description="Join this search. Only ``source`` may come with it, to check that it is the one meant.",
     )
     source: SearchSource | None = Field(default=None, description="Required without ``id``.")
-    source_label: _Label | None = Field(
+    source_label: Label | None = Field(
         default=None, description="The source's name; only and always with ``other``."
     )
     kind: SearchKind | None = Field(default=None, description="Only and always with ``other``.")
-    searched_on: _SearchedOn | None = Field(
+    searched_on: SearchedOn | None = Field(
         default=None, description="Required without ``id``; at most tomorrow in UTC."
     )
     query_text: QueryText | None = None
+    reported_count: int | None = Field(
+        default=None,
+        ge=1,
+        le=2_147_483_647,
+        description="How many records the site showed for the search.",
+    )
 
     @model_validator(mode="after")
     def _one_to_join_or_a_new_one(self) -> Self:
@@ -82,9 +92,41 @@ class ImportSearch(KnownKeysOnly):
             return self
         if self.source is None or self.searched_on is None:
             raise ValueError("Send id, or source and searched_on")
-        named = (self.source_label is not None, self.kind is not None)
-        if named != ((True, True) if self.source == "other" else (False, False)):
-            raise ValueError("source_label and kind come with source other, and only with it")
+        _check_named(self.source, self.source_label, self.kind)
+        return self
+
+
+def _check_named(source: str, label: str | None, kind: str | None) -> None:
+    named = (label is not None, kind is not None)
+    if named != ((True, True) if source == "other" else (False, False)):
+        raise ValueError("source_label and kind come with source other, and only with it")
+
+
+class SearchLog(KnownKeysOnly):
+    """A search that brings no records: one with zero results, or one whose records stay out."""
+
+    source: SearchSource
+    source_label: Label | None = Field(
+        default=None, description="The source's name; only and always with ``other``."
+    )
+    kind: SearchKind | None = Field(default=None, description="Only and always with ``other``.")
+    searched_on: SearchedOn = Field(description="At most tomorrow in UTC.")
+    query_text: QueryText | None = None
+    reported_count: int | None = Field(
+        default=None,
+        ge=0,
+        le=2_147_483_647,
+        description="0 for zero results; beside a reason, null or at least 1.",
+    )
+    not_imported_reason: Note | None = Field(
+        default=None, description="Required unless ``reported_count`` is 0."
+    )
+
+    @model_validator(mode="after")
+    def _zero_results_or_a_reason(self) -> Self:
+        _check_named(self.source, self.source_label, self.kind)
+        if (self.reported_count == 0) == (self.not_imported_reason is not None):
+            raise ValueError("Send reported_count 0, or not_imported_reason without a count of 0")
         return self
 
 
@@ -101,19 +143,19 @@ class SearchCorrection(KnownKeysOnly):
     """What to change in a logged search: only the fields sent change."""
 
     source: SearchSource | None = Field(default=None, description="Never null.")
-    source_label: _Label | None = Field(
+    source_label: Label | None = Field(
         default=None, description="The source's name; only with ``other``, which needs it."
     )
     kind: SearchKind | None = Field(
         default=None,
         description="Only with ``other``, which needs it; a known source has its own kind.",
     )
-    platform: _Label | None = None
-    searched_on: _SearchedOn | None = Field(
+    platform: Label | None = None
+    searched_on: SearchedOn | None = Field(
         default=None, description="Never null; at most tomorrow in UTC."
     )
     query_text: QueryText | None = None
-    limits_note: _Note | None = None
+    limits_note: Note | None = None
     reported_count: int | None = Field(default=None, ge=0, le=2_147_483_647)
 
     @model_validator(mode="after")
@@ -150,6 +192,62 @@ class SearchRunRead(SearchRunRef):
     corrections: list[SearchCorrectionEntry]
     withdrawn_at: datetime | None
     withdrawn_by: UUID | None
+
+
+class SearchFileRead(BaseModel):
+    """One file of a search, over every time it was imported."""
+
+    file_name: str | None
+    imported: int
+    refused: int
+    complete: bool
+    last_import: datetime
+
+
+class SearchImportRead(BaseModel):
+    """The last import of a search run in prumo."""
+
+    sync_run_id: UUID
+    status: ImportRunStatus
+    error_code: ImportRunErrorCode | None
+    done: int = Field(description="Records of the search that got an answer.")
+    total: int = Field(description="Records the search found.")
+    can_retry: bool = Field(description="Whether the caller may import the rest again.")
+
+
+class SearchRow(SearchRunRef):
+    """A search in the list, with what it brought in."""
+
+    kind: SearchKind
+    platform: str | None
+    query_text: str | None
+    query_origin: QueryOrigin
+    limits_note: str | None
+    reported_count: int | None
+    not_imported_reason: str | None
+    reading: str | None
+    skipped: list[str]
+    imported: int
+    refused: int
+    files: list[SearchFileRead]
+    import_run: SearchImportRead | None = Field(description="Only for a search run in prumo.")
+    not_found_count: int
+    not_found: list[str] = Field(description="PMIDs PubMed did not return; the first 200.")
+    created_at: datetime
+    created_by_name: str | None
+    corrected_at: datetime | None
+    withdrawn_at: datetime | None
+    withdrawn_by_name: str | None
+    can_change: bool = Field(description="Whether the caller may correct or withdraw it.")
+
+
+class SearchListRead(BaseModel):
+    """The searches of a project, newest first."""
+
+    searches: list[SearchRow]
+    can_review: bool = Field(
+        description="Whether the caller may paste, log, run again and add files."
+    )
 
 
 class RisFileSeen(BaseModel):

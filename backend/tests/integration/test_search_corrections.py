@@ -40,7 +40,7 @@ from tests.integration.helpers.ris_import import (
     send_batch,
 )
 from tests.integration.helpers.screening_fixtures import add_member
-from tests.integration.helpers.search_events import add_search
+from tests.integration.helpers.search_events import add_event, add_run, add_search
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 client_as_manager = engine_setup.client_as_manager
@@ -100,6 +100,14 @@ async def _counts(factory: Factory, project_id: UUID) -> dict[str, int]:
     async with factory() as session:
         rows = await identified_by_source(session, project_id)
     return {row.source if row.label is None else row.label: row.count for row in rows}
+
+
+async def _records(factory: Factory, project_id: UUID, search_id: UUID) -> None:
+    """One record that an import of the search brought, its article deleted since."""
+    async with factory() as session:
+        run = await add_run(session, project_id, "ris", search=search_id)
+        await add_event(session, run, None, "inserted")
+        await session.commit()
 
 
 def _old(search: SearchRunRead | SearchRun) -> dict[str, Any]:
@@ -502,6 +510,7 @@ async def test_correcting_the_query(session_factory: Factory) -> None:
 async def test_every_field_keeps_its_old_value(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
         sid = await _new_search(session_factory, pid, reported_count=7)
+        await _records(session_factory, pid, sid)
 
         read = await _correct(
             session_factory, pid, sid, searched_on="2026-02-01", reported_count=None
@@ -510,6 +519,72 @@ async def test_every_field_keeps_its_old_value(session_factory: Factory) -> None
         assert (read.searched_on, read.reported_count) == (date(2026, 2, 1), None)
         assert _old(read) == {"searched_on": "2026-01-02", "reported_count": 7}
         assert {e.by for e in read.corrections} == {SEED.primary_profile}
+
+
+_NO_RECORDS = (
+    "This search has no records. Its count must be 0, or withdraw it and log it again with"
+    " a reason."
+)
+_HAS_REASON = "This search says why its records are not imported, so its count cannot be 0."
+
+
+@pytest.mark.parametrize(
+    ("stored", "to", "message"),
+    [
+        ({"reported_count": 0}, 37, _NO_RECORDS),
+        ({"reported_count": 0}, None, _NO_RECORDS),
+        ({"reported_count": 37, "not_imported_reason": "no export"}, 0, _HAS_REASON),
+        ({"not_imported_reason": "no export"}, 0, _HAS_REASON),
+    ],
+)
+async def test_a_count_that_breaks_the_rule_is_refused(
+    session_factory: Factory, stored: dict[str, Any], to: int | None, message: str
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(session_factory, pid, **dict(stored))
+
+        with pytest.raises(ValidationError) as refused:
+            await _correct(session_factory, pid, sid, reported_count=to, platform="Ovid")
+
+        assert (refused.value.status_code, refused.value.message) == (422, message)
+        assert refused.value.details == {"field": "reported_count"}
+        row = await _row(session_factory, sid)
+        assert (row.reported_count, row.platform, row.corrections) == (
+            stored.get("reported_count"),
+            None,
+            [],
+        )
+
+
+@pytest.mark.parametrize("to", [40, None])
+async def test_a_count_beside_a_reason_is_corrected(
+    session_factory: Factory, to: int | None
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(
+            session_factory, pid, reported_count=37, not_imported_reason="no export"
+        )
+
+        assert (await _correct(session_factory, pid, sid, reported_count=to)).reported_count == to
+
+
+async def test_zero_results_is_corrected_once_a_file_brought_records(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(session_factory, pid, reported_count=0)
+        await _records(session_factory, pid, sid)
+
+        assert (await _correct(session_factory, pid, sid, reported_count=37)).reported_count == 37
+
+
+async def test_any_other_field_of_a_search_without_records(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        sid = await _new_search(session_factory, pid)
+
+        read = await _correct(session_factory, pid, sid, platform="Ovid", reported_count=None)
+
+        assert (read.platform, _old(read)) == ("Ovid", {"platform": None})
 
 
 async def test_an_equal_value_adds_no_entry(session_factory: Factory) -> None:

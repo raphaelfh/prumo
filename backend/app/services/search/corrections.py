@@ -19,6 +19,7 @@ from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchCorrection, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.search.identified import FOUND_STATUSES
 from app.services.search.runs import kind_of, owned_search_run, relabel_runs
 
 #: The most entries a search's history keeps: each can hold a whole old query, and every read
@@ -71,6 +72,37 @@ async def _holds_records(db: AsyncSession, search: SearchRun) -> bool:
     )
 
 
+async def _found_records(db: AsyncSession, search: SearchRun) -> bool:
+    """Whether an import of the search ever found a record, its article deleted or not."""
+    return bool(
+        await db.scalar(
+            select(
+                exists()
+                .where(ArticleSyncRun.project_id == search.project_id)
+                .where(ArticleSyncRun.search_run_id == search.id)
+                .where(ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
+                .where(ArticleSyncEvent.status.in_(FOUND_STATUSES))
+            )
+        )
+    )
+
+
+async def _check_count(db: AsyncSession, search: SearchRun, count: object) -> None:
+    """The rule of the log: a search without records says zero results, or why they stay out."""
+    if search.not_imported_reason is not None:
+        if count == 0:
+            raise ValidationError(
+                "This search says why its records are not imported, so its count cannot be 0.",
+                field="reported_count",
+            )
+    elif count != 0 and not await _found_records(db, search):
+        raise ValidationError(
+            "This search has no records. Its count must be 0, or withdraw it and log it again"
+            " with a reason.",
+            field="reported_count",
+        )
+
+
 async def correct_search(
     db: AsyncSession,
     *,
@@ -94,6 +126,9 @@ async def correct_search(
         raise ValidationError("This search was run in prumo and cannot be corrected")
 
     values = _merged(search, body)
+    count = values.get("reported_count", search.reported_count)
+    if count != search.reported_count:
+        await _check_count(db, search, count)
     source = values.get("source", search.source)
     # PubMed numbers a record by its PMID, any other source by its own number.
     if (

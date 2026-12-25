@@ -25,6 +25,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.prisma import PrismaSourceCount
 
+#: The statuses of an event that found a record.
+FOUND_STATUSES = (
+    "inserted",
+    "updated",
+    "unchanged",
+    "duplicate_in_request",
+    "success",
+    "reactivated",
+    "skipped",
+)
+
 # ``src`` and ``lbl`` name a group together: ``lbl`` is the lower-cased label of
 # an ``other`` search and '' for everything else. ``n`` is the order of events.
 #
@@ -32,7 +43,7 @@ from app.schemas.prisma import PrismaSourceCount
 # and read by window per article. Just after a large import the planner still
 # expects a handful of rows, and a join between such sets becomes a nested loop
 # that does not finish.
-_IDENTIFIED = text("""
+_IDENTIFIED = text(f"""
 WITH searches AS (
     SELECT id, source AS src, CASE WHEN source = 'other' THEN lower(source_label) ELSE '' END AS lbl,
            source_label, kind, searched_on, created_at, withdrawn_at IS NULL AS live
@@ -60,8 +71,7 @@ stacked AS (
     FROM runs r
     JOIN public.article_sync_events e ON e.sync_run_id = r.id
     WHERE e.article_id IS NOT NULL
-      AND e.status IN ('inserted', 'updated', 'unchanged', 'duplicate_in_request',
-                       'success', 'reactivated', 'skipped')
+      AND e.status IN {FOUND_STATUSES}
 ),
 -- ``art_chan`` stays null for an article that is not in the project now.
 found AS (

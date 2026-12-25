@@ -40,8 +40,8 @@ from app.repositories.article_repository import (
     ArticleSyncRunRepository,
 )
 from app.schemas.common import ApiErrorCode
-from app.schemas.pubmed_import import ImportRunErrorCode, ImportRunRead, PubmedDryRunRead
-from app.schemas.search_run import ImportSearch
+from app.schemas.pubmed_import import ImportRunRead, PubmedDryRunRead
+from app.schemas.search_run import ImportRunErrorCode, ImportSearch
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import (
     PUBMED_FILL_FIELDS,
@@ -70,7 +70,7 @@ def is_stale(run: ArticleSyncRun, now: datetime) -> bool:
     return run.status in LIVE_RUN_STATUSES and run.created_at <= now - IMPORT_RUN_STALE_AFTER
 
 
-def _error_code(run: ArticleSyncRun) -> ImportRunErrorCode | None:
+def run_error_code(run: ArticleSyncRun) -> ImportRunErrorCode | None:
     code = (run.failure_summary or {}).get("error_code")
     return code if code in get_args(ImportRunErrorCode) else None
 
@@ -193,7 +193,7 @@ class PubmedImportService:
         if run is None:
             raise ImportRunNotFoundError()
         by_status = await self._events.status_counts(run.id)
-        status, error_code = run.status, _error_code(run)
+        status, error_code = run.status, run_error_code(run)
         if is_stale(run, datetime.now(UTC)):
             status, error_code = "failed", "IMPORT_STALE"
         return ImportRunRead.model_validate(

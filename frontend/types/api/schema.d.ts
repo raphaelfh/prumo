@@ -1784,6 +1784,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Search Runs
+         * @description Every search of the project, newest first, with what each one brought in.
+         */
+        get: operations["list_search_runs_api_v1_projects__project_id__searches_get"];
+        put?: never;
+        /**
+         * Log Search Run
+         * @description Log a search that brings no records: zero results, or records that stay out.
+         */
+        post: operations["log_search_run_api_v1_projects__project_id__searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/pubmed": {
         parameters: {
             query?: never;
@@ -4693,6 +4717,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[SearchListRead] */
+        ApiResponse_SearchListRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchListRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[SearchRunRead] */
         ApiResponse_SearchRunRead_: {
             /** @description Response data */
@@ -7279,6 +7320,11 @@ export interface components {
             kind?: ("database" | "register") | null;
             /** Query Text */
             query_text?: string | null;
+            /**
+             * Reported Count
+             * @description How many records the site showed for the search.
+             */
+            reported_count?: number | null;
             /**
              * Searched On
              * @description Required without ``id``; at most tomorrow in UTC.
@@ -11532,6 +11578,190 @@ export interface components {
             field: "source" | "source_label" | "kind" | "platform" | "searched_on" | "query_text" | "limits_note" | "reported_count";
             /** Old */
             old: string | number | null;
+        };
+        /**
+         * SearchFileRead
+         * @description One file of a search, over every time it was imported.
+         */
+        SearchFileRead: {
+            /** Complete */
+            complete: boolean;
+            /** File Name */
+            file_name: string | null;
+            /** Imported */
+            imported: number;
+            /**
+             * Last Import
+             * Format: date-time
+             */
+            last_import: string;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * SearchImportRead
+         * @description The last import of a search run in prumo.
+         */
+        SearchImportRead: {
+            /**
+             * Can Retry
+             * @description Whether the caller may import the rest again.
+             */
+            can_retry: boolean;
+            /**
+             * Done
+             * @description Records of the search that got an answer.
+             */
+            done: number;
+            /** Error Code */
+            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "completed" | "failed";
+            /**
+             * Sync Run Id
+             * Format: uuid
+             */
+            sync_run_id: string;
+            /**
+             * Total
+             * @description Records the search found.
+             */
+            total: number;
+        };
+        /**
+         * SearchListRead
+         * @description The searches of a project, newest first.
+         */
+        SearchListRead: {
+            /**
+             * Can Review
+             * @description Whether the caller may paste, log, run again and add files.
+             */
+            can_review: boolean;
+            /** Searches */
+            searches: components["schemas"]["SearchRow"][];
+        };
+        /**
+         * SearchLog
+         * @description A search that brings no records: one with zero results, or one whose records stay out.
+         */
+        SearchLog: {
+            /**
+             * Kind
+             * @description Only and always with ``other``.
+             */
+            kind?: ("database" | "register") | null;
+            /**
+             * Not Imported Reason
+             * @description Required unless ``reported_count`` is 0.
+             */
+            not_imported_reason?: string | null;
+            /** Query Text */
+            query_text?: string | null;
+            /**
+             * Reported Count
+             * @description 0 for zero results; beside a reason, null or at least 1.
+             */
+            reported_count?: number | null;
+            /**
+             * Searched On
+             * Format: date
+             * @description At most tomorrow in UTC.
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /**
+             * Source Label
+             * @description The source's name; only and always with ``other``.
+             */
+            source_label?: string | null;
+        };
+        /**
+         * SearchRow
+         * @description A search in the list, with what it brought in.
+         */
+        SearchRow: {
+            /**
+             * Can Change
+             * @description Whether the caller may correct or withdraw it.
+             */
+            can_change: boolean;
+            /** Corrected At */
+            corrected_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Files */
+            files: components["schemas"]["SearchFileRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** @description Only for a search run in prumo. */
+            import_run: components["schemas"]["SearchImportRead"] | null;
+            /** Imported */
+            imported: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "database" | "register";
+            /** Limits Note */
+            limits_note: string | null;
+            /**
+             * Not Found
+             * @description PMIDs PubMed did not return; the first 200.
+             */
+            not_found: string[];
+            /** Not Found Count */
+            not_found_count: number;
+            /** Not Imported Reason */
+            not_imported_reason: string | null;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Query Origin
+             * @enum {string}
+             */
+            query_origin: "run_here" | "as_copied" | "changed" | "pasted" | "not_recorded";
+            /** Query Text */
+            query_text: string | null;
+            /** Reading */
+            reading: string | null;
+            /** Refused */
+            refused: number;
+            /** Reported Count */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /** Skipped */
+            skipped: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawn By Name */
+            withdrawn_by_name: string | null;
         };
         /**
          * SearchRunRead
@@ -17076,6 +17306,91 @@ export interface operations {
             };
         };
     };
+    list_search_runs_api_v1_projects__project_id__searches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchListRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    log_search_run_api_v1_projects__project_id__searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchLog"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown or invalid field, or a search with neither zero results nor the reason its records are not imported, or with both */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post: {
         parameters: {
             query?: never;
@@ -17251,7 +17566,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo */
+            /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a count that leaves a search with neither records, zero results nor a reason, or 0 beside a reason, a full history, or a search that is withdrawn or was run in prumo */
             422: {
                 headers: {
                     [name: string]: unknown;
