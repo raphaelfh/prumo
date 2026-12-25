@@ -17,7 +17,7 @@ const FIELDS = [
   'has_pdf',
 ] as const;
 
-type GroupField = (typeof FIELDS)[number];
+export type GroupField = (typeof FIELDS)[number];
 
 /** A copy's tick as changed by hand; a copy that is not here was not touched. */
 export type Ticks = ReadonlyMap<string, boolean>;
@@ -30,12 +30,31 @@ export function differingRows(copies: DuplicateCopyRead[]): GroupField[] {
   return FIELDS.filter((field) => new Set(copies.map((copy) => comparable(copy[field]))).size > 1);
 }
 
+/** The other fields: equal in all copies. */
+export function equalRows(copies: DuplicateCopyRead[]): GroupField[] {
+  const differing = differingRows(copies);
+  return FIELDS.filter((field) => !differing.includes(field));
+}
+
+const SOURCE_LABEL = {
+  pubmed: 'prismaSourcePubmed',
+  zotero: 'prismaSourceZotero',
+  ris: 'prismaSourceRis',
+  manual: 'prismaSourceManual',
+} as const;
+
+/** A copy's ingestion source as the PRISMA panel words it; unknown → Manual. */
+export function sourceLabel(source: string | null): string {
+  const key = (source ?? 'manual').toLowerCase();
+  return t('screening', key in SOURCE_LABEL ? SOURCE_LABEL[key as keyof typeof SOURCE_LABEL] : 'prismaSourceManual');
+}
+
 const startsTicked = (copy: DuplicateCopyRead) => copy.direct && !copy.told_apart;
 
 export const isTicked = (copy: DuplicateCopyRead, ticks: Ticks) => ticks.get(copy.article_id) ?? startsTicked(copy);
 
 /** A group of two has no ticks: the answer is about its one copy. */
-const isPair = (group: DuplicateGroupRead) => group.copies.length === 2 && group.more === 0;
+export const isPair = (group: DuplicateGroupRead) => group.copies.length === 2 && group.more === 0;
 
 export function answerFor(group: DuplicateGroupRead, ticks: Ticks, answer: 'same' | 'different'): DuplicateAnswerCreate {
   const [kept, ...others] = group.copies;

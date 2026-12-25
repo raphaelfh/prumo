@@ -1,0 +1,316 @@
+/**
+ * The Duplicates screen (screening rethink spec, 3.3): one group of copies at a time.
+ * `S` says that the ticked copies are the kept record, `D` that none is, a digit ticks its
+ * copy, `U` takes the last answer back, `J` and `K` move. The buttons do the same.
+ *
+ * `?article=` opens the group that holds that record. Nothing here toasts: what an answer
+ * did stands in the bar and is read once by `DuplicateAnnouncer`, the only live region.
+ * While a write is on its way buttons, ticks and keys are off. The keys also wait while
+ * Keys is open, or any panel view covers the page.
+ */
+import {ChevronDown, ChevronUp, Keyboard} from 'lucide-react';
+import {useRef, useState, type ReactNode} from 'react';
+import {useSearchParams} from 'react-router';
+
+import {SidePanel} from '@/components/layout/SidePanel';
+import {ErrorState} from '@/components/patterns/ErrorState';
+import {IconButton} from '@/components/patterns/IconButton';
+import {Skeleton} from '@/components/ui/skeleton';
+import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
+import {useDuplicateGroups} from '@/hooks/screening/useDuplicateGroups';
+import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
+import {useIsPanelCover} from '@/hooks/use-mobile';
+import {useAnswerGuard} from '@/hooks/useAnswerGuard';
+import {useCurrentUser} from '@/hooks/useCurrentUser';
+import {useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
+import {useSidePanel} from '@/hooks/useSidePanel';
+import {ApiError} from '@/integrations/api/client';
+import {t} from '@/lib/copy';
+import {checkDue} from '@/lib/duplicates/check';
+import {confirmNeeded, duplicatesErrorMessage} from '@/lib/duplicates/errors';
+import {answerFor, answerNews, isPair, isTicked, sameLabel, type Ticks} from '@/lib/duplicates/groups';
+import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/duplicateGroupsService';
+
+import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
+import {DuplicateAnswerBar} from './DuplicateAnswerBar';
+import {DuplicateCheckLine} from './DuplicateCheckLine';
+import {DuplicateConfirmDialog} from './DuplicateConfirmDialog';
+import {DuplicateGroupTable, showCopy} from './DuplicateGroupTable';
+import {DuplicateKeysView} from './DuplicateKeysView';
+
+const NO_TICKS: Ticks = new Map();
+const KEYS_VIEW = 'keys';
+const DIGITS = ['2', '3', '4', '5', '6', '7', '8', '9'];
+
+/** The last write that went through, with what takes it back. */
+interface Result {
+  text: string;
+  undo?: {verdictIds: string[]; keptId: string};
+}
+
+interface Confirm {
+  open: boolean;
+  body: DuplicateAnswerCreate;
+  needed: DuplicateConfirmNeeded;
+}
+
+interface KeyHandlers {
+  same: () => void;
+  different: () => void;
+  undo: () => void;
+  next: () => void;
+  previous: () => void;
+  tick: (number: number) => void;
+}
+
+function useScreenKeys(enabled: boolean, on: KeyHandlers) {
+  const bare = (key: string, handler: () => void): Binding => ({type: 'chord', key, ignoreRepeat: true, handler});
+  useKeyboardShortcuts({
+    enabled,
+    bindings: [
+      bare('s', on.same),
+      bare('d', on.different),
+      bare('u', on.undo),
+      bare('j', on.next),
+      bare('k', on.previous),
+      ...DIGITS.map((digit) => bare(digit, () => on.tick(Number(digit)))),
+    ],
+  });
+}
+
+export function DuplicatesView({projectId, check}: {projectId: string; check: DuplicateCheck}) {
+  const [searchParams] = useSearchParams();
+  const groups = useDuplicateGroups(projectId, true, searchParams.get('article'));
+  const {group, index, total, answer, undo} = groups;
+  const {userId} = useCurrentUser();
+  const members = useProjectMembers(projectId);
+  const myName = members.data?.find((member) => member.user_id === userId)?.user_full_name ?? undefined;
+  const narrow = useIsPanelCover();
+  const panel = useSidePanel('duplicates');
+
+  // Ticks belong to what is shown: another group or version starts again.
+  const [touched, setTouched] = useState<{version: string; ticks: Ticks} | null>(null);
+  if (touched && group && touched.version !== group.version) setTouched(null);
+  const ticks = group && touched?.version === group.version ? touched.ticks : NO_TICKS;
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+
+  const busy = answer.isPending || undo.isPending;
+  // Two keys can arrive before a render says busy.
+  const sendingRef = useRef(false);
+  const allow = useAnswerGuard(group?.version);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  /** The pressed button is about to go off: the heading keeps the focus, unless it is in the panel. */
+  const beginWrite = () => {
+    sendingRef.current = true;
+    setProblem(null);
+    const active = document.activeElement;
+    if (active === document.body || rootRef.current?.contains(active)) headingRef.current?.focus({preventScroll: true});
+  };
+  const refuse = (error: ApiError) => {
+    const text = duplicatesErrorMessage(error);
+    setProblem(text);
+    setAnnouncement({text});
+  };
+
+  const send = (body: DuplicateAnswerCreate) => {
+    beginWrite();
+    answer.mutate(body, {
+      onSuccess: ({removed, verdict_ids: verdictIds, next}) => {
+        sendingRef.current = false;
+        setConfirm((now) => now && {...now, open: false});
+        setResult({
+          text: answerNews(removed, undefined),
+          undo: verdictIds.length > 0 ? {verdictIds, keptId: body.kept_article_id} : undefined,
+        });
+        setAnnouncement({text: answerNews(removed, next)});
+      },
+      onError: (error) => {
+        sendingRef.current = false;
+        const needed = confirmNeeded(error);
+        if (needed && needed.copies.length > 0) {
+          setConfirm({open: true, body, needed});
+          return;
+        }
+        // What was confirmed no longer needs it.
+        if (needed && body.confirmed?.length) {
+          send({...body, confirmed: []});
+          return;
+        }
+        setConfirm((now) => now && {...now, open: false});
+        refuse(error);
+      },
+    });
+  };
+
+  const canSame = group !== undefined && answerFor(group, ticks, 'same').same.length > 0;
+  const give = (kind: 'same' | 'different') => {
+    if (!group || sendingRef.current || (kind === 'same' && !canSame) || !allow(kind)) return;
+    send(answerFor(group, ticks, kind));
+  };
+  const takeBack = () => {
+    const last = result?.undo;
+    if (!last || sendingRef.current) return;
+    beginWrite();
+    undo.mutate(last, {
+      onSuccess: () => {
+        sendingRef.current = false;
+        const text = t('duplicates', 'undone');
+        setResult({text});
+        setAnnouncement({text});
+      },
+      onError: (error) => {
+        sendingRef.current = false;
+        if (error.code === 'DUPLICATE_UNDO_CLOSED') setResult(null);
+        refuse(error);
+      },
+    });
+  };
+  const move = (step: () => void) => {
+    if (sendingRef.current) return;
+    setProblem(null);
+    step();
+  };
+  const setTick = (articleId: string, ticked: boolean) => {
+    if (!group || sendingRef.current) return;
+    setTouched({version: group.version, ticks: new Map(ticks).set(articleId, ticked)});
+  };
+  const tickByDigit = (number: number) => {
+    const copy = group?.copies[number - 1];
+    if (!group || !copy || isPair(group)) return;
+    setTick(copy.article_id, !isTicked(copy, ticks));
+    showCopy(copy.article_id);
+  };
+
+  const keysOpen = panel.open && panel.view === KEYS_VIEW;
+  useScreenKeys(!busy && !keysOpen && !(panel.open && narrow), {
+    same: () => give('same'),
+    different: () => give('different'),
+    undo: takeBack,
+    next: () => move(groups.next),
+    previous: () => move(groups.previous),
+    tick: tickByDigit,
+  });
+
+  const read = check.status?.check;
+  // Before that nobody knows: the check's own line says where it is.
+  const nothingToCompare =
+    total === 0 && read?.status === 'done' && !checkDue(read) && !check.requesting && !check.stopped;
+
+  let body: ReactNode = null;
+  if (group) {
+    body = (
+      <>
+        <p className="text-sm text-foreground">
+          {t('duplicates', isPair(group) ? 'questionPair' : 'questionGroup')}
+        </p>
+        <DuplicateGroupTable
+          key={group.version}
+          group={group}
+          ticks={ticks}
+          onTick={setTick}
+          busy={busy}
+          narrow={narrow}
+          myName={myName}
+        />
+      </>
+    );
+  } else if (groups.isError) {
+    const forbidden = groups.error instanceof ApiError && groups.error.status === 403;
+    body = (
+      <ErrorState
+        title={t('duplicates', 'loadError')}
+        message={duplicatesErrorMessage(groups.error)}
+        onRetry={forbidden ? undefined : () => void groups.refetch()}
+      />
+    );
+  } else if (groups.isPending) {
+    body = (
+      <section aria-busy="true" aria-label={t('duplicates', 'loading')} className="flex flex-col gap-2">
+        <Skeleton className="h-5 w-64" />
+        <Skeleton className="h-48 w-full" />
+      </section>
+    );
+  } else if (nothingToCompare) {
+    body = <p className="text-sm text-muted-foreground">{t('duplicates', 'nothingToCompare')}</p>;
+  }
+
+  return (
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
+      <DuplicateAnnouncer check={check} announcement={announcement} />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+        <div className="flex shrink-0 items-center gap-1">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="mr-auto rounded-md text-sm font-semibold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {group && index !== null && total !== undefined
+              ? t('duplicates', 'groupPlace')
+                  .replace('{{n}}', (index + 1).toLocaleString('en-US'))
+                  .replace('{{total}}', total.toLocaleString('en-US'))
+              : t('duplicates', 'tabDuplicates')}
+          </h2>
+          {group && (
+            <>
+              <IconButton
+                label={t('duplicates', 'previousGroup')}
+                icon={<ChevronUp strokeWidth={1.5} />}
+                shortcut={['K']}
+                disabled={busy || !groups.hasPrevious}
+                onClick={() => move(groups.previous)}
+              />
+              <IconButton
+                label={t('duplicates', 'nextGroup')}
+                icon={<ChevronDown strokeWidth={1.5} />}
+                shortcut={['J']}
+                disabled={busy || !groups.hasNext}
+                onClick={() => move(groups.next)}
+              />
+            </>
+          )}
+        </div>
+        <DuplicateCheckLine check={read} request={check} />
+        {body}
+      </div>
+      {(group || result || problem) && (
+        <DuplicateAnswerBar
+          answers={
+            group && {
+              differentLabel: t('duplicates', isPair(group) ? 'different' : 'noneIsTheSame'),
+              sameLabel: sameLabel(group, ticks),
+              canSame,
+              onDifferent: () => give('different'),
+              onSame: () => give('same'),
+            }
+          }
+          busy={busy}
+          narrow={narrow}
+          result={result?.text ?? null}
+          onUndo={result?.undo ? takeBack : undefined}
+          note={problem ?? (keysOpen ? t('duplicates', 'keysWait') : null)}
+        />
+      )}
+      {confirm && (
+        <DuplicateConfirmDialog
+          open={confirm.open}
+          needed={confirm.needed}
+          keptId={confirm.body.kept_article_id}
+          sending={busy}
+          onConfirm={() =>
+            send({...confirm.body, confirmed: confirm.needed.copies.map((copy) => copy.article_id)})
+          }
+          onClose={() => setConfirm({...confirm, open: false})}
+        />
+      )}
+      <SidePanel
+        panel={panel}
+        views={[{id: KEYS_VIEW, label: t('duplicates', 'keysView'), icon: Keyboard, content: <DuplicateKeysView />}]}
+      />
+    </div>
+  );
+}

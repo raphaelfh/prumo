@@ -1,8 +1,6 @@
 /**
- * The duplicates read is enabled on demand, and a verdict write refetches the
- * whole screening family (records, counts and the pair list all move). A duplicate
- * check is asked for once when none ran on today's rules, polled while it is on its
- * way, and refetches the same family once when it ends.
+ * A duplicate check is asked for once when none ran on today's rules, polled while it is
+ * on its way, and refetches the screening family once when it ends.
  */
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
@@ -12,72 +10,22 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {CHECK_POLL_MS, useDuplicateCheck, useDuplicates, useDuplicateVerdicts} from '@/hooks/screening/useDuplicates';
+import {CHECK_POLL_MS, useDuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {DuplicatesRead} from '@/services/duplicatesService';
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {server} from '@/test/mocks/server';
 
-const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
-const VERDICTS_URL = '*/api/v1/projects/:projectId/duplicates/verdicts';
 // The status read (GET) and the request for a check (POST) share the path.
 const CHECK_URL = '*/api/v1/projects/:projectId/duplicates/check';
 
-type Check = DuplicatesRead['check'];
+type Check = DuplicateCheckRead;
 const DONE: Check = {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 8, outdated: false};
 const NEVER: Check = {...DONE, status: 'never', finished_at: null};
 const PENDING: Check = {...DONE, status: 'pending', finished_at: null};
-const READ: DuplicatesRead = {check: DONE, open: [], resolved: []};
 const status = (check: Check) => HttpResponse.json({ok: true, data: {check, groups: 0, removed: 0}});
 const broken = (code = 500) => HttpResponse.json({ok: false, error: {code: 'X', message: 'X'}}, {status: code});
-
-describe('useDuplicates', () => {
-  it('returns the read', async () => {
-    server.use(http.get(DUPLICATES_URL, () => HttpResponse.json({ok: true, data: READ})));
-    const {wrapper} = createQueryWrapper();
-    const {result} = renderHook(() => useDuplicates('p1', true), {wrapper});
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual(READ);
-  });
-
-  it('sends nothing while disabled', async () => {
-    let calls = 0;
-    server.use(
-      http.get(DUPLICATES_URL, () => {
-        calls += 1;
-        return HttpResponse.json({ok: true, data: READ});
-      }),
-    );
-    const {wrapper} = createQueryWrapper();
-    const {result} = renderHook(() => useDuplicates('p1', false), {wrapper});
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(result.current.fetchStatus).toBe('idle');
-    expect(calls).toBe(0);
-  });
-});
-
-describe('useDuplicateVerdicts', () => {
-  it('posts {items} and invalidates the screening family of the project', async () => {
-    let body: unknown;
-    server.use(
-      http.post(VERDICTS_URL, async ({request}) => {
-        body = await request.json();
-        return HttpResponse.json({ok: true, data: {written: 1, enrolled_kept: 0}});
-      }),
-    );
-    const {wrapper, queryClient} = createQueryWrapper();
-    const spy = vi.spyOn(queryClient, 'invalidateQueries');
-    const {result} = renderHook(() => useDuplicateVerdicts('p1'), {wrapper});
-    const items = [{article_id: 'a', kept_article_id: 'b', verdict: 'duplicate' as const}];
-
-    act(() => result.current.mutate(items));
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(body).toEqual({items});
-    await waitFor(() => expect(spy).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')}));
-  });
-});
 
 describe('useDuplicateCheck', () => {
   beforeEach(() => {

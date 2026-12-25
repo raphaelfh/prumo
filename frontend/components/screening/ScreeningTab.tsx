@@ -14,7 +14,7 @@
  * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
  * with no screening set up has nothing to pre-screen. A manager's tab also watches
  * the project's duplicate check (`useDuplicateCheck`). Changing sub-view drops the selection and status filter
- * (`article`, `kept`, `status`): they belong to the view that wrote them.
+ * (`article`, `status`): they belong to the view that wrote them.
  */
 import {useEffect, useState} from 'react';
 import {useSearchParams} from 'react-router';
@@ -29,15 +29,14 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {CalibrationView} from './calibration/CalibrationView';
-import {DuplicateAnnouncer} from './duplicates/DuplicateAnnouncer';
-import {DuplicatesWorkspace} from './duplicates/DuplicatesWorkspace';
+import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState, NoRecords, Notice} from './ScreeningParts';
 import {ScreeningSettings} from './ScreeningSettings';
 import {SendToFullTextButton} from './ScreeningToolbarActions';
 import {ScreeningWorkspace} from './ScreeningWorkspace';
 
 const TAB_PARAM = 'screeningTab';
-const VIEW_PARAMS = ['article', 'kept', 'status'] as const;
+const VIEW_PARAMS = ['article', 'status'] as const;
 
 /** The URL change the loaded config demands, or null. */
 function requiredTab(config: ScreeningConfigRead, tab: string | null): string | null {
@@ -159,12 +158,7 @@ export function ScreeningTab({projectId}: {projectId: string}) {
     return <ScreeningSettings projectId={projectId} config={config} />;
   }
   if (tab === 'duplicates') {
-    return (
-      <>
-        <DuplicateAnnouncer key={projectId} check={checkRequest} />
-        <DuplicatesWorkspace projectId={projectId} checkRequest={checkRequest} />
-      </>
-    );
+    return <DuplicatesView key={projectId} projectId={projectId} check={checkRequest} />;
   }
   if (config.reviewer_count === null) {
     return <NotSetUp config={config} onOpenSettings={() => setTab('settings')} />;

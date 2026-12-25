@@ -19,6 +19,8 @@ export type DuplicateRemovedIdsRead = Schemas['DuplicateRemovedIdsRead'];
 /** `confirmed` is sent only after `DUPLICATE_CONFIRM_NEEDED`. */
 export type DuplicateAnswerCreate = Omit<Schemas['DuplicateAnswerCreate'], 'confirmed'> & {confirmed?: string[]};
 export type DuplicateAnswerResult = Schemas['DuplicateAnswerResult'];
+/** The `details` of a `DUPLICATE_CONFIRM_NEEDED`. */
+export type DuplicateConfirmNeeded = Schemas['DuplicateConfirmNeeded'];
 export type DuplicateUndoResult = Schemas['DuplicateUndoResult'];
 export type DuplicateRestoreResult = Schemas['DuplicateRestoreResult'];
 

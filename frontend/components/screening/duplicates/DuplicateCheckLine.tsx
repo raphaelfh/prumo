@@ -12,8 +12,9 @@ import {checkDue, checkOnItsWay} from '@/lib/duplicates/check';
 import {duplicatesErrorMessage} from '@/lib/duplicates/errors';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 
-export function DuplicateCheckLine({check, request}: {check: DuplicateCheckRead; request: DuplicateCheckRequest}) {
+export function DuplicateCheckLine({check, request}: {check: DuplicateCheckRead | undefined; request: DuplicateCheckRequest}) {
   if (request.stopped) return <Problem text={t('duplicates', 'checkUnreachable')} onRetry={request.retry} />;
+  if (!check) return null;
   if (checkOnItsWay(check) || request.requesting) {
     return (
       <p className="text-[13px] text-muted-foreground">

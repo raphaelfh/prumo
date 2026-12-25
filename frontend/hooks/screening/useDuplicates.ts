@@ -1,10 +1,7 @@
 /**
- * The project's duplicate pairs and the verdict write. The read sits under
- * `screeningKeys.project`, so every screening mutation refreshes it; a verdict
- * invalidates that whole family (the pair list, the records read, the counts
- * and PRISMA all move with it). So does the end of a duplicate check, which
- * removes records by rule: `useDuplicateCheck` watches for it, on the light
- * status read.
+ * The project's duplicate check: `useDuplicateCheck` watches the light status read and
+ * refetches the screening family when a check ends, because it removes records by rule.
+ * The pair read serves the enroll buttons only.
  */
 import {queryOptions, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
@@ -19,19 +16,13 @@ import {
   type DuplicateCheckRead,
   type DuplicateStatusRead,
 } from '@/services/duplicateGroupsService';
-import {
-  fetchDuplicates,
-  postDuplicateVerdicts,
-  type DuplicatesRead,
-  type DuplicateVerdictCreate,
-  type DuplicateVerdictsResult,
-} from '@/services/duplicatesService';
+import {fetchDuplicates, type DuplicatesRead} from '@/services/duplicatesService';
 
 export const CHECK_POLL_MS = 3000;
 /** The wait after none, one, two... failed polls in a row; past the last, polling stops. */
 const POLL_DELAYS_MS = [CHECK_POLL_MS, 6000, 12_000, 24_000, 30_000];
 
-/** Shared by `useDuplicates` and the enroll buttons' `queryClient.fetchQuery`. */
+/** For the enroll buttons' `queryClient.fetchQuery`. */
 export function duplicatesQueryOptions(projectId: string) {
   return queryOptions({
     queryKey: screeningKeys.duplicates(projectId),
@@ -40,29 +31,6 @@ export function duplicatesQueryOptions(projectId: string) {
       if (!result.ok) throw result.error;
       return result.data;
     },
-  });
-}
-
-export function useDuplicates(projectId: string, enabled: boolean) {
-  return useQuery({
-    ...duplicatesQueryOptions(projectId),
-    enabled: enabled && Boolean(projectId),
-    // Writes made elsewhere (an import, a co-manager's verdict) never reach
-    // this cache; a remount must not keep a stale pair list.
-    refetchOnMount: 'always',
-  });
-}
-
-export function useDuplicateVerdicts(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation<DuplicateVerdictsResult, ApiError, DuplicateVerdictCreate[]>({
-    mutationFn: async (items) => {
-      const result = await postDuplicateVerdicts(projectId, items);
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
-    // A refusal means the pairs moved under the caller: refetch on failure too.
-    onSettled: () => invalidateScreening(queryClient, projectId),
   });
 }
 
