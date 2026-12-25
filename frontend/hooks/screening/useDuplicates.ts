@@ -1,7 +1,7 @@
 /**
  * The project's duplicate check: `useDuplicateCheck` watches the light status read and
  * refetches the screening family when a check ends, because it removes records by rule.
- * The pair read serves the enroll buttons only.
+ * The enroll buttons and the count on the Duplicates tab share that read.
  */
 import {queryOptions, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
@@ -16,22 +16,29 @@ import {
   type DuplicateCheckRead,
   type DuplicateStatusRead,
 } from '@/services/duplicateGroupsService';
-import {fetchDuplicates, type DuplicatesRead} from '@/services/duplicatesService';
 
 export const CHECK_POLL_MS = 3000;
 /** The wait after none, one, two... failed polls in a row; past the last, polling stops. */
 const POLL_DELAYS_MS = [CHECK_POLL_MS, 6000, 12_000, 24_000, 30_000];
 
-/** For the enroll buttons' `queryClient.fetchQuery`. */
-export function duplicatesQueryOptions(projectId: string) {
+/** The one status read; the enroll buttons ask it through `queryClient.fetchQuery`. */
+export function duplicateStatusQueryOptions(projectId: string) {
   return queryOptions({
-    queryKey: screeningKeys.duplicates(projectId),
-    queryFn: async (): Promise<DuplicatesRead> => {
-      const result = await fetchDuplicates(projectId);
+    queryKey: screeningKeys.duplicateStatus(projectId),
+    queryFn: async (): Promise<DuplicateStatusRead> => {
+      const result = await fetchDuplicateStatus(projectId);
       if (!result.ok) throw result.error;
       return result.data;
     },
+    // The poll of `useDuplicateCheck` is its own retry, and all share one query.
+    retry: false,
   });
+}
+
+/** How many groups wait, for the Duplicates tab: 0 until read. It never polls. */
+export function useDuplicateGroupCount(projectId: string, enabled: boolean): number {
+  const {data} = useQuery({...duplicateStatusQueryOptions(projectId), enabled: enabled && Boolean(projectId)});
+  return data?.groups ?? 0;
 }
 
 /** What the Duplicates view needs of the request for a check. */
@@ -59,18 +66,11 @@ export function useDuplicateCheck(projectId: string, enabled: boolean): Duplicat
   const [counted, setCounted] = useState({projectId, errors: 0});
   const errorsBefore = counted.projectId === projectId ? counted.errors : 0;
   const query = useQuery({
-    queryKey: screeningKeys.duplicateStatus(projectId),
-    queryFn: async (): Promise<DuplicateStatusRead> => {
-      const result = await fetchDuplicateStatus(projectId);
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
+    ...duplicateStatusQueryOptions(projectId),
     enabled: enabled && Boolean(projectId),
     // Not `refetchOnMount`: the tab mounts before it knows the caller is a manager, and a
     // query enabled later reads again only when its cached data is stale.
     staleTime: 0,
-    // The poll is its own retry.
-    retry: false,
     refetchInterval: ({state}) => {
       if (!state.data || !checkOnItsWay(state.data.check) || isRefused(state.error)) return false;
       const failures = state.status === 'error' ? state.errorUpdateCount - errorsBefore : 0;

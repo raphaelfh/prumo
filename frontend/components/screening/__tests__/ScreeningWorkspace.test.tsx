@@ -27,7 +27,8 @@ import {
   config,
   CONSENSUS,
   DECIDE_URL,
-  DUPLICATES_URL,
+  DUPLICATE_STATUS_URL,
+  duplicateStatus,
   ENROLL_URL,
   fail,
   GAMMA,
@@ -142,7 +143,7 @@ describe('ScreeningWorkspace — Enroll N new', () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
     let body: unknown = 'unset';
     server.use(
-      http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})),
+      http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(0)),
       http.post(ENROLL_URL, async ({request}) => {
         body = await request.json();
         return ok({enrolled: 2, already_enrolled: 0});
@@ -445,32 +446,6 @@ describe('ScreeningWorkspace — unknown ?status=', () => {
   });
 });
 
-function pairs(n: number) {
-  const side = (id: string) => ({
-    article_id: id,
-    authors: [],
-    doi: null,
-    has_abstract: true,
-    has_pdf: false,
-    has_review_work: false,
-    has_refusing_work: false,
-    ingestion_source: null,
-    journal_title: null,
-    pmid: null,
-    publication_year: 2020,
-    title: `Title ${id}`,
-  });
-  return Array.from({length: n}, (_, i) => ({
-    article_id: `r${i}`,
-    basis: 'title',
-    kept: side(`k${i}`),
-    kept_article_id: `k${i}`,
-    match_label: 'title',
-    removed: side(`r${i}`),
-    tier: 'possible',
-  }));
-}
-
 function serveEnroll() {
   const calls = {count: 0};
   server.use(
@@ -488,9 +463,9 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
     {name: 'Enroll 2 new', cfg: () => config({...MANAGER, enrolled: 7, not_enrolled: 2})},
   ];
 
-  it.each(buttons)('asks before "$name" while open pairs exist', async ({name, cfg}) => {
+  it.each(buttons)('asks before "$name" while groups wait', async ({name, cfg}) => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(23), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(23)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: cfg()});
@@ -500,16 +475,16 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Enroll anyway?')).toBeInTheDocument();
-    expect(within(dialog).getByText('23 possible duplicates not reviewed.')).toBeInTheDocument();
+    expect(within(dialog).getByText('23 groups of possible duplicates not reviewed.')).toBeInTheDocument();
     expect(enroll.count).toBe(0);
 
     await user.click(within(dialog).getByRole('button', {name: 'Enroll anyway'}));
     await waitFor(() => expect(enroll.count).toBe(1));
   });
 
-  it('words one open pair in the singular', async () => {
+  it('words one group in the singular', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(1), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(1)));
     serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 0, not_enrolled: 2})});
@@ -518,12 +493,12 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
     await user.click(screen.getByRole('button', {name: 'Enroll all articles'}));
 
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('1 possible duplicate not reviewed.')).toBeInTheDocument();
+    expect(within(dialog).getByText('1 group of possible duplicates not reviewed.')).toBeInTheDocument();
   });
 
-  it.each(buttons)('enrolls "$name" without asking when no pair is open', async ({name, cfg}) => {
+  it.each(buttons)('enrolls "$name" without asking when no group waits', async ({name, cfg}) => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: pairs(3)})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(0, 3)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: cfg()});
@@ -537,7 +512,7 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
   it('enrolls directly when the duplicates fetch fails', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => fail(500, 'INTERNAL_ERROR')));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => fail(500, 'INTERNAL_ERROR')));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});
@@ -551,7 +526,7 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
   it('"Review duplicates" switches to the Duplicates sub-view without enrolling', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(2), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(2)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});

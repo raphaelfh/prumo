@@ -103,8 +103,6 @@ export const duplicates = {
   showMore: 'Show more',
 
   // Failures
-  errHasReviewWork: 'This record already has full-text or extraction work, so keep it instead.',
-  errKeptIsRemoved: 'The record you chose to keep was already removed as a duplicate.',
   errGroupChanged: 'This group changed. Nothing was saved.',
   errConfirmNeeded: 'Confirm what this removes, then answer again.',
   errUndoClosed: 'This can no longer be undone: something changed since.',
@@ -114,8 +112,8 @@ export const duplicates = {
 
   // "Enroll anyway?" prompt on the enroll buttons
   enrollAnywayTitle: 'Enroll anyway?',
-  enrollAnywayBody: '{{n}} possible duplicates not reviewed.',
-  enrollAnywayBodyOne: '1 possible duplicate not reviewed.',
+  enrollAnywayBody: '{{n}} groups of possible duplicates not reviewed.',
+  enrollAnywayBodyOne: '1 group of possible duplicates not reviewed.',
   enrollAnywayConfirm: 'Enroll anyway',
   reviewDuplicates: 'Review duplicates',
 } as const;

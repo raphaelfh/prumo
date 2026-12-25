@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
+import { useDuplicateGroupCount } from '@/hooks/screening/useDuplicates';
 import { getSectionViews, hasWideViews, viewFromUrl } from '@/components/layout/sectionViews';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,12 +35,24 @@ const FOLD = {
   },
 };
 
+/** A view's name, then how much waits in it; nothing at zero. */
+function ViewLabel({ label, count }: { label: string; count: number }) {
+  if (count === 0) return label;
+  return (
+    <>
+      <span>{label}</span> <span className="tabular-nums opacity-70">{count}</span>
+    </>
+  );
+}
+
 export function SectionViewSwitcher() {
   const [searchParams, setSearchParams] = useSearchParams();
   const {projectId, activeSection} = useShellLocation();
   const section = activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
   const { isManager } = useProjectMemberRole(hasViews ? (projectId ?? '') : '');
+  const groups = useDuplicateGroupCount(projectId ?? '', section === 'screening' && isManager);
+  const countOf = (view: string) => (view === 'duplicates' ? groups : 0);
 
   const views = getSectionViews(section).filter((v) => !v.managerOnly || isManager);
   if (views.length === 0) return null;
@@ -80,7 +93,7 @@ export function SectionViewSwitcher() {
             onClick={() => select(value)}
             className={PILL}
           >
-            {label}
+            <ViewLabel label={label} count={countOf(value)} />
           </button>
         ))}
       </div>
@@ -96,7 +109,7 @@ export function SectionViewSwitcher() {
           <DropdownMenuContent align="center">
             {views.map(({ value, label }) => (
               <DropdownMenuItem key={value} onSelect={() => select(value)} aria-current={active === value}>
-                {label}
+                <ViewLabel label={label} count={countOf(value)} />
                 {active === value && <Check className="ml-auto h-4 w-4" aria-hidden="true" />}
               </DropdownMenuItem>
             ))}

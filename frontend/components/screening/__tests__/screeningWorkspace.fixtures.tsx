@@ -21,11 +21,15 @@ const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
 export const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
-export const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
+export const DUPLICATE_STATUS_URL = '*/api/v1/projects/:projectId/duplicates/check';
 
 export const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 export const fail = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
+/** The duplicate check's read with this many groups waiting. */
+export const duplicateStatus = (groups: number, removed = 0) =>
+  ok({check: {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 8, outdated: false}, groups, removed});
 
 export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
   return {

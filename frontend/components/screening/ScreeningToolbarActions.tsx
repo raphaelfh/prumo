@@ -20,7 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
-import {duplicatesQueryOptions} from '@/hooks/screening/useDuplicates';
+import {duplicateStatusQueryOptions} from '@/hooks/screening/useDuplicates';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
@@ -42,14 +42,14 @@ interface EnrollAllButtonProps {
 
 /**
  * Enrolls every not-yet-enrolled project article (empty body) and toasts the
- * outcome. Open duplicate pairs get one "Enroll anyway?" prompt first; the
- * check is advisory, so a failed duplicates read enrolls directly.
+ * outcome. Groups of possible duplicates get one "Enroll anyway?" prompt first;
+ * it is advisory, so a failed read enrolls directly.
  */
 export function EnrollAllButton({projectId, label, disabled = false, size, variant, className}: EnrollAllButtonProps) {
   const enroll = useEnrollArticles(projectId);
   const queryClient = useQueryClient();
   const [, setSearchParams] = useSearchParams();
-  const [openPairs, setOpenPairs] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
 
   const runEnroll = () =>
@@ -65,20 +65,20 @@ export function EnrollAllButton({projectId, label, disabled = false, size, varia
   const onClick = () => {
     setChecking(true);
     queryClient
-      .fetchQuery({...duplicatesQueryOptions(projectId), staleTime: 0})
+      .fetchQuery({...duplicateStatusQueryOptions(projectId), staleTime: 0})
       .then(
-        (read) => read.open.length,
+        (read) => read.groups,
         () => 0,
       )
-      .then((open) => {
+      .then((groups) => {
         setChecking(false);
-        if (open > 0) setOpenPairs(open);
+        if (groups > 0) setWaiting(groups);
         else runEnroll();
       });
   };
 
   const reviewDuplicates = () => {
-    setOpenPairs(null);
+    setWaiting(null);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -100,14 +100,14 @@ export function EnrollAllButton({projectId, label, disabled = false, size, varia
       >
         {label}
       </Button>
-      <AlertDialog open={openPairs !== null} onOpenChange={(open) => !open && setOpenPairs(null)}>
+      <AlertDialog open={waiting !== null} onOpenChange={(open) => !open && setWaiting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('duplicates', 'enrollAnywayTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {openPairs === 1
+              {waiting === 1
                 ? t('duplicates', 'enrollAnywayBodyOne')
-                : t('duplicates', 'enrollAnywayBody').replace('{{n}}', String(openPairs ?? 0))}
+                : t('duplicates', 'enrollAnywayBody').replace('{{n}}', String(waiting ?? 0))}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
