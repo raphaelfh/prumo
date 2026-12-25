@@ -1,0 +1,41 @@
+/** The PubMed import dialog and its run states. */
+export const pubmedImport = {
+  importTitle: 'Import from PubMed',
+  importDescription:
+    'Upload the CSV PubMed exports, or paste PMIDs. Records are fetched from PubMed with their abstracts.',
+  importTabCsv: 'Upload CSV',
+  importTabPaste: 'Paste PMIDs',
+  importDropHint: 'Drop the PubMed CSV here, or choose a file',
+  importPastePlaceholder: 'One PMID per line, or separated by commas',
+  importCheck: 'Check',
+  importChecking: 'Checking…',
+  errEmpty: 'No PMIDs found.',
+  errNoPmidColumn: 'This CSV has no PMID column.',
+  errInvalidPmids: 'These are not PMIDs: {{list}}',
+  errTooMany: 'Up to 10,000 PMIDs per import.',
+  errFileTooLarge: 'Files up to 25 MB.',
+  errPmidsRejected: 'PubMed import refused this list. Check that every entry is a PMID and try again.',
+  dryRunReceived: '{{n}} PMIDs',
+  dryRunAlready: '{{n}} already in this project',
+  dryRunNew: '{{n}} not in this project by PMID',
+  dryRunNewByDoi: 'Some of these may match an existing article by DOI; those are updated instead of added.',
+  dryRunRepeated: '{{n}} repeated in the list',
+  dryRunNothingNew: 'All of these PMIDs are already in this project. Importing again only fills missing fields.',
+  importConfirm: 'Import {{n}} PMIDs',
+  importRunning: 'Importing… {{done}} of {{total}}',
+  importDone: 'Imported: {{inserted}} new, {{updated}} updated',
+  importUnchanged: '{{n}} already up to date',
+  importNotFound: '{{n}} not found in PubMed',
+  importFetchFailed: '{{n}} could not be fetched from PubMed. Import the same file again to retry them.',
+  importNextStepManager: 'Enroll the new articles to screen them.',
+  importNextStepMember: 'A project manager enrolls them for screening.',
+  importClose: 'Close',
+  importFailed: 'The import stopped. Articles imported so far are kept; you can import the same list again.',
+  importFailedNcbi:
+    'PubMed did not respond, so the import stopped. Records imported so far are kept; import the same file again to retry the rest.',
+  importFailedStale:
+    'The import stopped responding and was ended. Records imported so far are kept; import the same file again to retry the rest.',
+  importFailedTimeLimit:
+    'The import ran out of time. Records imported so far are kept; import the same file again to retry the rest.',
+  importRunNotFound: 'This import is no longer available.',
+} as const;

@@ -15,10 +15,10 @@ import {QualityAssessmentInterface} from "@/components/quality/QualityAssessment
 import {ScreeningTab} from "@/components/screening/ScreeningTab";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
-import {useImportRunTracker} from "@/hooks/screening/usePubmedImport";
+import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/usePubmedImport";
 import {ReportingTab} from "@/components/reporting/ReportingTab";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
-import {PubMedImportDialog} from "@/components/screening/PubMedImportDialog";
+import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
@@ -179,8 +179,9 @@ export default function ProjectView() {
 
   // A PubMed import outlives the Screening tab: its run is polled here, for
   // the whole project view, and its end (completed or failed; partial imports
-  // are kept) reloads the article list.
+  // are kept) reloads the article list. A search's import is followed the same way.
   useImportRunTracker(projectId || '', refreshArticles);
+  useSearchImportTracker(projectId || '', refreshArticles);
 
   useEffect(() => {
     if (!projectId) return;

@@ -188,8 +188,17 @@ describe('background jobs are scoped to one identity', () => {
     expect(usePubmedImportRuns.getState().runs).toEqual({});
     expect(usePubmedImportRuns.getState().ownerId).toBe('account-b');
   });
+  it('drops the live search imports on an account change, but keeps token refresh', async () => {
+    await boot();
+    await signInAs('account-a');
+    act(() => usePubmedImportRuns.getState().trackSearch('project', 'run-a'));
+    await emit('TOKEN_REFRESHED', sessionFor('account-a'));
+    expect(usePubmedImportRuns.getState().searchRuns.project).toEqual(['run-a']);
+    await emit('SIGNED_IN', sessionFor('account-b'));
+    expect(usePubmedImportRuns.getState().searchRuns).toEqual({});
+  });
   beforeEach(() => {
-    usePubmedImportRuns.setState({ownerId: null, runs: {}});
+    usePubmedImportRuns.setState({ownerId: null, runs: {}, searchRuns: {}});
     useSectionExtractionJobs.setState({ownerId: null, records: {}});
     hoisted.authCallback = null;
     hoisted.storedSession = null;

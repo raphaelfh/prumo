@@ -1,15 +1,16 @@
 /**
  * TanStack hooks for the PubMed import: the dry-run and start mutations, the
- * run read, and the tracker the project view mounts. The started run id lives
- * in `usePubmedImportRuns`, so leaving the tab or a tab-state change never
- * stops the tracking. A finished run refreshes the whole screening family
- * (config, queue, PRISMA), because an import changes every count they return.
+ * run read, and the two trackers the project view mounts (the dialog's run, and
+ * the searches' imports). The run ids live in `usePubmedImportRuns`, so leaving
+ * the tab or a tab-state change never stops the tracking. A finished run
+ * refreshes the whole screening family (config, queue, PRISMA), because an
+ * import changes every count they return.
  */
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {queryOptions, useMutation, useQueries, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect} from 'react';
 
 import {ApiError} from '@/integrations/api/client';
-import {screeningKeys} from '@/lib/query-keys/screening';
+import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import type {ImportSearch} from '@/lib/search/sources';
 import {
   dryRunPubmedImport,
@@ -18,7 +19,7 @@ import {
   type ImportRunRead,
   type PubmedDryRunRead,
   type PubmedImportStarted,
-} from '@/services/screeningService';
+} from '@/services/pubmedImportService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 const IMPORT_RUN_POLL_MS = 2000;
@@ -55,26 +56,32 @@ export function useTrackedImportRunId(projectId: string): string | null {
 }
 
 const isActive = (status: ImportRunRead['status'] | undefined) => status === 'pending' || status === 'running';
+const isOver = (status: ImportRunRead['status'] | undefined) => status === 'completed' || status === 'failed';
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-export function useImportRun(projectId: string, syncRunId: string | null) {
-  return useQuery({
-    queryKey: screeningKeys.importRun(projectId, syncRunId ?? ''),
-    enabled: Boolean(syncRunId),
+/** One run's read, polled while it is in flight. */
+function importRunQuery(projectId: string, syncRunId: string) {
+  return queryOptions({
+    queryKey: screeningKeys.importRun(projectId, syncRunId),
     // Writes made elsewhere (a co-reviewer's decision, another session's
     // import) never reach this cache: under the app's 5-minute staleTime a remount would
     // otherwise keep a pre-import run and its counts.
     refetchOnMount: 'always',
     // A run that is gone will not come back: do not retry its 404.
-    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 1,
+    retry: (failures, error) => !isGone(error) && failures < 1,
     // Poll only while the run is in flight. After an error TanStack keeps the
     // last `running` data, so the error itself must stop the poll (a 404 never recovers).
     refetchInterval: (q) => (!q.state.error && isActive(q.state.data?.status) ? IMPORT_RUN_POLL_MS : false),
     queryFn: async (): Promise<ImportRunRead> => {
-      const result = await fetchImportRun(projectId, syncRunId ?? '');
+      const result = await fetchImportRun(projectId, syncRunId);
       if (!result.ok) throw result.error;
       return result.data;
     },
   });
+}
+
+export function useImportRun(projectId: string, syncRunId: string | null) {
+  return useQuery({...importRunQuery(projectId, syncRunId ?? ''), enabled: Boolean(syncRunId)});
 }
 
 /**
@@ -89,11 +96,36 @@ export function useImportRunTracker(projectId: string, onFinished: () => void) {
   const runId = tracked?.runId ?? null;
   const query = useImportRun(projectId, runId);
   const status = query.data?.status;
-  const ended = !tracked?.settled && (status === 'completed' || status === 'failed');
+  const ended = !tracked?.settled && isOver(status);
   useEffect(() => {
     if (!ended || !runId) return;
     settle(projectId, runId);
     void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
     onFinished();
   }, [ended, runId, projectId, settle, queryClient, onFinished]);
+}
+
+const NO_RUNS: readonly string[] = [];
+
+/**
+ * Mounted beside `useImportRunTracker`: polls every live search import of the
+ * project. Each one that ends (completed, failed, or gone with a 404) leaves the
+ * set, refreshes the screening family and calls `onFinished`.
+ */
+export function useSearchImportTracker(projectId: string, onFinished: () => void) {
+  const queryClient = useQueryClient();
+  const runIds = usePubmedImportRuns((state) => state.searchRuns[projectId] ?? NO_RUNS);
+  const settleSearch = usePubmedImportRuns((state) => state.settleSearch);
+  const ended = useQueries({
+    queries: runIds.map((runId) => importRunQuery(projectId, runId)),
+    combine: (results) =>
+      runIds.filter((_, index) => isOver(results[index]?.data?.status) || isGone(results[index]?.error)),
+  });
+  useEffect(() => {
+    for (const runId of ended) {
+      settleSearch(projectId, runId);
+      void invalidateScreening(queryClient, projectId);
+      onFinished();
+    }
+  }, [ended, projectId, settleSearch, queryClient, onFinished]);
 }

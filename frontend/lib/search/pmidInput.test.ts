@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 
-import {MAX_CSV_BYTES, MAX_PMIDS, parsePmidCsv, parsePmidText} from '@/lib/screening/pmidInput';
+import {MAX_CSV_BYTES, MAX_PMIDS, parsePmidCsv, parsePmidText} from '@/lib/search/pmidInput';
 
 const BOM = String.fromCharCode(0xfeff);
 

@@ -21,8 +21,8 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
   }),
 }));
 
-import {PubMedImportDialog} from '@/components/screening/PubMedImportDialog';
-import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/screening/pmidInput';
+import {PubMedImportDialog} from '@/components/articles/PubMedImportDialog';
+import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/search/pmidInput';
 import {localToday} from '@/lib/search/sources';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
@@ -344,7 +344,7 @@ describe('PubMedImportDialog import', () => {
     renderDialog();
     await pasteCheckAndImport(user);
     expect(
-      await screen.findByText('PubMed import is not configured on this server. Ask an administrator.'),
+      await screen.findByText('PubMed is not configured on this server. Ask an administrator.'),
     ).toBeInTheDocument();
   });
 

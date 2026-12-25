@@ -8,7 +8,13 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {useImportRun, useImportRunTracker, useStartPubmedImport} from '@/hooks/screening/usePubmedImport';
+import {
+  useImportRun,
+  useImportRunTracker,
+  useSearchImportTracker,
+  useStartPubmedImport,
+  useTrackedImportRunId,
+} from '@/hooks/articles/usePubmedImport';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
@@ -99,6 +105,118 @@ describe('useImportRunTracker', () => {
     }, {wrapper});
     await waitFor(() => expect(result.current.data?.status).toBe('completed'));
     expect(onFinished).not.toHaveBeenCalled();
+  });
+});
+
+describe('useSearchImportTracker', () => {
+  beforeEach(() => {
+    usePubmedImportRuns.setState({runs: {}, searchRuns: {}});
+  });
+
+  /** Each run answers what `statuses` holds for it now; 404 for a run it does not hold. */
+  function serveById(statuses: Record<string, string>) {
+    const reads: Record<string, number> = {};
+    server.use(
+      http.get(RUN_URL, ({params}) => {
+        const id = String(params.syncRunId);
+        reads[id] = (reads[id] ?? 0) + 1;
+        const status = statuses[id];
+        if (!status) {
+          return HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'gone'}}, {status: 404});
+        }
+        return HttpResponse.json(runBody(status));
+      }),
+    );
+    return reads;
+  }
+
+  const searchRuns = () => usePubmedImportRuns.getState().searchRuns.p1;
+  const track = (runId: string) => act(() => usePubmedImportRuns.getState().trackSearch('p1', runId));
+  const projectRefreshes = (invalidate: ReturnType<typeof setup>['invalidate']) =>
+    invalidate.mock.calls.filter(
+      ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(screeningKeys.project('p1')),
+    ).length;
+
+  function mount() {
+    const onFinished = vi.fn();
+    const {invalidate, wrapper} = setup();
+    renderHook(() => useSearchImportTracker('p1', onFinished), {wrapper});
+    return {onFinished, invalidate};
+  }
+
+  it('two search imports, the second ends first: both refresh the project', async () => {
+    const statuses = {s1: 'running', s2: 'running'};
+    const reads = serveById(statuses);
+    const {onFinished, invalidate} = mount();
+    track('s1');
+    track('s2');
+    track('s2');
+    expect(searchRuns()).toEqual(['s1', 's2']);
+    await waitFor(() => expect(reads.s2).toBe(1));
+
+    statuses.s2 = 'completed';
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1), {timeout: 4000});
+    expect(projectRefreshes(invalidate)).toBe(1);
+    expect(searchRuns()).toEqual(['s1']);
+    const polled = reads.s1;
+    await waitFor(() => expect(reads.s1).toBeGreaterThan(polled), {timeout: 4000});
+    expect(onFinished).toHaveBeenCalledTimes(1);
+
+    statuses.s1 = 'completed';
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(2), {timeout: 4000});
+    expect(projectRefreshes(invalidate)).toBe(2);
+    expect(searchRuns()).toEqual([]);
+  }, 20_000);
+
+  it('a retried import is tracked like a run', async () => {
+    serveById({s1: 'failed', s2: 'completed'});
+    const {onFinished, invalidate} = mount();
+    track('s1');
+    await waitFor(() => expect(searchRuns()).toEqual([]));
+    track('s2');
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(2));
+    expect(projectRefreshes(invalidate)).toBe(2);
+    expect(searchRuns()).toEqual([]);
+  });
+
+  it('a failed import refreshes too', async () => {
+    serveById({s1: 'failed'});
+    const {onFinished, invalidate} = mount();
+    track('s1');
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    expect(projectRefreshes(invalidate)).toBe(1);
+  });
+
+  it('a run that answers 404 leaves the set', async () => {
+    serveById({});
+    mount();
+    track('gone');
+    await waitFor(() => expect(searchRuns()).toEqual([]));
+  });
+
+  it("a search's import does not appear in the dialog", () => {
+    const {wrapper} = setup();
+    const {result} = renderHook(() => useTrackedImportRunId('p1'), {wrapper});
+    track('s1');
+    expect(result.current).toBeNull();
+  });
+
+  it('a dialog run and a search run refresh the project once each', async () => {
+    serveById({d1: 'completed', s1: 'completed'});
+    usePubmedImportRuns.setState({
+      runs: {p1: {runId: 'd1', settled: false}},
+      searchRuns: {p1: ['s1']},
+    });
+    const onFinished = vi.fn();
+    const {invalidate, wrapper} = setup();
+    renderHook(() => {
+      useImportRunTracker('p1', onFinished);
+      useSearchImportTracker('p1', onFinished);
+    }, {wrapper});
+    await waitFor(() => expect(searchRuns()).toEqual([]));
+    await waitFor(() => expect(usePubmedImportRuns.getState().runs.p1.settled).toBe(true));
+    expect(onFinished).toHaveBeenCalledTimes(2);
+    expect(projectRefreshes(invalidate)).toBe(2);
   });
 });
 
