@@ -10,13 +10,12 @@ import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {ImportSearch} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
 
-// The API no longer sends the two locks nor takes PUT /screening/config: the settings
-// form that still uses them is replaced by the `/screening/policy` one.
-export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'] & {
-  reviewer_count_locked?: boolean;
-  full_text_count_locked?: boolean;
-};
-export type ScreeningConfigUpdate = {reviewer_count: number; full_text_reviewer_count?: number | null};
+export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'];
+export type ScreeningPolicyRead = components['schemas']['ScreeningPolicyRead'];
+export type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange'];
+export type ScreeningPolicyWrite = components['schemas']['ScreeningPolicyWrite'];
+export type ScreeningPolicyPreview = components['schemas']['ScreeningPolicyPreview'];
+export type ScreeningPhasePreview = components['schemas']['ScreeningPhasePreview'];
 /** `phase` defaults to `title_abstract` on the server. */
 export type ScreeningEnrollRequest = Partial<components['schemas']['ScreeningEnrollRequest']>;
 export type ScreeningEnrollResult = components['schemas']['ScreeningEnrollResult'];
@@ -43,18 +42,44 @@ export function fetchScreeningConfig(projectId: string): Promise<ErrorResult<Scr
   );
 }
 
-/** 409 SCREENING_CONFIG_FROZEN after the first decision; 409 SCREENING_TOO_FEW_REVIEWERS above `reviewer_capable`. */
-export function setScreeningConfig(
+/** Manager only. */
+export function fetchScreeningPolicy(projectId: string): Promise<ErrorResult<ScreeningPolicyRead>> {
+  return toResult(
+    () => apiClient<ScreeningPolicyRead>(`/api/v1/projects/${projectId}/screening/policy`),
+    'screeningService.fetchScreeningPolicy',
+  );
+}
+
+/** Manager only. What saving `change` would move; nothing is written. */
+export function previewScreeningPolicy(
   projectId: string,
-  body: ScreeningConfigUpdate,
-): Promise<ErrorResult<ScreeningConfigRead>> {
+  change: ScreeningPolicyChange,
+): Promise<ErrorResult<ScreeningPolicyPreview>> {
   return toResult(
     () =>
-      apiClient<ScreeningConfigRead>(`/api/v1/projects/${projectId}/screening/config`, {
+      apiClient<ScreeningPolicyPreview>(`/api/v1/projects/${projectId}/screening/policy/preview`, {
+        method: 'POST',
+        body: change,
+      }),
+    'screeningService.previewScreeningPolicy',
+  );
+}
+
+/**
+ * Manager only. 409 SCREENING_POLICY_CHANGED (the choices moved since they were read),
+ * SCREENING_CONFIRM_NEEDED, SCREENING_TOO_FEW_REVIEWERS, SCREENING_CONFIG_FROZEN.
+ */
+export function setScreeningPolicy(
+  projectId: string,
+  body: ScreeningPolicyWrite,
+): Promise<ErrorResult<ScreeningPolicyRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningPolicyRead>(`/api/v1/projects/${projectId}/screening/policy`, {
         method: 'PUT',
         body,
       }),
-    'screeningService.setScreeningConfig',
+    'screeningService.setScreeningPolicy',
   );
 }
 

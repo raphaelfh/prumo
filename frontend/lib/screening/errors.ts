@@ -14,6 +14,8 @@ type ScreeningCopyKey = keyof typeof screening;
 const CODE_TO_KEY: Record<string, ScreeningCopyKey> = {
   SCREENING_CONFIG_FROZEN: 'errorConfigFrozen',
   SCREENING_TOO_FEW_REVIEWERS: 'errorTooFewReviewers',
+  SCREENING_POLICY_CHANGED: 'errPolicyChanged',
+  SCREENING_CONFIRM_NEEDED: 'errConfirmNeeded',
   VALIDATION_ERROR: 'errorValidation',
   NCBI_EMAIL_NOT_CONFIGURED: 'errNcbiEmailMissing',
   SERVICE_UNAVAILABLE: 'errQueueUnavailable',

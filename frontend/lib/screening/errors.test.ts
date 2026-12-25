@@ -7,6 +7,8 @@ import {aiRunErrorMessage, screeningErrorMessage} from '@/lib/screening/errors';
 const MAPPED_CODES = [
   'SCREENING_CONFIG_FROZEN',
   'SCREENING_TOO_FEW_REVIEWERS',
+  'SCREENING_POLICY_CHANGED',
+  'SCREENING_CONFIRM_NEEDED',
   'VALIDATION_ERROR',
   'NCBI_EMAIL_NOT_CONFIGURED',
   'SERVICE_UNAVAILABLE',

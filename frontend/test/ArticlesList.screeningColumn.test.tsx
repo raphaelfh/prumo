@@ -42,14 +42,12 @@ const config = (reviewerCount: number | null) => ({
   can_review: true,
   enrolled: 1,
   exclusion_reasons: [],
-  full_text_count_locked: false,
   full_text_enrolled: 0,
   full_text_ready: 0,
   full_text_reviewer_count: null,
   not_enrolled: 1,
   reviewer_capable: 1,
   reviewer_count: reviewerCount,
-  reviewer_count_locked: false,
 });
 
 const row = (articleId: string, status: string) => ({

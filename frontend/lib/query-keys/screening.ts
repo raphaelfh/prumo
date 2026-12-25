@@ -11,11 +11,16 @@ import type {ListScope} from '@/lib/scope';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
+type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange'];
 
 export const screeningKeys = {
   all: ['screening'] as const,
   project: (projectId: string) => [...screeningKeys.all, 'project', projectId] as const,
   config: (projectId: string) => [...screeningKeys.project(projectId), 'config'] as const,
+  /** Who decides: the stored choices and, per pair of choices, what saving them would move. */
+  policy: (projectId: string) => [...screeningKeys.project(projectId), 'policy'] as const,
+  policyPreview: (projectId: string, change: ScreeningPolicyChange | null) =>
+    [...screeningKeys.policy(projectId), 'preview', change] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

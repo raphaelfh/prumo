@@ -102,7 +102,6 @@ function ftConfig(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfig
   return config({
     exclusion_reasons: ['Wrong population'],
     full_text_reviewer_count: 2,
-    full_text_count_locked: true,
     full_text_enrolled: 4,
     full_text_ready: 0,
     ...overrides,
