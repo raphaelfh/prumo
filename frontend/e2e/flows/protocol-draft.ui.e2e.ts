@@ -7,152 +7,39 @@
  *
  * Runs in `local-ui`.
  */
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { components } from "../../types/api/schema";
-import { authHeaders } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
-import { createTraceId, loadE2EEnv } from "../_fixtures/env";
+import {
+  box,
+  DIALOG,
+  doneLine,
+  draftButton,
+  DRAFTED,
+  draftRoute,
+  finishDraft,
+  LIST,
+  openProtocol,
+  PAGE,
+  setTheme,
+  tabTo,
+  violations,
+  waitLine,
+} from "../_fixtures/draft-route";
+import { loadE2EEnv } from "../_fixtures/env";
 import { createProject, landedOnProtocol, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { settled } from "../_fixtures/settled";
 import { adminSelect } from "../_fixtures/supabase-admin";
-
-type Draft = components["schemas"]["ProtocolDraftRead"];
-type State = components["schemas"]["ProtocolDraftState"];
-type Start = components["schemas"]["ProtocolDraftStart"];
 
 const QUESTION = "In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?";
 /** As long as a draft takes: a pasted protocol of about 20 pages. */
 const LONG_TEXT = "Adults admitted with heart failure are followed for 30 days after discharge. ".repeat(800).slice(0, 60_000);
 const LIMIT = /^You have used today's AI drafts\. You can start another one after /;
 const inFiveHours = () => new Date(Date.now() + 5 * 3_600_000).toISOString();
-const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const DRAFTED = { review_title: "Drafted title", condition_studied: "Heart failure" };
 
 test.afterEach(removeMade);
 
-/**
- * The draft route of one page, answered from `state`, which a test changes as the run goes on. A
- * start is recorded and answered as the server does: its draft running, under its request id, or the
- * refusal that `refuse` holds for the next one.
- */
-async function draftRoute(page: Page) {
-  const server = {
-    state: { engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
-    posts: [] as Start[],
-    refuse: null as { status: number; code: string } | null,
-    /** The latest start's draft, ended as given. */
-    end(over: Partial<Draft>) {
-      server.state = { ...server.state, draft: { ...server.state.draft!, ...over } };
-    },
-  };
-  await page.route("**/api/v1/projects/*/protocol/draft", async (route) => {
-    const request = route.request();
-    const headers = {
-      "access-control-allow-origin": (await request.headerValue("origin")) ?? "*",
-      "access-control-allow-credentials": "true",
-    };
-    const posted = request.method() === "POST";
-    if (posted) {
-      const start = request.postDataJSON() as Start;
-      server.posts.push(start);
-      const refusal = server.refuse;
-      server.refuse = null;
-      if (refusal) {
-        const error = { code: refusal.code, message: "Refused" };
-        await route.fulfill({ status: refusal.status, headers, json: { ok: false, error, trace_id: "e2e" } });
-        return;
-      }
-      server.state = {
-        ...server.state,
-        draft: {
-          id: crypto.randomUUID(),
-          request_id: start.request_id,
-          status: "running",
-          source: (start.text ?? "").length < 1000 ? "idea" : "protocol",
-          mine: true,
-          author_name: "E2E Owner",
-          created_at: new Date().toISOString(),
-          error_code: null,
-          version: null,
-          filled: [],
-          skipped: [],
-          input_text: null,
-        },
-      };
-    }
-    await route.fulfill({ status: posted ? 202 : 200, headers, json: { ok: true, data: server.state, trace_id: "e2e" } });
-  });
-  return server;
-}
-
-/** What the run does when it succeeds, written through the real save; then the draft is done. */
-async function finishDraft(page: Page, server: Awaited<ReturnType<typeof draftRoute>>, token: string, projectId: string): Promise<void> {
-  const url = `${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/protocol`;
-  const headers = authHeaders(token, createTraceId("e2e-draft"));
-  const read = await page.request.get(url, { headers });
-  expect(read.ok(), await read.text()).toBe(true);
-  const base = (await read.json()).data.base_version;
-  const saved = await page.request.patch(url, { headers, data: { base_version: base, fields: DRAFTED } });
-  expect(saved.ok(), await saved.text()).toBe(true);
-  server.end({ status: "done", version: (await saved.json()).data.version, filled: Object.keys(DRAFTED) });
-}
-
-async function openProtocol(page: Page): Promise<void> {
-  // A cold dev server compiles the project route on its first visit.
-  await expect(page.getByTestId("app-shell").getByRole("button", { name: /^Research question/ })).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press("g");
-  await page.keyboard.press("p");
-  await expect(page).toHaveURL(/tab=protocol/);
-}
-
-/** Press Tab until the target has focus: the way a keyboard user gets there. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  await expect(target).toBeEnabled();
-  for (let presses = 0; presses < 80; presses++) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  await expect(target, "Tab never reached it").toBeFocused();
-}
-
-const box = (page: Page): Locator => page.getByLabel("Your question or idea");
-const draftButton = (page: Page): Locator => page.getByRole("button", { name: "Draft my protocol" });
-const waitLine = (page: Page): Locator => page.getByRole("status").filter({ hasText: "Drafting your protocol." });
 const tooLong = (page: Page): Locator => page.getByRole("status").filter({ hasText: "The AI took too long." });
-const doneLine = (page: Page): Locator => page.getByRole("status").filter({ hasText: "Drafted with AI: 2 fields." });
-
-/** The page's own surface; the rail around it is the shell's. */
-const PAGE = ["main", "header"];
-const DIALOG = ["[role='dialog']"];
-const LIST = ["[role='listbox']"];
-
-/** What axe finds under these roots, as readable lines. */
-async function violations(page: Page, roots: string[]): Promise<string[]> {
-  let builder = new AxeBuilder({ page });
-  for (const root of roots) builder = builder.include(root);
-  // A review type is named by its label alone, and the line under it is its description. This rule
-  // wants every visible word of an option in its name, so it is left out for the list only.
-  if (roots === LIST) builder = builder.disableRules(["label-content-name-mismatch"]);
-  const result = await builder.withTags(AXE_TAGS).analyze();
-  return result.violations.map(
-    (violation) => `${violation.id}: ${violation.nodes.map((node) => `${node.target.join(" ")} ${node.failureSummary ?? ""}`).join(" | ")}`,
-  );
-}
-
-/** Nothing is moving or fading; the wait's spinner turns for as long as the wait and is left aside. */
-async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
-  );
-}
-
-async function setTheme(page: Page, scheme: "light" | "dark"): Promise<void> {
-  await page.emulateMedia({ colorScheme: scheme });
-  if (scheme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-  await settled(page);
-}
 
 /**
  * Nothing scrolls sideways, and every visible button's, link's and option's hit box under these

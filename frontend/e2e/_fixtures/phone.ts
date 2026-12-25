@@ -11,9 +11,9 @@ export { settled };
  * ui/touch.ts included, is 44px both ways. The page scrolls inside its own `main`, so the document
  * never gets wider: no `main` may be wider than its own box, nor may a list or a menu, which are
  * portalled and clipped. The board's columns scroll sideways in their own container on purpose,
- * which is neither.
+ * which is neither. The start box scrolls inside the project view: a flow on it says `views` is 2.
  */
-export async function expectFitsPhone(page: Page, where: string, roots: string[]): Promise<void> {
+export async function expectFitsPhone(page: Page, where: string, roots: string[], views = 1): Promise<void> {
   await settled(page);
   const found = await page.evaluate((scopes) => {
     const small: string[] = [];
@@ -38,7 +38,7 @@ export async function expectFitsPhone(page: Page, where: string, roots: string[]
       .map((root) => `${root.tagName}: ${root.scrollWidth} > ${root.clientWidth}`);
     return { small, overflowing, views: view.length, roots: measured.length, wider: document.documentElement.scrollWidth - window.innerWidth };
   }, roots);
-  expect(found.views, `${where}: the project view's scroller`).toBe(1);
+  expect(found.views, `${where}: the project view's scroller`).toBe(views);
   expect(found.roots, `${where}: nothing to measure`).toBeGreaterThan(0);
   expect(found.wider, `${where}: pixels wider than the screen`).toBeLessThanOrEqual(0);
   expect(found.overflowing, `${where}: wider than its own box`).toEqual([]);
