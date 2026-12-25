@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.deps.security import ensure_project_reviewer, require_project_scope
 from app.core.deps import DbSession
+from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.pubmed_import import (
     ImportRunRead,
@@ -27,7 +28,32 @@ from app.services.pubmed_import_service import (
 from app.utils.rate_limiter import limiter
 from app.worker.tasks.import_tasks import import_pubmed_task
 
+logger = get_logger(__name__)
+
 router = APIRouter()
+
+
+async def enqueue_import(
+    db: DbSession, *, project_id: UUID, sync_run_id: UUID, pmids: list[str], trace_id: str | None
+) -> bool:
+    """Queue a committed run. False when it could not be: the run is then failed, committed."""
+    try:
+        import_pubmed_task.delay(
+            project_id=str(project_id),
+            sync_run_id=str(sync_run_id),
+            pmids=pmids,
+            trace_id=trace_id,
+        )
+    except Exception as exc:
+        logger.error(
+            "pubmed_import_enqueue_failed",
+            sync_run_id=str(sync_run_id),
+            error_type=type(exc).__name__,
+        )
+        await PubmedImportService(db).mark_failed(project_id=project_id, sync_run_id=sync_run_id)
+        await db.commit()
+        return False
+    return True
 
 
 @router.post(
@@ -58,17 +84,10 @@ async def import_pubmed(
 
     run_id = await service.start(project_id, user_sub, body.search)
     await db.commit()
-    try:
-        import_pubmed_task.delay(
-            project_id=str(project_id),
-            sync_run_id=str(run_id),
-            pmids=body.pmids,
-            trace_id=trace_id,
-        )
-    except Exception as exc:
-        await service.mark_failed(project_id=project_id, sync_run_id=run_id)
-        await db.commit()
-        raise ImportQueueUnavailableError() from exc
+    if not await enqueue_import(
+        db, project_id=project_id, sync_run_id=run_id, pmids=body.pmids, trace_id=trace_id
+    ):
+        raise ImportQueueUnavailableError()
     started = PubmedImportStarted(kind="started", sync_run_id=run_id, status="pending")
     return ApiResponse.success(started, trace_id=trace_id)
 

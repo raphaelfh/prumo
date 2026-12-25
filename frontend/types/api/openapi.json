@@ -3920,6 +3920,54 @@
         "title": "ApiResponse[PubmedCheckRead]",
         "type": "object"
       },
+      "ApiResponse_PubmedSearchStarted_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PubmedSearchStarted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[PubmedSearchStarted]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -16887,6 +16935,58 @@
         "title": "PubmedQuery",
         "type": "object"
       },
+      "PubmedSearchStarted": {
+        "description": "A saved PubMed search and the state of its import.",
+        "properties": {
+          "count": {
+            "description": "The records PubMed found; for a retry, those asked again.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "import_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``failed``: saved, but not queued; null without a run.",
+            "title": "Import Status"
+          },
+          "search_id": {
+            "format": "uuid",
+            "title": "Search Id",
+            "type": "string"
+          },
+          "sync_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is nothing to import.",
+            "title": "Sync Run Id"
+          }
+        },
+        "required": [
+          "search_id",
+          "sync_run_id",
+          "count",
+          "import_status"
+        ],
+        "title": "PubmedSearchStarted",
+        "type": "object"
+      },
       "QualityCell": {
         "properties": {
           "label": {
@@ -29624,6 +29724,73 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/searches/pubmed": {
+      "post": {
+        "description": "Run the query on PubMed, save it as a search and import every record it found.",
+        "operationId": "run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PubmedQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "A blank query, one over 50,000 characters or with NUL, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
+          },
+          "429": {
+            "description": "Over 5 searches a minute, retries included"
+          },
+          "502": {
+            "description": "PubMed did not answer, answered with an error, or did not list every record"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Run Pubmed Query",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/searches/pubmed/check": {
       "post": {
         "description": "PubMed's count and reading of the query, and prumo's warnings. Nothing is saved.",
@@ -29754,6 +29921,73 @@
           }
         ],
         "summary": "Correct Search Run",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/import": {
+      "post": {
+        "description": "Import again the records of the search that never got an answer.",
+        "operationId": "retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Search Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project or search in it"
+          },
+          "409": {
+            "description": "The search is still importing, or every record of it has been asked for"
+          },
+          "422": {
+            "description": "The search was withdrawn, or was not run in prumo"
+          },
+          "429": {
+            "description": "Over 5 searches a minute, retries included"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Retry Pubmed Import",
         "tags": [
           "searches"
         ]

@@ -1,6 +1,7 @@
 """A query checked on PubMed, and what each source answers to a preview."""
 
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -43,3 +44,14 @@ class PubmedCheckRead(BaseModel):
     skipped: list[str]
     warnings: list[QueryWarning]
     limit: int = Field(description="The most records one search run can import.")
+
+
+class PubmedSearchStarted(BaseModel):
+    """A saved PubMed search and the state of its import."""
+
+    search_id: UUID
+    sync_run_id: UUID | None = Field(description="Null when there is nothing to import.")
+    count: int = Field(description="The records PubMed found; for a retry, those asked again.")
+    import_status: Literal["pending", "failed"] | None = Field(
+        description="``failed``: saved, but not queued; null without a run."
+    )

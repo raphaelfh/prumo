@@ -1,7 +1,7 @@
 """Every route of the search module has a rate limit of its own."""
 
 from app.api.v1.endpoints import pubmed_searches, search_runs
-from app.services.search.quotas import CHECKS
+from app.services.search.quotas import CHECKS, RUNS
 from app.utils.rate_limiter import limiter
 
 
@@ -23,3 +23,9 @@ def test_every_search_route_has_a_limit() -> None:
 def test_the_check_limit_is_above_the_quota() -> None:
     (limit,) = limiter._route_limits[_name(pubmed_searches.check_pubmed_query)]
     assert limit.limit.amount == 60 > CHECKS.amount
+
+
+def test_the_run_limits_are_above_the_quota() -> None:
+    for endpoint in (pubmed_searches.run_pubmed_query, pubmed_searches.retry_pubmed_import):
+        (limit,) = limiter._route_limits[_name(endpoint)]
+        assert limit.limit.amount == 30 > RUNS.amount

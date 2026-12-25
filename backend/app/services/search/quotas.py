@@ -10,6 +10,10 @@ from app.core.error_handler import RateLimitError
 from app.utils.rate_limiter import hit_shared, retry_after
 
 CHECKS = parse("30/minute")
+#: Runs and their retries together.
+RUNS = parse("5/minute")
+
+_COUNTED = {"check": "checks", "run": "searches"}
 
 
 def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:
@@ -17,6 +21,6 @@ def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:
     keys = ("search", name, str(user_id))
     if not hit_shared(quota, *keys):
         raise RateLimitError(
-            f"Too many PubMed {name}s. Try again in a minute.",
+            f"Too many PubMed {_COUNTED[name]}. Try again in a minute.",
             retry_after=retry_after(quota, *keys),
         )

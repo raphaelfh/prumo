@@ -1,4 +1,4 @@
-"""The quota of PubMed checks is the person's, whatever token carries the request."""
+"""The PubMed quotas are the person's, whatever token carries the request."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,11 +11,12 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.deps.pubmed import pubmed_opener
 from app.core.deps import get_db
+from app.core.error_handler import RateLimitError
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from app.services.pubmed_client import PubMedSearch
 from app.services.search import preview
-from app.services.search.quotas import CHECKS
+from app.services.search.quotas import CHECKS, RUNS, spend
 
 
 async def _allow(*_args: object) -> None:
@@ -76,3 +77,19 @@ async def test_two_tokens_of_one_person_share_the_quota() -> None:
     )
     assert error["details"]["retry_after"] >= 1
     assert others.status_code == 200
+
+
+def test_searches_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(RUNS.amount):
+        spend(RUNS, "run", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(RUNS, "run", person)
+
+    assert RUNS.amount == 5
+    assert refused.value.message == "Too many PubMed searches. Try again in a minute."
+    assert refused.value.details is not None
+    assert refused.value.details["retry_after"] >= 1
+    spend(CHECKS, "check", person)
+    spend(RUNS, "run", uuid4())

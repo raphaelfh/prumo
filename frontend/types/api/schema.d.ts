@@ -1784,6 +1784,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches/pubmed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Pubmed Query
+         * @description Run the query on PubMed, save it as a search and import every record it found.
+         */
+        post: operations["run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/pubmed/check": {
         parameters: {
             query?: never;
@@ -1822,6 +1842,26 @@ export interface paths {
          * @description Change the fields sent; each old value is kept in the search's history.
          */
         patch: operations["correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Pubmed Import
+         * @description Import again the records of the search that never got an answer.
+         */
+        post: operations["retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project_id}/searches/{search_run_id}/withdraw": {
@@ -4300,6 +4340,23 @@ export interface components {
         ApiResponse_PubmedCheckRead_: {
             /** @description Response data */
             data?: components["schemas"]["PubmedCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[PubmedSearchStarted] */
+        ApiResponse_PubmedSearchStarted_: {
+            /** @description Response data */
+            data?: components["schemas"]["PubmedSearchStarted"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -10070,6 +10127,32 @@ export interface components {
         PubmedQuery: {
             /** Query Text */
             query_text: string;
+        };
+        /**
+         * PubmedSearchStarted
+         * @description A saved PubMed search and the state of its import.
+         */
+        PubmedSearchStarted: {
+            /**
+             * Count
+             * @description The records PubMed found; for a retry, those asked again.
+             */
+            count: number;
+            /**
+             * Import Status
+             * @description ``failed``: saved, but not queued; null without a run.
+             */
+            import_status: ("pending" | "failed") | null;
+            /**
+             * Search Id
+             * Format: uuid
+             */
+            search_id: string;
+            /**
+             * Sync Run Id
+             * @description Null when there is nothing to import.
+             */
+            sync_run_id: string | null;
         };
         /** QualityCell */
         QualityCell: {
@@ -16993,6 +17076,74 @@ export interface operations {
             };
         };
     };
+    run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PubmedQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PubmedSearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank query, one over 50,000 characters or with NUL, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer, answered with an error, or did not list every record */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset or task queue unavailable; nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post: {
         parameters: {
             query?: never;
@@ -17102,6 +17253,71 @@ export interface operations {
             };
             /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a full history, or a search that is withdrawn or was run in prumo */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PubmedSearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The search is still importing, or every record of it has been asked for */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The search was withdrawn, or was not run in prumo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset or task queue unavailable; nothing was saved */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
