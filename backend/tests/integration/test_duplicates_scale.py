@@ -107,21 +107,37 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 _PAIRS = _ARTICLES // 2
 _FLAGS = 1_000
 _STUDIES = 300
+# The tables that point at articles, in the reads below.
+_POINTING_TABLES = ", ".join(
+    f"public.{model.__tablename__}"
+    for model in (
+        ArticleDuplicateVerdict,
+        ArticleDuplicatePair,
+        ScreeningAssignment,
+        ExternalSelection,
+        Study,
+        StudyReport,
+        StudyOverlapFlag,
+    )
+)
 
 
 async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
     async with engine.connect() as conn:
         autocommit = await conn.execution_options(isolation_level="AUTOCOMMIT")
-        await autocommit.execute(text(f"VACUUM {options} public.articles"))
+        await autocommit.execute(text(f"VACUUM {options} public.articles, {_POINTING_TABLES}"))
 
 
 @asynccontextmanager
 async def _outdated_statistics(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSession, UUID]]:
-    """A project of 10,000 articles that the statistics of ``articles`` know nothing of.
+    """A project of 10,000 articles that the statistics of no table know of.
 
-    Another connection vacuums while they are uncommitted: it counts the rows it can see over
-    the pages that are there, so the planner expects one article. A vacuum is not undone by a
-    rollback, hence the second one, once the rows are gone. Nothing here is ever committed.
+    Another connection vacuums while the rows are uncommitted: it counts the rows it can see
+    over the pages that are there, so the planner expects none of these, whatever the statistics
+    were before. A vacuum is not undone by a rollback, hence the second one, once the rows are
+    gone: it leaves statistics true to what is there. Nothing here is ever committed.
+
+    Articles committed by others do count: twenty of them already make some bad plans good.
     """
     try:
         async with engine.connect() as conn:
@@ -257,38 +273,43 @@ async def test_a_read_does_not_depend_on_the_statistics(
     """The check reads most of these under the project lock: a bad plan would block the
     project. The others are page reads.
 
-    Each takes tens of milliseconds. Joined to the project's articles they take from seconds
-    to minutes here, and the timeout stops them.
+    The limit is per statement. The slowest one here takes 60 ms; joined to the articles on
+    the id, which reads every article once per row, the fastest takes 7 s.
     """
     async with _outdated_statistics(_engine) as (db, project_id):
-        args: dict[str, Any] = {"project_id": project_id}
-        if read == "enrolled_among":
-            ids = await db.execute(
-                text("SELECT id FROM public.articles WHERE project_id = :p"), {"p": project_id}
-            )
-            args["article_ids"] = list(ids.scalars())
-        repo = ScreeningRepository(db) if read == "live_article_ids" else DuplicateRepository(db)
         await db.execute(text("SET LOCAL statement_timeout = '1s'"))
-        if read == "flag_reads":
-            count = len(await study_service._flag_reads(db, project_id))
-        elif read == "removals":
-            count = (await reporting_methods_service._removals(db, project_id)).by_rule
-        elif read.startswith("records_"):
-            phase = TITLE_ABSTRACT if read == "records_title_abstract" else FULL_TEXT
-            rows = await ScreeningRepository(db).record_rows(project_id=project_id, phase=phase)
-            count = sum(row.assignment_id is not None for row in rows)
-        elif read == "study_reads":
-            studies = await study_service._study_reads(db, project_id)
-            count = sum(len(s.reports) == 1 and s.hidden_reports == 1 for s in studies)
-        elif read == "hidden_primary":
-            studies = await db.execute(
-                text("SELECT id FROM public.studies WHERE project_id = :p LIMIT 1"),
-                {"p": project_id},
-            )
-            hidden = await study_service._hidden_primary(db, project_id, studies.scalar_one())
-            count = int(hidden is not None)
-        elif read == "external_ids":
-            count = len(await external_selection_service.active_ids(db, project_id))
-        else:
-            count = len(await getattr(repo, read)(**args))
-    assert count == expected
+        assert await _count(db, project_id, read) == expected, "no table is known"
+        await db.execute(text(f"ANALYZE {_POINTING_TABLES}"))
+        assert await _count(db, project_id, read) == expected, "only the articles are unknown"
+
+
+async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
+    """How many rows ``read`` finds, as its caller runs it."""
+    if read == "flag_reads":
+        return len(await study_service._flag_reads(db, project_id))
+    if read == "removals":
+        return (await reporting_methods_service._removals(db, project_id)).by_rule
+    if read.startswith("records_"):
+        phase = TITLE_ABSTRACT if read == "records_title_abstract" else FULL_TEXT
+        rows = await ScreeningRepository(db).record_rows(project_id=project_id, phase=phase)
+        return sum(row.assignment_id is not None for row in rows)
+    if read == "study_reads":
+        studies = await study_service._study_reads(db, project_id)
+        return sum(len(s.reports) == 1 and s.hidden_reports == 1 for s in studies)
+    if read == "hidden_primary":
+        study_id = await db.scalar(
+            text("SELECT id FROM public.studies WHERE project_id = :p LIMIT 1"),
+            {"p": project_id},
+        )
+        return int(await study_service._hidden_primary(db, project_id, study_id) is not None)
+    if read == "external_ids":
+        return len(await external_selection_service.active_ids(db, project_id))
+    if read == "live_article_ids":
+        return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
+    args: dict[str, Any] = {"project_id": project_id}
+    if read == "enrolled_among":
+        ids = await db.execute(
+            text("SELECT id FROM public.articles WHERE project_id = :p"), {"p": project_id}
+        )
+        args["article_ids"] = list(ids.scalars())
+    return len(await getattr(DuplicateRepository(db), read)(**args))

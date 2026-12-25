@@ -25,6 +25,33 @@ const NAMES: Record<ReviewLink['id'], keyof typeof protocolFrames> = {
   cochrane: 'linkCochrane',
 };
 
+/** The links of `reviewLinks`, each naming what it searches for; `terms` is what a `copied` one needs pasted. */
+export function ReviewLinkList({links, terms}: {links: ReviewLink[]; terms: string}) {
+  const {copy} = useCopyToClipboard();
+  // Items apart enough that two touch targets never overlap. The role is said again: Safari drops it
+  // from a list drawn without bullets.
+  return (
+    <ul role="list" className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
+      {links.map((link) => (
+        <li key={link.id} className="max-w-full">
+          <a
+            href={link.href}
+            target="_blank"
+            rel="noreferrer"
+            // Copied in the same click, which still opens the page.
+            onClick={link.terms === 'copied' ? () => void copy(terms) : undefined}
+            className={`relative inline-block max-w-full break-words rounded-sm text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
+          >
+            {fillCopy(t('protocolFrames', NAMES[link.id]), {terms: link.only ?? terms})}
+            <ExternalLink className="ml-1 inline h-3 w-3 align-baseline text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+            <span className="sr-only">, {t('protocolFrames', 'opensNewTab')}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Has it been reviewed already? Links that search with the protocol's own terms, under "Similar
  * reviews". Nothing is asked of any site before a click.
@@ -37,7 +64,6 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
   const {read} = doc.ledger;
   const titleId = useId();
   const reasonId = useId();
-  const {copy} = useCopyToClipboard();
   // One string, so that a keystroke that changes neither renders nothing.
   const subject = JSON.parse(
     useProtocolFact(doc, (edits, ledger) => {
@@ -79,26 +105,7 @@ function Search({doc}: {doc: ProtocolDocumentApi}) {
             <dt className="text-muted-foreground">{t('protocolFrames', 'existingTerms')}</dt>
             <dd className="break-words text-foreground">{terms}</dd>
           </dl>
-          {/* Apart enough that two touch targets never overlap. */}
-          {/* Said again: Safari drops the list's role from a list drawn without bullets. */}
-          <ul role="list" className="flex flex-col items-start gap-1 [@media(pointer:coarse)]:gap-6">
-            {links.map((link) => (
-              <li key={link.id} className="max-w-full">
-                <a
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  // Copied in the same click, which still opens the page.
-                  onClick={link.terms === 'copied' ? () => void copy(terms) : undefined}
-                  className={`relative inline-block max-w-full break-words rounded-sm text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
-                >
-                  {fillCopy(t('protocolFrames', NAMES[link.id]), {terms: link.only ?? terms})}
-                  <ExternalLink className="ml-1 inline h-3 w-3 align-baseline text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-                  <span className="sr-only">, {t('protocolFrames', 'opensNewTab')}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <ReviewLinkList links={links} terms={terms} />
           {read.can_edit && (
             <div className="flex flex-wrap items-center gap-2 pt-1 [@media(pointer:coarse)]:pt-3">
               <Button type="button" variant="outline" size="sm" aria-describedby={stillFull ? reasonId : undefined} onClick={addCheck}>

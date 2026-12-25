@@ -1,0 +1,13 @@
+{
+  "name": "gibberish",
+  "note": "No topic: nothing usable.",
+  "text": "asdf qwer zxcv lorem 0000 ??? jjjj kkkk",
+  "reply": {
+    "answerable": false,
+    "candidates": []
+  },
+  "expect": {
+    "ending": "unusable",
+    "questions": []
+  }
+}

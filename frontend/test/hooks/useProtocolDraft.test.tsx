@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
-import {DRAFT_POLL_MS, useProtocolDraft} from '@/hooks/protocol/useProtocolDraft';
+import {DRAFT_POLL_MS, useProtocolDraft, useStartDraft} from '@/hooks/protocol/useProtocolDraft';
 import {runsKeys} from '@/hooks/runs/types';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -23,12 +23,13 @@ import {
   clearAllStartText,
   clearStartText,
   keepStartText,
+  kindFor,
   requestIdOf,
   settleDrafts,
   startTextOf,
   useDismissedDrafts,
 } from '@/stores/protocolStartText';
-import {aDraft, draftState, serveDraft} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState, previousDraftState, serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -250,7 +251,7 @@ describe('the drafts whose text was dropped', () => {
     const second = aDraft({id: 'second', request_id: 'first', status: 'failed', error_code: 'TIMEOUT', input_text: 'Sent'});
     settleDrafts('p1', draftState({draft: second}));
     expect(startTextOf('p1')).toBe('Sent');
-    expect(requestIdOf('p1', 'Sent')).toBe('second');
+    expect(requestIdOf('p1', {text: 'Sent', kind: 'ask', choice: null})).toBe('second');
   });
 
   it('merge with what another tab wrote, and stay bounded', () => {
@@ -262,5 +263,156 @@ describe('the drafts whose text was dropped', () => {
     clearAllStartText();
     for (let n = 0; n < 60; n += 1) drop(`later-${n}`);
     expect(useDismissedDrafts.getState().ids).toHaveLength(50);
+  });
+});
+
+describe('what a start sends', () => {
+  const IDEA = 'Do statins help?';
+  const CHOICE = {draft_id: '00000000-0000-4000-8000-0000000000aa', index: 0};
+  const ASK = {draft_id: CHOICE.draft_id, version: 0, candidates: []};
+  const asWords = (text: string) => ({text, kind: 'ask' as const, choice: null});
+
+  /** The page's two hooks, with the state read answered or failed. */
+  async function page(prepare?: (fake: ReturnType<typeof serveDraft>) => void) {
+    const fake = serveDraft();
+    prepare?.(fake);
+    const {queryClient, wrapper} = client();
+    const hook = renderHook(
+      () => {
+        const read = useProtocolDraft('p1', true);
+        return {read: {data: read.data, isError: read.isError, refetch: read.refetch}, start: useStartDraft('p1')};
+      },
+      {wrapper},
+    );
+    await waitFor(() => expect(hook.result.current.read.data !== undefined || hook.result.current.read.isError).toBe(true));
+    const send = async (how?: Parameters<typeof hook.result.current.start.mutateAsync>[0]) => {
+      await act(async () => {
+        await hook.result.current.start.mutateAsync(how).catch(() => null);
+      });
+      return fake.posts[fake.posts.length - 1];
+    };
+    return {fake, queryClient, hook, send};
+  }
+
+  it('sends kind only to an API that asks', async () => {
+    keepStartText('p1', IDEA);
+    const asking = await page((fake) => (fake.post = {status: 429}));
+    expect(await asking.send()).toEqual({text: IDEA, request_id: expect.any(String), kind: 'ask'});
+    expect(await asking.send({own: true})).toEqual({text: IDEA, request_id: expect.any(String), kind: 'draft'});
+
+    clearAllStartText();
+    keepStartText('p1', IDEA);
+    const previous = await page((fake) => {
+      fake.state = previousDraftState();
+      fake.post = {status: 429};
+    });
+    const first = await previous.send();
+    expect(Object.keys(first).sort()).toEqual(['request_id', 'text']);
+    // Kept as a draft, so own words are the same request there.
+    expect((await previous.send({own: true})).request_id).toBe(first.request_id);
+
+    clearAllStartText();
+    keepStartText('p1', IDEA);
+    const unread = await page((fake) => {
+      fake.failReads = true;
+      fake.post = {status: 429};
+    });
+    expect(Object.keys(await unread.send()).sort()).toEqual(['request_id', 'text']);
+  });
+
+  it('one id per text, kind and choice', () => {
+    const requests = [
+      asWords(IDEA),
+      {text: IDEA, kind: 'draft' as const, choice: null},
+      {text: IDEA, kind: 'draft' as const, choice: CHOICE},
+      {text: IDEA, kind: 'draft' as const, choice: {...CHOICE, index: 1}},
+    ];
+    const ids = requests.map((request) => requestIdOf('p1', request));
+    expect(new Set(ids).size).toBe(4);
+    expect(requests.map((request) => requestIdOf('p1', {...request}))).toEqual(ids);
+  });
+
+  it('a double press of a choice sends one id; a retry after it failed sends another', async () => {
+    const {fake, hook} = await page();
+    const how = {choice: CHOICE, text: IDEA};
+    await act(async () => {
+      await Promise.all([hook.result.current.start.mutateAsync(how), hook.result.current.start.mutateAsync(how)]);
+    });
+    const [first, second] = fake.posts;
+    expect(first).toEqual({request_id: expect.any(String), choice: CHOICE});
+    expect(second).toEqual(first);
+    const failed = aDraft({request_id: first.request_id, kind: 'draft', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA, ask: ASK});
+    fake.state = draftState({draft: failed});
+    await act(() => hook.result.current.read.refetch());
+    await act(async () => {
+      await hook.result.current.start.mutateAsync(how);
+    });
+    expect(fake.posts).toHaveLength(3);
+    expect(fake.posts[2].request_id).not.toBe(first.request_id);
+    expect(startTextOf('p1')).toBe('');
+  });
+
+  it.each(['ask', 'draft'] as const)('starting over keeps the kind (%s); an edited text asks', async (kind) => {
+    const {send} = await page((fake) => (fake.post = {status: 429}));
+    const failed = aDraft({kind, status: 'failed', error_code: 'TIMEOUT', input_text: IDEA});
+    settleDrafts('p1', draftState({draft: failed}));
+    expect(await send()).toEqual({text: IDEA, request_id: failed.id, kind});
+    keepStartText('p1', `${IDEA} In adults.`);
+    expect(await send()).toEqual({text: `${IDEA} In adults.`, request_id: expect.any(String), kind: 'ask'});
+  });
+
+  it('the draft given back last says how its text is sent again', () => {
+    const older = aDraft({kind: 'draft', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA});
+    requestIdOf('p1', asWords(IDEA));
+    const newer = aDraft({request_id: requestIdOf('p1', asWords(IDEA)), status: 'nothing', input_text: IDEA});
+    settleDrafts('p1', draftState({kept: older, draft: newer}));
+    expect(kindFor('p1', IDEA)).toBe('ask');
+    expect(requestIdOf('p1', asWords(IDEA))).toBe(newer.id);
+  });
+
+  it.each([
+    ['asked', null],
+    ['failed', 'TIMEOUT'],
+  ] as const)('questions (%s) let go of the text that was sent, and never fill the box', (status, error_code) => {
+    const asked = () => {
+      const id = requestIdOf('p1', asWords(IDEA));
+      const draft = aDraft({request_id: id, status, error_code, ask: ASK, input_text: IDEA});
+      return {id, draft};
+    };
+    keepStartText('p1', IDEA);
+    const own = asked();
+    settleDrafts('p1', draftState({draft: own.draft}));
+    expect(startTextOf('p1')).toBe('');
+    settleDrafts('p1', draftState({draft: own.draft}));
+    expect(startTextOf('p1')).toBe('');
+    // No id is kept for a retry.
+    expect(requestIdOf('p1', asWords(IDEA))).not.toBe(own.id);
+
+    clearAllStartText();
+    keepStartText('p1', 'Another idea');
+    settleDrafts('p1', draftState({draft: asked().draft}));
+    expect(startTextOf('p1')).toBe('Another idea');
+  });
+
+  it('an idea given back after a save is held, once, and stays gone once cleared', () => {
+    const id = requestIdOf('p1', asWords(IDEA));
+    keepStartText('p1', IDEA);
+    settleDrafts('p1', draftState({draft: aDraft({request_id: id, reading: true})}));
+    expect(startTextOf('p1')).toBe('');
+    const ended = draftState({draft: aDraft({request_id: id, status: 'asked', ask: null, input_text: IDEA})});
+    settleDrafts('p1', ended);
+    expect(startTextOf('p1')).toBe(IDEA);
+    clearStartText('p1');
+    settleDrafts('p1', ended);
+    expect(startTextOf('p1')).toBe('');
+  });
+
+  it('an account switch keeps nothing of the requests', () => {
+    const words = {text: IDEA, kind: 'draft' as const, choice: null};
+    const id = requestIdOf('p1', words);
+    expect(kindFor('p1', IDEA)).toBe('draft');
+    clearAllStartText();
+    expect(kindFor('p1', IDEA)).toBe('ask');
+    expect(requestIdOf('p1', words)).not.toBe(id);
   });
 });

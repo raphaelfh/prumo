@@ -59,7 +59,7 @@ describe('arriving to draft', () => {
     const line = await screen.findByText(WAIT);
     await waitFor(() => expect(line).toHaveFocus());
     await pause();
-    expect(fake.posts).toEqual([{text: TEXT, request_id: expect.any(String)}]);
+    expect(fake.posts).toEqual([{text: TEXT, request_id: expect.any(String), kind: 'ask'}]);
     expect(startTextOf('p1')).toBe('');
     expect(closingAsks()).toBe(false);
   });

@@ -62,6 +62,8 @@ class ProtocolDraft(Base, UUIDMixin):
     seen_version: Mapped[int] = mapped_column(Integer, nullable=False)
     deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'draft'"))
+    may_replace: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
@@ -72,12 +74,15 @@ class ProtocolDraft(Base, UUIDMixin):
     # JSON ``null`` would pass the ``trace_shape`` CHECK.
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     generation_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Private to the author, as the text is.
+    question: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    choice: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     __table_args__ = (
         # SHORT names: the "ck" convention expands them to ck_protocol_drafts_<name>.
         CheckConstraint("source IN ('idea', 'protocol')", name="source"),
         CheckConstraint("char_length(input_text) BETWEEN 1 AND 60000", name="input_len"),
-        CheckConstraint("outcome IN ('done', 'nothing', 'failed')", name="outcome"),
+        CheckConstraint("outcome IN ('done', 'nothing', 'failed', 'asked')", name="outcome"),
         CheckConstraint("(finished_at IS NULL) = (outcome IS NULL)", name="finished_shape"),
         CheckConstraint(
             "(outcome IS NOT DISTINCT FROM 'failed') = (error_code IS NOT NULL)",
@@ -85,8 +90,14 @@ class ProtocolDraft(Base, UUIDMixin):
         ),
         CheckConstraint(
             "outcome IS NULL OR outcome = 'failed' "
-            "OR (result IS NOT NULL AND generation_snapshot IS NOT NULL)",
+            "OR (outcome = 'asked' AND question IS NOT NULL) "
+            "OR (outcome <> 'asked' AND result IS NOT NULL AND generation_snapshot IS NOT NULL)",
             name="trace_shape",
+        ),
+        CheckConstraint("kind IN ('ask', 'draft', 'suggest')", name="kind"),
+        CheckConstraint("choice IS NULL OR kind = 'draft'", name="choice_shape"),
+        CheckConstraint(
+            "outcome IS DISTINCT FROM 'asked' OR kind IN ('ask', 'suggest')", name="ask_shape"
         ),
         Index(
             "uq_protocol_drafts_one_open",
@@ -103,7 +114,7 @@ class ProtocolDraft(Base, UUIDMixin):
 
 
 class ProtocolDraftUse(Base):
-    """One draft started on the deployment's key, for the limit per person.
+    """One use of the deployment's key by a draft, for the limit per person.
 
     ``draft_id`` is no foreign key: the use outlives the draft and its project.
     """
@@ -111,6 +122,7 @@ class ProtocolDraftUse(Base):
     __tablename__ = "protocol_draft_uses"
 
     draft_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True, server_default=text("'draft'"))
     user_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey(
@@ -123,6 +135,7 @@ class ProtocolDraftUse(Base):
     )
 
     __table_args__ = (
-        Index("ix_protocol_draft_uses_user_created", "user_id", "created_at"),
+        CheckConstraint("kind IN ('draft', 'question')", name="kind"),
+        Index("ix_protocol_draft_uses_user_created", "user_id", "kind", "created_at"),
         {"schema": "public"},
     )

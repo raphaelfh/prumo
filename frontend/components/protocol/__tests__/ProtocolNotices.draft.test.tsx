@@ -11,7 +11,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
-import {aDraft, draftState} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 
 import {mountDraft} from './draftPage';
 
@@ -128,8 +128,65 @@ describe('the text still waiting', () => {
     await waitFor(() => expect(line).toHaveFocus());
     expect(screen.queryByText(KEPT)).toBeNull();
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'draft'}]);
     expect(startTextOf('p1')).toBe('');
+  });
+
+  it('two tabs never pay twice for the same own words: a given-back ask draft keeps one id', async () => {
+    const failed = aDraft({status: 'failed', error_code: 'TIMEOUT', kind: 'ask', input_text: 'Do statins help?'});
+    const sentByATab = async () => {
+      // A tab of its own: nothing this browser's other tab held or dismissed since.
+      clearAllStartText();
+      useDismissedDrafts.setState({ownerId: null, ids: []});
+      localStorage.clear();
+      const {fake, unmount} = mountDraft({...written, state: {draft: failed}});
+      await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+      await screen.findByText(RUNNING);
+      unmount();
+      return fake.posts;
+    };
+    const first = await sentByATab();
+    const second = await sentByATab();
+    const body = {text: 'Do statins help?', request_id: failed.id, kind: 'draft'};
+    expect(first).toEqual([body]);
+    expect(second).toEqual([body]);
+  });
+
+  it('Dismiss lets go of the id a given-back draft left: the same text later is a new request', async () => {
+    const failed = aDraft({status: 'failed', error_code: 'TIMEOUT', kind: 'ask', input_text: 'Do statins help?'});
+    const {fake} = mountDraft({...written, state: {draft: failed}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Dismiss'}));
+    act(() => keepStartText('p1', 'Do statins help?'));
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toHaveLength(1);
+    expect(fake.posts[0].request_id).not.toBe(failed.id);
+  });
+
+  it('Draft the empty fields over a protocol with text sends kind draft', async () => {
+    keepStartText('p1', 'Do statins help?');
+    const {fake} = mountDraft(written);
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'draft'}]);
+  });
+
+  it('and to the previous API, text and request_id only', async () => {
+    keepStartText('p1', 'Do statins help?');
+    const {fake} = mountDraft({...written, prepare: (f) => (f.state = previousDraftState())});
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await screen.findByText(RUNNING);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
+  });
+
+  it('over a protocol still empty, filled by hand, it may ask', async () => {
+    // Too long for the review question, so filling by hand leaves it waiting.
+    const text = 'x'.repeat(4001);
+    keepStartText('p1', text);
+    const {fake} = mountDraft();
+    await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await waitFor(() => expect(fake.posts).toEqual([{text, request_id: expect.any(String), kind: 'ask'}]));
   });
 
   it.each([true, false])('refused because a draft runs (mine: %s): the running line takes the focus', async (mine) => {
@@ -232,7 +289,7 @@ describe('the text still waiting', () => {
     expect(screen.queryByText(KEPT)).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: AGAIN}));
     await screen.findByText(RUNNING);
-    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'draft'}]);
   });
 
   it('offers my kept text beside a colleague\'s running draft', async () => {

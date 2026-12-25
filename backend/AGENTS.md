@@ -134,6 +134,10 @@ guard that drifted or was never made.
   the only copy of the predicate),
   `protocol_version_service.owned_protocol_version` (a protocol version, by
   number, in its project; missing or foreign raise `NotFoundError`, answered 404),
+  `protocol_draft_service.owned_asked_draft` (a draft that ended `asked`, in its project
+  and its author; missing, foreign, another person's or not asked raise `NotFoundError`,
+  answered 404; `protocol_draft_repository._by_id` is the only copy of a draft's
+  `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
   writers; missing or foreign raise `NotFoundError`, answered 404)
@@ -159,7 +163,9 @@ guard that drifted or was never made.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
   `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
-  `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
+  `protocol_fields.DRAFT_RULES`; its text is returned only to its author. The question step
+  runs only in `protocol_draft_runner`; the person's lock and both limits are
+  `protocol_draft_uses`. The questions are read by their author only, through the state read.
 - **What a trace records** → `app/llm/observability.py`, whose docstring states what
   is left out and what is not (AI prompts, log-line fields, headers). A log line's
   request path, query and validation errors go through `app/core/redaction.py`.

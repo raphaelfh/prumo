@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, TypeVar, cast
 from uuid import UUID
 
@@ -69,6 +70,13 @@ async def owned_protocol_version(
 
 async def latest_version_number(db: AsyncSession, project_id: UUID) -> int | None:
     return await ProtocolVersionRepository(db).latest_number(project_id)
+
+
+async def saved_after(
+    db: AsyncSession, project_id: UUID, number: int, *, within: timedelta
+) -> bool | None:
+    """See :meth:`ProtocolVersionRepository.saved_after`."""
+    return await ProtocolVersionRepository(db).saved_after(project_id, number, within=within)
 
 
 def _row(
