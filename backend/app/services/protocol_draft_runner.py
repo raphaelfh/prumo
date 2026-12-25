@@ -266,10 +266,16 @@ async def _ask_which(
 ) -> Asked:
     """The question step of an ``ask`` draft; what it did is committed to the draft."""
     asked = await _question(db, request, engine, llm=llm, sink=sink)
-    await ProtocolDraftRepository(db).keep_question(
+    kept = await ProtocolDraftRepository(db).keep_question(
         request.project_id, request.draft_id, asked.record
     )
     await db.commit()
+    if not kept:
+        # Somebody else closed it, so no write of this run would be taken. Its own request
+        # is never made, and they did not settle that use.
+        await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
+        await db.commit()
+        raise _GivenUpError("STOPPED")
     logger.info(
         "protocol_draft.asked",
         draft_id=str(request.draft_id),

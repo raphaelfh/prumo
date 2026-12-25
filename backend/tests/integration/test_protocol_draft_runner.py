@@ -1809,6 +1809,32 @@ async def test_a_vague_draft_that_ran_out_of_time_is_stopped_not_asked(
     assert await _kinds(session_factory, draft_id) == ["question"]
 
 
+@pytest.mark.parametrize("reply", [_VAGUE, {"answerable": True}], ids=["vague", "clear"])
+async def test_a_draft_closed_meanwhile_spends_no_second_call(
+    session_factory: Sessions, project_id: UUID, counted: Start, reply: dict[str, Any]
+) -> None:
+    """A later start closed it while its question ran: no write would be taken any more."""
+    draft_id = await counted()
+
+    async def close(call: Any) -> None:
+        if not _is_question(call):
+            return
+        async with session_factory() as db:
+            await ProtocolDraftRepository(db).finish(
+                project_id, draft_id, outcome="failed", error_code="STOPPED", seen_version=0
+            )
+            await db.commit()
+
+    llm = RecordedLlm(draft=_REPLY, question=reply, during=close)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"], row["question"]) == ("failed", "STOPPED", None)
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
 async def _project_is_free(sessions: Sessions, pid: UUID) -> bool:
     async with sessions() as db:
         try:
