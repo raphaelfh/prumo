@@ -10,9 +10,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from app.llm.prompts import protocol_question
-from app.services.protocol_draft_question import QuestionReply, read_reply, usable_candidates
+from app.services.protocol_draft_question import (
+    QuestionReply,
+    RawCandidate,
+    read_reply,
+    usable_candidates,
+)
 from tests.fakes.recorded_llm import RecordedLlm
 
 _FOLDER = Path(__file__).parents[1] / "fixtures" / "protocol_question"
@@ -45,7 +51,7 @@ def _load(name: str) -> dict[str, Any]:
     return json.loads((_FOLDER / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def _reply(*candidates: dict[str, Any], answerable: bool = False) -> QuestionReply:
+def _reply(*candidates: Any, answerable: bool = False) -> QuestionReply:
     return QuestionReply.model_validate({"answerable": answerable, "candidates": candidates})
 
 
@@ -208,3 +214,115 @@ async def test_the_recorded_model_answers_the_question_prompt(script: Any) -> No
     assert reply.answerable is (script is None)
     assert len(reply.candidates) == (0 if script is None else 2)
     assert llm.field_calls() == []
+
+
+_MARKER = "PASTED-MARKER-7f3a"
+_THIRD = {**_GOOD, "question": "Does yoga improve sleep in adults with back pain?"}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {**_THIRD, "question": None},
+        {**_THIRD, "review_type": 3},
+        {**_THIRD, "choose_if": ["a"]},
+        {**_THIRD, "assumes": {"a": "b"}},
+        None,
+        "a question",
+        7,
+        [],
+    ],
+    ids=["question", "review_type", "choose_if", "assumes", "null", "text", "number", "list"],
+)
+def test_a_badly_typed_candidate_costs_only_itself(bad: Any) -> None:
+    ending, kept = read_reply(_reply(_GOOD, bad, _OTHER))
+
+    assert ending == "vague"
+    assert [c.question for c in kept] == [_GOOD["question"], _OTHER["question"]]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "read"),
+    [
+        ("condition", None, ""),
+        ("condition", 3, ""),
+        ("keywords", "yoga", []),
+        ("keywords", None, []),
+        ("keywords", [None], []),
+        ("keywords", ["yoga", None, 3, ["a"]], ["yoga"]),
+    ],
+)
+def test_a_badly_typed_condition_or_keyword_goes_alone(field: str, value: Any, read: Any) -> None:
+    kept = usable_candidates(_reply({**_THIRD, field: value}, _OTHER))
+
+    assert [c.question for c in kept] == [_THIRD["question"], _OTHER["question"]]
+    assert getattr(kept[0], field) == read
+
+
+@pytest.mark.parametrize("candidates", [None, "none", 3, {"question": "q"}, [None]])
+def test_an_answerable_reply_stays_clear_whatever_the_candidates_are(candidates: Any) -> None:
+    reply = QuestionReply.model_validate({"answerable": True, "candidates": candidates})
+
+    assert read_reply(reply) == ("clear", [])
+
+
+@pytest.mark.parametrize("answerable", [{}, {"answerable": None}, {"answerable": "yes"}])
+def test_answerable_must_be_said_as_a_boolean(answerable: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError) as raised:
+        QuestionReply.model_validate({**answerable, "candidates": [{"question": _MARKER}]})
+
+    assert _MARKER not in str(raised.value)
+
+
+def test_a_candidate_error_does_not_quote_it() -> None:
+    with pytest.raises(ValidationError) as raised:
+        RawCandidate.model_validate(_MARKER)
+
+    assert _MARKER not in str(raised.value)
+
+
+def test_the_schema_the_model_is_sent_keeps_its_types() -> None:
+    schema = QuestionReply.model_json_schema()
+
+    assert schema["required"] == ["answerable"]
+    assert schema["properties"] == {
+        "answerable": {"title": "Answerable", "type": "boolean"},
+        "candidates": {
+            "items": {"$ref": "#/$defs/RawCandidate"},
+            "title": "Candidates",
+            "type": "array",
+        },
+    }
+    text = {"default": "", "type": "string"}
+    assert schema["$defs"]["RawCandidate"]["properties"] == {
+        "question": {**text, "title": "Question"},
+        "review_type": {**text, "title": "Review Type"},
+        "choose_if": {**text, "title": "Choose If"},
+        "assumes": {**text, "title": "Assumes"},
+        "condition": {**text, "title": "Condition"},
+        "keywords": {"items": {"type": "string"}, "title": "Keywords", "type": "array"},
+    }
+
+
+_UNSEEN = "\u200b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+
+
+@pytest.mark.parametrize("mark", list(_UNSEEN), ids=[f"U+{ord(m):04X}" for m in _UNSEEN])
+def test_an_unseen_mark_is_removed_from_a_candidate(mark: str) -> None:
+    marked = {
+        **_GOOD,
+        **{k: f"{mark}{v}{mark}" for k, v in _GOOD.items() if k not in ("keywords", "review_type")},
+        "keywords": [f"yo{mark}ga", mark],
+    }
+
+    [kept] = usable_candidates(_reply(marked))
+
+    assert kept.model_dump() == {**_GOOD, "keywords": ["yoga"]}
+
+
+def test_the_joiners_some_languages_need_are_kept() -> None:
+    question = "\u0645\u06cc\u200c\u0634\u0648\u062f \u0915\u094d\u200d\u0937?"
+
+    [kept] = usable_candidates(_reply({**_GOOD, "question": question}))
+
+    assert kept.question == question

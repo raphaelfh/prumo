@@ -1,14 +1,22 @@
 """What the question step asks the model for, and which candidates are usable.
 
-The reply schema bounds nothing: each candidate is checked alone afterwards, so
-one bad value never costs the rest of a paid call.
+The reply schema bounds nothing: each candidate is checked alone afterwards, and a
+wrongly typed value is read as left out, so one bad value never costs the rest of a
+paid call. A validation error here would carry the author's text, so it hides it.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 
 from app.schemas.protocol_draft import (
     CANDIDATE_KEYWORDS,
@@ -27,7 +35,7 @@ _KEYWORD: TypeAdapter[str] = TypeAdapter(CandidateKeyword)
 class RawCandidate(BaseModel):
     """One candidate as the model wrote it. A field it left out drops only this one."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
 
     question: str = ""
     review_type: str = ""
@@ -36,12 +44,30 @@ class RawCandidate(BaseModel):
     condition: str = ""
     keywords: list[str] = Field(default_factory=list)
 
+    @field_validator("question", "review_type", "choose_if", "assumes", "condition", mode="before")
+    @classmethod
+    def _text_or_nothing(cls, value: Any) -> str:
+        return value if isinstance(value, str) else ""
+
+    @field_validator("keywords", mode="before")
+    @classmethod
+    def _the_words_among(cls, value: Any) -> list[str]:
+        return [word for word in value if isinstance(word, str)] if isinstance(value, list) else []
+
 
 class QuestionReply(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
 
-    answerable: bool
+    # Strict: it decides the ending, so only a boolean says it.
+    answerable: bool = Field(strict=True)
     candidates: list[RawCandidate] = Field(default_factory=list)
+
+    @field_validator("candidates", mode="before")
+    @classmethod
+    def _the_objects_among(cls, value: Any) -> list[Any]:
+        if not isinstance(value, list | tuple):
+            return []
+        return [item for item in value if isinstance(item, dict | RawCandidate)]
 
 
 def _passes(adapter: TypeAdapter[str], value: str) -> str | None:

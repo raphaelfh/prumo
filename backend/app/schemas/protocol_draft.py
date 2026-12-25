@@ -48,8 +48,13 @@ def _without_nul(value: Any) -> Any:
     return value.replace("\x00", "") if isinstance(value, str) else value
 
 
+# NUL, the zero-width space and the bidi controls: nobody sees them, and the controls
+# reorder what is read. The joiners U+200C and U+200D stay: some languages need them.
+_UNSEEN = dict.fromkeys([0x00, 0x200B, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+
+
 def _one_line(value: Any) -> Any:
-    return " ".join(value.replace("\x00", "").split()) if isinstance(value, str) else value
+    return " ".join(value.translate(_UNSEEN).split()) if isinstance(value, str) else value
 
 
 _Line = BeforeValidator(_one_line)
