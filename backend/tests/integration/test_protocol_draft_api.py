@@ -581,6 +581,35 @@ async def test_another_manager_sees_that_nothing_runs(
 
 
 @pytest.mark.usefixtures("engine_ready")
+async def test_an_author_who_is_no_longer_a_manager_reads_no_idea_and_no_question(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await add_member(db_session, project_id, "manager")  # a project keeps one manager
+    await _asked(db_session, project_id, kicked)
+    mine = await _get(db_session, project_id)
+    assert _MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+    await db_session.execute(
+        text(
+            "UPDATE public.project_members SET role = 'reviewer' "
+            "WHERE project_id = :p AND user_id = :u"
+        ),
+        {"p": str(project_id), "u": str(SEED.primary_profile)},
+    )
+
+    read = await _get(db_session, project_id)
+    chosen = await _request(
+        db_session,
+        "POST",
+        f"{project_id}/protocol/draft",
+        json={"choice": {"draft_id": str(kicked[0]), "index": 0}, "request_id": str(uuid4())},
+    )
+
+    assert (read.status_code, chosen.status_code) == (403, 403)
+    assert _holds_no_marker(read) and _holds_no_marker(chosen)
+    assert await _stored(db_session, project_id) == 1
+
+
+@pytest.mark.usefixtures("engine_ready")
 async def test_an_outsider_gets_403_and_no_text(
     db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
 ) -> None:

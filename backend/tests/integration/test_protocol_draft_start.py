@@ -42,6 +42,7 @@ from app.services.llm_connection_service import ConnectionUnavailableError, Miss
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.project_protocol import write_project_columns
 from app.services.protocol_draft_engine import DraftEngine
+from app.services.protocol_page_service import read_protocol, restore_version
 from app.services.protocol_version_service import VersionActor, versioned_write
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
@@ -1056,6 +1057,8 @@ async def test_two_choices_at_once_make_one_draft(
         await db.commit()
     refused: list[str] = []
 
+    # Without the project lock the one-open index refuses the second with the same code, but
+    # only at its insert: its session is then unable to commit, and ``race`` fails there.
     async def first(db: AsyncSession) -> None:
         await _choose(db, project_id, asked_id, 0)
 
@@ -1141,6 +1144,28 @@ async def test_a_save_ends_them_and_gives_the_idea_back(
     assert read is not None and read.id == asked_id
     assert await _read(db_session, pid, _OTHER) is None
     assert await _kept(db_session, pid, _OTHER) is None
+
+
+@pytest.mark.asyncio
+async def test_a_restore_ends_them_and_gives_the_idea_back(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _save_as(db_session, pid, _USER, "edit")  # versions 1 (baseline) and 2
+    asked_id = await _asked(db_session, pid)
+    offered = await _read(db_session, pid)
+    assert offered is not None and offered.ask is not None
+    base = (await read_protocol(db_session, pid, can_edit=True)).base_version
+
+    await restore_version(db_session, pid, number=1, user_id=_OTHER, base_version=base)
+
+    newest = text(
+        "SELECT origin FROM public.protocol_versions WHERE project_id = :p "
+        "ORDER BY number DESC LIMIT 1"
+    )
+    assert await db_session.scalar(newest, {"p": str(pid)}) == "restore"
+    read = await _read(db_session, pid)
+    assert _shown(read) == ("asked", None, _IDEA, None)
+    assert read is not None and read.id == asked_id
+    assert await _read(db_session, pid, _OTHER) is None
 
 
 @pytest.mark.asyncio
