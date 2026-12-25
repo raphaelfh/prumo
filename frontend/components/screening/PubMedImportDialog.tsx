@@ -268,8 +268,8 @@ export function PubMedImportDialog({
       isLoading={dryRun.isPending || start.isPending}
       cancelLabel={showRun ? t('screening', 'importClose') : undefined}
       footerNote={
-        !showRun && searchProblem && (
-          <p id={searchProblemId} className="text-[13px] text-muted-foreground">
+        !showRun && confirmDescribedBy && (
+          <p id={confirmDescribedBy} className="text-[13px] text-muted-foreground">
             {searchProblem}
           </p>
         )

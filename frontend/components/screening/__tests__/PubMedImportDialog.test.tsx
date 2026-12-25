@@ -492,6 +492,16 @@ describe('PubMedImportDialog search', () => {
     expect(footer).not.toContainElement(screen.getByLabelText('Date of the search'));
   });
 
+  it('says nothing about the search while the button is Check', async () => {
+    recordBodies();
+    const user = userEvent.setup();
+    renderDialog();
+    await user.clear(screen.getByLabelText('Date of the search'));
+    expect(screen.queryByText('Pick the date of the search.')).not.toBeInTheDocument();
+    const importButton = await check(user);
+    expect(importButton).toHaveAccessibleDescription('Pick the date of the search.');
+  });
+
   it('a future date disables Import and says why', async () => {
     recordBodies();
     const user = userEvent.setup();
