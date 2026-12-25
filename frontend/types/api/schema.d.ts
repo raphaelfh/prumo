@@ -7721,6 +7721,11 @@ export interface components {
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /**
+             * Searches Without Records
+             * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
+             */
+            searches_without_records: components["schemas"]["MethodsSearchWithoutRecords"][];
+            /**
              * Sources
              * @description The same rows as `counts.identified`.
              */
@@ -7730,6 +7735,39 @@ export interface components {
              * @description Reviewers per record at title/abstract; null when not configured.
              */
             title_abstract_reviewers: number | null;
+        };
+        /**
+         * MethodsSearchWithoutRecords
+         * @description A live search that brought no records: zero results, or records left out for a reason.
+         *
+         *     It never enters a figure: not `counts`, not the sources, and not their labels or dates.
+         */
+        MethodsSearchWithoutRecords: {
+            /**
+             * Label
+             * @description The name of an `other` source; null for the rest.
+             */
+            label: string | null;
+            /**
+             * Reason
+             * @description Why its records were not imported; null when no reason was recorded.
+             */
+            reason: string | null;
+            /**
+             * Reported Count
+             * @description The results the source reported; null when nobody recorded them.
+             */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
         };
         /**
          * OAuthConnectionRead

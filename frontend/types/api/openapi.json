@@ -11847,6 +11847,14 @@
             ],
             "title": "Reports Not Retrieved"
           },
+          "searches_without_records": {
+            "description": "Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsSearchWithoutRecords"
+            },
+            "title": "Searches Without Records",
+            "type": "array"
+          },
           "sources": {
             "description": "The same rows as `counts.identified`.",
             "items": {
@@ -11881,9 +11889,80 @@
           "reports_not_retrieved",
           "external_groups",
           "eligibility_changes_after_screening",
-          "counts"
+          "counts",
+          "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsSearchWithoutRecords": {
+        "description": "A live search that brought no records: zero results, or records left out for a reason.\n\nIt never enters a figure: not `counts`, not the sources, and not their labels or dates.",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of an `other` source; null for the rest.",
+            "title": "Label"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why its records were not imported; null when no reason was recorded.",
+            "title": "Reason"
+          },
+          "reported_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The results the source reported; null when nobody recorded them.",
+            "title": "Reported Count"
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "label",
+          "searched_on",
+          "reported_count",
+          "reason"
+        ],
+        "title": "MethodsSearchWithoutRecords",
         "type": "object"
       },
       "OAuthConnectionRead": {

@@ -13,7 +13,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Text, func, select, text
+from sqlalchemy import Text, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -21,6 +21,7 @@ from sqlalchemy.orm import defer
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.repositories.article_repository import RUN_FILE_NAME, RUN_FILE_SHA256
+from app.schemas.reporting_methods import MethodsSearchWithoutRecords
 from app.schemas.search_run import (
     SearchFileRead,
     SearchImportRead,
@@ -262,3 +263,41 @@ async def list_searches(
             )
         )
     return SearchListRead(searches=rows, can_review=can_review)
+
+
+async def searches_without_records(
+    db: AsyncSession, project_id: UUID
+) -> list[MethodsSearchWithoutRecords]:
+    """The live searches that reported zero or give a reason, and of which no run found a record.
+
+    Found is proved as for the list's counts: a repeat of an id alone proves nothing.
+    """
+    found = (
+        select(ArticleSyncEvent.id)
+        .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
+        .where(
+            ArticleSyncRun.project_id == project_id,
+            ArticleSyncRun.search_run_id == SearchRun.id,
+            ArticleSyncEvent.status.in_(PROOF_STATUSES),
+        )
+    )
+    query = (
+        select(
+            SearchRun.source,
+            SearchRun.source_label.label("label"),
+            SearchRun.searched_on,
+            SearchRun.reported_count,
+            SearchRun.not_imported_reason.label("reason"),
+        )
+        .where(
+            SearchRun.project_id == project_id,
+            SearchRun.withdrawn_at.is_(None),
+            or_(SearchRun.reported_count == 0, SearchRun.not_imported_reason.is_not(None)),
+            ~exists(found),
+        )
+        .order_by(SearchRun.searched_on, SearchRun.id)
+    )
+    return [
+        MethodsSearchWithoutRecords.model_validate(dict(row))
+        for row in (await db.execute(query)).mappings()
+    ]
