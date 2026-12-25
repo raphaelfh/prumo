@@ -29,7 +29,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_ruling,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -88,7 +88,9 @@ async def _world(
         assignments += await enroll_articles(
             db, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
         )
-    await set_reviewer_count(db, project_id, reviewer_count)
+    await set_policy(
+        db, project_id, title_abstract={1: "one_person", 2: "two_people"}[reviewer_count]
+    )
     run_id = await make_run(
         db, project_id, MANAGER, assignments, prompt=run_prompt(version=version)
     )
@@ -155,6 +157,18 @@ async def test_the_prefix_stops_at_a_pending_record(db_session: AsyncSession) ->
     assert data["prefix_size"] == 2
 
 
+async def test_the_prefix_stops_at_a_held_record(db_session: AsyncSession) -> None:
+    world = await _world(db_session, ["include"] * 3, ["include"] * 3, reviewer_count=2)
+    second = await add_member(db_session, world.project_id, "reviewer")
+    for i, assignment in enumerate(world.assignments):
+        fresh = {"created_at": func.clock_timestamp()} if i == 1 else {}
+        await add_decision(db_session, assignment, second, "include", **fresh)
+
+    data = await _get(db_session, MANAGER, world.project_id)
+
+    assert data["prefix_size"] == 1
+
+
 async def test_a_later_enrollment_does_not_shrink_the_prefix(db_session: AsyncSession) -> None:
     world = await _world(db_session, ["include", "exclude"], ["include", "exclude"])
     later = [
@@ -185,7 +199,7 @@ async def test_an_arbitrated_outcome_uses_the_ruling_flag(db_session: AsyncSessi
         assignments += await enroll_articles(
             db_session, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
         )
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     run_id = await make_run(db_session, project_id, MANAGER, assignments)
     suggestions = [await add_suggestion(db_session, run_id, x) for x in assignments]
     past = DAY_0 + timedelta(days=100)
@@ -260,7 +274,7 @@ async def _dual_world(db: AsyncSession, ai: list[str], human: list[str]) -> Worl
         assignments += await enroll_articles(
             db, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
         )
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people")
     run_id = await make_run(db, project_id, MANAGER, assignments)
     for assignment, verdict, decision in zip(assignments, ai, human, strict=True):
         await add_suggestion(db, run_id, assignment, suggestion=verdict)
@@ -304,7 +318,7 @@ async def test_a_re_rulable_arbitrated_record_is_counted_but_never_listed(
     arbitrator = await add_member(db_session, project_id, "consensus")
     article = await make_screening_article(db_session, project_id, title="T0", abstract="A")
     (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     run_id = await make_run(db_session, project_id, MANAGER, [assignment])
     await add_suggestion(db_session, run_id, assignment, suggestion="exclude")
     d_a = await add_decision(db_session, assignment, a, "include")

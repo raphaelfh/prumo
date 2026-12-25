@@ -116,7 +116,7 @@ describe('OverviewTab next action', () => {
     enroll_references: 'Enroll references in screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
-    resolve_conflicts: 'Resolve conflicts',
+    resolve_conflicts: 'Open Second look',
     send_to_full_text: 'Send to full text',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',

@@ -53,6 +53,7 @@ const COUNTS = {
   externally_selected: 0,
   externally_selected_groups: [],
   screened: 3,
+  not_yet_screened: 0,
   screened_decided: 3,
   excluded: 2,
   excluded_by_reason: [{reason: 'Not ML', count: 1}],
@@ -85,9 +86,7 @@ const CONFIG = {
   not_enrolled: 0,
   reviewer_capable: 3,
   reviewer_count: 2,
-  reviewer_count_locked: true,
   full_text_reviewer_count: 3,
-  full_text_count_locked: true,
   full_text_ready: 0,
   full_text_enrolled: 3,
 };
@@ -101,6 +100,7 @@ const EMPTY = {
   externally_selected: 0,
   externally_selected_groups: [],
   screened: 0,
+  not_yet_screened: 0,
   screened_decided: 0,
   excluded: 0,
   excluded_by_reason: [],
@@ -170,6 +170,13 @@ describe('PrismaCountsPanel', () => {
       /^Records removed for other reasons\s*3$/,
     );
     expect(screen.queryByText('Records screened')).toBeNull();
+  });
+
+  it('shows the counts, not the empty state, when records only wait to be screened', async () => {
+    server.use(http.get(PRISMA_URL, () => ok({...EMPTY, not_yet_screened: 4})));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Not yet screened 4'})).toBeInTheDocument();
+    expect(screen.queryByText('No records screened yet')).toBeNull();
   });
 
   const EXTERNAL = {
@@ -254,6 +261,7 @@ describe('PrismaCountsPanel', () => {
       'Records not retrieved from the source 1',
       'Records removed for other reasons 2',
       'Records screened 3',
+      'Not yet screened 0',
       'Records excluded 2',
       'Not ML 1',
       'Reasons differ 1',
@@ -279,11 +287,15 @@ describe('PrismaCountsPanel', () => {
     };
     server.use(
       http.get(PRISMA_URL, () => ok(COUNTS)),
+      // The current choice asks two people; that says nothing about who answered.
+      http.get(CONFIG_URL, () => ok(CONFIG)),
       http.get(CALIBRATION_URL, () => ok({prefix_size: 10, prefix_by_enrollment: [], keys: [key]})),
     );
     renderPanel();
     expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Records screened 3'})).toBeInTheDocument();
+    // Who screened is counted from the stored answers, in Methods; the current choice is not it.
+    expect(screen.queryByText(/human reviewer|Disagreements/)).toBeNull();
   });
 
   it('shows the unique-studies line in the counts and in the empty state', async () => {
@@ -309,23 +321,21 @@ describe('PrismaCountsPanel', () => {
     expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
   });
 
-  it('puts the unique-studies line above the method line and the AI-use statement', async () => {
-    server.use(
-      http.get(PRISMA_URL, () => ok(COUNTS)),
-      http.get(CONFIG_URL, () => ok(CONFIG)),
-    );
+  it('puts the unique-studies line above the AI-use statement', async () => {
+    server.use(http.get(PRISMA_URL, () => ok(COUNTS)));
     renderPanel();
     const line = await screen.findByRole('row', {name: 'Unique studies Not verified'});
-    const method = await screen.findByText(/independent reviewers at title\/abstract/);
-    expect(line.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const statement = await screen.findByRole('heading', {name: 'AI use statement'});
+    expect(line.compareDocumentPosition(statement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('full text off: records included at title/abstract and maybe, no reports box', async () => {
+  it('full text off: records included at title/abstract, no maybe line, no reports box', async () => {
     server.use(http.get(PRISMA_URL, () => ok(COUNTS)));
     renderPanel();
 
     expect(await screen.findByRole('row', {name: 'Records included at title/abstract 1'})).toBeInTheDocument();
-    expect(screen.getByRole('row', {name: 'Maybe (not assessed) 2'})).toBeInTheDocument();
+    // Without a full-text step a Maybe waits under Second look: it is never "not assessed".
+    expect(screen.queryByText(/Maybe/)).toBeNull();
     expect(screen.queryByRole('heading', {name: 'Full-text screening'})).toBeNull();
     expect(screen.queryByText('Reports included')).toBeNull();
   });
@@ -345,7 +355,6 @@ describe('PrismaCountsPanel', () => {
     ]) {
       expect(screen.getByRole('row', {name})).toBeInTheDocument();
     }
-    expect(screen.queryByText('Maybe (not assessed)')).toBeNull();
   });
 
   it('shows "In progress" for the reports box while full text is in progress', async () => {
@@ -357,31 +366,11 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByRole('row', {name: 'Reports included 2'})).toBeNull();
   });
 
-  it('shows the method line from the config and omits it while the config loads', async () => {
-    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...FT_ON})), http.get(CONFIG_URL, () => new Promise<never>(() => {})));
-    const loading = renderPanel();
+  it('names no method beside the counts: the Methods text says who decided', async () => {
+    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...FT_ON})), http.get(CONFIG_URL, () => ok(CONFIG)));
+    renderPanel();
     await screen.findByRole('heading', {name: 'PRISMA counts'});
-    expect(screen.queryByText(/independent reviewers/)).toBeNull();
-    loading.unmount();
-
-    server.use(http.get(CONFIG_URL, () => ok(CONFIG)));
-    renderPanel();
-    expect(
-      await screen.findByText(
-        '2 independent reviewers at title/abstract, 3 at full text; conflicts resolved by an arbitrator',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('uses singular and title/abstract-only method wording', async () => {
-    server.use(
-      http.get(PRISMA_URL, () => ok(COUNTS)),
-      http.get(CONFIG_URL, () => ok({...CONFIG, reviewer_count: 1, full_text_reviewer_count: null})),
-    );
-    renderPanel();
-    expect(
-      await screen.findByText('1 independent reviewer at title/abstract; conflicts resolved by an arbitrator'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/arbitrator|independent reviewer/)).toBeNull();
   });
 
   it('keeps two "other" sources with different names apart, under their own keys', async () => {

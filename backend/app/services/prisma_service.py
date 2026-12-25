@@ -9,7 +9,7 @@ included, so a pending record and one in conflict must count identically.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -28,11 +28,12 @@ from app.schemas.prisma import (
     PrismaReasonCount,
 )
 from app.services import study_service
-from app.services.external_selection_service import never_enrolled_groups
+from app.services.external_selection_service import active_ids, unanswered_groups
 from app.services.prisma_invariants import invariant_violations
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
-from app.services.screening_review_service import assignment_states, full_text_candidates
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_review_service import full_text_candidates
 from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
@@ -43,7 +44,6 @@ _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 
 @dataclass(frozen=True)
 class ScreeningBox:
-    screened: int
     decided: int
     excluded: int
     excluded_by_reason: dict[str, int]
@@ -53,10 +53,9 @@ class ScreeningBox:
 
 
 def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
-    """Count the screening box; only a state WITH an outcome counts beyond ``screened``.
+    """Count the outcomes of the screening box; only a state WITH an outcome counts.
 
-    A pending and a conflict state have no outcome, so they contribute
-    identically (to ``screened`` only).
+    A pending and a conflict state have no outcome, so they contribute nothing alike.
     """
     by_reason: Counter[str] = Counter()
     decided = excluded = differ = without_reason = sought = 0
@@ -76,7 +75,6 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
         else:
             sought += 1
     return ScreeningBox(
-        screened=len(states),
         decided=decided,
         excluded=excluded,
         excluded_by_reason=dict(by_reason),
@@ -155,14 +153,10 @@ async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
 
 
 async def _reports_fields(
-    db: AsyncSession,
-    project_id: UUID,
-    project_settings: Mapping[str, Any] | None,
-    ta_reviewer_count: int | None,
+    db: AsyncSession, project_id: UUID, policy: ProjectPolicy
 ) -> dict[str, Any]:
     """The ``reports_*`` payload fields and the in-progress flag; all ``None`` with full text off."""
-    ft_reviewer_count = reviewer_count_of(project_settings, FULL_TEXT)
-    if ft_reviewer_count is None:
+    if not policy.has_full_text:
         return {
             "reports_not_retrieved": None,
             "reports_assessed": None,
@@ -170,13 +164,9 @@ async def _reports_fields(
             "reports_included": None,
             "full_text_in_progress": None,
         }
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=FULL_TEXT, reviewer_count=ft_reviewer_count
-    )
+    snapshots = await assignment_states(db, project_id=project_id, phase=FULL_TEXT, policy=policy)
     box = reports_box([snapshot.state for snapshot in snapshots.values()])
-    ready = await full_text_candidates(
-        db, project_id=project_id, ta_reviewer_count=ta_reviewer_count
-    )
+    ready = await full_text_candidates(db, project_id=project_id, policy=policy)
     return {
         "reports_not_retrieved": box.not_retrieved,
         "reports_assessed": box.assessed,
@@ -191,14 +181,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
-    + externally_selected + screened`` and
+    + externally_selected + screened + not_yet_screened``, where ``screened`` are the
+    records with an answer or a ruling, and
     ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
     counts every project article at least once, so identified >= total always and
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
     that rule shows.
     """
     screening = ScreeningRepository(db)
-    enrolled = await screening.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
     total = await screening.count_project_articles(project_id=project_id)
     removed = await screening.count_removed(project_id=project_id)
 
@@ -207,15 +197,22 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     project = await ProjectRepository(db).get_by_id(project_id)
     project_settings = project.settings if project else None
-    ta_reviewer_count = reviewer_count_of(project_settings, TITLE_ABSTRACT)
+    policy = await load_policy(db, project_id)
     snapshots = await assignment_states(
-        db, project_id=project_id, phase=TITLE_ABSTRACT, reviewer_count=ta_reviewer_count
+        db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
+    )
+    answered = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling}
+    selected = set(await active_ids(db, project_id))
+    not_yet_screened = sum(
+        1
+        for aid, snap in snapshots.items()
+        if aid not in answered and snap.article_id not in selected
     )
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
-    reports = await _reports_fields(db, project_id, project_settings, ta_reviewer_count)
-    groups = await never_enrolled_groups(db, project_id)
+    reports = await _reports_fields(db, project_id, policy)
+    groups = await unanswered_groups(db, project_id)
     externally_selected = sum(count for _, _, count in groups)
 
     figure = await study_service.studies_figure(db, project_id, project_settings)
@@ -225,13 +222,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - enrolled - removed - externally_selected,
+        other_removed=total - len(answered) - not_yet_screened - removed - externally_selected,
         externally_selected=externally_selected,
         externally_selected_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)
             for source, on, count in groups
         ],
-        screened=box.screened,
+        screened=len(answered),
+        not_yet_screened=not_yet_screened,
         screened_decided=box.decided,
         excluded=box.excluded,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),

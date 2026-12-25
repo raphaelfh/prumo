@@ -46,7 +46,6 @@ def test_duplicate_side_has_the_compare_fields() -> None:
         "ingestion_source",
         "has_pdf",
         "has_abstract",
-        "screening_decisions",
         "has_review_work",
         "has_refusing_work",
     }

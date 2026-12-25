@@ -55,9 +55,8 @@ export function MethodsView({projectId}: {projectId: string}) {
     );
   }
 
-  // The reviewer sentence belongs to the methods text itself; the figures stay a manager's (prefixSize null).
+  // The figures stay a manager's (prefixSize null).
   const statement = buildAiUseStatement({
-    reviewerCount: null,
     aiVisibleSince: aiState.data.ai_visible_since,
     prefixSize: null,
     keys: calibration.data.keys,

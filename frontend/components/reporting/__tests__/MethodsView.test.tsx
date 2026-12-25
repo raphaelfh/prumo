@@ -31,9 +31,11 @@ import {MethodsView} from '@/components/reporting/MethodsView';
 const URL_ = '*/api/v1/projects/:projectId/reporting/methods';
 const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
-  dedup_bases: [], duplicates_by_rule: 0, duplicates_by_person: 0, duplicate_rule_version: null, title_abstract_reviewers: 2, full_text_reviewers: null, arbitrators: 1,
+  dedup_bases: [], duplicates_by_rule: 0, duplicates_by_person: 0, duplicate_rule_version: null,
+  title_abstract: {decided_by_one: 0, decided_by_two: 8, waiting: 0, settled_by_pair: 0, settled_by_other: 0, choice_changes: []},
+  full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0, choice_changes: []},
   full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
-  counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10,
+  counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10, not_yet_screened: 0,
     externally_selected: 0, externally_selected_groups: []},
 };
 const PROTOCOL_URL = '*/api/v1/projects/:projectId/protocol';
@@ -110,7 +112,7 @@ describe('MethodsView', () => {
   it('renders the draft from stored facts, flags it as a draft and copies it', async () => {
     const user = userEvent.setup();
     view();
-    expect(await screen.findByText(/Each title and abstract was screened by 2 reviewers/)).toBeInTheDocument();
+    expect(await screen.findByText(/At title and abstract, two people.*decided 8 records/)).toBeInTheDocument();
     expect(screen.getByText(/Full-text retrieval: not recorded/)).toBeInTheDocument();
     // A long source name without spaces stays inside the box.
     expect(screen.getByText(/Full-text retrieval: not recorded/)).toHaveClass('wrap-anywhere');
@@ -195,7 +197,7 @@ describe('MethodsView', () => {
     server.use(http.get(URL_, facts), http.get(PROTOCOL_URL, protocol.handler));
     view();
     await waitFor(() => expect(facts).toHaveBeenCalled());
-    await expect(screen.findByText(/Each title and abstract/, {}, {timeout: 200})).rejects.toThrow();
+    await expect(screen.findByText(/At title and abstract/, {}, {timeout: 200})).rejects.toThrow();
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('button', COPY)).toBeNull();
     protocol.release();
@@ -208,7 +210,7 @@ describe('MethodsView', () => {
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
     client.setQueryData(protocolKeys.document('p1'), protocolReadWith({}, {screening_began_at: null}));
     view(client);
-    await expect(screen.findByText(/Each title and abstract/, {}, {timeout: 200})).rejects.toThrow();
+    await expect(screen.findByText(/At title and abstract/, {}, {timeout: 200})).rejects.toThrow();
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('button', COPY)).toBeNull();
     protocol.release();
@@ -241,7 +243,7 @@ describe('MethodsView', () => {
     view();
     const retry = await screen.findByRole('button', {name: /try again/i});
     expect(screen.queryByRole('button', COPY)).toBeNull();
-    expect(screen.queryByText(/Each title and abstract/)).toBeNull();
+    expect(screen.queryByText(/At title and abstract/)).toBeNull();
     const before = [facts.mock.calls.length, protocol.mock.calls.length];
     await user.click(retry);
     await waitFor(() => {

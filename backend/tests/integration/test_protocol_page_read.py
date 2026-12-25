@@ -7,7 +7,7 @@ order that keeps a number paired with the text it was cut from.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,9 +25,11 @@ from app.services.protocol_version_service import VersionActor, versioned_write
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project, engine_setup
 from tests.integration.helpers.screening_fixtures import (
+    add_decision,
     add_member,
     enroll_articles,
     make_screening_article,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -245,15 +247,35 @@ async def test_the_page_and_the_overview_agree_on_what_is_missing(
 
 @pytest.mark.asyncio
 async def test_the_page_says_when_screening_began(db_session: AsyncSession) -> None:
+    """An enrolment alone is not a beginning; an answer or a choice is, the earlier one."""
     pid = await make_project(db_session)
-    assert (await _read(db_session, pid))["screening_began_at"] is None
     early = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
     article = await make_screening_article(db_session, pid, title="A")
-    await enroll_articles(db_session, pid, [article], by=SEED.primary_profile, enrolled_at=early)
+    (assignment,) = await enroll_articles(
+        db_session, pid, [article], by=SEED.primary_profile, enrolled_at=early
+    )
+    assert (await _read(db_session, pid))["screening_began_at"] is None
+    answered = early + timedelta(days=2)
+    await add_decision(db_session, assignment, SEED.primary_profile, "include", created_at=answered)
+    began = (await _read(db_session, pid))["screening_began_at"]
+    assert datetime.fromisoformat(began) == answered
+
+    chosen = early + timedelta(days=1)
+    await set_policy(db_session, pid, title_abstract="one_person", at=chosen)
+
+    began = (await _read(db_session, pid))["screening_began_at"]
+    assert datetime.fromisoformat(began) == chosen
+
+
+@pytest.mark.asyncio
+async def test_a_choice_with_no_record_begins_screening(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    chosen = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
+    await set_policy(db_session, pid, title_abstract="one_person", at=chosen)
 
     began = (await _read(db_session, pid))["screening_began_at"]
 
-    assert datetime.fromisoformat(began) == early
+    assert datetime.fromisoformat(began) == chosen
 
 
 @pytest.mark.asyncio

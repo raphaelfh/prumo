@@ -342,6 +342,22 @@ RETIRED: tuple[Retired, ...] = (
         "screening workspace S2",
         "the PRISMA label became prismaOtherRemoved (Records removed for other reasons)",
     ),
+    # Who decides — stored, dated choices replaced the reviewer counts (0111).
+    Retired(
+        "reviewer_count_of",
+        "screening policy slice",
+        "who decides is a dated row; screening_policy.load_policy",
+    ),
+    Retired(
+        "first_enrolled_at",
+        "screening policy slice",
+        "screening begins with a choice or an answer; screening_policy.screening_began_at",
+    ),
+    Retired(
+        "SCREENING_SELF_ARBITRATION",
+        "screening policy slice",
+        "the two who screened a record settle their own differences",
+    ),
 )
 
 # Where a LIVE reference could sit. Everything else — migrations, docs, this

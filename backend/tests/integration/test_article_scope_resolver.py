@@ -14,7 +14,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -94,7 +94,9 @@ async def test_unconfigured_screening_resolves_empty(db_session: AsyncSession) -
         (),
         0,
     )
-    await set_reviewer_count(db_session, project_id, 1)  # configured, nothing enrolled
+    await set_policy(
+        db_session, project_id, title_abstract="one_person"
+    )  # configured, nothing enrolled
     configured = await included_article_ids(db_session, project_id)
     assert (configured.screening, configured.ids) == ("configured", ())
 

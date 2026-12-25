@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, TypeVar
 from uuid import UUID
 
@@ -21,6 +21,7 @@ from sqlalchemy import (
     Select,
     Text,
     and_,
+    any_,
     cast,
     exists,
     func,
@@ -29,13 +30,14 @@ from sqlalchemy import (
     select,
     true,
 )
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import QueryableAttribute
+from sqlalchemy.orm import QueryableAttribute, aliased
 from sqlalchemy.orm.util import AliasedClass
 
 from app.models.article import Article, ArticleFile
+from app.models.external_selection import ExternalSelection
 from app.models.screening import (
     FULL_TEXT,
     TITLE_ABSTRACT,
@@ -45,6 +47,7 @@ from app.models.screening import (
 )
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
+from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.schemas.screening import ScreeningPhase
 
 # THE assignment-to-article join condition. Members can move an article to
@@ -83,6 +86,29 @@ def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[Sc
     )
 
 
+_WITHDRAWN = "withdrawn"
+
+
+def counted_answer() -> ColumnElement[bool]:
+    """THE answer that counts: not a withdrawal, and not withdrawn by a later row."""
+    withdrawal = aliased(ScreeningDecision)
+    return and_(
+        ScreeningDecision.decision != _WITHDRAWN,
+        ~exists().where(
+            withdrawal.assignment_id == ScreeningDecision.assignment_id,
+            withdrawal.withdraws_id == ScreeningDecision.id,
+        ),
+    )
+
+
+def answered_or_ruled() -> ColumnElement[bool]:
+    """The assignment holds a counted answer or a ruling; an EXISTS correlated to it."""
+    return or_(
+        exists().where(ScreeningDecision.assignment_id == ScreeningAssignment.id, counted_answer()),
+        exists().where(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
+    )
+
+
 def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElement[bool]:
     """The article has a ``MAIN`` file (its PDF)."""
     return exists().where(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
@@ -97,9 +123,14 @@ QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignmen
 _S = TypeVar("_S", bound=Select[Any])
 
 
+def any_of(column: QueryableAttribute[UUID], ids: Sequence[UUID]) -> ColumnElement[bool]:
+    """``column IN ids`` as one array parameter: PostgreSQL takes 32767 parameters a statement."""
+    return column == any_(literal(list(ids), ARRAY(PG_UUID(as_uuid=True))))
+
+
 def _narrowed(stmt: _S, column: QueryableAttribute[UUID], ids: Sequence[UUID] | None) -> _S:
     """Narrow a project-scoped read to ``ids``; ``None`` keeps the whole project."""
-    return stmt if ids is None else stmt.where(column.in_(ids))
+    return stmt if ids is None else stmt.where(any_of(column, ids))
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +142,15 @@ class IdentityRow:
     doi_key: str | None
     pmid: str | None
     has_main: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LastAnswer:
+    """A reviewer's newest counted answer and the record it is on."""
+
+    assignment_id: UUID
+    article_id: UUID
+    decision_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,12 +212,30 @@ class ScreeningRepository:
         live = live_assignments(project_id, phase).subquery()
         return int((await self.db.execute(select(func.count()).select_from(live))).scalar_one())
 
-    async def first_enrolled_at(self, *, project_id: UUID) -> datetime | None:
-        """THE "screening has begun" rule: the earliest enrolment of the project, any phase."""
-        stmt = select(func.min(ScreeningAssignment.enrolled_at)).where(
-            ScreeningAssignment.project_id == project_id
+    async def count_unenrolled(self, *, project_id: UUID) -> int:
+        """Articles waiting for enrolment: no title/abstract assignment, not a removed
+        duplicate, not selected outside prumo.
+
+        ``NOT IN`` a set read once, never a join, for the reason ``in_project`` gives.
+        """
+        enrolled = select(ScreeningAssignment.article_id).where(
+            ScreeningAssignment.project_id == project_id,
+            ScreeningAssignment.phase == TITLE_ABSTRACT,
         )
-        return (await self.db.execute(stmt)).scalar_one()
+        selected = select(ExternalSelection.article_id).where(
+            ExternalSelection.project_id == project_id, ACTIVE_SELECTION
+        )
+        stmt = (
+            select(func.count())
+            .select_from(Article)
+            .where(
+                Article.project_id == project_id,
+                ~removed_duplicate(Article),
+                Article.id.notin_(enrolled),
+                Article.id.notin_(selected),
+            )
+        )
+        return int((await self.db.execute(stmt)).scalar_one())
 
     async def count_project_articles(self, *, project_id: UUID) -> int:
         stmt = select(func.count()).select_from(Article).where(Article.project_id == project_id)
@@ -219,29 +277,6 @@ class ScreeningRepository:
         )
         return list((await self.db.execute(stmt)).scalars().all())
 
-    async def project_has_decision(self, *, project_id: UUID) -> bool:
-        """Any title/abstract decision ever recorded in the project, moved articles included."""
-        stmt = select(
-            exists()
-            .where(ScreeningDecision.assignment_id == ScreeningAssignment.id)
-            .where(ScreeningAssignment.project_id == project_id)
-            .where(ScreeningAssignment.phase == TITLE_ABSTRACT)
-        )
-        return bool((await self.db.execute(stmt)).scalar_one())
-
-    async def has_assignment(
-        self, *, project_id: UUID, phase: ScreeningPhase, article_id: UUID | None = None
-    ) -> bool:
-        """Any ``phase`` assignment in the project (of ``article_id`` when given), moved articles included."""
-        stmt = select(
-            exists().where(
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAssignment.phase == phase,
-                *([] if article_id is None else [ScreeningAssignment.article_id == article_id]),
-            )
-        )
-        return bool((await self.db.execute(stmt)).scalar_one())
-
     async def assigned_article_ids(self, *, project_id: UUID, phase: ScreeningPhase) -> set[UUID]:
         stmt = select(ScreeningAssignment.article_id).where(
             ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == phase
@@ -249,13 +284,48 @@ class ScreeningRepository:
         return set((await self.db.execute(stmt)).scalars().all())
 
     async def live_assignment_ids_by_article(
-        self, *, project_id: UUID, phase: ScreeningPhase
+        self,
+        *,
+        project_id: UUID,
+        phase: ScreeningPhase,
+        assignment_ids: Sequence[UUID] | None = None,
+        article_ids: Sequence[UUID] | None = None,
     ) -> dict[UUID, UUID]:
         """Article id to the id of its live ``phase`` assignment."""
         stmt = live_assignments(project_id, phase).with_only_columns(
             ScreeningAssignment.article_id, ScreeningAssignment.id
         )
+        stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
+        stmt = _narrowed(stmt, ScreeningAssignment.article_id, article_ids)
         return dict((await self.db.execute(stmt)).tuples().all())
+
+    async def assignment_id_of(
+        self, *, project_id: UUID, phase: ScreeningPhase, article_id: UUID
+    ) -> UUID | None:
+        """The article's ``phase`` assignment in the project."""
+        stmt = select(ScreeningAssignment.id).where(
+            ScreeningAssignment.project_id == project_id,
+            ScreeningAssignment.phase == phase,
+            ScreeningAssignment.article_id == article_id,
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def answered_at_full_text(self, *, project_id: UUID, article_id: UUID) -> bool:
+        """A counted answer or a ruling on the article's full-text assignment."""
+        stmt = select(
+            exists().where(
+                ScreeningAssignment.project_id == project_id,
+                ScreeningAssignment.article_id == article_id,
+                ScreeningAssignment.phase == FULL_TEXT,
+                answered_or_ruled(),
+            )
+        )
+        return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def clock(self) -> datetime:
+        """The database's time now, the clock answers and choices are dated by."""
+        now: datetime = (await self.db.execute(select(func.clock_timestamp()))).scalar_one()
+        return now
 
     async def get_assignment(self, assignment_id: UUID) -> ScreeningAssignment | None:
         """The by-id guard's lookup; nothing else resolves an assignment by id alone."""
@@ -272,25 +342,27 @@ class ScreeningRepository:
         )
         await self.db.execute(stmt)
 
-    async def live_assignment_ids(
+    async def current_decisions(
         self,
         *,
         project_id: UUID,
-        phase: ScreeningPhase,
+        hold: timedelta,
         assignment_ids: Sequence[UUID] | None = None,
-    ) -> list[UUID]:
-        stmt = live_assignments(project_id, phase).with_only_columns(ScreeningAssignment.id)
-        stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        return list((await self.db.execute(stmt)).scalars().all())
-
-    async def current_decisions(
-        self, *, project_id: UUID, assignment_ids: Sequence[UUID] | None = None
-    ) -> list[ScreeningDecision]:
-        """Each reviewer's latest decision per assignment of the project."""
+    ) -> list[tuple[ScreeningDecision, bool]]:
+        """Each reviewer's latest counted answer per assignment of the project, with whether it
+        is settled: ``hold`` old, or its reviewer has a later answer, withdrawn or not, on
+        another assignment of the same phase."""
+        cutoff = func.statement_timestamp() - hold
         stmt = (
-            select(ScreeningDecision)
+            select(
+                ScreeningDecision,
+                or_(
+                    ScreeningDecision.created_at <= cutoff,
+                    ScreeningDecision.id.in_(self._answered_past(project_id, cutoff)),
+                ),
+            )
             .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
-            .where(ScreeningAssignment.project_id == project_id)
+            .where(ScreeningAssignment.project_id == project_id, counted_answer())
             .distinct(ScreeningDecision.assignment_id, ScreeningDecision.reviewer_id)
             .order_by(
                 ScreeningDecision.assignment_id,
@@ -300,7 +372,81 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningDecision.assignment_id, assignment_ids)
-        return list((await self.db.execute(stmt)).scalars().all())
+        return list((await self.db.execute(stmt)).tuples().all())
+
+    def _answered_past(self, project_id: UUID, cutoff: ColumnElement[datetime]) -> Select[Any]:
+        """The ids of answers newer than ``cutoff`` whose reviewer has since answered another
+        assignment of the phase: more later answers in the phase than on the assignment.
+
+        An answer after a recent one is recent too, so only those are read, once for the
+        whole statement; a lookup per answer grows with the square of them.
+        """
+
+        def later(*partition: QueryableAttribute[Any]) -> ColumnElement[int]:
+            return func.row_number().over(
+                partition_by=partition,
+                order_by=(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc()),
+            )
+
+        recent = (
+            select(
+                ScreeningDecision.id,
+                (
+                    later(ScreeningDecision.reviewer_id, ScreeningAssignment.phase)
+                    > later(ScreeningDecision.reviewer_id, ScreeningDecision.assignment_id)
+                ).label("answered_past"),
+            )
+            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
+            .where(
+                ScreeningAssignment.project_id == project_id,
+                ScreeningDecision.decision != _WITHDRAWN,
+                ScreeningDecision.created_at > cutoff,
+            )
+            .subquery()
+        )
+        return select(recent.c.id).where(recent.c.answered_past)
+
+    async def newest_answer(
+        self, *, project_id: UUID, phase: ScreeningPhase, reviewer_id: UUID
+    ) -> LastAnswer | None:
+        """The reviewer's newest counted answer on a live ``phase`` assignment."""
+        stmt = (
+            live_assignments(project_id, phase)
+            .join(ScreeningDecision, ScreeningDecision.assignment_id == ScreeningAssignment.id)
+            .with_only_columns(
+                ScreeningAssignment.id, ScreeningAssignment.article_id, ScreeningDecision.id
+            )
+            .where(ScreeningDecision.reviewer_id == reviewer_id, counted_answer())
+            .order_by(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc())
+            .limit(1)
+        )
+        row = (await self.db.execute(stmt)).one_or_none()
+        return None if row is None else LastAnswer(*row)
+
+    async def has_answered(self, *, assignment_id: UUID, reviewer_id: UUID) -> bool:
+        """The reviewer ever answered this guard-bound assignment, withdrawn answers included."""
+        stmt = select(
+            exists().where(
+                ScreeningDecision.assignment_id == assignment_id,
+                ScreeningDecision.reviewer_id == reviewer_id,
+                ScreeningDecision.decision != _WITHDRAWN,
+            )
+        )
+        return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def withdraw_decision(
+        self, assignment_id: UUID, reviewer_id: UUID, decision_id: UUID
+    ) -> None:
+        """One INSERT naming the answer that stops counting; no reason, note or AI flag."""
+        self.db.add(
+            ScreeningDecision(
+                assignment_id=assignment_id,
+                reviewer_id=reviewer_id,
+                decision=_WITHDRAWN,
+                withdraws_id=decision_id,
+            )
+        )
+        await self.db.flush()
 
     async def latest_rulings(
         self, *, project_id: UUID, assignment_ids: Sequence[UUID] | None = None
@@ -328,7 +474,7 @@ class ScreeningRepository:
         stmt = (
             live_assignments(project_id, phase)
             .with_only_columns(ScreeningAssignment.id, LIVE_ARTICLE)
-            .where(ScreeningAssignment.id.in_(assignment_ids))
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
             .order_by(*QUEUE_ORDER)
         )
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
@@ -379,13 +525,17 @@ class ScreeningRepository:
         return enrolled + [row for row in sources.values() if row.assignment_id is None]
 
     async def full_text_identity_rows(
-        self, *, project_id: UUID, doi_keys: Sequence[str], pmids: Sequence[str]
+        self,
+        *,
+        project_id: UUID,
+        assignment_ids: Sequence[UUID],
+        doi_keys: Sequence[str],
+        pmids: Sequence[str],
     ) -> list[IdentityRow]:
-        """The project's live full-text reports whose DOI (``doi_match_key``) or PMID is listed.
+        """The listed full-text reports whose DOI (``doi_match_key``) or PMID is listed.
 
-        Same row set as ``record_rows(project_id, FULL_TEXT)``: built from ``live_assignments``
-        (a live full-text assignment, the article still in the project, not a removed
-        duplicate). Oldest first, then id.
+        ``assignment_ids`` are the live full-text assignments ``assignment_states`` returns,
+        so these are the rows the full-text list shows. Oldest first, then id.
         """
         if not doi_keys and not pmids:
             return []
@@ -399,7 +549,10 @@ class ScreeningRepository:
                 LIVE_ARTICLE.pmid,
                 has_main_pdf(LIVE_ARTICLE),
             )
-            .where(or_(doi_key.in_(list(doi_keys)), LIVE_ARTICLE.pmid.in_(list(pmids))))
+            .where(
+                any_of(ScreeningAssignment.id, assignment_ids),
+                or_(doi_key.in_(list(doi_keys)), LIVE_ARTICLE.pmid.in_(list(pmids))),
+            )
             .order_by(LIVE_ARTICLE.created_at, LIVE_ARTICLE.id)
         )
         return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
@@ -466,13 +619,17 @@ class ScreeningRepository:
         await self.db.flush()
         return row
 
-    async def count_full_text_without_main(self, *, project_id: UUID) -> int:
-        """Live full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
+    async def count_full_text_without_main(
+        self, *, project_id: UUID, assignment_ids: Sequence[UUID]
+    ) -> int:
+        """The listed full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
 
-        The same rows ``record_rows(project_id, FULL_TEXT)`` lists, with the same
-        ``has_main_pdf`` test, so the count and the list's ``has_pdf`` cannot disagree.
+        ``assignment_ids`` as in ``full_text_identity_rows``, with the same ``has_main_pdf``
+        test as the list's ``has_pdf``, so the count and the list cannot disagree.
         """
         missing = (
-            live_assignments(project_id, FULL_TEXT).where(~has_main_pdf(LIVE_ARTICLE)).subquery()
+            live_assignments(project_id, FULL_TEXT)
+            .where(any_of(ScreeningAssignment.id, assignment_ids), ~has_main_pdf(LIVE_ARTICLE))
+            .subquery()
         )
         return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())

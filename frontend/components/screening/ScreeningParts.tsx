@@ -2,7 +2,7 @@
  * Pieces every screening surface shares: the centered notice, the busy
  * region, the record body (the reading column) and the decision labels.
  */
-import {useId, type ReactNode} from 'react';
+import {useId, type ReactNode, type Ref} from 'react';
 
 import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
@@ -50,20 +50,41 @@ export function decisionLabel(decision: ScreeningDecisionCreate['decision']): st
   return t('screening', DECISION_LABEL[decision]);
 }
 
+/** A record's title. It takes the focus when the record is opened again. */
+export function RecordHeading({ref, children}: {ref?: Ref<HTMLHeadingElement>; children: ReactNode}) {
+  return (
+    <h2
+      ref={ref}
+      tabIndex={-1}
+      className="rounded-sm text-base font-semibold leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {children}
+    </h2>
+  );
+}
+
 /**
  * The record as read for screening, in a 68ch/15px column: chips, title,
  * byline, identifiers, the abstract (or its absence), then MeSH and keywords.
  * `showTitle={false}` when the caller's header already carries the title
  * (the full-text record).
  */
-export function RecordBody({article, showTitle = true}: {article: ScreeningArticle; showTitle?: boolean}) {
+export function RecordBody({
+  article,
+  showTitle = true,
+  headingRef,
+}: {
+  article: ScreeningArticle;
+  showTitle?: boolean;
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
   const byline = [article.authors?.join(', '), article.journal_title, article.publication_year]
     .filter((part) => part !== null && part !== undefined && part !== '')
     .join(' · ');
   return (
     <article className="flex w-full min-w-0 max-w-[68ch] flex-col gap-2 text-[15px]">
       <RecordChips article={article} />
-      {showTitle && <h2 className="text-base font-semibold leading-snug text-foreground">{article.title}</h2>}
+      {showTitle && <RecordHeading ref={headingRef}>{article.title}</RecordHeading>}
       {byline && <p className="text-[13px] text-muted-foreground">{byline}</p>}
       <RecordIdentifiers article={article} />
       {article.abstract ? (

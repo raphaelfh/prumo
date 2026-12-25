@@ -13,7 +13,11 @@ from app.services import external_selection_service as selection
 from app.services.prisma_service import prisma_counts
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import ReviewScope, build_review_scope
-from tests.integration.helpers.screening_fixtures import make_screening_article
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    enroll_articles,
+    make_screening_article,
+)
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 MANAGER = SEED.primary_profile
@@ -63,6 +67,7 @@ async def test_three_external_reports_and_two_internal_inclusions(
         + counts.other_removed
         + counts.externally_selected
         + counts.screened
+        + counts.not_yet_screened
     )
 
 
@@ -92,6 +97,39 @@ async def test_an_enrolled_article_is_counted_where_it_was_screened(
     assert after.externally_selected == 0
     assert after.other_removed == before.other_removed
     assert after.externally_selected_groups == []
+
+
+async def test_a_selected_record_moves_to_screened_with_its_first_answer(
+    db_session: AsyncSession,
+) -> None:
+    """Enrolled without an answer, a selected report stays in the external box."""
+    scope = await build_review_scope(db_session)
+    before = await prisma_counts(db_session, scope.project_id)
+    await _select(db_session, scope.project_id, [scope.never_enrolled])
+    (assignment,) = await enroll_articles(
+        db_session, scope.project_id, [scope.never_enrolled], by=MANAGER
+    )
+
+    waiting = await prisma_counts(db_session, scope.project_id)
+
+    assert (waiting.externally_selected, waiting.screened, waiting.not_yet_screened) == (
+        1,
+        before.screened,
+        before.not_yet_screened,
+    )
+    assert [(g.source, g.count) for g in waiting.externally_selected_groups] == [("Hand search", 1)]
+    assert waiting.invariant_violations == []
+
+    await add_decision(db_session, assignment, MANAGER, "include")
+    answered = await prisma_counts(db_session, scope.project_id)
+
+    assert (answered.externally_selected, answered.screened, answered.not_yet_screened) == (
+        0,
+        before.screened + 1,
+        before.not_yet_screened,
+    )
+    assert answered.other_removed == waiting.other_removed == before.other_removed - 1
+    assert answered.invariant_violations == []
 
 
 async def test_a_removed_duplicate_and_a_removed_selection_are_not_counted(

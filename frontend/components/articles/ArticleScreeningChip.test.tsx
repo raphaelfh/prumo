@@ -14,10 +14,10 @@ const TONE = 'bg-muted text-foreground';
 describe('ArticleScreeningChip', () => {
   beforeEach(() => stageOf.mockReset());
 
-  it('renders "Title/abstract · Reviewers disagree"', () => {
+  it('renders "Title/abstract · Second look"', () => {
     stageOf.mockReturnValue({label: 'statusConflict', prefix: 'tabTitleAbstract', tone: TONE});
     render(<ArticleScreeningChip projectId="p1" articleId="a1" />);
-    expect(screen.getByText('Title/abstract · Reviewers disagree')).toBeInTheDocument();
+    expect(screen.getByText('Title/abstract · Second look')).toBeInTheDocument();
     expect(stageOf).toHaveBeenCalledWith('a1');
   });
 

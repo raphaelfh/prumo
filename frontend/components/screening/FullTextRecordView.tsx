@@ -16,7 +16,7 @@
  * Every hook runs unconditionally, above the layout branches; the viewer
  * store and the chosen view reset when the article changes.
  */
-import {useState, type ReactNode} from 'react';
+import {useState, type ReactNode, type Ref} from 'react';
 
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
@@ -31,7 +31,7 @@ import type {ScreeningAssignmentRead, ScreeningRecordRow} from '@/services/scree
 import {CriteriaPanel, type ScreeningCriteria} from './CriteriaPanel';
 import {FullTextFileNotice} from './FullTextFileNotice';
 import {RecordStatusChip} from './RecordStatusChip';
-import {RecordBody} from './ScreeningParts';
+import {RecordBody, RecordHeading} from './ScreeningParts';
 
 type View = 'abstract' | 'pdf';
 
@@ -47,6 +47,7 @@ export interface FullTextRecordViewProps {
   readOnly: boolean;
   /** `FullTextDecisionPane`, the ruling form, the read-only details, or null when there is nothing to show. */
   decisionPane: ReactNode | null;
+  headingRef: Ref<HTMLHeadingElement>;
 }
 
 export function FullTextRecordView({
@@ -57,6 +58,7 @@ export function FullTextRecordView({
   maximized,
   readOnly,
   decisionPane,
+  headingRef,
 }: FullTextRecordViewProps) {
   const belowDesktop = useIsBelowDesktop();
   const pdf = usePdfPanel({initialOpen: true, compact: useIsNarrow()});
@@ -75,7 +77,7 @@ export function FullTextRecordView({
       <div>
         <RecordStatusChip status={row.status} arbitrated={row.outcome_kind === 'arbitrated'} />
       </div>
-      <h2 className="text-base font-semibold leading-snug text-foreground">{read.article.title}</h2>
+      <RecordHeading ref={headingRef}>{read.article.title}</RecordHeading>
       <CriteriaPanel criteria={criteria} variant="disclosure" />
       <FullTextFileNotice
         projectId={projectId}

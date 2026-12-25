@@ -1,7 +1,7 @@
 /**
  * TanStack hooks for the project's screening setup: the config read (which
- * also carries the enroll counts and the caller's capabilities) and the two
- * writes that move it. Every screening mutation invalidates
+ * also carries the enroll counts and the caller's capabilities) and the
+ * enroll write. Every screening mutation invalidates
  * `screeningKeys.project(projectId)`: the counts the read returns are
  * server-computed, so they are refetched, never patched.
  */
@@ -11,9 +11,7 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   enrollArticles,
   fetchScreeningConfig,
-  setScreeningConfig,
   type ScreeningConfigRead,
-  type ScreeningConfigUpdate,
   type ScreeningEnrollRequest,
   type ScreeningEnrollResult,
 } from '@/services/screeningService';
@@ -37,20 +35,6 @@ export function useScreeningConfig(projectId: string) {
     // import) never reach this cache: under the app's 5-minute staleTime a remount would
     // otherwise keep pre-import enroll and PRISMA numbers.
     refetchOnMount: 'always',
-  });
-}
-
-export function useSetScreeningConfig(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ScreeningConfigRead, Error, ScreeningConfigUpdate>({
-    mutationFn: async (body) => {
-      const result = await setScreeningConfig(projectId, body);
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
-    },
   });
 }
 

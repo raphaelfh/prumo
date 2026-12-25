@@ -23,17 +23,18 @@ import {toast} from 'sonner';
 
 import {ScreeningTab} from '@/components/screening/ScreeningTab';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
 import type {components} from '@/types/api/schema';
 import {server} from '@/test/mocks/server';
 
 // The screening toolbar's "Open included reports" link reads the review scope.
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
 
-type ConfigRead = components['schemas']['ScreeningConfigRead'];
 type Row = components['schemas']['ScreeningRecordRow'];
 type DuplicatesRead = components['schemas']['DuplicatesRead'];
 
 const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
+const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
 const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
@@ -51,9 +52,7 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: null,
-    reviewer_count_locked: false,
     full_text_reviewer_count: null,
-    full_text_count_locked: false,
     full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
@@ -152,6 +151,16 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear();
   // A manager's tab reads the duplicate check whatever the sub-view.
   server.use(http.get(DUPLICATES_URL, () => ok(duplicates())));
+  // Settings reads who decides; nothing is stored, so it previews the defaults.
+  server.use(
+    http.get(POLICY_URL, () =>
+      ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true}),
+    ),
+    http.post(`${POLICY_URL}/preview`, () => {
+      const nothing = {decided_stay: 0, reopen: 0, stop_waiting: 0};
+      return ok({title_abstract: nothing, full_text: nothing, affected: 0, affected_titles: []});
+    }),
+  );
 });
 
 describe('ScreeningTab', () => {
@@ -192,7 +201,7 @@ describe('ScreeningTab', () => {
     serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
     renderTab('/projects/p1?tab=screening&screeningTab=settings');
     expect(
-      await screen.findByRole('radiogroup', {name: 'Reviewers per article — title/abstract'}),
+      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
     ).toBeInTheDocument();
     expect(params().get('screeningTab')).toBe('settings');
   });
@@ -265,7 +274,7 @@ describe('ScreeningTab', () => {
     renderTab();
     await waitFor(() => expect(params().get('screeningTab')).toBe('settings'));
     expect(
-      await screen.findByRole('radiogroup', {name: 'Reviewers per article — title/abstract'}),
+      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
     ).toBeInTheDocument();
   });
 
@@ -279,7 +288,7 @@ describe('ScreeningTab', () => {
     await user.click(screen.getByRole('button', {name: 'Open Settings'}));
     await waitFor(() => expect(params().get('screeningTab')).toBe('settings'));
     expect(
-      await screen.findByRole('radiogroup', {name: 'Reviewers per article — title/abstract'}),
+      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
     ).toBeInTheDocument();
   });
 
@@ -288,7 +297,7 @@ describe('ScreeningTab', () => {
     renderTab();
     expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
     expect(
-      screen.getByText('A project manager chooses how many reviewers screen each record.'),
+      screen.getByText('A project manager chooses who decides on each record.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Open Settings'})).toBeNull();
     expect(params().get('screeningTab')).toBeNull();

@@ -20,7 +20,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT
-from app.repositories.project_repository import ProjectRepository
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -28,7 +27,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     remove_duplicate,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -71,12 +70,8 @@ class ReviewScope:
 
 
 async def turn_full_text_off(db: AsyncSession, project_id: UUID) -> None:
-    """Drop ``full_text_reviewer_count``; the full-text assignments stay as rows."""
-    await ProjectRepository(db).update_settings_key(
-        project_id,
-        "screening",
-        lambda old: {k: v for k, v in (old or {}).items() if k != "full_text_reviewer_count"},
-    )
+    """Drop the full-text step; the full-text assignments stay as rows."""
+    await set_policy(db, project_id, title_abstract="one_person", full_text="none")
 
 
 async def build_review_scope(db: AsyncSession) -> ReviewScope:
@@ -84,8 +79,7 @@ async def build_review_scope(db: AsyncSession) -> ReviewScope:
     r1 = await add_member(db, project_id, "reviewer")
     r2 = await add_member(db, project_id, "reviewer")
     viewer = await add_member(db, project_id, "viewer")
-    await set_reviewer_count(db, project_id, 1)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
     titles = [
         "Inclusion A",
         "Inclusion B",

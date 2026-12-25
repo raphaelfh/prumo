@@ -1,7 +1,7 @@
 """Screening outcome derivation: pure rules over each reviewer's current decision.
 
-Nothing here touches the database. ``derive_state`` turns the current decisions
-and the latest ruling into a phase and an outcome; ``caller_status`` and
+Nothing here touches the database. ``derive_state`` turns the current decisions,
+the latest ruling and the history of who decides into a phase and an outcome; ``caller_status`` and
 ``reveals_peers`` decide what one caller is told about it; ``record_status``
 is the records list's reading of ``caller_status``. ``reveals_peers`` is
 THE blind-review rule: every read that could show another reviewer's decision
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -22,6 +22,17 @@ from app.schemas.screening import (
     ScreeningOutcomeKind,
     ScreeningRecordStatus,
 )
+from app.services.screening_policy import PhasePolicy
+
+# THE hold. Two or more answers on one record are held, with no outcome, until each is settled:
+# ``HOLD`` old, or followed by its author's next answer on another record of the phase. Until
+# then its author may undo it, and nothing they read tells whether the colleague answered.
+# Accepted limit: after a change to one person during a hold, for at most ``HOLD`` the record
+# reads decided when the colleague has not answered and waiting when they have. PRISMA's
+# ``screened`` counts every record with an answer, held or not, so after an undo it tells that
+# the colleague answered, not what. A released record is held again if the next answer's record is deleted
+# within ``HOLD``.
+HOLD = timedelta(minutes=5)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +50,7 @@ class CurrentDecision:
     created_at: datetime
     rationale: str | None = None
     ai_visible_at_decision: bool = False
+    settled: bool = True  # past the hold, computed in SQL by ``current_decisions``
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +61,7 @@ class CurrentRuling:
     decision: ScreeningDecisionValue
     exclusion_reason: str | None
     created_at: datetime
+    decided_by: UUID
     ai_visible_at_decision: bool = False
 
 
@@ -62,11 +75,12 @@ class Outcome:
 
 @dataclass(frozen=True, slots=True)
 class AssignmentState:
-    phase: Literal["pending", "conflict", "decided"]
+    phase: Literal["pending", "held", "conflict", "decided"]
     outcome: Outcome | None
 
 
 _PENDING = AssignmentState("pending", None)
+_HELD = AssignmentState("held", None)
 _CONFLICT = AssignmentState("conflict", None)
 
 
@@ -84,35 +98,55 @@ def is_exclude(state: AssignmentState) -> bool:
     return state.outcome is not None and state.outcome.decision == "exclude"
 
 
+def is_kept(state: AssignmentState) -> bool:
+    """THE title/abstract outcome that goes on to full text: include or maybe."""
+    return state.outcome is not None and state.outcome.decision in ("include", "maybe")
+
+
 def derive_state(
-    reviewer_count: int,
+    phase: PhasePolicy,
     decisions: Sequence[CurrentDecision],
     ruling: CurrentRuling | None,
-    reasons_must_match: bool = False,
+    *,
+    is_full_text: bool,
+    has_full_text: bool,
 ) -> AssignmentState:
-    """The assignment's phase and outcome; ``decisions`` holds each reviewer's decision.
+    """The assignment's phase and outcome; ``decisions`` holds each reviewer's counted answer.
 
-    A reviewer's latest decision is their current one: final in dual review,
-    re-decidable by a solo reviewer until a ruling (§6.3); the latest ruling is
-    the last word. With ``reasons_must_match`` (full text), differing exclusion
-    reasons are a conflict too.
+    ``phase`` is the history of who decides in the record's phase: the answers needed are
+    the fewest asked since the newest one (``needed_since``), so a later choice reopens
+    nothing. A ruling wins, except a Maybe with no full-text step, which is a conflict.
+    Without one, a pair's answers are held until all are settled (``HOLD``).
     """
+    if phase.current in (None, "none"):
+        return _PENDING
     if ruling is not None:
+        if ruling.decision == "maybe" and not has_full_text:
+            return _CONFLICT
         return AssignmentState(
             "decided", Outcome("arbitrated", ruling.decision, ruling.exclusion_reason, False)
         )
-    if len(decisions) < reviewer_count:
+    if len(decisions) > 1 and not all(d.settled for d in decisions):
+        return _HELD
+    if not decisions or len(decisions) < phase.needed_since(max(d.created_at for d in decisions)):
         return _PENDING
     values = {d.decision for d in decisions}
-    if len(values) != 1:
-        return _CONFLICT
     reasons = {d.exclusion_reason for d in decisions}
     differ = len(reasons) > 1
-    if reasons_must_match and differ:
+    decision: ScreeningDecisionValue
+    if values == {"exclude"} and not (is_full_text and differ):
+        decision = "exclude"
+    elif is_full_text:
+        if len(values) != 1 or values == {"exclude"}:
+            return _CONFLICT
+        decision = next(iter(values))
+    elif "exclude" in values or (not has_full_text and "maybe" in values):
         return _CONFLICT
-    kind: ScreeningOutcomeKind = "solo" if reviewer_count == 1 else "consensus"
+    else:
+        decision = "maybe" if "maybe" in values else "include"
+    kind: ScreeningOutcomeKind = "solo" if len(decisions) == 1 else "consensus"
     reason = None if differ else next(iter(reasons))
-    return AssignmentState("decided", Outcome(kind, values.pop(), reason, differ))
+    return AssignmentState("decided", Outcome(kind, decision, reason, differ))
 
 
 def caller_status(
@@ -124,14 +158,16 @@ def caller_status(
 ) -> ScreeningCallerStatus:
     """What the assignment asks of the caller; ``seated`` = the caller has a decision on it.
 
-    A conflict reads as ``awaiting_others`` to anyone but an unseated arbitrator,
-    so a reviewer never learns that a peer disagreed and a seated arbitrator is
-    never asked to resolve their own record; a viewer is never asked to act.
+    A conflict shows to an arbitrator and to the reviewers who answered it; anyone else
+    reads ``awaiting_others``, so learns of no disagreement. A viewer is never asked to
+    act. A held record reads ``awaiting_others`` to everybody.
     """
     if state.outcome is not None:
         return "decided"
+    if state.phase == "held":
+        return "awaiting_others"
     if state.phase == "conflict":
-        return "conflict" if is_arbitrator and not seated else "awaiting_others"
+        return "conflict" if is_arbitrator or (seated and can_review) else "awaiting_others"
     return "awaiting_me" if can_review and not seated else "awaiting_others"
 
 
@@ -167,6 +203,12 @@ def record_status(
     return "waiting" if seated else "in_review"
 
 
-def reveals_peers(state: AssignmentState, *, seated: bool, is_arbitrator: bool) -> bool:
-    """THE blind-review rule: peers show once there is an outcome, or to an unseated arbitrator in conflict."""
-    return state.outcome is not None or (state.phase == "conflict" and is_arbitrator and not seated)
+def reveals_peers(
+    state: AssignmentState, *, seated: bool, is_arbitrator: bool, can_review: bool
+) -> bool:
+    """THE blind-review rule: peers show once there is an outcome, or in conflict to whom
+    ``caller_status`` shows the conflict."""
+    return state.outcome is not None or (
+        caller_status(state, seated=seated, is_arbitrator=is_arbitrator, can_review=can_review)
+        == "conflict"
+    )

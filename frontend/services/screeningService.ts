@@ -10,7 +10,11 @@ import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {components} from '@/types/api/schema';
 
 export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'];
-export type ScreeningConfigUpdate = components['schemas']['ScreeningConfigUpdate'];
+export type ScreeningPolicyRead = components['schemas']['ScreeningPolicyRead'];
+export type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange'];
+export type ScreeningPolicyWrite = components['schemas']['ScreeningPolicyWrite'];
+export type ScreeningPolicyPreview = components['schemas']['ScreeningPolicyPreview'];
+export type ScreeningPhasePreview = components['schemas']['ScreeningPhasePreview'];
 /** `phase` defaults to `title_abstract` on the server. */
 export type ScreeningEnrollRequest = Partial<components['schemas']['ScreeningEnrollRequest']>;
 export type ScreeningEnrollResult = components['schemas']['ScreeningEnrollResult'];
@@ -22,6 +26,8 @@ export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead']
 export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
 export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
 export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitrationCreate'];
+export type ScreeningUndo = components['schemas']['ScreeningUndo'];
+export type ScreeningUndoResult = components['schemas']['ScreeningUndoResult'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];
 export type ScreeningRecordsRead = components['schemas']['ScreeningRecordsRead'];
 export type ScreeningRecordRow = components['schemas']['ScreeningRecordRow'];
@@ -34,18 +40,44 @@ export function fetchScreeningConfig(projectId: string): Promise<ErrorResult<Scr
   );
 }
 
-/** 409 SCREENING_CONFIG_FROZEN after the first decision; 409 SCREENING_TOO_FEW_REVIEWERS above `reviewer_capable`. */
-export function setScreeningConfig(
+/** Manager only. */
+export function fetchScreeningPolicy(projectId: string): Promise<ErrorResult<ScreeningPolicyRead>> {
+  return toResult(
+    () => apiClient<ScreeningPolicyRead>(`/api/v1/projects/${projectId}/screening/policy`),
+    'screeningService.fetchScreeningPolicy',
+  );
+}
+
+/** Manager only. What saving `change` would move; nothing is written. */
+export function previewScreeningPolicy(
   projectId: string,
-  body: ScreeningConfigUpdate,
-): Promise<ErrorResult<ScreeningConfigRead>> {
+  change: ScreeningPolicyChange,
+): Promise<ErrorResult<ScreeningPolicyPreview>> {
   return toResult(
     () =>
-      apiClient<ScreeningConfigRead>(`/api/v1/projects/${projectId}/screening/config`, {
+      apiClient<ScreeningPolicyPreview>(`/api/v1/projects/${projectId}/screening/policy/preview`, {
+        method: 'POST',
+        body: change,
+      }),
+    'screeningService.previewScreeningPolicy',
+  );
+}
+
+/**
+ * Manager only. 409 SCREENING_POLICY_CHANGED (the choices moved since they were read),
+ * SCREENING_CONFIRM_NEEDED, SCREENING_TOO_FEW_REVIEWERS, SCREENING_CONFIG_FROZEN.
+ */
+export function setScreeningPolicy(
+  projectId: string,
+  body: ScreeningPolicyWrite,
+): Promise<ErrorResult<ScreeningPolicyRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningPolicyRead>(`/api/v1/projects/${projectId}/screening/policy`, {
         method: 'PUT',
         body,
       }),
-    'screeningService.setScreeningConfig',
+    'screeningService.setScreeningPolicy',
   );
 }
 
@@ -118,6 +150,18 @@ export function submitArbitration(
         body,
       }),
     'screeningService.submitArbitration',
+  );
+}
+
+/** 409 SCREENING_NOT_LAST_ANSWER (another answer is the newest) or SCREENING_UNDO_CLOSED. */
+export function undoAnswer(projectId: string, body: ScreeningUndo): Promise<ErrorResult<ScreeningUndoResult>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningUndoResult>(`/api/v1/projects/${projectId}/screening/undo`, {
+        method: 'POST',
+        body,
+      }),
+    'screeningService.undoAnswer',
   );
 }
 

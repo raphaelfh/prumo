@@ -18,6 +18,7 @@ import {useEffect, useRef, useState} from 'react';
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {useKeyGuard} from '@/hooks/screening/useKeyGuard';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningKeyAction} from '@/lib/screening/keymap';
@@ -29,6 +30,8 @@ interface DecisionButtonsProps {
   disabled: boolean;
   onDecide: (body: ScreeningDecisionCreate) => void;
   phase: ScreeningPhase;
+  /** False on a ruling with no full-text step; full text never has Maybe. */
+  allowsMaybe?: boolean;
   /** The caller's recorded decision on a solo record: drawn with the recorded-choice ring; pressing it again does nothing, another value re-decides. */
   recorded?: ScreeningDecisionCreate['decision'] | null;
   /** The recorded exclusion's reason: picking it again does nothing, another reason re-decides. */
@@ -48,13 +51,16 @@ export function DecisionButtons({
   disabled,
   onDecide,
   phase,
+  allowsMaybe = true,
   recorded,
   recordedReason,
 }: DecisionButtonsProps) {
   const fullText = phase === 'full_text';
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const reasonsList = useRef<HTMLOListElement>(null);
-  const decisions = DECISIONS.filter(({decision}) => !(fullText && decision === 'maybe'));
+  const ignoresKey = useKeyGuard();
+  const maybe = allowsMaybe && !fullText;
+  const decisions = DECISIONS.filter(({decision}) => maybe || decision !== 'maybe');
 
   const decide = (decision: Decision) => {
     // A full-text exclusion needs a reason: the list opens first, even over a
@@ -75,12 +81,13 @@ export function DecisionButtons({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (disabled || event.repeat || event.defaultPrevented) return;
+      if (disabled || ignoresKey(event) || event.defaultPrevented) return;
       // Another overlay (the PubMed import, a menu, a confirm) owns the keys.
       if (isDialogOpen(reasonsOpen ? reasonsList.current : null)) return;
       const action = screeningKeyAction(event, reasonsOpen, phase);
       if (action === null) return;
       if (action.kind === 'decide') {
+        if (!decisions.some(({decision}) => decision === action.decision)) return;
         decide(action.decision);
       } else if (action.kind === 'open_reasons') {
         if (reasons.length === 0) return;
@@ -147,7 +154,7 @@ export function DecisionButtons({
         )}
       </div>
       <p className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">
-        {t('screening', fullText ? 'keyboardHintFullText' : 'keyboardHint')}
+        {t('screening', fullText ? 'keyboardHintFullText' : maybe ? 'keyboardHint' : 'keyboardHintNoMaybe')}
       </p>
       <AppDialog
         open={reasonsOpen}

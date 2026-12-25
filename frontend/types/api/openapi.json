@@ -4832,6 +4832,102 @@
         "title": "ApiResponse[ScreeningEnrollResult]",
         "type": "object"
       },
+      "ApiResponse_ScreeningPolicyPreview_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPolicyPreview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningPolicyPreview]",
+        "type": "object"
+      },
+      "ApiResponse_ScreeningPolicyRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPolicyRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningPolicyRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningRecordsRead_": {
         "properties": {
           "data": {
@@ -4878,6 +4974,54 @@
           "ok"
         ],
         "title": "ApiResponse[ScreeningRecordsRead]",
+        "type": "object"
+      },
+      "ApiResponse_ScreeningUndoResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningUndoResult]",
         "type": "object"
       },
       "ApiResponse_SearchListRead_": {
@@ -8369,10 +8513,6 @@
             ],
             "title": "Publication Year"
           },
-          "screening_decisions": {
-            "title": "Screening Decisions",
-            "type": "integer"
-          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -8389,7 +8529,6 @@
           "ingestion_source",
           "has_pdf",
           "has_abstract",
-          "screening_decisions",
           "has_review_work",
           "has_refusing_work"
         ],
@@ -11758,7 +11897,8 @@
       "MethodsFactsRead": {
         "properties": {
           "arbitrators": {
-            "description": "Members who resolve disagreements: manager or consensus.",
+            "default": 0,
+            "description": "Retired; always 0.",
             "title": "Arbitrators",
             "type": "integer"
           },
@@ -11813,6 +11953,9 @@
             "title": "External Groups",
             "type": "array"
           },
+          "full_text": {
+            "$ref": "#/components/schemas/MethodsPhaseFacts"
+          },
           "full_text_in_progress": {
             "anyOf": [
               {
@@ -11825,16 +11968,9 @@
             "title": "Full Text In Progress"
           },
           "full_text_reviewers": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Reviewers per record at full text; null when not configured (full text off).",
-            "title": "Full Text Reviewers"
+            "description": "Retired; always null.",
+            "title": "Full Text Reviewers",
+            "type": "null"
           },
           "reports_not_retrieved": {
             "anyOf": [
@@ -11863,17 +11999,13 @@
             "title": "Sources",
             "type": "array"
           },
+          "title_abstract": {
+            "$ref": "#/components/schemas/MethodsPhaseFacts"
+          },
           "title_abstract_reviewers": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Reviewers per record at title/abstract; null when not configured.",
-            "title": "Title Abstract Reviewers"
+            "description": "Retired; always null.",
+            "title": "Title Abstract Reviewers",
+            "type": "null"
           }
         },
         "required": [
@@ -11882,9 +12014,8 @@
           "duplicates_by_rule",
           "duplicates_by_person",
           "duplicate_rule_version",
-          "title_abstract_reviewers",
-          "full_text_reviewers",
-          "arbitrators",
+          "title_abstract",
+          "full_text",
           "full_text_in_progress",
           "reports_not_retrieved",
           "external_groups",
@@ -11893,6 +12024,55 @@
           "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsPhaseFacts": {
+        "description": "One screening phase, counted from its records; all zero while the phase is not screened.",
+        "properties": {
+          "choice_changes": {
+            "description": "When who decides was changed after the first choice, oldest first.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Choice Changes",
+            "type": "array"
+          },
+          "decided_by_one": {
+            "description": "Decided records that one person answered.",
+            "title": "Decided By One",
+            "type": "integer"
+          },
+          "decided_by_two": {
+            "description": "Decided records that two or more people answered, without seeing each other's answers.",
+            "title": "Decided By Two",
+            "type": "integer"
+          },
+          "settled_by_other": {
+            "description": "Records with differing answers, settled by somebody who did not answer.",
+            "title": "Settled By Other",
+            "type": "integer"
+          },
+          "settled_by_pair": {
+            "description": "Records with differing answers, settled by one of the people who gave them.",
+            "title": "Settled By Pair",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decided_by_one",
+          "decided_by_two",
+          "waiting",
+          "settled_by_pair",
+          "settled_by_other",
+          "choice_changes"
+        ],
+        "title": "MethodsPhaseFacts",
         "type": "object"
       },
       "MethodsSearchWithoutRecords": {
@@ -12560,16 +12740,9 @@
       "OverviewPersonalWork": {
         "properties": {
           "conflicts_for_you": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Conflicts the caller may resolve; null unless the caller can arbitrate.",
-            "title": "Conflicts For You"
+            "description": "Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.",
+            "title": "Conflicts For You",
+            "type": "integer"
           },
           "to_screen": {
             "description": "Records waiting for the caller's decision.",
@@ -13624,7 +13797,7 @@
             "type": "integer"
           },
           "externally_selected": {
-            "description": "Active selections of live reports never enrolled in screening; taken out of other_removed.",
+            "description": "Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.",
             "title": "Externally Selected",
             "type": "integer"
           },
@@ -13664,6 +13837,11 @@
             },
             "title": "Invariant Violations",
             "type": "array"
+          },
+          "not_yet_screened": {
+            "description": "Records enrolled at title/abstract with neither, and not selected elsewhere.",
+            "title": "Not Yet Screened",
+            "type": "integer"
           },
           "other_removed": {
             "title": "Other Removed",
@@ -13721,6 +13899,7 @@
             "title": "Reports Not Retrieved"
           },
           "screened": {
+            "description": "Title/abstract records with an answer or a ruling.",
             "title": "Screened",
             "type": "integer"
           },
@@ -13800,6 +13979,7 @@
           "externally_selected",
           "externally_selected_groups",
           "screened",
+          "not_yet_screened",
           "screened_decided",
           "excluded",
           "excluded_by_reason",
@@ -16546,7 +16726,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the first record was enrolled in screening, or null before.",
+            "description": "The first choice of who decides or the first screening answer, the earlier; null before.",
             "title": "Screening Began At"
           },
           "version": {
@@ -16837,7 +17017,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the first record was enrolled in screening, in any phase.",
+            "description": "The first choice of who decides or the first screening answer, the earlier; null before.",
             "title": "Screening Began At"
           }
         },
@@ -19617,7 +19797,7 @@
       },
       "ScreeningArbitrationCreate": {
         "additionalProperties": false,
-        "description": "A ruling on the decisions the arbitrator saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
+        "description": "A ruling on the decisions its author saw: select one of them, or override.\n\nA new ruling is always a new row; the latest one stands.",
         "properties": {
           "ai_suggestion_id": {
             "anyOf": [
@@ -19867,6 +20047,16 @@
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
           },
+          "can_change": {
+            "description": "The caller may answer again, replacing their answer.",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "can_resolve": {
+            "description": "The caller may record what was agreed.",
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
           "exclusion_reasons": {
             "items": {
               "type": "string"
@@ -19931,7 +20121,9 @@
           "outcome",
           "peer_decisions",
           "exclusion_reasons",
-          "ai_suggestion"
+          "ai_suggestion",
+          "can_change",
+          "can_resolve"
         ],
         "title": "ScreeningAssignmentRead",
         "type": "object"
@@ -20006,10 +20198,6 @@
             "title": "Exclusion Reasons",
             "type": "array"
           },
-          "full_text_count_locked": {
-            "title": "Full Text Count Locked",
-            "type": "boolean"
-          },
           "full_text_enrolled": {
             "title": "Full Text Enrolled",
             "type": "integer"
@@ -20047,17 +20235,11 @@
               }
             ],
             "title": "Reviewer Count"
-          },
-          "reviewer_count_locked": {
-            "title": "Reviewer Count Locked",
-            "type": "boolean"
           }
         },
         "required": [
           "reviewer_count",
-          "reviewer_count_locked",
           "full_text_reviewer_count",
-          "full_text_count_locked",
           "full_text_ready",
           "full_text_enrolled",
           "reviewer_capable",
@@ -20069,36 +20251,6 @@
           "exclusion_reasons"
         ],
         "title": "ScreeningConfigRead",
-        "type": "object"
-      },
-      "ScreeningConfigUpdate": {
-        "additionalProperties": false,
-        "description": "Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off.",
-        "properties": {
-          "full_text_reviewer_count": {
-            "anyOf": [
-              {
-                "maximum": 3.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Full Text Reviewer Count"
-          },
-          "reviewer_count": {
-            "maximum": 3.0,
-            "minimum": 1.0,
-            "title": "Reviewer Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reviewer_count"
-        ],
-        "title": "ScreeningConfigUpdate",
         "type": "object"
       },
       "ScreeningDecisionCreate": {
@@ -20310,6 +20462,221 @@
           "reasons_differ"
         ],
         "title": "ScreeningOutcomeRead",
+        "type": "object"
+      },
+      "ScreeningPhaseChoice": {
+        "properties": {
+          "decides": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Decides",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "decides"
+        ],
+        "title": "ScreeningPhaseChoice",
+        "type": "object"
+      },
+      "ScreeningPhasePreview": {
+        "description": "What a change of who decides does to one phase's records.",
+        "properties": {
+          "decided_stay": {
+            "title": "Decided Stay",
+            "type": "integer"
+          },
+          "reopen": {
+            "title": "Reopen",
+            "type": "integer"
+          },
+          "stop_waiting": {
+            "title": "Stop Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decided_stay",
+          "reopen",
+          "stop_waiting"
+        ],
+        "title": "ScreeningPhasePreview",
+        "type": "object"
+      },
+      "ScreeningPolicyChange": {
+        "additionalProperties": false,
+        "description": "Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.",
+        "properties": {
+          "full_text": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Full Text",
+            "type": "string"
+          },
+          "title_abstract": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Title Abstract",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text"
+        ],
+        "title": "ScreeningPolicyChange",
+        "type": "object"
+      },
+      "ScreeningPolicyPreview": {
+        "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          },
+          "affected_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Titles",
+            "type": "array"
+          },
+          "full_text": {
+            "$ref": "#/components/schemas/ScreeningPhasePreview"
+          },
+          "title_abstract": {
+            "$ref": "#/components/schemas/ScreeningPhasePreview"
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text",
+          "affected",
+          "affected_titles"
+        ],
+        "title": "ScreeningPolicyPreview",
+        "type": "object"
+      },
+      "ScreeningPolicyRead": {
+        "description": "The current choices; a phase is null until the first save.",
+        "properties": {
+          "can_remove_full_text": {
+            "title": "Can Remove Full Text",
+            "type": "boolean"
+          },
+          "full_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPhaseChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewer_capable": {
+            "title": "Reviewer Capable",
+            "type": "integer"
+          },
+          "title_abstract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningPhaseChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text",
+          "reviewer_capable",
+          "can_remove_full_text"
+        ],
+        "title": "ScreeningPolicyRead",
+        "type": "object"
+      },
+      "ScreeningPolicyWrite": {
+        "additionalProperties": false,
+        "description": "A new choice, with the choices the person saw (null: there was none).",
+        "properties": {
+          "confirmed_affected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Affected"
+          },
+          "expected_full_text_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Full Text Id"
+          },
+          "expected_title_abstract_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Title Abstract Id"
+          },
+          "full_text": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Full Text",
+            "type": "string"
+          },
+          "title_abstract": {
+            "enum": [
+              "one_person",
+              "two_people",
+              "none"
+            ],
+            "title": "Title Abstract",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title_abstract",
+          "full_text",
+          "expected_title_abstract_id",
+          "expected_full_text_id"
+        ],
+        "title": "ScreeningPolicyWrite",
         "type": "object"
       },
       "ScreeningRecordRow": {
@@ -20577,7 +20944,7 @@
         "type": "object"
       },
       "ScreeningRecordsRead": {
-        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count, and the removed\nduplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read).",
+        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count, and the removed\nduplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read). ``undoable`` belongs to a phase: null without one.",
         "properties": {
           "exclusion_reasons": {
             "items": {
@@ -20627,6 +20994,16 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "undoable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoable"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -20637,6 +21014,75 @@
           "rows"
         ],
         "title": "ScreeningRecordsRead",
+        "type": "object"
+      },
+      "ScreeningUndo": {
+        "additionalProperties": false,
+        "description": "Take back the caller's newest answer of ``phase``; ``decision_id`` names it.",
+        "properties": {
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "decision_id"
+        ],
+        "title": "ScreeningUndo",
+        "type": "object"
+      },
+      "ScreeningUndoResult": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/ScreeningAssignmentRead"
+          },
+          "undoable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "assignment",
+          "undoable"
+        ],
+        "title": "ScreeningUndoResult",
+        "type": "object"
+      },
+      "ScreeningUndoable": {
+        "description": "The caller's newest answer of a phase, while it can be taken back.",
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "assignment_id"
+        ],
+        "title": "ScreeningUndoable",
         "type": "object"
       },
       "SearchCorrection": {
@@ -30373,68 +30819,6 @@
         "tags": [
           "screening"
         ]
-      },
-      "put": {
-        "operationId": "put_screening_config_api_v1_projects__project_id__screening_config_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScreeningConfigUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ScreeningConfigRead_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Project not found"
-          },
-          "409": {
-            "description": "Config frozen by a decision (or by a record sent to full text), or fewer reviewers than requested"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Put Screening Config",
-        "tags": [
-          "screening"
-        ]
       }
     },
     "/api/v1/projects/{project_id}/screening/enroll": {
@@ -30496,6 +30880,171 @@
           }
         ],
         "summary": "Enroll Screening",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/policy": {
+      "get": {
+        "operationId": "get_screening_policy_api_v1_projects__project_id__screening_policy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningPolicyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Policy",
+        "tags": [
+          "screening"
+        ]
+      },
+      "put": {
+        "operationId": "put_screening_policy_api_v1_projects__project_id__screening_policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningPolicyWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningPolicyRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put Screening Policy",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/policy/preview": {
+      "post": {
+        "operationId": "preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningPolicyChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningPolicyPreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Preview Screening Policy",
         "tags": [
           "screening"
         ]
@@ -30568,6 +31117,70 @@
           }
         ],
         "summary": "Get Screening Records",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/undo": {
+      "post": {
+        "operationId": "post_screening_undo_api_v1_projects__project_id__screening_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningUndoResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "409": {
+            "description": "Screening not set up, the answer is not the caller's latest (SCREENING_NOT_LAST_ANSWER), or it can no longer be undone (SCREENING_UNDO_CLOSED)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Undo",
         "tags": [
           "screening"
         ]
@@ -34017,7 +34630,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Manager or consensus role required in the assignment's project, or the caller reviewed this record (no self-arbitration)"
+            "description": "Reviewer role required in the assignment's project, and the caller screened this record or is a manager or consensus member"
           },
           "404": {
             "description": "Assignment not found, its article left the project, or a decision is not in this assignment"

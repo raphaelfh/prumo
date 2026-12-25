@@ -2,7 +2,7 @@
 
 Every screening figure goes through ``assignment_states`` and ``caller_status``, the rule the
 records list uses, so no figure tells a caller more than ``GET .../screening/records`` tells
-the same role: a conflict shows only to an arbitrator with no decision on it, only as
+the same role: a conflict shows only to an arbitrator or a reviewer who answered it, only as
 ``conflicts_for_you``. Team and personal figures are separate fields, never summed. The read
 succeeds or fails whole: nothing is returned partially.
 """
@@ -35,13 +35,13 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
-from app.services.external_selection_service import never_enrolled_groups
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import caller_status
-from app.services.screening_review_service import assignment_states
-from app.services.screening_settings import ScreeningRoles, reviewer_count_of, screening_roles
+from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_settings import ScreeningRoles, screening_roles
 
 
 async def _phase_card(
@@ -51,14 +51,13 @@ async def _phase_card(
     user_id: UUID,
     roles: ScreeningRoles,
     phase: ScreeningPhase,
-    reviewer_count: int | None,
-) -> OverviewPhase | None:
-    """One phase's team progress and the caller's own work; ``None`` while the phase is off."""
-    if reviewer_count is None:
-        return None
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=phase, reviewer_count=reviewer_count
-    )
+    policy: ProjectPolicy,
+) -> tuple[OverviewPhase | None, list[UUID]]:
+    """One phase's team progress and the caller's own work, with the listed assignment ids;
+    ``(None, [])`` while the phase is off."""
+    if policy.phase(phase).required is None:
+        return None, []
+    snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
     status = Counter(
         caller_status(
             snapshot.state,
@@ -71,15 +70,16 @@ async def _phase_card(
     personal = (
         OverviewPersonalWork(
             to_screen=status["awaiting_me"],
-            conflicts_for_you=status["conflict"] if roles.can_arbitrate else None,
+            conflicts_for_you=status["conflict"],
         )
         if roles.can_review or roles.can_arbitrate
         else None
     )
-    return OverviewPhase(
+    card = OverviewPhase(
         team=OverviewTeamProgress(enrolled=len(snapshots), decided=status["decided"]),
         personal=personal,
     )
+    return card, list(snapshots)
 
 
 async def _published(
@@ -120,8 +120,7 @@ def _to_screen(card: OverviewPhase | None) -> int:
 
 
 def _conflicts(card: OverviewPhase | None) -> int:
-    personal = card.personal if card is not None else None
-    return (personal.conflicts_for_you or 0) if personal is not None else 0
+    return card.personal.conflicts_for_you if card and card.personal else 0
 
 
 async def build_overview(
@@ -131,42 +130,37 @@ async def build_overview(
     project = await ProjectRepository(db).get_by_id(project_id)
     if project is None:
         raise NotFoundError("Project", str(project_id))
-    ta_count = reviewer_count_of(project.settings, TITLE_ABSTRACT)
-    ft_count = reviewer_count_of(project.settings, FULL_TEXT)
+    policy = await load_policy(db, project_id)
     roles = await screening_roles(db, project_id, user_id)
     repo = ScreeningRepository(db)
 
     total = await repo.count_project_articles(project_id=project_id)
     removed = await repo.count_removed(project_id=project_id)
-    ta = await _phase_card(
+    ta, _ = await _phase_card(
         db,
         project_id=project_id,
         user_id=user_id,
         roles=roles,
         phase=TITLE_ABSTRACT,
-        reviewer_count=ta_count,
+        policy=policy,
     )
-    ft = await _phase_card(
+    ft, full_text_ids = await _phase_card(
         db,
         project_id=project_id,
         user_id=user_id,
         roles=roles,
         phase=FULL_TEXT,
-        reviewer_count=ft_count,
+        policy=policy,
     )
-    # Same figure as the screening config read, less the externally selected reports that were
-    # never enrolled (PRISMA's ``externally_selected``): they are in scope, not waiting to be enrolled.
-    enrolled_ta = await repo.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
-    external = sum(count for _, _, count in await never_enrolled_groups(db, project_id))
-    not_enrolled = total - removed - enrolled_ta - external
+    not_enrolled = await repo.count_unenrolled(project_id=project_id)
 
     included = await resolve_scope(db, project_id, "included")
-    awaiting_send = included.awaiting_full_text if ft_count is not None else 0
-    missing_pdfs = (
-        await repo.count_full_text_without_main(project_id=project_id)
-        if ft_count is not None
-        else None
-    )
+    awaiting_send = included.awaiting_full_text
+    missing_pdfs = None
+    if policy.has_full_text:
+        missing_pdfs = await repo.count_full_text_without_main(
+            project_id=project_id, assignment_ids=full_text_ids
+        )
     templates = await template_summaries(db, project_id=project_id)
     extraction = await _stage(db, project_id, templates, TemplateKind.EXTRACTION, included.ids)
     quality = await _stage(db, project_id, templates, TemplateKind.QUALITY_ASSESSMENT, included.ids)
@@ -181,9 +175,9 @@ async def build_overview(
             total_references=total,
             inclusion_criteria=protocol.inclusion_criteria,
             exclusion_reasons=protocol.exclusion_reasons,
-            screening_configured=ta_count is not None,
+            screening_configured=policy.configured,
             not_enrolled=not_enrolled,
-            full_text_enabled=ft_count is not None,
+            full_text_enabled=policy.has_full_text,
             awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs or 0,
             to_screen_title_abstract=_to_screen(ta),
@@ -201,10 +195,10 @@ async def build_overview(
         protocol=protocol,
         references=OverviewReferences(total=total, removed_duplicates=removed),
         screening=OverviewScreening(
-            configured=ta_count is not None, not_enrolled=not_enrolled, title_abstract=ta
+            configured=policy.configured, not_enrolled=not_enrolled, title_abstract=ta
         ),
         full_text=OverviewFullText(
-            enabled=ft_count is not None,
+            enabled=policy.has_full_text,
             awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs,
             progress=ft,

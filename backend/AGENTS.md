@@ -77,22 +77,24 @@ guard that drifted or was never made.
   assignment, then checks membership on the assignment's own project
   (404 missing / 403 non-member) and returns `ScreeningAssignmentRef`, not
   the ORM row. Decision and arbitration routes then run
-  `ensure_project_reviewer` / `ensure_project_arbitrator` on
-  `ref.project_id`. Assignment state and articles are read only through
-  `screening_review_service.assignment_states` and
+  `ensure_project_reviewer` on `ref.project_id`; who may rule is the service's
+  `may_rule` (seated or arbitrator, else 403). Assignment state and articles are read only through
+  `screening_assignment_states.assignment_states` and
   `screening_repository.live_assignments`, whose article join also matches
   `articles.project_id`.
 - **An article in the project's review scope** →
   `screening_review_service.included_article_ids` (the ONE included-set rule,
-  built on `assignment_states`; `article_scope_service.resolve_scope` wraps it
-  for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
+  built on `screening_assignment_states.assignment_states`, which returns a full-text
+  assignment only while the record is kept at title/abstract;
+  `article_scope_service.resolve_scope` wraps it for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
   Include is `screening_outcome.is_include`; PRISMA's `reports_box` uses the
   same test. The external scope is `external_selection_service.external_scope_ids`
   (selected, still in the project, minus `screening_review_service.excluded_article_ids`,
   whose test is `screening_outcome.is_exclude`). Outcomes only: nothing a peer
-  decided leaves it. The Overview (`project_overview_service.build_overview`)
+  decided leaves it. PRISMA's external box is
+  `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
   and reads the included set through `resolve_scope`, so its figures never exceed what
   the records list shows the same role; it adds no predicate. Export
@@ -100,12 +102,26 @@ guard that drifted or was never made.
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
-  `screening_review_service.outcome_is_final`, built on `may_redecide` (the
-  `decide` guard: solo, no ruling) and `may_rule` (the `arbitrate` guard:
-  conflict, re-ruling, full-text PDF found later). Anything that shows a
+  `screening_assignment_states.outcome_is_final`: decided, `may_rule` closed to an
+  arbitrator, and more than one answer (a single answer may be re-decided whenever one
+  person decides, so it is open whatever the current choice). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)
   asks it; never re-derive it. Blind review: a record a manager can still
   re-decide must not have shown them the AI verdict.
+- **Who decides** is read through `screening_policy.load_policy` and written only by
+  `ScreeningPolicyService.set`. "Screening has begun" is
+  `screening_policy.screening_began_at`; an answer that counts is
+  `screening_repository.counted_answer`.
+- **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
+  and `may_rule` are the only change rules; `may_join` says who may still add an answer.
+  `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
+  decision id with the caller's newest counted answer, never looks it up.
+- **Screening lock order:** project row, then the title/abstract assignment, then the
+  full-text one. Answer, undo, ruling and extraction creation take the project
+  `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one
+  transaction. Read the policy after the share lock returns.
+- **Extraction work starts** through `article_read_service.hold_for_extraction`, before
+  any other lock (ADR 0029).
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
@@ -178,7 +194,7 @@ guard that drifted or was never made.
 - **"May THIS caller see the AI suggestion for this assignment"** →
   `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
   on, only `ok` rows, a manager who can review is blinded on a record they have
-  not decided; no manager bypass). The assignment read, `decide` and `arbitrate`
+  never answered, a withdrawn answer counting as answered; no manager bypass). The assignment read, `decide` and `arbitrate`
   ask it and `ai_visible_at_decision` is derived from its answer; never
   re-derive it from the settings or the suggestion tables.
 - **"The outcome was made with the AI hidden"** →

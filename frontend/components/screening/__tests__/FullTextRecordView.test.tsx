@@ -85,9 +85,7 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
     full_text_reviewer_count: 2,
-    full_text_count_locked: true,
     full_text_ready: 1,
     full_text_enrolled: 1,
     ...overrides,
@@ -118,6 +116,8 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     outcome: null,
     peer_decisions: [],
     ai_suggestion: null,
+    can_change: false,
+    can_resolve: false,
     ...overrides,
   };
 }

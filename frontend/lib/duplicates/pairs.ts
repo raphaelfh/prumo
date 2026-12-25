@@ -49,7 +49,7 @@ export const COMPARE_FIELDS = [
   'pmid',
   'ingestion_source',
   'has_pdf',
-  'screening_decisions',
+  'has_review_work',
 ] as const;
 
 export type CompareField = (typeof COMPARE_FIELDS)[number];

@@ -47,7 +47,7 @@ A removal writes a verdict. It deletes nothing and merges no fields: the record,
 
 ### What a rule may never touch
 
-- A record with a title and abstract decision, an assignment in a later phase, an extraction run (quality assessment included) or an extraction instance.
+- A record with a title and abstract answer that counts, a full-text answer or ruling, an extraction run (quality assessment included) or an extraction instance.
 - A record in an active external selection, with a live link to a study, or in a suspected-overlap flag of any status.
 - A pair a person has called different, or has reopened with Undo. Nothing is removed from the whole group of certain copies that holds such a pair.
 - A pair whose latest verdict is already duplicate or different.
@@ -69,7 +69,7 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Bad: what only the removed copy had, a PDF for one, is not moved to the kept record.
 - Bad: PubMed import stores only the first publication type, so a congress abstract typed otherwise first is not seen as one.
 - Bad: a record typed by hand is compared at the next check, not when it is saved.
-- Bad: an extraction run or instance created after a check has taken the project lock waits for the check, then lands on the record even if the check just removed it. One created before that, committed or not, is seen, and its record is kept. An answer, an external selection, a study link and an overlap flag are safe both ways.
+- Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work started before a check keeps its record; work started after it is refused on a record the check just removed. A removed record that already has a run or an instance still opens.
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
