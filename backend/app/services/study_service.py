@@ -182,7 +182,7 @@ async def _study_reads(
             .join(Article, Article.id == StudyReport.article_id)
             .where(
                 StudyReport.project_id == project_id,
-                Article.project_id == project_id,
+                in_project(StudyReport.article_id, project_id),
                 StudyReport.study_id.in_([study.id for study in studies]),
                 ~removed_duplicate(Article),
             )
@@ -197,7 +197,7 @@ async def _study_reads(
                 .where(
                     _live_report_where(project_id),
                     StudyReport.study_id.in_([study.id for study in studies]),
-                    Article.project_id == project_id,
+                    in_project(StudyReport.article_id, project_id),
                     removed_duplicate(Article),
                 )
                 .group_by(StudyReport.study_id)

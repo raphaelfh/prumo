@@ -25,6 +25,10 @@ def in_project(
     A scalar subquery on purpose, never a join or an EXISTS: Postgres turns those into joins of
     the project's articles, and with statistics that know nothing of a new project it pairs every
     article with every other. This is one primary key lookup per row, whatever the estimate.
+
+    Use it where a read lists many rows of a project that point at articles. Inside a subquery
+    correlated to an outer ``Article`` over assignments, use
+    ``screening_repository.ARTICLE_STILL_IN_PROJECT``.
     """
     article = aliased(Article)
     home = select(article.project_id).where(article.id == article_id).scalar_subquery()
