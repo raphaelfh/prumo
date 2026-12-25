@@ -190,6 +190,7 @@ def _service(
     service.screening = MagicMock(
         record_rows=AsyncMock(side_effect=lambda **kw: [_source(a) for a in sources[kw["phase"]]]),
         removed_duplicate_ids=AsyncMock(return_value=removed or []),
+        newest_answer=AsyncMock(return_value=None),
     )
     return service
 

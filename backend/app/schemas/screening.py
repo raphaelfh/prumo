@@ -141,6 +141,13 @@ class ScreeningArticle(BaseModel):
     language: str | None
 
 
+class ScreeningUndoable(BaseModel):
+    """The caller's newest answer of a phase, while it can be taken back."""
+
+    decision_id: UUID
+    assignment_id: UUID
+
+
 class ScreeningRecordRow(BaseModel):
     """One project article in a screening phase as the caller may see it.
 
@@ -183,7 +190,7 @@ class ScreeningRecordsRead(BaseModel):
     order, the full-text row replacing the title/abstract one once the article is
     in full text; ``reviewer_count`` is the title/abstract count, and the removed
     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-    phased read).
+    phased read). ``undoable`` belongs to a phase: null without one.
     """
 
     phase: ScreeningPhase | None
@@ -192,6 +199,7 @@ class ScreeningRecordsRead(BaseModel):
     exclusion_reasons: list[str]
     rows: list[ScreeningRecordRow]
     removed_duplicate_ids: list[UUID] = []
+    undoable: ScreeningUndoable | None = None
 
 
 class ScreeningDecisionCreate(BaseModel):
@@ -251,6 +259,20 @@ class ScreeningAssignmentRead(BaseModel):
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
     ai_suggestion: ScreeningAiSuggestionRead | None
+
+
+class ScreeningUndo(BaseModel):
+    """Take back the caller's newest answer of ``phase``; ``decision_id`` names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: ScreeningPhase
+    decision_id: UUID
+
+
+class ScreeningUndoResult(BaseModel):
+    assignment: ScreeningAssignmentRead
+    undoable: ScreeningUndoable | None
 
 
 class ScreeningArbitrationCreate(BaseModel):

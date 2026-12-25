@@ -296,7 +296,8 @@ async def test_screening_begins_at_the_first_choice_or_answer(db_session: AsyncS
             )
         )
     ).scalar_one()
-    await add_decision(db_session, assignment, MANAGER, "include")
+    now = func.clock_timestamp()
+    await add_decision(db_session, assignment, MANAGER, "include", created_at=now)
     assert await screening_began_at(db_session, project_id) == chosen_at
 
     earlier = datetime.now(UTC) - timedelta(days=3)

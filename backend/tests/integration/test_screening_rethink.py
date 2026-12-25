@@ -352,7 +352,10 @@ PREVIEW_STATEMENTS = 7
 PREVIEW_BUDGET_S = 3.0
 
 
-async def test_the_preview_of_a_large_project_loads_it_once(db_session: AsyncSession) -> None:
+@pytest.mark.parametrize("age", [3600, 0], ids=["settled", "in_the_hold"])
+async def test_the_preview_of_a_large_project_loads_it_once(
+    db_session: AsyncSession, age: int
+) -> None:
     db = db_session
     project_id = await make_project(db)
     pair = [await add_member(db, project_id, "reviewer") for _ in range(2)]
@@ -374,12 +377,14 @@ async def test_the_preview_of_a_large_project_loads_it_once(db_session: AsyncSes
     )
     await db.execute(
         text(
-            "INSERT INTO public.screening_decisions (id, assignment_id, reviewer_id, decision)"
-            " SELECT gen_random_uuid(), s.id, r.id, 'include'"
+            "INSERT INTO public.screening_decisions"
+            " (id, assignment_id, reviewer_id, decision, created_at)"
+            " SELECT gen_random_uuid(), s.id, r.id, 'include',"
+            " clock_timestamp() - make_interval(secs => :age)"
             " FROM public.screening_assignments s, unnest(CAST(:r AS uuid[])) AS r(id)"
             " WHERE s.project_id = :p"
         ),
-        {"p": project_id, "r": pair},
+        {"p": project_id, "r": pair, "age": age},
     )
     for table in ("articles", "screening_assignments", "screening_decisions"):
         await db.execute(text(f"ANALYZE public.{table}"))
@@ -390,7 +395,10 @@ async def test_the_preview_of_a_large_project_loads_it_once(db_session: AsyncSes
         preview = await ScreeningPolicyService(db).preview(project_id, change)
         elapsed = perf_counter() - started
 
-    assert preview.full_text.decided_stay == preview.title_abstract.decided_stay == 10_000
+    # In the hold, only each person's newest answer of a phase is still held.
+    held = 2 if age == 0 else 0
+    for phase in (preview.title_abstract, preview.full_text):
+        assert 10_000 - 2 * held <= phase.decided_stay <= 10_000 - held // 2
     assert len(seen) == PREVIEW_STATEMENTS
     assert elapsed < PREVIEW_BUDGET_S
 

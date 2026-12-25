@@ -4880,6 +4880,54 @@
         "title": "ApiResponse[ScreeningRecordsRead]",
         "type": "object"
       },
+      "ApiResponse_ScreeningUndoResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningUndoResult]",
+        "type": "object"
+      },
       "ApiResponse_SearchRunRead_": {
         "properties": {
           "data": {
@@ -20270,7 +20318,7 @@
         "type": "object"
       },
       "ScreeningRecordsRead": {
-        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count, and the removed\nduplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read).",
+        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count, and the removed\nduplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read). ``undoable`` belongs to a phase: null without one.",
         "properties": {
           "exclusion_reasons": {
             "items": {
@@ -20320,6 +20368,16 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "undoable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoable"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -20330,6 +20388,75 @@
           "rows"
         ],
         "title": "ScreeningRecordsRead",
+        "type": "object"
+      },
+      "ScreeningUndo": {
+        "additionalProperties": false,
+        "description": "Take back the caller's newest answer of ``phase``; ``decision_id`` names it.",
+        "properties": {
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "decision_id"
+        ],
+        "title": "ScreeningUndo",
+        "type": "object"
+      },
+      "ScreeningUndoResult": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/ScreeningAssignmentRead"
+          },
+          "undoable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningUndoable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "assignment",
+          "undoable"
+        ],
+        "title": "ScreeningUndoResult",
+        "type": "object"
+      },
+      "ScreeningUndoable": {
+        "description": "The caller's newest answer of a phase, while it can be taken back.",
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "assignment_id"
+        ],
+        "title": "ScreeningUndoable",
         "type": "object"
       },
       "SearchCorrection": {
@@ -29872,6 +29999,70 @@
           }
         ],
         "summary": "Get Screening Records",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/undo": {
+      "post": {
+        "operationId": "post_screening_undo_api_v1_projects__project_id__screening_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningUndoResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "409": {
+            "description": "Screening not set up, the answer is not the caller's latest (SCREENING_NOT_LAST_ANSWER), or it can no longer be undone (SCREENING_UNDO_CLOSED)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Undo",
         "tags": [
           "screening"
         ]

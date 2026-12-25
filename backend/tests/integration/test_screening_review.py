@@ -146,7 +146,9 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
         text("UPDATE public.profiles SET full_name = 'Reviewer B' WHERE id = :id"), {"id": str(b)}
     )
 
-    after_a = (await _decide(db_session, a, assignment, "include")).json()["data"]
+    first = await add_decision(db_session, assignment, a, "include")
+    after_a = (await _get(db_session, a, _assignment_path(assignment))).json()["data"]
+    assert after_a["my_decision"]["id"] == str(first)
     assert (after_a["status"], after_a["peer_decisions"], after_a["outcome"]) == (
         "awaiting_others",
         [],
@@ -160,7 +162,8 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
         [],
     )
 
-    after_b = (await _decide(db_session, b, assignment, "include")).json()["data"]
+    await add_decision(db_session, assignment, b, "include")
+    after_b = (await _get(db_session, b, _assignment_path(assignment))).json()["data"]
     assert after_b["outcome"]["kind"] == "consensus"
     assert after_b["outcome"]["decision"] == "include"
 
@@ -180,8 +183,8 @@ async def test_conflict_is_hidden_from_reviewers_and_shown_to_arbitrators(
     db_session: AsyncSession,
 ) -> None:
     _, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
-    await _decide(db_session, a, assignment, "include")
-    await _decide(db_session, b, assignment, "exclude", "Not ML")
+    await add_decision(db_session, assignment, a, "include")
+    await add_decision(db_session, assignment, b, "exclude", reason="Not ML")
 
     for reviewer in (a, b):
         view = (await _get(db_session, reviewer, _assignment_path(assignment))).json()["data"]
@@ -319,8 +322,8 @@ async def test_another_reviewer_on_a_solo_record_hits_the_cap(db_session: AsyncS
 async def test_a_reviewer_cannot_flip_a_conflict_to_consensus(db_session: AsyncSession) -> None:
     """The review's probe: A posting again after B disagreed is refused; the conflict stands."""
     project_id, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
-    assert (await _decide(db_session, a, assignment, "include")).status_code == 200
-    assert (await _decide(db_session, b, assignment, "exclude", "Not ML")).status_code == 200
+    await add_decision(db_session, assignment, a, "include")
+    await add_decision(db_session, assignment, b, "exclude", reason="Not ML")
 
     refused = await _decide(db_session, a, assignment, "exclude", "Not ML")
 
@@ -470,8 +473,8 @@ async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
 
     one, two, three = (UUID(i) for i in order[:3])
     assert (await _decide(db_session, a, one, "include")).status_code == 200
-    assert (await _decide(db_session, b, two, "include")).status_code == 200
-    assert (await _decide(db_session, c, two, "include")).status_code == 200
+    await add_decision(db_session, two, b, "include")
+    await add_decision(db_session, two, c, "include")
     await add_ruling(db_session, three, MANAGER, "include")
 
     data = (await _get(db_session, a, _records_path(project_id))).json()["data"]
@@ -590,8 +593,8 @@ async def test_full_text_note_is_kept(db_session: AsyncSession) -> None:
 
 async def test_full_text_differing_reasons_conflict(db_session: AsyncSession) -> None:
     _, (a, b, c), _, ft = await _ft_project(db_session)
-    assert (await _decide(db_session, a, ft, "exclude", "Wrong population")).status_code == 200
-    assert (await _decide(db_session, b, ft, "exclude", "Wrong outcome")).status_code == 200
+    await add_decision(db_session, ft, a, "exclude", reason="Wrong population")
+    await add_decision(db_session, ft, b, "exclude", reason="Wrong outcome")
 
     third = (await _get(db_session, c, _assignment_path(ft))).json()["data"]
     manager = (await _get(db_session, MANAGER, _assignment_path(ft))).json()["data"]
@@ -664,21 +667,10 @@ async def test_peer_note_stays_hidden_from_seated_seats(db_session: AsyncSession
     project_id, (a,), _, (assignment,) = await _project(db_session, rc=2, reviewers=1)
     b = await add_member(db_session, project_id, "consensus")
 
-    posted_a = await _request(
-        db_session,
-        a,
-        "POST",
-        _decision_path(assignment),
-        {"decision": "include", "rationale": "Adults only"},
+    await add_decision(db_session, assignment, a, "include", rationale="Adults only")
+    await add_decision(
+        db_session, assignment, b, "exclude", reason="Not ML", rationale="Not a model"
     )
-    posted_b = await _request(
-        db_session,
-        b,
-        "POST",
-        _decision_path(assignment),
-        {"decision": "exclude", "exclusion_reason": "Not ML", "rationale": "Not a model"},
-    )
-    assert (posted_a.status_code, posted_b.status_code) == (200, 200), posted_b.text
 
     for seat in (a, b):
         view = (await _get(db_session, seat, _assignment_path(assignment))).json()["data"]

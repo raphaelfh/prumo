@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, TypeVar
 from uuid import UUID
 
@@ -136,6 +136,15 @@ class IdentityRow:
     doi_key: str | None
     pmid: str | None
     has_main: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LastAnswer:
+    """A reviewer's newest counted answer and the record it is on."""
+
+    assignment_id: UUID
+    article_id: UUID
+    decision_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,11 +337,24 @@ class ScreeningRepository:
         await self.db.execute(stmt)
 
     async def current_decisions(
-        self, *, project_id: UUID, assignment_ids: Sequence[UUID] | None = None
-    ) -> list[ScreeningDecision]:
-        """Each reviewer's latest counted answer per assignment of the project."""
+        self,
+        *,
+        project_id: UUID,
+        hold: timedelta,
+        assignment_ids: Sequence[UUID] | None = None,
+    ) -> list[tuple[ScreeningDecision, bool]]:
+        """Each reviewer's latest counted answer per assignment of the project, with whether it
+        is settled: ``hold`` old, or its reviewer has a later answer, withdrawn or not, on
+        another assignment of the same phase."""
+        cutoff = func.statement_timestamp() - hold
         stmt = (
-            select(ScreeningDecision)
+            select(
+                ScreeningDecision,
+                or_(
+                    ScreeningDecision.created_at <= cutoff,
+                    ScreeningDecision.id.in_(self._answered_past(project_id, cutoff)),
+                ),
+            )
             .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
             .where(ScreeningAssignment.project_id == project_id, counted_answer())
             .distinct(ScreeningDecision.assignment_id, ScreeningDecision.reviewer_id)
@@ -344,7 +366,81 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningDecision.assignment_id, assignment_ids)
-        return list((await self.db.execute(stmt)).scalars().all())
+        return list((await self.db.execute(stmt)).tuples().all())
+
+    def _answered_past(self, project_id: UUID, cutoff: ColumnElement[datetime]) -> Select[Any]:
+        """The ids of answers newer than ``cutoff`` whose reviewer has since answered another
+        assignment of the phase: more later answers in the phase than on the assignment.
+
+        An answer after a recent one is recent too, so only those are read, once for the
+        whole statement; a lookup per answer grows with the square of them.
+        """
+
+        def later(*partition: QueryableAttribute[Any]) -> ColumnElement[int]:
+            return func.row_number().over(
+                partition_by=partition,
+                order_by=(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc()),
+            )
+
+        recent = (
+            select(
+                ScreeningDecision.id,
+                (
+                    later(ScreeningDecision.reviewer_id, ScreeningAssignment.phase)
+                    > later(ScreeningDecision.reviewer_id, ScreeningDecision.assignment_id)
+                ).label("answered_past"),
+            )
+            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
+            .where(
+                ScreeningAssignment.project_id == project_id,
+                ScreeningDecision.decision != _WITHDRAWN,
+                ScreeningDecision.created_at > cutoff,
+            )
+            .subquery()
+        )
+        return select(recent.c.id).where(recent.c.answered_past)
+
+    async def newest_answer(
+        self, *, project_id: UUID, phase: ScreeningPhase, reviewer_id: UUID
+    ) -> LastAnswer | None:
+        """The reviewer's newest counted answer on a live ``phase`` assignment."""
+        stmt = (
+            live_assignments(project_id, phase)
+            .join(ScreeningDecision, ScreeningDecision.assignment_id == ScreeningAssignment.id)
+            .with_only_columns(
+                ScreeningAssignment.id, ScreeningAssignment.article_id, ScreeningDecision.id
+            )
+            .where(ScreeningDecision.reviewer_id == reviewer_id, counted_answer())
+            .order_by(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc())
+            .limit(1)
+        )
+        row = (await self.db.execute(stmt)).one_or_none()
+        return None if row is None else LastAnswer(*row)
+
+    async def has_answered(self, *, assignment_id: UUID, reviewer_id: UUID) -> bool:
+        """The reviewer ever answered this guard-bound assignment, withdrawn answers included."""
+        stmt = select(
+            exists().where(
+                ScreeningDecision.assignment_id == assignment_id,
+                ScreeningDecision.reviewer_id == reviewer_id,
+                ScreeningDecision.decision != _WITHDRAWN,
+            )
+        )
+        return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def withdraw_decision(
+        self, assignment_id: UUID, reviewer_id: UUID, decision_id: UUID
+    ) -> None:
+        """One INSERT naming the answer that stops counting; no reason, note or AI flag."""
+        self.db.add(
+            ScreeningDecision(
+                assignment_id=assignment_id,
+                reviewer_id=reviewer_id,
+                decision=_WITHDRAWN,
+                withdraws_id=decision_id,
+            )
+        )
+        await self.db.flush()
 
     async def latest_rulings(
         self, *, project_id: UUID, assignment_ids: Sequence[UUID] | None = None

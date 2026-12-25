@@ -30,6 +30,8 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
     ScreeningRecordsRead,
+    ScreeningUndo,
+    ScreeningUndoResult,
 )
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
@@ -167,6 +169,38 @@ async def get_screening_records(
     """
     records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
     return ApiResponse.success(records, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/screening/undo",
+    responses={
+        403: {"description": "Reviewer role required in the project"},
+        409: {
+            "description": (
+                "Screening not set up, the answer is not the caller's latest "
+                "(SCREENING_NOT_LAST_ANSWER), or it can no longer be undone "
+                "(SCREENING_UNDO_CLOSED)"
+            )
+        },
+    },
+)
+@limiter.limit("120/minute")
+async def post_screening_undo(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningUndo,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningUndoResult]:
+    await ensure_project_reviewer(db, project_id, user_sub)
+    try:
+        result = await ScreeningReviewService(db).undo(project_id, user_sub, body)
+    except AssignmentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=_ASSIGNMENT_NOT_FOUND
+        ) from exc
+    await db.commit()
+    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.get(

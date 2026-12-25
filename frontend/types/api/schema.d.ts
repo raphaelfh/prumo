@@ -1818,6 +1818,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Screening Undo */
+        post: operations["post_screening_undo_api_v1_projects__project_id__screening_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/{search_run_id}": {
         parameters: {
             query?: never;
@@ -4654,6 +4671,23 @@ export interface components {
         ApiResponse_ScreeningRecordsRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningRecordsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningUndoResult] */
+        ApiResponse_ScreeningUndoResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningUndoResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -11451,7 +11485,7 @@ export interface components {
          *     order, the full-text row replacing the title/abstract one once the article is
          *     in full text; ``reviewer_count`` is the title/abstract count, and the removed
          *     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-         *     phased read).
+         *     phased read). ``undoable`` belongs to a phase: null without one.
          */
         ScreeningRecordsRead: {
             /** Exclusion Reasons */
@@ -11469,6 +11503,44 @@ export interface components {
             reviewer_count: number;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
+            undoable?: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndo
+         * @description Take back the caller's newest answer of ``phase``; ``decision_id`` names it.
+         */
+        ScreeningUndo: {
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /** ScreeningUndoResult */
+        ScreeningUndoResult: {
+            assignment: components["schemas"]["ScreeningAssignmentRead"];
+            undoable: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndoable
+         * @description The caller's newest answer of a phase, while it can be taken back.
+         */
+        ScreeningUndoable: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
         };
         /**
          * SearchCorrection
@@ -17112,6 +17184,55 @@ export interface operations {
                 };
             };
             /** @description Screening is not set up for this project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_undo_api_v1_projects__project_id__screening_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningUndoResult_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Screening not set up, the answer is not the caller's latest (SCREENING_NOT_LAST_ANSWER), or it can no longer be undone (SCREENING_UNDO_CLOSED) */
             409: {
                 headers: {
                     [name: string]: unknown;

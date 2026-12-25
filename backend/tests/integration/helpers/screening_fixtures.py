@@ -102,18 +102,22 @@ async def add_decision(
     decision: str,
     *,
     reason: str | None = None,
+    rationale: str | None = None,
     created_at: datetime | None = None,
     ai_suggestion_id: UUID | None = None,
 ) -> UUID:
-    """One decision row; ``None`` keeps the SQL default ``clock_timestamp()``."""
+    """One decision row; ``None`` dates it an hour back, so the hold never applies to it."""
     row = ScreeningDecision(
         assignment_id=assignment_id,
         reviewer_id=reviewer_id,
         decision=decision,
         exclusion_reason=reason,
+        rationale=rationale,
         ai_suggestion_id=ai_suggestion_id,
         ai_visible_at_decision=ai_suggestion_id is not None,
-        **({} if created_at is None else {"created_at": created_at}),
+        created_at=func.clock_timestamp() - timedelta(hours=1)
+        if created_at is None
+        else created_at,
     )
     db.add(row)
     await db.flush()

@@ -157,6 +157,18 @@ async def test_the_prefix_stops_at_a_pending_record(db_session: AsyncSession) ->
     assert data["prefix_size"] == 2
 
 
+async def test_the_prefix_stops_at_a_held_record(db_session: AsyncSession) -> None:
+    world = await _world(db_session, ["include"] * 3, ["include"] * 3, reviewer_count=2)
+    second = await add_member(db_session, world.project_id, "reviewer")
+    for i, assignment in enumerate(world.assignments):
+        fresh = {"created_at": func.clock_timestamp()} if i == 1 else {}
+        await add_decision(db_session, assignment, second, "include", **fresh)
+
+    data = await _get(db_session, MANAGER, world.project_id)
+
+    assert data["prefix_size"] == 1
+
+
 async def test_a_later_enrollment_does_not_shrink_the_prefix(db_session: AsyncSession) -> None:
     world = await _world(db_session, ["include", "exclude"], ["include", "exclude"])
     later = [

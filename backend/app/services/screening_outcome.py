@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -23,6 +23,13 @@ from app.schemas.screening import (
     ScreeningRecordStatus,
 )
 from app.services.screening_policy import PhasePolicy
+
+# THE hold. Two or more answers on one record are held, with no outcome, until each is settled:
+# ``HOLD`` old, or followed by its author's next answer on another record of the phase. Until
+# then its author may undo it, and nothing they read tells whether the colleague answered.
+# Accepted limit: after a change to one person during a hold, for at most ``HOLD`` the record
+# reads decided when the colleague has not answered and waiting when they have.
+HOLD = timedelta(minutes=5)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +47,7 @@ class CurrentDecision:
     created_at: datetime
     rationale: str | None = None
     ai_visible_at_decision: bool = False
+    settled: bool = True  # past the hold, computed in SQL by ``current_decisions``
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +76,7 @@ class AssignmentState:
 
 
 _PENDING = AssignmentState("pending", None)
+_HELD = AssignmentState("held", None)
 _CONFLICT = AssignmentState("conflict", None)
 
 
@@ -103,6 +112,7 @@ def derive_state(
     ``phase`` is the history of who decides in the record's phase: the answers needed are
     the fewest asked since the newest one (``needed_since``), so a later choice reopens
     nothing. A ruling wins, except a Maybe with no full-text step, which is a conflict.
+    Without one, a pair's answers are held until all are settled (``HOLD``).
     """
     if phase.current in (None, "none"):
         return _PENDING
@@ -112,6 +122,8 @@ def derive_state(
         return AssignmentState(
             "decided", Outcome("arbitrated", ruling.decision, ruling.exclusion_reason, False)
         )
+    if len(decisions) > 1 and not all(d.settled for d in decisions):
+        return _HELD
     if not decisions or len(decisions) < phase.needed_since(max(d.created_at for d in decisions)):
         return _PENDING
     values = {d.decision for d in decisions}
@@ -144,10 +156,13 @@ def caller_status(
 
     A conflict reads as ``awaiting_others`` to anyone but an unseated arbitrator,
     so a reviewer never learns that a peer disagreed and a seated arbitrator is
-    never asked to resolve their own record; a viewer is never asked to act.
+    never asked to resolve their own record; a viewer is never asked to act. A held
+    record reads ``awaiting_others`` to everybody.
     """
     if state.outcome is not None:
         return "decided"
+    if state.phase == "held":
+        return "awaiting_others"
     if state.phase == "conflict":
         return "conflict" if is_arbitrator and not seated else "awaiting_others"
     return "awaiting_me" if can_review and not seated else "awaiting_others"

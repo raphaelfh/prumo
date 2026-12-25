@@ -5,6 +5,9 @@ derives assignment state (``assignment_states`` does both); the review, arbitrat
 preview and PRISMA reads all go through them. Another reviewer's
 decision leaves this module only when ``reveals_peers`` allows it.
 
+Answers are append-only: ``undo`` adds a withdrawal. A pair's answers are held for
+``screening_outcome.HOLD``.
+
 Lock order is always project row (``FOR SHARE``), then the article's title/abstract
 assignment, then its full-text assignment (``FOR NO KEY UPDATE``): the share lock
 makes a change of who decides wait for an in-flight answer, and the assignment locks
@@ -33,7 +36,11 @@ from app.models.screening import (
     ScreeningDecision,
 )
 from app.repositories.project_repository import ProjectRepository
-from app.repositories.screening_repository import RecordSource, ScreeningRepository
+from app.repositories.screening_repository import (
+    LastAnswer,
+    RecordSource,
+    ScreeningRepository,
+)
 from app.schemas.common import ApiErrorCode
 from app.schemas.screening import (
     PeerDecisionRead,
@@ -47,12 +54,16 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
+    ScreeningUndo,
+    ScreeningUndoable,
+    ScreeningUndoResult,
 )
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
 from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
 from app.services.screening_errors import ScreeningSelfArbitrationError, ScreeningStateError
 from app.services.screening_outcome import (
+    HOLD,
     AssignmentState,
     CurrentDecision,
     CurrentRuling,
@@ -139,6 +150,19 @@ def may_rule(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
     )
 
 
+def may_undo(snapshot: AssignmentSnapshot) -> bool:
+    """The author of an answer may take it back: no ruling, and it is the only counted answer
+    or the record is held. At title/abstract no full-text answer either (the service asks).
+
+    So a refusal only meets somebody to whom the outcome or the difference already shows.
+    Accepted limit: one person's outcome shows to the team, so if it is withdrawn and two
+    people decide by then, the second may have seen the first answer.
+    """
+    return snapshot.ruling is None and (
+        len(snapshot.decisions) == 1 or snapshot.state.phase == "held"
+    )
+
+
 def outcome_is_final(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
     """THE "nobody can still change this outcome" predicate.
 
@@ -153,7 +177,7 @@ def outcome_is_final(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> boo
     )
 
 
-def _current_decision(row: ScreeningDecision) -> CurrentDecision:
+def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
     return CurrentDecision(
         id=row.id,
         reviewer_id=row.reviewer_id,
@@ -162,6 +186,7 @@ def _current_decision(row: ScreeningDecision) -> CurrentDecision:
         created_at=row.created_at,
         rationale=row.rationale,
         ai_visible_at_decision=row.ai_visible_at_decision,
+        settled=settled,
     )
 
 
@@ -250,11 +275,13 @@ async def load_assignments(
         article_ids=article_ids,
     )
     read_ids = None if assignment_ids is None else [*full_text.values(), *title_abstract.values()]
-    decisions = await repo.current_decisions(project_id=project_id, assignment_ids=read_ids)
+    decisions = await repo.current_decisions(
+        project_id=project_id, assignment_ids=read_ids, hold=HOLD
+    )
     rulings = await repo.latest_rulings(project_id=project_id, assignment_ids=read_ids)
     grouped: dict[UUID, list[CurrentDecision]] = defaultdict(list)
-    for row in decisions:
-        grouped[row.assignment_id].append(_current_decision(row))
+    for row, settled in decisions:
+        grouped[row.assignment_id].append(_current_decision(row, settled))
     return LoadedAssignments(
         title_abstract,
         full_text,
@@ -508,6 +535,7 @@ class ScreeningReviewService:
                 rows = _merge_phases(rows, full_text_rows)
             removed = await self.screening.removed_duplicate_ids(project_id=project_id)
         return ScreeningRecordsRead(
+            undoable=await self._undoable(project_id, viewer_id, phase, policy) if phase else None,
             phase=phase,
             reviewer_count=reviewer_count,
             inclusion_criteria=await load_inclusion_criteria(self.db, project_id),
@@ -567,20 +595,10 @@ class ScreeningReviewService:
         self, assignment_id: UUID, reviewer_id: UUID, body: ScreeningDecisionCreate
     ) -> ScreeningAssignmentRead:
         ref = await get_assignment_ref(self.db, assignment_id)
-        policy = await self._policy_for_write(ref)
+        policy = await self._policy_for_write(ref.project_id, ref.phase)
         _check_decision_for_phase(ref.phase, body.decision, body.exclusion_reason)
         await self._lock(ref)
-        snapshot = (
-            await assignment_states(
-                self.db,
-                project_id=ref.project_id,
-                phase=ref.phase,
-                policy=policy,
-                assignment_ids=[assignment_id],
-            )
-        ).get(assignment_id)
-        if snapshot is None:
-            raise AssignmentNotFoundError
+        snapshot = await self._snapshot(ref, policy)
         if body.exclusion_reason is not None and body.exclusion_reason not in (
             await load_exclusion_reasons(self.db, ref.project_id)
         ):
@@ -611,7 +629,9 @@ class ScreeningReviewService:
             caller=Caller.of(
                 reviewer_id,
                 await screening_roles(self.db, ref.project_id, reviewer_id),
-                seated=re_deciding,
+                seated=await self.screening.has_answered(
+                    assignment_id=assignment_id, reviewer_id=reviewer_id
+                ),
             ),
             claimed_id=body.ai_suggestion_id,
         )
@@ -634,19 +654,9 @@ class ScreeningReviewService:
         Never by a seated arbitrator: a reviewer does not resolve their own record.
         """
         ref = await get_assignment_ref(self.db, assignment_id)
-        policy = await self._policy_for_write(ref)
+        policy = await self._policy_for_write(ref.project_id, ref.phase)
         await self._lock(ref)
-        snapshot = (
-            await assignment_states(
-                self.db,
-                project_id=ref.project_id,
-                phase=ref.phase,
-                policy=policy,
-                assignment_ids=[assignment_id],
-            )
-        ).get(assignment_id)
-        if snapshot is None:
-            raise AssignmentNotFoundError
+        snapshot = await self._snapshot(ref, policy)
         if ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref):
             raise _phase_advanced()
         ruled_on = await owned_decisions(
@@ -682,15 +692,17 @@ class ScreeningReviewService:
                 ApiErrorCode.SCREENING_DECISION_NOT_IN_PHASE,
                 "Maybe cannot settle a record: there is no full-text step.",
             )
-        # Never seated here (a seated arbitrator was refused above): a manager-arbitrator is
-        # blinded by the predicate, so their ruling is stored hidden.
+        # A manager-arbitrator who never answered is blinded by the predicate, so their ruling
+        # is stored hidden; one who answered and undid it may have seen the suggestion.
         ai_id = await suggestion_to_record(
             self.db,
             assignment=ref,
             caller=Caller.of(
                 arbitrator_id,
                 await screening_roles(self.db, ref.project_id, arbitrator_id),
-                seated=False,
+                seated=await self.screening.has_answered(
+                    assignment_id=assignment_id, reviewer_id=arbitrator_id
+                ),
             ),
             claimed_id=body.ai_suggestion_id,
         )
@@ -706,12 +718,93 @@ class ScreeningReviewService:
         )
         return await self.get_assignment(assignment_id, arbitrator_id)
 
-    async def _policy_for_write(self, ref: ScreeningAssignmentRef) -> ProjectPolicy:
+    async def undo(
+        self, project_id: UUID, reviewer_id: UUID, body: ScreeningUndo
+    ) -> ScreeningUndoResult:
+        """Append the withdrawal of the caller's newest answer of the phase.
+
+        ``decision_id`` is compared with that answer and never looked up, so a foreign id and
+        an old one are refused alike.
+        """
+        policy = await self._policy_for_write(project_id, body.phase)
+
+        async def newest() -> LastAnswer:
+            found = await self.screening.newest_answer(
+                project_id=project_id, phase=body.phase, reviewer_id=reviewer_id
+            )
+            if found is None or found.decision_id != body.decision_id:
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_NOT_LAST_ANSWER,
+                    "Only your latest answer can be undone. Reload and try again.",
+                )
+            return found
+
+        answer = await newest()
+        ref = ScreeningAssignmentRef(
+            id=answer.assignment_id,
+            project_id=project_id,
+            article_id=answer.article_id,
+            phase=body.phase,
+        )
+        await self._lock(ref)
+        await newest()  # again under the lock: the same undo may have just committed
+        if not await self._can_undo(ref, await self._snapshot(ref, policy)):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_UNDO_CLOSED, "This answer can no longer be undone."
+            )
+        await self.screening.withdraw_decision(ref.id, reviewer_id, body.decision_id)
+        return ScreeningUndoResult(
+            assignment=await self._read(ref, reviewer_id, policy),
+            undoable=await self._undoable(project_id, reviewer_id, body.phase, policy),
+        )
+
+    async def _can_undo(self, ref: ScreeningAssignmentRef, snapshot: AssignmentSnapshot) -> bool:
+        return may_undo(snapshot) and not (
+            ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
+        )
+
+    async def _undoable(
+        self, project_id: UUID, reviewer_id: UUID, phase: ScreeningPhase, policy: ProjectPolicy
+    ) -> ScreeningUndoable | None:
+        """The answer ``undo`` would take back now, else ``None``."""
+        answer = await self.screening.newest_answer(
+            project_id=project_id, phase=phase, reviewer_id=reviewer_id
+        )
+        if answer is None:
+            return None
+        ref = ScreeningAssignmentRef(
+            id=answer.assignment_id,
+            project_id=project_id,
+            article_id=answer.article_id,
+            phase=phase,
+        )
+        snapshots = await assignment_states(
+            self.db, project_id=project_id, phase=phase, policy=policy, assignment_ids=[ref.id]
+        )
+        if ref.id not in snapshots or not await self._can_undo(ref, snapshots[ref.id]):
+            return None
+        return ScreeningUndoable(decision_id=answer.decision_id, assignment_id=ref.id)
+
+    async def _snapshot(
+        self, ref: ScreeningAssignmentRef, policy: ProjectPolicy
+    ) -> AssignmentSnapshot:
+        snapshots = await assignment_states(
+            self.db,
+            project_id=ref.project_id,
+            phase=ref.phase,
+            policy=policy,
+            assignment_ids=[ref.id],
+        )
+        if ref.id not in snapshots:
+            raise AssignmentNotFoundError
+        return snapshots[ref.id]
+
+    async def _policy_for_write(self, project_id: UUID, phase: ScreeningPhase) -> ProjectPolicy:
         """Lock the project row ``FOR SHARE``, then read who decides: read earlier, it could
         be a choice that a waiting change has just replaced."""
-        await self.projects.settings_for_share(ref.project_id)
-        policy = await load_policy(self.db, ref.project_id)
-        if policy.phase(ref.phase).required is None:
+        await self.projects.settings_for_share(project_id)
+        policy = await load_policy(self.db, project_id)
+        if policy.phase(phase).required is None:
             raise _not_configured()
         return policy
 
@@ -760,8 +853,11 @@ class ScreeningReviewService:
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
+        answered = seated or await self.screening.has_answered(
+            assignment_id=assignment_id, reviewer_id=viewer_id
+        )
         ai_suggestion = await visible_suggestion(
-            self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=seated)
+            self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=answered)
         )
         return ScreeningAssignmentRead(
             id=assignment_id,
