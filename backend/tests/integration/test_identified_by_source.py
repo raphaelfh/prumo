@@ -31,8 +31,8 @@ from tests.integration.helpers.search_events import (
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
-#: ``prisma_counts`` on a project with no reviewer count set: 12 before this read replaced three.
-PRISMA_STATEMENTS = 10
+#: ``prisma_counts`` on a project with no choice of who decides.
+PRISMA_STATEMENTS = 11
 BUDGET_MS = 1_500
 
 

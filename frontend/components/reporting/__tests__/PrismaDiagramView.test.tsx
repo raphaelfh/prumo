@@ -33,6 +33,7 @@ const COUNTS = {
   externally_selected: 0,
   externally_selected_groups: [],
   screened: 5,
+  not_yet_screened: 0,
   screened_decided: 3,
   excluded: 1,
   excluded_by_reason: [{reason: 'x', count: 1}],

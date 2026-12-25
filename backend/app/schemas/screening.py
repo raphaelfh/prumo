@@ -24,16 +24,16 @@ ScreeningRecordStatus = Literal[
     "not_retrieved",
 ]
 
+Decides = Literal["one_person", "two_people", "none"]
+
 MAX_ENROLL_ARTICLES = 10_000
 
 
 class ScreeningConfigRead(BaseModel):
     """Screening setup of a project plus the caller's roles in it."""
 
-    reviewer_count: int | None
-    reviewer_count_locked: bool
+    reviewer_count: int | None  # from who decides now; None = no choice yet
     full_text_reviewer_count: int | None  # None = title/abstract only
-    full_text_count_locked: bool  # a full-text assignment exists
     full_text_ready: int  # include/maybe outcomes not yet sent to full text
     full_text_enrolled: int
     reviewer_capable: int
@@ -45,13 +45,56 @@ class ScreeningConfigRead(BaseModel):
     exclusion_reasons: list[str]
 
 
-class ScreeningConfigUpdate(BaseModel):
-    """Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off."""
+class ScreeningPolicyChange(BaseModel):
+    """Who decides in each phase; ``none`` (no full-text step) is a full-text choice only."""
 
     model_config = ConfigDict(extra="forbid")
 
-    reviewer_count: int = Field(ge=1, le=3)
-    full_text_reviewer_count: int | None = Field(default=None, ge=1, le=3)
+    title_abstract: Decides
+    full_text: Decides
+
+    @model_validator(mode="after")
+    def _title_abstract_is_decided(self) -> Self:
+        if self.title_abstract == "none":
+            raise ValueError("title_abstract cannot be 'none'")
+        return self
+
+
+class ScreeningPolicyWrite(ScreeningPolicyChange):
+    """A new choice, with the choices the person saw (null: there was none)."""
+
+    expected_title_abstract_id: UUID | None
+    expected_full_text_id: UUID | None
+    confirmed_affected: int | None = None
+
+
+class ScreeningPhaseChoice(BaseModel):
+    id: UUID
+    decides: Decides
+
+
+class ScreeningPolicyRead(BaseModel):
+    """The current choices; a phase is null until the first save."""
+
+    title_abstract: ScreeningPhaseChoice | None
+    full_text: ScreeningPhaseChoice | None
+    reviewer_capable: int
+    can_remove_full_text: bool
+
+
+class ScreeningPhasePreview(BaseModel):
+    """What a change of who decides does to one phase's records."""
+
+    decided_stay: int  # decided before and after
+    reopen: int  # decided before, not after
+    stop_waiting: int  # two people to one: answered records that no longer wait
+
+
+class ScreeningPolicyPreview(BaseModel):
+    title_abstract: ScreeningPhasePreview
+    full_text: ScreeningPhasePreview
+    affected: int  # articles with extraction or quality data that may enter or leave
+    affected_titles: list[str]  # the first 50 of them
 
 
 class ScreeningEnrollRequest(BaseModel):
@@ -98,6 +141,13 @@ class ScreeningArticle(BaseModel):
     language: str | None
 
 
+class ScreeningUndoable(BaseModel):
+    """The caller's newest answer of a phase, while it can be taken back."""
+
+    decision_id: UUID
+    assignment_id: UUID
+
+
 class ScreeningRecordRow(BaseModel):
     """One project article in a screening phase as the caller may see it.
 
@@ -140,7 +190,7 @@ class ScreeningRecordsRead(BaseModel):
     order, the full-text row replacing the title/abstract one once the article is
     in full text; ``reviewer_count`` is the title/abstract count, and the removed
     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-    phased read).
+    phased read). ``undoable`` belongs to a phase: null without one.
     """
 
     phase: ScreeningPhase | None
@@ -149,6 +199,7 @@ class ScreeningRecordsRead(BaseModel):
     exclusion_reasons: list[str]
     rows: list[ScreeningRecordRow]
     removed_duplicate_ids: list[UUID] = []
+    undoable: ScreeningUndoable | None = None
 
 
 class ScreeningDecisionCreate(BaseModel):
@@ -208,10 +259,26 @@ class ScreeningAssignmentRead(BaseModel):
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
     ai_suggestion: ScreeningAiSuggestionRead | None
+    can_change: bool = Field(description="The caller may answer again, replacing their answer.")
+    can_resolve: bool = Field(description="The caller may record what was agreed.")
+
+
+class ScreeningUndo(BaseModel):
+    """Take back the caller's newest answer of ``phase``; ``decision_id`` names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: ScreeningPhase
+    decision_id: UUID
+
+
+class ScreeningUndoResult(BaseModel):
+    assignment: ScreeningAssignmentRead
+    undoable: ScreeningUndoable | None
 
 
 class ScreeningArbitrationCreate(BaseModel):
-    """A ruling on the decisions the arbitrator saw: select one of them, or override.
+    """A ruling on the decisions its author saw: select one of them, or override.
 
     A new ruling is always a new row; the latest one stands.
     """

@@ -26,7 +26,7 @@ from app.models.extraction_workflow import (
     ExtractionReviewerDecision,
     ExtractionReviewerState,
 )
-from app.services.article_read_service import ArticleNotFoundError, owned_article
+from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
 from app.services.extraction_consensus_service import ExtractionConsensusService
 from app.services.extraction_review_service import ExtractionReviewService
 from app.services.extraction_run_write import load_run_for_update
@@ -124,17 +124,8 @@ class RunLifecycleService:
         parameters: dict[str, Any] | None = None,
     ) -> ExtractionRun:
         # BOLA defense: verify both the article and the template belong to the
-        # requested project before materialising any state. Returns the same
-        # error message for "does not exist" and "wrong project" to avoid
-        # leaking which UUIDs are valid in other projects. The predicate has
-        # one implementation, and it puts the scope in the WHERE clause — a
-        # bare ``db.get`` loads the foreign row before rejecting it.
-        try:
-            await owned_article(self.db, project_id=project_id, article_id=article_id)
-        except ArticleNotFoundError as exc:
-            raise CreateRunInputError(
-                f"article {article_id} does not belong to project {project_id}"
-            ) from exc
+        # requested project before materialising any state.
+        await self.hold_article(project_id=project_id, article_id=article_id)
 
         # Resolve template (for kind) — must exist and belong to the same
         # project. FOR SHARE so the active-version resolution below
@@ -173,6 +164,18 @@ class RunLifecycleService:
         await self.db.flush()
         await self.db.refresh(run)
         return run
+
+    async def hold_article(self, *, project_id: UUID, article_id: UUID) -> None:
+        """:func:`hold_for_extraction`, answering a missing or foreign article as a run does.
+
+        One message for both, to avoid leaking which UUIDs are valid in other projects.
+        """
+        try:
+            await hold_for_extraction(self.db, project_id=project_id, article_id=article_id)
+        except ArticleNotFoundError as exc:
+            raise CreateRunInputError(
+                f"article {article_id} does not belong to project {project_id}"
+            ) from exc
 
     async def advance_stage(
         self,

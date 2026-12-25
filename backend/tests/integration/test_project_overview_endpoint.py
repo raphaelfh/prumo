@@ -57,12 +57,15 @@ async def test_four_roles_get_their_next_action(db_session: AsyncSession) -> Non
     assert (await _data(db_session, consensus, scope.project_id))["next_action"] == _FT_CONFLICT
     # A viewer sees the cards and is offered nothing.
     assert (await _data(db_session, scope.viewer, scope.project_id))["next_action"] is None
-    # A seated reviewer with nothing left to screen is offered nothing...
-    assert (await _data(db_session, scope.reviewer_1, scope.project_id))["next_action"] is None
-    # ...until a record arrives for them.
+    # One of the pair is sent to their own conflict.
+    assert (await _data(db_session, scope.reviewer_1, scope.project_id))[
+        "next_action"
+    ] == _FT_CONFLICT
+    # A reviewer who answered nothing gets their queue once a record arrives.
+    outsider = await add_member(db_session, scope.project_id, "reviewer")
     fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
     await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
-    assert (await _data(db_session, scope.reviewer_1, scope.project_id))["next_action"] == _TA_QUEUE
+    assert (await _data(db_session, outsider, scope.project_id))["next_action"] == _TA_QUEUE
 
 
 async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
@@ -81,15 +84,22 @@ async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
     }
 
 
-async def test_a_reviewer_never_learns_that_a_conflict_exists(db_session: AsyncSession) -> None:
+async def test_a_reviewer_is_told_of_their_own_conflict_and_nobody_elses(
+    db_session: AsyncSession,
+) -> None:
     scope = await build_review_scope(db_session)  # one full-text record is in conflict
-    data = await _data(db_session, scope.reviewer_1, scope.project_id)
+    outsider = await add_member(db_session, scope.project_id, "reviewer")
 
-    for phase in (data["screening"]["title_abstract"], data["full_text"]["progress"]):
-        assert phase["personal"]["conflicts_for_you"] is None
-    assert data["next_action"] is None
-    # Enrolled but not decided is all the team figure says: four of five decided.
-    assert (data["full_text"]["progress"]["team"]) == {"enrolled": 5, "decided": 4}
+    for user, mine in ((scope.reviewer_1, 1), (outsider, 0)):
+        data = await _data(db_session, user, scope.project_id)
+        assert data["full_text"]["progress"]["personal"]["conflicts_for_you"] == mine
+        assert data["screening"]["title_abstract"]["personal"]["conflicts_for_you"] == 0
+        # Enrolled but not decided is all the team figure says: four of five decided.
+        assert data["full_text"]["progress"]["team"] == {"enrolled": 5, "decided": 4}
+    assert data["next_action"] != {
+        "label_key": "resolve_conflicts",
+        "href": "?tab=screening&screeningTab=full_text&status=conflict",
+    }
 
 
 async def test_the_arbitrator_sees_only_the_conflicts_she_may_resolve(

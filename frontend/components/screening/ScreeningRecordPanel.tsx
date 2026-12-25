@@ -32,6 +32,8 @@ export interface ScreeningRecordPanelProps {
   onDecided: (row: ScreeningRecordRow) => void;
   /** 403/404 on the assignment read, or 404 from decide/arbitrate: the caller clears the selection and toasts. */
   onNotInPhase: () => void;
+  /** Set while the record's heading is to take the focus once it shows; called when it has. */
+  onHeadingFocused?: () => void;
 }
 
 function NotEnrolledBody({projectId, row, canManage}: {projectId: string; row: ScreeningRecordRow; canManage: boolean}) {
@@ -82,6 +84,7 @@ export function ScreeningRecordPanel({
   maximized,
   onDecided,
   onNotInPhase,
+  onHeadingFocused,
 }: ScreeningRecordPanelProps) {
   if (row === null) {
     return <Notice title={t('screening', 'panelPlaceholderTitle')} body={t('screening', 'panelPlaceholderBody')} />;
@@ -100,6 +103,7 @@ export function ScreeningRecordPanel({
       maximized={maximized}
       onDecided={onDecided}
       onNotInPhase={onNotInPhase}
+      onHeadingFocused={onHeadingFocused}
     />
   );
 }

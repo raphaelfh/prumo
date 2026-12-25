@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps.scope import load_assignment_for_member
 from app.api.deps.security import (
-    ensure_project_arbitrator,
     ensure_project_reviewer,
     get_current_user_sub,
     require_project_manager,
@@ -21,15 +20,21 @@ from app.schemas.screening import (
     ScreeningArbitrationCreate,
     ScreeningAssignmentRead,
     ScreeningConfigRead,
-    ScreeningConfigUpdate,
     ScreeningDecisionCreate,
     ScreeningEnrollRequest,
     ScreeningEnrollResult,
     ScreeningPhase,
+    ScreeningPolicyChange,
+    ScreeningPolicyPreview,
+    ScreeningPolicyRead,
+    ScreeningPolicyWrite,
     ScreeningRecordsRead,
+    ScreeningUndo,
+    ScreeningUndoResult,
 )
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
+from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
     DecisionNotFoundError,
@@ -54,32 +59,56 @@ async def get_screening_config(
     return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
 
 
+@router.get("/projects/{project_id}/screening/policy")
+@limiter.limit("60/minute")
+async def get_screening_policy(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    _manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningPolicyRead]:
+    policy = await ScreeningPolicyService(db).read(project_id)
+    return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
+
+
 @router.put(
-    "/projects/{project_id}/screening/config",
+    "/projects/{project_id}/screening/policy",
     responses={
-        404: {"description": "Project not found"},
         409: {
-            "description": "Config frozen by a decision (or by a record sent to full text), "
-            "or fewer reviewers than requested"
+            "description": (
+                "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
+                "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
+                "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
+                "extraction data may move and confirmed_affected differs "
+                "(SCREENING_CONFIRM_NEEDED, with the count in details)"
+            )
         },
     },
 )
 @limiter.limit("30/minute")
-async def put_screening_config(
+async def put_screening_policy(
     request: Request,
     project_id: UUID,
-    body: ScreeningConfigUpdate,
+    body: ScreeningPolicyWrite,
     db: DbSession,
     user_sub: UUID = Depends(require_project_manager),
-) -> ApiResponse[ScreeningConfigRead]:
-    try:
-        config = await ScreeningConfigService(db).set_config(project_id, user_sub, body)
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
+) -> ApiResponse[ScreeningPolicyRead]:
+    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body)
     await db.commit()
-    return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
+    return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post("/projects/{project_id}/screening/policy/preview")
+@limiter.limit("60/minute")
+async def preview_screening_policy(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningPolicyChange,
+    db: DbSession,
+    _manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningPolicyPreview]:
+    preview = await ScreeningPolicyService(db).preview(project_id, body)
+    return ApiResponse.success(preview, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.post(
@@ -139,6 +168,38 @@ async def get_screening_records(
     """
     records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
     return ApiResponse.success(records, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/projects/{project_id}/screening/undo",
+    responses={
+        403: {"description": "Reviewer role required in the project"},
+        409: {
+            "description": (
+                "Screening not set up, the answer is not the caller's latest "
+                "(SCREENING_NOT_LAST_ANSWER), or it can no longer be undone "
+                "(SCREENING_UNDO_CLOSED)"
+            )
+        },
+    },
+)
+@limiter.limit("120/minute")
+async def post_screening_undo(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningUndo,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningUndoResult]:
+    await ensure_project_reviewer(db, project_id, user_sub)
+    try:
+        result = await ScreeningReviewService(db).undo(project_id, user_sub, body)
+    except AssignmentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=_ASSIGNMENT_NOT_FOUND
+        ) from exc
+    await db.commit()
+    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.get(
@@ -207,8 +268,8 @@ async def post_screening_decision(
     responses={
         403: {
             "description": (
-                "Manager or consensus role required in the assignment's project, "
-                "or the caller reviewed this record (no self-arbitration)"
+                "Reviewer role required in the assignment's project, and the caller "
+                "screened this record or is a manager or consensus member"
             )
         },
         404: {
@@ -238,7 +299,7 @@ async def post_screening_arbitration(
     user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ScreeningAssignmentRead]:
     ref = await load_assignment_for_member(db, assignment_id, user_sub)
-    await ensure_project_arbitrator(db, ref.project_id, user_sub)
+    await ensure_project_reviewer(db, ref.project_id, user_sub)
     try:
         assignment = await ScreeningReviewService(db).arbitrate(assignment_id, user_sub, body)
     except AssignmentNotFoundError as exc:

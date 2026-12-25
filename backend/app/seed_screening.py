@@ -17,6 +17,7 @@ import argparse
 import asyncio
 import contextlib
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -37,13 +38,14 @@ from app.models.article_duplicate import (
     ArticleDuplicateVerdict,
 )
 from app.models.project import Project, ProjectMember
-from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningDecision
 from app.models.user import Profile
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.screening import ScreeningPolicyWrite
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.project_delete_service import delete_project_row
 from app.services.screening_config_service import ScreeningConfigService
+from app.services.screening_policy_service import ScreeningPolicyService
 
 PROJECT_ID = uuid5(NAMESPACE_URL, "prumo:seed-screening")
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
@@ -151,6 +153,21 @@ def assert_local_storage(url: str) -> None:
         raise SystemExit(f"seed_screening is local only; refusing storage host {host!r}")
 
 
+def _answer(
+    assignment_id: UUID, reviewer: UUID, decision: str, reason: str | None, rationale: str | None
+) -> ScreeningDecision:
+    """A seeded answer, dated an hour back: an answer given a while ago, not one just made."""
+    return ScreeningDecision(
+        assignment_id=assignment_id,
+        reviewer_id=reviewer,
+        decision=decision,
+        exclusion_reason=reason,
+        rationale=rationale,
+        ai_visible_at_decision=False,
+        created_at=func.clock_timestamp() - timedelta(hours=1),
+    )
+
+
 async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID, UUID]) -> UUID:
     """(Re)build the seed project; flush only. Returns its id."""
     bind = db.get_bind()
@@ -243,10 +260,15 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
         article_ids=[a.id for a in articles[:_ENROLLED]],
         phase=TITLE_ABSTRACT,
     )
-    await ProjectRepository(db).update_settings_key(
+    await ScreeningPolicyService(db).set(
         PROJECT_ID,
-        "screening",
-        lambda old: {**(old or {}), "reviewer_count": 2, "full_text_reviewer_count": 2},
+        manager_id,
+        ScreeningPolicyWrite(
+            title_abstract="two_people",
+            full_text="two_people",
+            expected_title_abstract_id=None,
+            expected_full_text_id=None,
+        ),
     )
     assignment_of = await screening.live_assignment_ids_by_article(
         project_id=PROJECT_ID, phase=TITLE_ABSTRACT
@@ -265,16 +287,13 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
         (11, r2, "include", None, None),
     )
     for index, reviewer, decision, reason, rationale in decisions:
-        await screening.add_decision(
-            assignment_of[articles[index].id], reviewer, decision, reason, rationale
-        )
+        db.add(_answer(assignment_of[articles[index].id], reviewer, decision, reason, rationale))
+    await db.flush()
     await ScreeningConfigService(db).enroll(PROJECT_ID, manager_id, None, FULL_TEXT)
     full_text_of = await screening.live_assignment_ids_by_article(
         project_id=PROJECT_ID, phase=FULL_TEXT
     )
-    await screening.add_decision(
-        full_text_of[articles[10].id], r1, "exclude", "Wrong outcome", None
-    )
+    db.add(_answer(full_text_of[articles[10].id], r1, "exclude", "Wrong outcome", None))
     db.add(
         ArticleFile(
             project_id=PROJECT_ID,

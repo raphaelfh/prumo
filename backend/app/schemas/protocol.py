@@ -154,7 +154,8 @@ class ProtocolRead(BaseModel):
         description="Every needed field, in document order, with whether it still falls short."
     )
     screening_began_at: datetime | None = Field(
-        description="When the first record was enrolled in screening, or null before."
+        description="The first choice of who decides or the first screening answer, "
+        "the earlier; null before."
     )
     review_type_chosen: bool = Field(
         description="Somebody chose the stored review type; false also when there is none."
@@ -281,7 +282,8 @@ class ProtocolVersionPage(BaseModel):
         description="Pass as ``before`` for the next page; null on the last."
     )
     screening_began_at: datetime | None = Field(
-        description="When the first record was enrolled in screening, in any phase."
+        description="The first choice of who decides or the first screening answer, "
+        "the earlier; null before."
     )
 
 

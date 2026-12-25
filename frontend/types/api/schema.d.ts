@@ -1735,8 +1735,7 @@ export interface paths {
         };
         /** Get Screening Config */
         get: operations["get_screening_config_api_v1_projects__project_id__screening_config_get"];
-        /** Put Screening Config */
-        put: operations["put_screening_config_api_v1_projects__project_id__screening_config_put"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1761,6 +1760,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Screening Policy */
+        get: operations["get_screening_policy_api_v1_projects__project_id__screening_policy_get"];
+        /** Put Screening Policy */
+        put: operations["put_screening_policy_api_v1_projects__project_id__screening_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/policy/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Screening Policy */
+        post: operations["preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/records": {
         parameters: {
             query?: never;
@@ -1779,6 +1813,23 @@ export interface paths {
         get: operations["get_screening_records_api_v1_projects__project_id__screening_records_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Screening Undo */
+        post: operations["post_screening_undo_api_v1_projects__project_id__screening_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4701,10 +4752,61 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningPolicyPreview] */
+        ApiResponse_ScreeningPolicyPreview_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningPolicyPreview"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningPolicyRead] */
+        ApiResponse_ScreeningPolicyRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningPolicyRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningRecordsRead] */
         ApiResponse_ScreeningRecordsRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningRecordsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningUndoResult] */
+        ApiResponse_ScreeningUndoResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningUndoResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6132,8 +6234,6 @@ export interface components {
             pmid: string | null;
             /** Publication Year */
             publication_year: number | null;
-            /** Screening Decisions */
-            screening_decisions: number;
             /** Title */
             title: string;
         };
@@ -7684,7 +7784,8 @@ export interface components {
         MethodsFactsRead: {
             /**
              * Arbitrators
-             * @description Members who resolve disagreements: manager or consensus.
+             * @description Retired; always 0.
+             * @default 0
              */
             arbitrators: number;
             counts: components["schemas"]["PrismaCountsRead"];
@@ -7712,13 +7813,14 @@ export interface components {
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /**
              * Full Text Reviewers
-             * @description Reviewers per record at full text; null when not configured (full text off).
+             * @description Retired; always null.
              */
-            full_text_reviewers: number | null;
+            full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /**
@@ -7731,11 +7833,48 @@ export interface components {
              * @description The same rows as `counts.identified`.
              */
             sources: components["schemas"]["PrismaSourceCount"][];
+            title_abstract: components["schemas"]["MethodsPhaseFacts"];
             /**
              * Title Abstract Reviewers
-             * @description Reviewers per record at title/abstract; null when not configured.
+             * @description Retired; always null.
              */
-            title_abstract_reviewers: number | null;
+            title_abstract_reviewers?: null;
+        };
+        /**
+         * MethodsPhaseFacts
+         * @description One screening phase, counted from its records; all zero while the phase is not screened.
+         */
+        MethodsPhaseFacts: {
+            /**
+             * Choice Changes
+             * @description When who decides was changed after the first choice, oldest first.
+             */
+            choice_changes: string[];
+            /**
+             * Decided By One
+             * @description Decided records that one person answered.
+             */
+            decided_by_one: number;
+            /**
+             * Decided By Two
+             * @description Decided records that two or more people answered, without seeing each other's answers.
+             */
+            decided_by_two: number;
+            /**
+             * Settled By Other
+             * @description Records with differing answers, settled by somebody who did not answer.
+             */
+            settled_by_other: number;
+            /**
+             * Settled By Pair
+             * @description Records with differing answers, settled by one of the people who gave them.
+             */
+            settled_by_pair: number;
+            /**
+             * Waiting
+             * @description Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.
+             */
+            waiting: number;
         };
         /**
          * MethodsSearchWithoutRecords
@@ -8095,9 +8234,9 @@ export interface components {
         OverviewPersonalWork: {
             /**
              * Conflicts For You
-             * @description Conflicts the caller may resolve; null unless the caller can arbitrate.
+             * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
              */
-            conflicts_for_you: number | null;
+            conflicts_for_you: number;
             /**
              * To Screen
              * @description Records waiting for the caller's decision.
@@ -8599,7 +8738,7 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports never enrolled in screening; taken out of other_removed.
+             * @description Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.
              */
             externally_selected: number;
             /** Externally Selected Groups */
@@ -8615,6 +8754,11 @@ export interface components {
              * @description Names of the arithmetic identities the counts break; empty when consistent.
              */
             invariant_violations: string[];
+            /**
+             * Not Yet Screened
+             * @description Records enrolled at title/abstract with neither, and not selected elsewhere.
+             */
+            not_yet_screened: number;
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -8627,7 +8771,10 @@ export interface components {
             reports_included: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Screened */
+            /**
+             * Screened
+             * @description Title/abstract records with an answer or a ruling.
+             */
             screened: number;
             /**
              * Screened Decided
@@ -9970,7 +10117,7 @@ export interface components {
             revision: number;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, or null before.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
             /**
@@ -10103,7 +10250,7 @@ export interface components {
             next_before: number | null;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, in any phase.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
         };
@@ -11354,7 +11501,7 @@ export interface components {
         };
         /**
          * ScreeningArbitrationCreate
-         * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
+         * @description A ruling on the decisions its author saw: select one of them, or override.
          *
          *     A new ruling is always a new row; the latest one stands.
          */
@@ -11415,6 +11562,16 @@ export interface components {
         ScreeningAssignmentRead: {
             ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
+            /**
+             * Can Change
+             * @description The caller may answer again, replacing their answer.
+             */
+            can_change: boolean;
+            /**
+             * Can Resolve
+             * @description The caller may record what was agreed.
+             */
+            can_resolve: boolean;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /**
@@ -11467,8 +11624,6 @@ export interface components {
             enrolled: number;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
-            /** Full Text Count Locked */
-            full_text_count_locked: boolean;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Ready */
@@ -11481,18 +11636,6 @@ export interface components {
             reviewer_capable: number;
             /** Reviewer Count */
             reviewer_count: number | null;
-            /** Reviewer Count Locked */
-            reviewer_count_locked: boolean;
-        };
-        /**
-         * ScreeningConfigUpdate
-         * @description Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off.
-         */
-        ScreeningConfigUpdate: {
-            /** Full Text Reviewer Count */
-            full_text_reviewer_count?: number | null;
-            /** Reviewer Count */
-            reviewer_count: number;
         };
         /**
          * ScreeningDecisionCreate
@@ -11576,6 +11719,90 @@ export interface components {
             /** Reasons Differ */
             reasons_differ: boolean;
         };
+        /** ScreeningPhaseChoice */
+        ScreeningPhaseChoice: {
+            /**
+             * Decides
+             * @enum {string}
+             */
+            decides: "one_person" | "two_people" | "none";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * ScreeningPhasePreview
+         * @description What a change of who decides does to one phase's records.
+         */
+        ScreeningPhasePreview: {
+            /** Decided Stay */
+            decided_stay: number;
+            /** Reopen */
+            reopen: number;
+            /** Stop Waiting */
+            stop_waiting: number;
+        };
+        /**
+         * ScreeningPolicyChange
+         * @description Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.
+         */
+        ScreeningPolicyChange: {
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
+        /** ScreeningPolicyPreview */
+        ScreeningPolicyPreview: {
+            /** Affected */
+            affected: number;
+            /** Affected Titles */
+            affected_titles: string[];
+            full_text: components["schemas"]["ScreeningPhasePreview"];
+            title_abstract: components["schemas"]["ScreeningPhasePreview"];
+        };
+        /**
+         * ScreeningPolicyRead
+         * @description The current choices; a phase is null until the first save.
+         */
+        ScreeningPolicyRead: {
+            /** Can Remove Full Text */
+            can_remove_full_text: boolean;
+            full_text: components["schemas"]["ScreeningPhaseChoice"] | null;
+            /** Reviewer Capable */
+            reviewer_capable: number;
+            title_abstract: components["schemas"]["ScreeningPhaseChoice"] | null;
+        };
+        /**
+         * ScreeningPolicyWrite
+         * @description A new choice, with the choices the person saw (null: there was none).
+         */
+        ScreeningPolicyWrite: {
+            /** Confirmed Affected */
+            confirmed_affected?: number | null;
+            /** Expected Full Text Id */
+            expected_full_text_id: string | null;
+            /** Expected Title Abstract Id */
+            expected_title_abstract_id: string | null;
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
         /**
          * ScreeningRecordRow
          * @description One project article in a screening phase as the caller may see it.
@@ -11648,7 +11875,7 @@ export interface components {
          *     order, the full-text row replacing the title/abstract one once the article is
          *     in full text; ``reviewer_count`` is the title/abstract count, and the removed
          *     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-         *     phased read).
+         *     phased read). ``undoable`` belongs to a phase: null without one.
          */
         ScreeningRecordsRead: {
             /** Exclusion Reasons */
@@ -11666,6 +11893,44 @@ export interface components {
             reviewer_count: number;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
+            undoable?: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndo
+         * @description Take back the caller's newest answer of ``phase``; ``decision_id`` names it.
+         */
+        ScreeningUndo: {
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /** ScreeningUndoResult */
+        ScreeningUndoResult: {
+            assignment: components["schemas"]["ScreeningAssignmentRead"];
+            undoable: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndoable
+         * @description The caller's newest answer of a phase, while it can be taken back.
+         */
+        ScreeningUndoable: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
         };
         /**
          * SearchCorrection
@@ -17322,55 +17587,6 @@ export interface operations {
             };
         };
     };
-    put_screening_config_api_v1_projects__project_id__screening_config_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScreeningConfigUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningConfigRead_"];
-                };
-            };
-            /** @description Project not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Config frozen by a decision (or by a record sent to full text), or fewer reviewers than requested */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     enroll_screening_api_v1_projects__project_id__screening_enroll_post: {
         parameters: {
             query?: never;
@@ -17418,6 +17634,114 @@ export interface operations {
             };
         };
     };
+    get_screening_policy_api_v1_projects__project_id__screening_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_screening_policy_api_v1_projects__project_id__screening_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
+                };
+            };
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningPolicyChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyPreview_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_screening_records_api_v1_projects__project_id__screening_records_get: {
         parameters: {
             query?: {
@@ -17441,6 +17765,55 @@ export interface operations {
                 };
             };
             /** @description Screening is not set up for this project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_undo_api_v1_projects__project_id__screening_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningUndoResult_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Screening not set up, the answer is not the caller's latest (SCREENING_NOT_LAST_ANSWER), or it can no longer be undone (SCREENING_UNDO_CLOSED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19605,7 +19978,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningAssignmentRead_"];
                 };
             };
-            /** @description Manager or consensus role required in the assignment's project, or the caller reviewed this record (no self-arbitration) */
+            /** @description Reviewer role required in the assignment's project, and the caller screened this record or is a manager or consensus member */
             403: {
                 headers: {
                     [name: string]: unknown;

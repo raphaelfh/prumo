@@ -1,0 +1,441 @@
+/**
+ * WhoDecides — the choice of who decides in Settings: what is preselected, the
+ * preview a changed choice asks for, the confirmation, the refusals and the
+ * reasons an option is off. Real English copy.
+ */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+
+import {toast} from 'sonner';
+
+import {WhoDecides} from '@/components/screening/WhoDecides';
+import {TooltipProvider} from '@/components/ui/tooltip';
+import type {
+  ScreeningPolicyPreview,
+  ScreeningPolicyRead,
+} from '@/services/screeningService';
+import {server} from '@/test/mocks/server';
+
+const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
+const PREVIEW_URL = `${POLICY_URL}/preview`;
+const TA = 'Who decides: title and abstract';
+const FT = 'Who decides: full text';
+const ONE = 'One person decides';
+const TWO = "Two people decide, without seeing each other's answers";
+const NO_FT = 'No full-text step';
+
+const NONE_STORED: ScreeningPolicyRead = {
+  title_abstract: null,
+  full_text: null,
+  reviewer_capable: 2,
+  can_remove_full_text: true,
+};
+
+function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {
+  return {
+    ...NONE_STORED,
+    title_abstract: {id: 'ta-1', decides: 'two_people'},
+    full_text: {id: 'ft-1', decides: 'two_people'},
+    ...overrides,
+  };
+}
+
+const NOTHING = {decided_stay: 0, reopen: 0, stop_waiting: 0};
+
+function preview(overrides: Partial<ScreeningPolicyPreview> = {}): ScreeningPolicyPreview {
+  return {title_abstract: NOTHING, full_text: NOTHING, affected: 0, affected_titles: [], ...overrides};
+}
+
+const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const fail = (status: number, code: string, details?: Record<string, unknown>) =>
+  HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
+
+/** Serves the read (`reads` in order, the last one repeating) and the preview; records the bodies. */
+function serve({reads = [NONE_STORED], result = preview()}: {reads?: ScreeningPolicyRead[]; result?: ScreeningPolicyPreview} = {}) {
+  const seen = {previews: [] as unknown[], saves: [] as unknown[]};
+  let read = 0;
+  server.use(
+    http.get(POLICY_URL, () => ok(reads[Math.min(read++, reads.length - 1)])),
+    http.post(PREVIEW_URL, async ({request}) => {
+      seen.previews.push(await request.json());
+      return ok(result);
+    }),
+    http.put(POLICY_URL, async ({request}) => {
+      seen.saves.push(await request.json());
+      return ok(stored());
+    }),
+  );
+  return seen;
+}
+
+function renderWho() {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false}}});
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider delayDuration={0}>
+        <WhoDecides projectId="p1" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const group = (name: string) => screen.findByRole('radiogroup', {name});
+const radio = async (groupName: string, name: string) => within(await group(groupName)).getByRole('radio', {name});
+const save = () => screen.getByRole('button', {name: 'Save'});
+const saveReady = () => waitFor(() => expect(save()).toBeEnabled());
+
+beforeEach(() => {
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
+});
+
+describe('WhoDecides', () => {
+  it('preselects one person in both phases when nothing is stored, and saves it', async () => {
+    const seen = serve();
+    const user = userEvent.setup();
+    renderWho();
+
+    expect(await radio(TA, ONE)).toBeChecked();
+    expect(await radio(FT, ONE)).toBeChecked();
+    await saveReady();
+    await user.click(save());
+
+    await waitFor(() =>
+      expect(seen.saves).toEqual([
+        {
+          title_abstract: 'one_person',
+          full_text: 'one_person',
+          expected_title_abstract_id: null,
+          expected_full_text_id: null,
+          confirmed_affected: null,
+        },
+      ]),
+    );
+    expect(seen.previews[0]).toEqual({title_abstract: 'one_person', full_text: 'one_person'});
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved who decides'));
+  });
+
+  it('shows the stored choices with nothing to save and asks for no preview', async () => {
+    const seen = serve({reads: [stored()]});
+    renderWho();
+
+    expect(await radio(TA, TWO)).toBeChecked();
+    expect(await radio(FT, TWO)).toBeChecked();
+    expect(save()).toBeDisabled();
+    expect(seen.previews).toEqual([]);
+  });
+
+  it('shows guidance only under the chosen line, described on its radio', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderWho();
+
+    expect(await radio(TA, ONE)).toHaveAccessibleDescription(
+      'Accepted by Cochrane, but finds fewer studies than two people.',
+    );
+    expect(await radio(FT, ONE)).toHaveAccessibleDescription('Cochrane asks for two people.');
+    expect(screen.queryByText(/Settle differences together/)).toBeNull();
+
+    await user.click(await radio(TA, TWO));
+
+    expect(await radio(TA, TWO)).toHaveAccessibleDescription(
+      'What Cochrane asks for at full text. Settle differences together.',
+    );
+    expect(screen.queryByText(/finds fewer studies/)).toBeNull();
+  });
+
+  it('offers no AI choice', async () => {
+    serve();
+    const {container} = renderWho();
+    await group(TA);
+
+    expect(container.textContent).not.toMatch(/\bAI\b/);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+  });
+
+  it('takes two people at full text in one click', async () => {
+    serve();
+    const user = userEvent.setup();
+    renderWho();
+    await group(FT);
+
+    const shortcut = screen.getByRole('button', {name: 'Use two people'});
+    // It belongs to the "One person decides" line, not to "No full-text step" below it.
+    expect(shortcut.parentElement).toContainElement(screen.getByText('Cochrane asks for two people.'));
+    await user.click(shortcut);
+
+    expect(await radio(FT, TWO)).toBeChecked();
+    // The button is gone; focus goes to what it chose.
+    expect(await radio(FT, TWO)).toHaveFocus();
+    expect(await radio(TA, ONE)).toBeChecked();
+    expect(screen.queryByRole('button', {name: 'Use two people'})).toBeNull();
+  });
+
+  it('turns two people off, with the reason, when fewer than two members can screen', async () => {
+    serve({reads: [{...NONE_STORED, reviewer_capable: 1}]});
+    renderWho();
+
+    for (const name of [TA, FT]) {
+      expect(await radio(name, TWO)).toBeDisabled();
+      expect(await radio(name, TWO)).toHaveAccessibleDescription('Needs two members who can screen');
+    }
+    expect(screen.queryByRole('button', {name: 'Use two people'})).toBeNull();
+  });
+
+  it('keeps a stored two-people choice selectable after the team shrank', async () => {
+    serve({reads: [stored({reviewer_capable: 1})]});
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+
+    expect(await radio(TA, TWO)).toBeEnabled();
+  });
+
+  it('keeps the full-text step once it has answers, and says why', async () => {
+    serve({reads: [stored({can_remove_full_text: false})]});
+    renderWho();
+
+    expect(await radio(FT, NO_FT)).toBeDisabled();
+    expect(await radio(FT, NO_FT)).toHaveAccessibleDescription('Full text already has answers, so the step stays');
+    expect(within(await group(TA)).queryByRole('radio', {name: NO_FT})).toBeNull();
+  });
+
+  it('says what a change moves, per phase, leaving zeros out', async () => {
+    serve({
+      reads: [stored()],
+      result: preview({
+        title_abstract: {decided_stay: 312, reopen: 0, stop_waiting: 45},
+        full_text: {decided_stay: 1, reopen: 3, stop_waiting: 1},
+      }),
+    });
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+
+    expect(
+      await screen.findByText(
+        'Title and abstract: 312 decided records stay. 45 no longer wait for a second person.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 go to Second look.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says one record goes to Second look, and nothing for a phase nothing happens to', async () => {
+    serve({reads: [stored()], result: preview({title_abstract: {...NOTHING, reopen: 1}})});
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(FT, NO_FT));
+
+    expect(await screen.findByText('Title and abstract: 1 goes to Second look.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Full text:/)).toBeNull();
+  });
+
+  it('holds Save until the preview arrives', async () => {
+    serve({reads: [stored()]});
+    server.use(http.post(PREVIEW_URL, () => new Promise<never>(() => {})));
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+
+    expect(await screen.findByText('Checking what would change…')).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it('offers a retry when the preview fails, and saves once it works', async () => {
+    serve({reads: [stored()]});
+    let failed = true;
+    server.use(http.post(PREVIEW_URL, () => (failed ? fail(500, 'INTERNAL_ERROR') : ok(preview()))));
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+    expect(await screen.findByText('Could not check what would change.')).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+
+    failed = false;
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    await saveReady();
+  });
+
+  it('asks before a change that moves articles with extraction data, and sends the count', async () => {
+    const seen = serve({
+      reads: [stored()],
+      result: preview({affected: 3, affected_titles: ['Alpha trial', 'Beta trial']}),
+    });
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+    await saveReady();
+    await user.click(save());
+
+    const dialog = await screen.findByRole('dialog', {name: 'Change who decides?'});
+    expect(dialog).toHaveTextContent(
+      '3 articles with extraction or quality data may enter or leave the included list. Their data stays.',
+    );
+    expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
+    expect(within(dialog).getByText('Beta trial')).toBeInTheDocument();
+    expect(within(dialog).getByText('and 1 more')).toBeInTheDocument();
+    expect(seen.saves).toEqual([]);
+
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen.saves).toEqual([]);
+
+    await user.click(save());
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 3})]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('reloads the choices on a stale save and keeps the selection', async () => {
+    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person'}});
+    const seen = serve({reads: [stored(), newer]});
+    server.use(
+      http.put(POLICY_URL, async ({request}) => {
+        seen.saves.push(await request.json());
+        return seen.saves.length === 1 ? fail(409, 'SCREENING_POLICY_CHANGED') : ok(newer);
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+    await saveReady();
+    await user.click(save());
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Who decides changed while this was open. It has been reloaded; check your choice and save again.',
+      ),
+    );
+    await waitFor(async () => expect(await radio(FT, ONE)).toBeChecked());
+    expect(await radio(TA, ONE)).toBeChecked();
+    await saveReady();
+    await user.click(save());
+
+    await waitFor(() =>
+      expect(seen.saves[1]).toEqual(
+        expect.objectContaining({
+          title_abstract: 'one_person',
+          full_text: 'one_person',
+          expected_title_abstract_id: 'ta-1',
+          expected_full_text_id: 'ft-2',
+        }),
+      ),
+    );
+  });
+
+  it('reloads the preview when the server asks to confirm another count', async () => {
+    serve({reads: [stored()]});
+    let affected = 0;
+    server.use(
+      http.post(PREVIEW_URL, () => ok(preview({affected, affected_titles: affected ? ['Alpha trial'] : []}))),
+      http.put(POLICY_URL, () => {
+        affected = 1;
+        return fail(409, 'SCREENING_CONFIRM_NEEDED', {affected: 1});
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, ONE));
+    await saveReady();
+    await user.click(save());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The articles this change affects are different now. Save again to check them.',
+      ),
+    );
+    await saveReady();
+    expect(await radio(TA, ONE)).toBeChecked();
+    await user.click(save());
+
+    const dialog = await screen.findByRole('dialog', {name: 'Change who decides?'});
+    expect(dialog).toHaveTextContent(
+      '1 article with extraction or quality data may enter or leave the included list. Its data stays.',
+    );
+    expect(within(dialog).queryByText(/more$/)).toBeNull();
+  });
+
+  it.each([
+    ['SCREENING_TOO_FEW_REVIEWERS', 'Two people need two members who can screen.'],
+    ['SCREENING_CONFIG_FROZEN', 'Full text already has answers, so the step stays.'],
+  ])('words a %s refusal', async (code, message) => {
+    serve();
+    server.use(http.put(POLICY_URL, () => fail(409, code)));
+    const user = userEvent.setup();
+    renderWho();
+
+    await group(TA);
+    await saveReady();
+    await user.click(save());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+  });
+
+  it('works from the keyboard', async () => {
+    const seen = serve();
+    const user = userEvent.setup();
+    renderWho();
+
+    (await radio(TA, ONE)).focus();
+    // The key stays down: Radix checks on the focus that follows, only while an arrow is held.
+    await user.keyboard('{ArrowDown>}');
+    await waitFor(async () => expect(await radio(TA, TWO)).toBeChecked());
+    await user.keyboard('{/ArrowDown}');
+    await saveReady();
+    save().focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({title_abstract: 'two_people'})]));
+  });
+
+  it('replaces the form on a 403', async () => {
+    serve();
+    server.use(http.put(POLICY_URL, () => fail(403, 'FORBIDDEN')));
+    const user = userEvent.setup();
+    renderWho();
+
+    await group(TA);
+    await saveReady();
+    await user.click(save());
+
+    expect(await screen.findByText('Only project managers can do this')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save'})).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows the read error with a retry', async () => {
+    let failed = true;
+    serve();
+    server.use(http.get(POLICY_URL, () => (failed ? fail(404, 'NOT_FOUND') : ok(NONE_STORED))));
+    const user = userEvent.setup();
+    renderWho();
+
+    expect(await screen.findByText('Could not load who decides')).toBeInTheDocument();
+    failed = false;
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    expect(await group(TA)).toBeInTheDocument();
+  });
+});

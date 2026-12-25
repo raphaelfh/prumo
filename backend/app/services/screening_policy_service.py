@@ -1,0 +1,157 @@
+"""Reading, previewing and setting who decides. A save adds rows and never changes one."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.common import ApiErrorCode
+from app.schemas.screening import (
+    Decides,
+    ScreeningPhase,
+    ScreeningPhaseChoice,
+    ScreeningPhasePreview,
+    ScreeningPolicyChange,
+    ScreeningPolicyPreview,
+    ScreeningPolicyRead,
+    ScreeningPolicyWrite,
+)
+from app.services.screening_assignment_states import load_assignments
+from app.services.screening_errors import ScreeningStateError
+from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
+from app.services.screening_review_service import included_among
+
+_PHASES: tuple[ScreeningPhase, ...] = (TITLE_ABSTRACT, FULL_TEXT)
+_WAITING = ("pending", "held")
+_TITLES_SHOWN = 50
+
+
+def _choice(policy: PhasePolicy) -> ScreeningPhaseChoice | None:
+    if not policy.history:
+        return None
+    latest = policy.history[-1]
+    assert latest.id is not None  # stored rows only, never a previewed one
+    return ScreeningPhaseChoice(id=latest.id, decides=latest.decides)
+
+
+class ScreeningPolicyService:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+        self.projects = ProjectRepository(db)
+        self.members = ProjectMemberRepository(db)
+        self.policies = ScreeningPolicyRepository(db)
+        self.screening = ScreeningRepository(db)
+
+    async def preview(
+        self, project_id: UUID, change: ScreeningPolicyChange
+    ) -> ScreeningPolicyPreview:
+        return await self._preview(project_id, await load_policy(self.db, project_id), change)
+
+    async def _preview(
+        self, project_id: UUID, policy: ProjectPolicy, change: ScreeningPolicyChange
+    ) -> ScreeningPolicyPreview:
+        """What saving ``change`` over ``policy`` would do, derived as the save would be.
+
+        No figure or title depends on what a colleague answered: a record that stops waiting
+        counts, and is listed, whatever its answers say.
+        """
+        after = policy.changed(change, await self.screening.clock())
+        loaded = await load_assignments(
+            self.db, project_id=project_id, phase=FULL_TEXT, every_phase=True
+        )
+        states_before = {p: loaded.states(p, policy) for p in _PHASES}
+        states_after = {p: loaded.states(p, after) for p in _PHASES}
+        phases: dict[ScreeningPhase, ScreeningPhasePreview] = {}
+        stop_waiting: dict[ScreeningPhase, set[UUID]] = {}
+        for phase in _PHASES:
+            decided = {a for a, s in states_before[phase].items() if s.state.outcome}
+            still = {a for a, s in states_after[phase].items() if s.state.outcome}
+            two_to_one = (policy.phase(phase).current, after.phase(phase).current) == (
+                "two_people",
+                "one_person",
+            )
+            stop_waiting[phase] = {
+                s.article_id
+                for s in states_before[phase].values()
+                if two_to_one and s.state.phase in _WAITING and s.decisions
+            }
+            phases[phase] = ScreeningPhasePreview(
+                decided_stay=len(decided & still),
+                reopen=len(decided - still),
+                stop_waiting=len(stop_waiting[phase]),
+            )
+        moving = included_among(states_before[policy.gives_included]) ^ included_among(
+            states_after[after.gives_included]
+        )
+        moving |= stop_waiting[after.gives_included]
+        titles = await self.policies.titles_with_extraction(
+            project_id=project_id, article_ids=list(moving)
+        )
+        return ScreeningPolicyPreview(
+            title_abstract=phases[TITLE_ABSTRACT],
+            full_text=phases[FULL_TEXT],
+            affected=len(titles),
+            affected_titles=titles[:_TITLES_SHOWN],
+        )
+
+    async def read(self, project_id: UUID) -> ScreeningPolicyRead:
+        policy = await load_policy(self.db, project_id)
+        return ScreeningPolicyRead(
+            title_abstract=_choice(policy.title_abstract),
+            full_text=_choice(policy.full_text),
+            reviewer_capable=await self.members.count_reviewer_capable(project_id),
+            can_remove_full_text=not await self.policies.has_full_text_work(project_id=project_id),
+        )
+
+    async def set(
+        self, project_id: UUID, user_id: UUID, body: ScreeningPolicyWrite
+    ) -> ScreeningPolicyRead:
+        """One row for each phase that changes. The project row is held ``FOR UPDATE``, so
+        no answer is in flight and a second save sees this one's rows."""
+        await self.projects.lock_for_update(project_id)
+        policy = await load_policy(self.db, project_id)
+        seen = (body.expected_title_abstract_id, body.expected_full_text_id)
+        current = (_choice(policy.title_abstract), _choice(policy.full_text))
+        if seen != tuple(choice.id if choice else None for choice in current):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_POLICY_CHANGED, "Who decides changed since you opened it."
+            )
+        wanted: dict[ScreeningPhase, Decides] = {
+            TITLE_ABSTRACT: body.title_abstract,
+            FULL_TEXT: body.full_text,
+        }
+        changes = {p: d for p, d in wanted.items() if d != policy.phase(p).current}
+        if (
+            any(REQUIRED.get(d) == 2 for d in changes.values())
+            and await self.members.count_reviewer_capable(project_id) < 2
+        ):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_TOO_FEW_REVIEWERS,
+                "Two people need two members who can screen.",
+            )
+        if changes.get(FULL_TEXT) == "none" and await self.policies.has_full_text_work(
+            project_id=project_id
+        ):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_CONFIG_FROZEN,
+                "Full text already has answers, so the step stays.",
+            )
+        if changes:
+            affected = (await self._preview(project_id, policy, body)).affected
+            if affected and body.confirmed_affected != affected:
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_CONFIRM_NEEDED,
+                    "Articles with extraction or quality data may enter or leave the included "
+                    "list. Confirm the change.",
+                    details={"affected": affected},
+                )
+        for phase, decides in changes.items():
+            await self.policies.add(
+                project_id=project_id, phase=phase, decides=decides, set_by=user_id
+            )
+        return await self.read(project_id)

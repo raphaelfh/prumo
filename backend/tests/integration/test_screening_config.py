@@ -1,4 +1,4 @@
-"""Screening config (reviewers per record) and enrollment over HTTP, on real Postgres."""
+"""Screening config (what the screen reads) and enrollment over HTTP, on real Postgres."""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user
 from app.main import app
-from app.models.project import Project
 from app.models.screening import ScreeningAssignment
-from app.repositories.screening_repository import ScreeningRepository
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -21,7 +19,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -67,9 +65,7 @@ async def test_config_read_unconfigured(db_session: AsyncSession) -> None:
     assert as_manager.status_code == 200
     assert as_manager.json()["data"] == {
         "reviewer_count": None,
-        "reviewer_count_locked": False,
         "full_text_reviewer_count": None,
-        "full_text_count_locked": False,
         "full_text_ready": 0,
         "full_text_enrolled": 0,
         "reviewer_capable": 2,
@@ -90,104 +86,22 @@ async def test_config_read_unconfigured(db_session: AsyncSession) -> None:
     assert (await _get_as(db_session, outsider, _config_path(project_id))).status_code == 403
 
 
-async def test_put_config_persists_and_keeps_sibling_settings(db_session: AsyncSession) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-    await add_member(db_session, project_id, "reviewer")
-    await db_session.execute(
-        text("UPDATE public.projects SET settings = CAST(:s AS jsonb) WHERE id = :pid"),
-        {"s": '{"managers_see_reviewers": {"extraction": true}}', "pid": str(project_id)},
-    )
-
-    response = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": 2}
-    )
-
-    assert response.status_code == 200
-    assert response.json()["data"]["reviewer_count"] == 2
-    settings = (
-        await db_session.execute(
-            select(Project.settings)
-            .where(Project.id == project_id)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    assert settings == {
-        "managers_see_reviewers": {"extraction": True},
-        "screening": {"reviewer_count": 2},
-    }
-
-
-@pytest.mark.parametrize("role", ["reviewer", "viewer", "consensus"])
-async def test_put_config_requires_manager(db_session: AsyncSession, role: str) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-    member = await add_member(db_session, project_id, role)
-
-    response = await _call_as(
-        db_session, member, "PUT", _config_path(project_id), {"reviewer_count": 1}
-    )
-
-    assert response.status_code == 403
-
-
-@pytest.mark.parametrize("value", [0, 4])
-async def test_put_config_out_of_range_is_422(db_session: AsyncSession, value: int) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-
-    response = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": value}
-    )
-
-    assert response.status_code == 422
-
-
-async def test_put_config_above_reviewer_capable(db_session: AsyncSession) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-    await add_member(db_session, project_id, "reviewer")
-
-    response = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": 3}
-    )
-
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "SCREENING_TOO_FEW_REVIEWERS"
-
-
-async def test_reviewer_count_frozen_after_first_decision(db_session: AsyncSession) -> None:
-    project_id, articles = await _project_with_articles(db_session, 1)
-    reviewer = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
-    [assignment] = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await add_decision(db_session, assignment, reviewer, "include")
-
-    lowered = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": 1}
-    )
-    assert lowered.status_code == 409
-    assert lowered.json()["error"]["code"] == "SCREENING_CONFIG_FROZEN"
-
-    same = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": 2}
-    )
-    assert same.status_code == 200
-
-    read = await _get_as(db_session, MANAGER, _config_path(project_id))
-    assert read.json()["data"]["reviewer_count_locked"] is True
-
-
-async def test_full_text_decisions_do_not_lock_the_title_abstract_count(
+@pytest.mark.parametrize(
+    ("title_abstract", "full_text", "counts"),
+    [("one_person", "none", (1, None)), ("two_people", "one_person", (2, 1))],
+)
+async def test_config_counts_come_from_the_choices(
     db_session: AsyncSession,
+    title_abstract: str,
+    full_text: str,
+    counts: tuple[int, int | None],
 ) -> None:
-    project_id, articles = await _project_with_articles(db_session, 1)
-    reviewer = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
-    [assignment] = await enroll_articles(
-        db_session, project_id, articles, by=MANAGER, phase="full_text"
-    )
-    await add_decision(db_session, assignment, reviewer, "include")
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract=title_abstract, full_text=full_text)
 
-    read = await _get_as(db_session, MANAGER, _config_path(project_id))
+    data = (await _get_as(db_session, MANAGER, _config_path(project_id))).json()["data"]
 
-    assert read.json()["data"]["reviewer_count_locked"] is False
+    assert (data["reviewer_count"], data["full_text_reviewer_count"]) == counts
 
 
 async def test_enroll_all_is_idempotent(db_session: AsyncSession) -> None:
@@ -314,9 +228,8 @@ async def _ft_project(
     r4 pending, r5 include/exclude (conflict). Returns (project, articles, reviewers)."""
     project_id, articles = await _project_with_articles(db, 5)
     reviewers = [await add_member(db, project_id, "reviewer") for _ in range(2)]
-    await set_reviewer_count(db, project_id, 2)
-    if ft_count is not None:
-        await set_reviewer_count(db, project_id, ft_count, key="full_text_reviewer_count")
+    full_text = {None: "none", 1: "one_person", 2: "two_people"}[ft_count]
+    await set_policy(db, project_id, title_abstract="two_people", full_text=full_text)
     await _set_reasons(db, project_id)
     base = datetime(2024, 1, 1, tzinfo=UTC)
     assignments = [
@@ -359,97 +272,6 @@ async def _ft_articles(db: AsyncSession, project_id: UUID) -> set[UUID]:
             )
         ).scalars()
     )
-
-
-async def test_put_full_text_count_absent_null_value(db_session: AsyncSession) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-    for _ in range(2):
-        await add_member(db_session, project_id, "reviewer")
-
-    async def put(body: dict):
-        return await _call_as(db_session, MANAGER, "PUT", _config_path(project_id), body)
-
-    async def stored() -> dict:
-        return (
-            await db_session.execute(
-                select(Project.settings)
-                .where(Project.id == project_id)
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one()["screening"]
-
-    set_to_two = await put({"reviewer_count": 2, "full_text_reviewer_count": 2})
-    assert set_to_two.json()["data"]["full_text_reviewer_count"] == 2
-
-    absent = await put({"reviewer_count": 2})
-    assert absent.json()["data"]["full_text_reviewer_count"] == 2
-    assert (await stored())["full_text_reviewer_count"] == 2
-
-    off = await put({"reviewer_count": 2, "full_text_reviewer_count": None})
-    assert off.json()["data"]["full_text_reviewer_count"] is None
-    assert "full_text_reviewer_count" not in await stored()
-
-
-async def test_full_text_count_too_few_reviewers(db_session: AsyncSession) -> None:
-    project_id, _ = await _project_with_articles(db_session, 0)
-    await add_member(db_session, project_id, "reviewer")
-
-    response = await _call_as(
-        db_session,
-        MANAGER,
-        "PUT",
-        _config_path(project_id),
-        {"reviewer_count": 1, "full_text_reviewer_count": 3},
-    )
-
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "SCREENING_TOO_FEW_REVIEWERS"
-
-
-async def test_full_text_count_locks_once_sent(db_session: AsyncSession) -> None:
-    project_id, _, _ = await _ft_project(db_session, ft_count=2)
-    sent = await _call_as(
-        db_session, MANAGER, "POST", _enroll_path(project_id), {"phase": "full_text"}
-    )
-    assert sent.status_code == 200
-    assert (await _get_as(db_session, MANAGER, _config_path(project_id))).json()["data"][
-        "full_text_count_locked"
-    ] is True
-
-    for body in (
-        {"reviewer_count": 2, "full_text_reviewer_count": 1},
-        {"reviewer_count": 2, "full_text_reviewer_count": None},
-    ):
-        frozen = await _call_as(db_session, MANAGER, "PUT", _config_path(project_id), body)
-        assert frozen.status_code == 409
-        assert frozen.json()["error"]["code"] == "SCREENING_CONFIG_FROZEN"
-
-    same = await _call_as(
-        db_session,
-        MANAGER,
-        "PUT",
-        _config_path(project_id),
-        {"reviewer_count": 2, "full_text_reviewer_count": 2},
-    )
-    assert same.status_code == 200
-
-
-async def test_ta_lock_ignores_full_text_decisions(db_session: AsyncSession) -> None:
-    project_id, articles = await _project_with_articles(db_session, 1)
-    reviewer = await add_member(db_session, project_id, "reviewer")
-    await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
-    [assignment] = await enroll_articles(
-        db_session, project_id, articles, by=MANAGER, phase="full_text"
-    )
-    await add_decision(db_session, assignment, reviewer, "include")
-
-    response = await _call_as(
-        db_session, MANAGER, "PUT", _config_path(project_id), {"reviewer_count": 1}
-    )
-
-    assert response.status_code == 200
-    assert response.json()["data"]["reviewer_count"] == 1
 
 
 async def test_config_ready_and_enrolled(db_session: AsyncSession) -> None:
@@ -525,22 +347,3 @@ async def test_full_text_enroll_refusals(db_session: AsyncSession) -> None:
     as_reviewer = await _call_as(db_session, reviewer, "POST", _enroll_path(ready), body)
     assert as_reviewer.status_code == 403
     assert await _ft_articles(db_session, ready) == set()
-
-
-async def test_has_assignment_scopes_by_phase_and_article(db_session: AsyncSession) -> None:
-    project_id, articles = await _project_with_articles(db_session, 2)
-    other = await make_project(db_session)
-    await enroll_articles(db_session, project_id, articles[:1], by=MANAGER, phase="full_text")
-    repo = ScreeningRepository(db_session)
-
-    assert await repo.has_assignment(project_id=project_id, phase="full_text") is True
-    assert await repo.has_assignment(project_id=project_id, phase="title_abstract") is False
-    assert await repo.has_assignment(project_id=other, phase="full_text") is False
-    assert (
-        await repo.has_assignment(project_id=project_id, phase="full_text", article_id=articles[0])
-        is True
-    )
-    assert (
-        await repo.has_assignment(project_id=project_id, phase="full_text", article_id=articles[1])
-        is False
-    )

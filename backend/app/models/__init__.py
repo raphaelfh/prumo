@@ -70,7 +70,12 @@ from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
 from app.models.protocol_draft import ProtocolDraft, ProtocolDraftUse
 from app.models.protocol_version import ProtocolVersion
-from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening import (
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+    ScreeningPolicy,
+)
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.search_run import SearchRun
 from app.models.study import Study, StudyOverlapFlag, StudyReport
@@ -138,6 +143,7 @@ __all__ = [
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "ScreeningPolicy",
     "SearchRun",
     "Study",
     "StudyOverlapFlag",

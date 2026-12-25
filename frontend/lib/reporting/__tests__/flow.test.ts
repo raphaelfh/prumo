@@ -12,6 +12,7 @@ const BASE: PrismaCountsRead = {
   externally_selected: 2,
   externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
   screened: 8,
+  not_yet_screened: 0,
   screened_decided: 7,
   excluded: 3,
   excluded_by_reason: [{reason: 'wrong population', count: 3}],
@@ -83,7 +84,12 @@ describe('buildFlow', () => {
     const ids = buildFlow(FT_OFF).boxes.map((b) => b.id);
     for (const id of ['sought', 'not_retrieved', 'assessed', 'reports_excluded']) expect(ids).not.toContain(id);
     expect(text(FT_OFF, 'included')).toContain('Reports: 3');
-    expect(text(FT_OFF, 'screened')).toContain('Maybe (not assessed): 1');
+    expect(text(FT_OFF, 'screened')).not.toContain('Maybe');
+  });
+
+  it('says how many records are not yet screened, and only when some are', () => {
+    expect(text(FT_OFF, 'screened')).not.toContain('Not yet screened');
+    expect(text({...FT_OFF, not_yet_screened: 4}, 'screened')).toContain('Not yet screened: 4');
   });
 
   it('prints In progress instead of full-text figures while full text is in progress', () => {

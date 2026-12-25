@@ -16,6 +16,7 @@ import {toast} from 'sonner';
 
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 import {
   ALPHA,
@@ -29,6 +30,8 @@ import {
   MANAGER,
   ok,
   panel,
+  records,
+  RECORDS_URL,
   renderWorkspace,
   row,
   search,
@@ -132,6 +135,7 @@ describe('ScreeningWorkspace — keyboard', () => {
     // The PubMed dialog now lives in ProjectView; the filter popover is the dialog this workspace owns.
     press('f');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    passKeyGuard();
 
     press('j');
     press('1');
@@ -335,9 +339,9 @@ describe('ScreeningWorkspace — auto-advance', () => {
     expect(calls.ids).not.toContain('a4');
   });
 
-  // Spec §4.4 advances after a To screen decision only: a solo re-decide of a
+  // Spec §4.4 advances after a To screen decision only: a changed answer of a
   // decided record stays on it, and its chip follows the new outcome.
-  it('stays on the record after a solo re-decide', async () => {
+  it('stays on the record after a changed answer', async () => {
     const DECIDED = {...ALPHA, status: 'included' as const, my_decision: 'include' as const, outcome: 'include' as const};
     const current = serveRecords([DECIDED, BETA]);
     serveAssignments(current.rows, (r) =>
@@ -347,6 +351,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
             status: 'decided',
             my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
             outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+            can_change: true,
           }
         : assignmentFor(r),
     );
@@ -410,7 +415,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     });
     serveAssignments([ALPHA, CONFLICT], (r) =>
       r === CONFLICT
-        ? {...assignmentFor(r), status: 'conflict', peer_decisions: [peer('dA', 'include'), peer('dB', 'exclude')]}
+        ? {...assignmentFor(r), status: 'conflict', peer_decisions: [peer('dA', 'include'), peer('dB', 'exclude')], can_resolve: true}
         : assignmentFor(r),
     );
     let rulings = 0;
@@ -427,8 +432,35 @@ describe('ScreeningWorkspace — auto-advance', () => {
     await user.click(await screen.findByRole('button', {name: "Use Reviewer A's decision"}));
 
     await waitFor(() => expect(rulings).toBe(1));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conflict resolved'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved what was agreed'));
     expect(search().get('article')).toBe('art7');
     expect(liveRegion()).toHaveTextContent('');
+  });
+});
+
+describe('ScreeningWorkspace — after "Undo last answer"', () => {
+  const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
+  const serveUndo = () => {
+    serveAssignments([ALPHA, BETA, GAMMA]);
+    server.use(
+      http.get(RECORDS_URL, () =>
+        ok({...records([ALPHA, BETA, GAMMA]), undoable: {decision_id: 'd1', assignment_id: BETA.assignment_id}}),
+      ),
+      http.post(UNDO_URL, () => ok({assignment: assignmentFor(BETA), undoable: null})),
+    );
+  };
+
+  it.each([
+    ['another record is open', '/projects/p1?tab=screening&article=art1'],
+    ['the record is already open', '/projects/p1?tab=screening&article=art2'],
+    ['no record is open', '/projects/p1?tab=screening'],
+  ])('focus goes to the reopened record heading when %s', async (_, path) => {
+    const user = userEvent.setup();
+    serveUndo();
+    renderWorkspace({cfg: config(MANAGER), path});
+
+    await user.click(await screen.findByRole('button', {name: 'Undo last answer'}));
+
+    await waitFor(() => expect(screen.getByRole('heading', {name: 'Beta cohort'})).toHaveFocus());
   });
 });

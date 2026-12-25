@@ -5,7 +5,7 @@ type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 export function phaseFixture(over: Partial<Phase> = {}): Phase {
   return {
     team: {enrolled: 9, decided: 5},
-    personal: {to_screen: 2, conflicts_for_you: null},
+    personal: {to_screen: 2, conflicts_for_you: 0},
     ...over,
   };
 }

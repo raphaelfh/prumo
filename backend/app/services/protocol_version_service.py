@@ -23,7 +23,6 @@ from app.core.error_handler import NotFoundError
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
-from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.protocol import (
     ProtocolFieldChange,
     ProtocolOrigin,
@@ -34,6 +33,7 @@ from app.schemas.protocol import (
 from app.services.profile_names import profile_names
 from app.services.protocol_fields import changed_keys, document_of, field_values, snapshot_of
 from app.services.protocol_history import review_type_chosen
+from app.services.screening_policy import screening_began_at
 
 T = TypeVar("T")
 
@@ -227,7 +227,7 @@ async def list_versions(
     return ProtocolVersionPage(
         items=await _reads(db, project_id, shown),
         next_before=shown[-1].number if len(rows) > limit else None,
-        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
+        screening_began_at=await screening_began_at(db, project_id),
     )
 
 

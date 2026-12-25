@@ -11,11 +11,18 @@ import type {ListScope} from '@/lib/scope';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
+type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange'];
 
 export const screeningKeys = {
   all: ['screening'] as const,
   project: (projectId: string) => [...screeningKeys.all, 'project', projectId] as const,
   config: (projectId: string) => [...screeningKeys.project(projectId), 'config'] as const,
+  /** Who decides: the stored choices and, per pair of choices, what saving them would move. */
+  policy: (projectId: string) => [...screeningKeys.project(projectId), 'policy'] as const,
+  policyPreview: (projectId: string, change: ScreeningPolicyChange | null) =>
+    [...screeningKeys.policy(projectId), 'preview', change] as const,
+  /** Mutation key of every write that answers a record: while one runs, the others wait. */
+  answer: (projectId: string) => [...screeningKeys.project(projectId), 'answer'] as const,
   /** The project's searches: under `project`, so every import, correction and withdrawal refreshes the list. */
   searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
   importRun: (projectId: string, syncRunId: string) =>

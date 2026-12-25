@@ -57,6 +57,8 @@ def _read() -> ScreeningAssignmentRead:
         peer_decisions=[],
         exclusion_reasons=["Not ML"],
         ai_suggestion=None,
+        can_change=False,
+        can_resolve=True,
     )
 
 
@@ -78,10 +80,10 @@ def guards(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         id=ASSIGNMENT, project_id=PROJECT, article_id=uuid4(), phase="title_abstract"
     )
     load = AsyncMock(return_value=ref)
-    arbitrator = AsyncMock()
+    reviewer = AsyncMock()
     monkeypatch.setattr(endpoint, "load_assignment_for_member", load)
-    monkeypatch.setattr(endpoint, "ensure_project_arbitrator", arbitrator)
-    return SimpleNamespace(load=load, arbitrator=arbitrator)
+    monkeypatch.setattr(endpoint, "ensure_project_reviewer", reviewer)
+    return SimpleNamespace(load=load, reviewer=reviewer)
 
 
 def _request() -> SimpleNamespace:
@@ -143,7 +145,7 @@ async def test_arbitration_handler_commits_and_returns(
 
     assert result.data == _read()
     guards.load.assert_awaited_once_with(db, ASSIGNMENT, CALLER)
-    guards.arbitrator.assert_awaited_once_with(db, PROJECT, CALLER)
+    guards.reviewer.assert_awaited_once_with(db, PROJECT, CALLER)
     service.arbitrate.assert_awaited_once_with(ASSIGNMENT, CALLER, body)
     db.commit.assert_awaited_once()
 

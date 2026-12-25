@@ -18,11 +18,12 @@
  * selection follows while the panel is open), Enter opens the cursor row, `x`
  * checks it; ⇧-click checks a range. A decision on a To screen row advances to
  * the next To screen row in queue order, announces it and prefetches the two
- * after it (wrapping like the advance); a ruling or a solo re-decide stays on
- * its record (§4.4 advances after a To screen decision only).
+ * after it (wrapping like the advance); a ruling or a changed answer stays on
+ * its record (§4.4 advances after a To screen decision only). "Undo last answer"
+ * shows while the records read names one, and opens that record again, with the focus on its heading.
  */
 import {FileText} from 'lucide-react';
-import {useQueryClient} from '@tanstack/react-query';
+import {useIsMutating, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
 import {toast} from 'sonner';
@@ -31,11 +32,14 @@ import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
 import {ShortcutsHelp} from '@/components/screening/ShortcutsHelp';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {EmptyListState} from '@/components/shared/list';
+import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
+import {useUndoAnswer} from '@/hooks/screening/useUndoAnswer';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {
@@ -140,7 +144,12 @@ export function ScreeningWorkspace({
   const [keepArticleIds, setKeepArticleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [rangeAnchorId, setRangeAnchorId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  // The record an undo reopened, until its heading has taken the focus.
+  const [reopenedId, setReopenedId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const undo = useUndoAnswer(projectId);
+  const answerKey = screeningKeys.answer(projectId);
+  const answering = useIsMutating({mutationKey: answerKey}) > 0;
 
   // The list reports what it shows (view + search + filters + sort); only the
   // key and click handlers read it.
@@ -279,6 +288,38 @@ export function ScreeningWorkspace({
     }
   };
 
+  const undoable = records.data?.undoable;
+  const undoLast = () => {
+    // Asked again here: an answer started by a key has not re-rendered the button yet.
+    if (!undoable || queryClient.isMutating({mutationKey: answerKey}) > 0) return;
+    undo.mutate(
+      {phase, decision_id: undoable.decision_id},
+      {
+        onSuccess: ({assignment}) => {
+          const id = assignment.article.id;
+          setKeepArticleIds((prev) => new Set(prev).add(id));
+          updateParams((params) => params.set('article', id));
+          setListCursor(id);
+          setPanelOpen(true);
+          setReopenedId(id);
+        },
+        onError: (error) => toast.error(screeningErrorMessage(error)),
+      },
+    );
+  };
+  // A stale list may name an answer that is no longer the newest, so it waits for the read too.
+  const undoButton = undoable ? (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="shrink-0"
+      disabled={answering || records.isFetching}
+      onClick={undoLast}
+    >
+      {t('screening', 'undoLastAnswer')}
+    </Button>
+  ) : null;
+
   useKeyboardShortcuts({
     enabled: rows !== undefined,
     bindings: [
@@ -329,6 +370,7 @@ export function ScreeningWorkspace({
       )}
       {!readOnly && rows && <BatchPdfAttachButton projectId={projectId} rows={rows} />}
       {rows && <ExportExcludedReportsButton rows={rows} />}
+      {undoButton}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
     </>
   ) : (
@@ -345,6 +387,7 @@ export function ScreeningWorkspace({
           label={t('screening', 'enrollNew').replace('{{n}}', String(config.not_enrolled))}
         />
       )}
+      {undoButton}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
       <ShortcutsHelp phase={phase} />
     </>
@@ -451,6 +494,9 @@ export function ScreeningWorkspace({
             maximized={maximized}
             onDecided={onDecided}
             onNotInPhase={onNotInPhase}
+            onHeadingFocused={
+              reopenedId !== null && selectedRow?.article_id === reopenedId ? () => setReopenedId(null) : undefined
+            }
           />
         </div>
       }

@@ -15,7 +15,6 @@ from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
-from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.protocol import (
     ProtocolClash,
     ProtocolFieldsWrite,
@@ -49,6 +48,7 @@ from app.services.protocol_version_service import (
     record_review_type,
     versioned_write,
 )
+from app.services.screening_policy import screening_began_at
 
 _REFUSAL_MESSAGES = {
     ProtocolRefusalCode.FIELD_CLASH: "These fields changed since you read them.",
@@ -134,7 +134,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         needs=protocol_needs(values, type_chosen=type_chosen),
         review_type_chosen=type_chosen,
         more_slots=waiting_slots(project.review_type),
-        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
+        screening_began_at=await screening_began_at(db, project_id),
     )
 
 

@@ -114,7 +114,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       lines: [
         fill(t('reporting', 'lineScreened'), {n: c.screened}),
         fill(t('reporting', 'lineDecided'), {n: c.screened_decided}),
-        ...(ftOn ? [] : [fill(t('reporting', 'lineMaybe'), {n: c.ta_maybe})]),
+        ...(c.not_yet_screened > 0 ? [fill(t('reporting', 'lineNotYetScreened'), {n: c.not_yet_screened})] : []),
       ],
     },
     {

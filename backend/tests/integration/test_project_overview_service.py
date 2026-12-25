@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
@@ -42,7 +42,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -97,7 +97,7 @@ async def test_personal_work_and_team_progress_are_separate_objects(
     assert (
         reviewer.full_text.progress is not None and reviewer.full_text.progress.personal is not None
     )
-    assert reviewer.full_text.progress.personal.conflicts_for_you is None
+    assert reviewer.full_text.progress.personal.conflicts_for_you == 1
     assert (
         manager.full_text.progress is not None and manager.full_text.progress.personal is not None
     )
@@ -115,33 +115,53 @@ async def test_personal_work_and_team_progress_are_separate_objects(
     )
 
 
-async def _conflict_or_pending(db: AsyncSession, *, conflict: bool) -> tuple[UUID, UUID]:
+async def _conflict_or_held(db: AsyncSession, *, conflict: bool) -> tuple[UUID, UUID]:
+    """(project, a third reviewer) where a pair disagrees at full text, released or still held."""
     project_id = await make_project(db)
-    r1 = await add_member(db, project_id, "reviewer")
-    r2 = await add_member(db, project_id, "reviewer")
-    await set_reviewer_count(db, project_id, 1)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    r1, r2, r3 = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
     article = await make_screening_article(db, project_id, title="Disputed")
     (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     await add_decision(db, ta, r1, "include")
     (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
-    await add_decision(db, ft, r1, "include")
-    if conflict:
-        await add_decision(db, ft, r2, "exclude", reason="Not ML")
-    return project_id, r1
+    at = None if conflict else func.clock_timestamp()
+    await add_decision(db, ft, r1, "include", created_at=at)
+    await add_decision(db, ft, r2, "exclude", reason="Not ML", created_at=at)
+    return project_id, r3
 
 
-async def test_a_reviewer_cannot_tell_a_conflict_from_a_pending_record(
+async def test_someone_outside_a_pair_cannot_tell_a_conflict_from_a_held_record(
     db_session: AsyncSession,
 ) -> None:
-    in_conflict, r1_conflict = await _conflict_or_pending(db_session, conflict=True)
-    pending, r1_pending = await _conflict_or_pending(db_session, conflict=False)
+    in_conflict, outsider_conflict = await _conflict_or_held(db_session, conflict=True)
+    held, outsider_held = await _conflict_or_held(db_session, conflict=False)
 
-    seen_in_conflict = await _overview(db_session, r1_conflict, in_conflict)
-    seen_pending = await _overview(db_session, r1_pending, pending)
+    seen_in_conflict = await _overview(db_session, outsider_conflict, in_conflict)
+    seen_held = await _overview(db_session, outsider_held, held)
 
-    assert seen_in_conflict.model_dump() == seen_pending.model_dump()
+    assert seen_in_conflict.model_dump() == seen_held.model_dump()
     assert seen_in_conflict.next_action is None
+
+
+async def test_each_of_two_reviewers_is_offered_their_own_conflict(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    await set_policy(db, project_id, title_abstract="two_people")
+    article = await make_screening_article(db, project_id, title="Disputed")
+    (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, ta, a, "include")
+    await add_decision(db, ta, b, "exclude")
+
+    for user, mine in ((a, 1), (b, 1), (c, 0)):
+        view = await _overview(db, user, project_id)
+        card = view.screening.title_abstract
+        assert card is not None and card.personal is not None
+        assert card.personal.conflicts_for_you == mine
+        action = view.next_action.label_key if view.next_action else None
+        assert action == ("resolve_conflicts" if mine else None)
 
 
 async def test_an_unconfigured_project(db_session: AsyncSession) -> None:
@@ -368,12 +388,31 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
 
 
-#: Statements one Overview read may issue. Measured at 28 on a project with TA + full-text screening
-#: and the seeded templates, for 2 and for 12 articles alike: each phase's
-#: ``assignment_states`` is three reads, never one per article, and the protocol numbers
+async def test_a_selected_record_is_never_taken_off_the_enrolment_figure_twice(
+    db_session: AsyncSession,
+) -> None:
+    """Selected, enrolled and unanswered: PRISMA calls it external, the figure only enrolled."""
+    scope = await build_review_scope(db_session)
+    fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
+    await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
+    await selection.select_articles(
+        db_session,
+        scope.project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=[fresh], source="Hand search"),
+    )
+
+    view = await _overview(db_session, MANAGER, scope.project_id)
+
+    assert view.screening.not_enrolled == 1
+
+
+#: Statements one Overview read may issue. Measured at 31 on a project with TA + full-text screening
+#: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is three
+#: reads at title/abstract and four at full text, never one per article, and the protocol numbers
 #: are three (latest version, history, project row).
-# 30, not the measured 28: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 30
+# 32, not the measured 31: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 32
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:
@@ -394,8 +433,7 @@ async def _project_of(db: AsyncSession, articles: int) -> tuple[UUID, UUID]:
     project_id = await make_project(db)
     r1 = await add_member(db, project_id, "reviewer")
     r2 = await add_member(db, project_id, "reviewer")
-    await set_reviewer_count(db, project_id, 2)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     ids = [await make_screening_article(db, project_id) for _ in range(articles)]
     ta = await enroll_articles(db, project_id, ids, by=MANAGER)
     ft = await enroll_articles(db, project_id, ids, by=MANAGER, phase=FULL_TEXT)

@@ -87,9 +87,7 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
     not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
     full_text_reviewer_count: null,
-    full_text_count_locked: false,
     full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
@@ -131,6 +129,8 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     outcome: null,
     peer_decisions: [],
     ai_suggestion: null,
+    can_change: false,
+    can_resolve: false,
   };
 }
 

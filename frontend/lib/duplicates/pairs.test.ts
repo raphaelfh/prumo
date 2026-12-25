@@ -23,7 +23,6 @@ function side(id: string, over: Partial<Side> = {}): Side {
     ingestion_source: 'PUBMED',
     has_pdf: false,
     has_abstract: true,
-    screening_decisions: 0,
     has_review_work: false,
     has_refusing_work: false,
     ...over,
@@ -106,12 +105,12 @@ describe('differingFields', () => {
     expect(differingFields(p).has('journal_title')).toBe(false);
   });
 
-  it('flags a differing year, authors and decision count', () => {
-    const p = pair('a', 'b', {}, {publication_year: 2019, authors: ['A', 'B'], screening_decisions: 2});
+  it('flags a differing year, authors and review work', () => {
+    const p = pair('a', 'b', {}, {publication_year: 2019, authors: ['A', 'B'], has_review_work: true});
     const diff = differingFields(p);
     expect(diff.has('publication_year')).toBe(true);
     expect(diff.has('authors')).toBe(true);
-    expect(diff.has('screening_decisions')).toBe(true);
+    expect(diff.has('has_review_work')).toBe(true);
     expect(diff.has('doi')).toBe(false);
   });
 });

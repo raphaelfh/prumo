@@ -10,12 +10,12 @@ from uuid import UUID
 
 import pytest
 from httpx import Response
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import ArticleFile
-from app.models.screening import FULL_TEXT
+from app.models.screening import FULL_TEXT, ScreeningAssignment
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -26,7 +26,7 @@ from tests.integration.helpers.screening_fixtures import (
     make_screening_article,
     move_article,
     remove_duplicate,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -103,7 +103,7 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
     k, k2 = [await add_member(db, project_id, "consensus") for _ in range(2)]
     v = await add_member(db, project_id, "viewer")
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people")
     x, x2, y, w, z = [await make_screening_article(db, project_id) for _ in range(5)]
     ax, ax2, ay, aw = await enroll_articles(db, project_id, [x, x2, y, w], by=MANAGER)
     await add_decision(db, ax, a, "include")
@@ -115,10 +115,10 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     await add_decision(db, aw, b, "include")
 
     expected = {
-        a: ("waiting", "waiting", "waiting"),
+        a: ("conflict", "conflict", "waiting"),
         c: ("in_review", "in_review", "to_screen"),
         k: ("conflict", "conflict", "to_screen"),
-        k2: ("conflict", "waiting", "to_screen"),
+        k2: ("conflict", "conflict", "to_screen"),
         MANAGER: ("conflict", "conflict", "to_screen"),
         v: ("in_review", "in_review", "in_review"),
     }
@@ -154,7 +154,7 @@ async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
     a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     enrolled = [await make_screening_article(db, project_id) for _ in range(7)]
     r1, r2, r3, r4, r5, r6, r7 = await enroll_articles(db, project_id, enrolled, by=MANAGER)
     not_enrolled = {str(await make_screening_article(db, project_id)) for _ in range(2)}
@@ -190,7 +190,7 @@ async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
 async def test_records_follow_queue_order(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     first = [await make_screening_article(db, project_id) for _ in range(3)]
     second = [await make_screening_article(db, project_id) for _ in range(2)]
     second_ids = await enroll_articles(db, project_id, second, by=MANAGER, enrolled_at=JAN_2)
@@ -204,7 +204,7 @@ async def test_records_follow_queue_order(db_session: AsyncSession) -> None:
 async def test_records_carry_the_bibliographic_fields(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     article = await make_screening_article(
         db,
         project_id,
@@ -245,7 +245,7 @@ async def test_records_unconfigured_is_409(db_session: AsyncSession) -> None:
 
 async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
-    await set_reviewer_count(db_session, project_id, 1)
+    await set_policy(db_session, project_id, title_abstract="one_person")
 
     no_phase = await _get(db_session, MANAGER, _path(project_id, ""))
     assert no_phase.status_code == 200, no_phase.text
@@ -256,7 +256,7 @@ async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) ->
     assert off.status_code == 409
     assert off.json()["error"]["code"] == "SCREENING_NOT_CONFIGURED"
 
-    await set_reviewer_count(db_session, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="two_people")
     on = await _get(db_session, MANAGER, _path(project_id, "?phase=full_text"))
     assert on.status_code == 200
     assert on.json()["data"]["phase"] == "full_text"
@@ -265,7 +265,7 @@ async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) ->
 
 async def test_records_non_member_is_403(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
-    await set_reviewer_count(db_session, project_id, 1)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     outsider = await add_member(db_session, await make_project(db_session), "reviewer")
 
     assert (await _get(db_session, outsider, _path(project_id))).status_code == 403
@@ -274,7 +274,7 @@ async def test_records_non_member_is_403(db_session: AsyncSession) -> None:
 async def test_has_pdf_only_with_a_main_file(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     bare, supplement, main = [await make_screening_article(db, project_id) for _ in range(3)]
     for article_id, role in ((supplement, "SUPPLEMENT"), (main, "MAIN")):
         db.add(
@@ -297,7 +297,7 @@ async def test_moved_article_drops_out(db_session: AsyncSession) -> None:
     db = db_session
     old, new = await make_project(db), await make_project(db)
     for project_id in (old, new):
-        await set_reviewer_count(db, project_id, 1)
+        await set_policy(db, project_id, title_abstract="one_person")
     moved, stays = [await make_screening_article(db, old) for _ in range(2)]
     await enroll_articles(db, old, [moved, stays], by=MANAGER)
     await move_article(db, moved, new)
@@ -314,7 +314,7 @@ async def test_moved_article_drops_out(db_session: AsyncSession) -> None:
 async def test_records_carry_the_protocol_criteria(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _set_eligibility(db_session, project_id, _ELIGIBILITY)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
 
     data = await _records(db_session, MANAGER, project_id)
 
@@ -337,13 +337,27 @@ async def _ft_records(db: AsyncSession, user: UUID, project_id: UUID) -> dict[st
 async def _ft_project(db: AsyncSession, *, ta: int = 2, ft: int = 2) -> UUID:
     project_id = await make_project(db)
     await _set_eligibility(db, project_id, _ELIGIBILITY)
-    await set_reviewer_count(db, project_id, ta)
-    await set_reviewer_count(db, project_id, ft, key="full_text_reviewer_count")
+    await set_policy(
+        db,
+        project_id,
+        title_abstract={1: "one_person", 2: "two_people"}[ta],
+        full_text={1: "one_person", 2: "two_people"}[ft],
+    )
     return project_id
 
 
 async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -> list[UUID]:
-    """Full-text assignments in input order (explicit, distinct enrolment times)."""
+    """Full-text assignments in input order (explicit, distinct enrolment times).
+
+    A record with no title/abstract assignment gets one, ruled include, so it is kept.
+    """
+    for article in articles:
+        stmt = select(ScreeningAssignment.id).where(
+            ScreeningAssignment.project_id == project_id, ScreeningAssignment.article_id == article
+        )
+        if (await db.execute(stmt)).first() is None:
+            (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+            await add_ruling(db, ta, MANAGER, "include")
     return [
         (
             await enroll_articles(
@@ -360,7 +374,7 @@ async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -
 
 
 _FT_MATRIX = {
-    "a": ["waiting", "waiting", "not_retrieved", "to_screen"],
+    "a": ["conflict", "waiting", "not_retrieved", "to_screen"],
     "c": ["in_review", "to_screen", "not_retrieved", "to_screen"],
     "k": ["conflict", "to_screen", "not_retrieved", "to_screen"],
     "manager": ["conflict", "to_screen", "not_retrieved", "to_screen"],
@@ -410,7 +424,8 @@ async def test_full_text_rows_are_full_text_assignments_only(db_session: AsyncSe
     db = db_session
     project_id = await _ft_project(db)
     sent, ta_only, bare = [await make_screening_article(db, project_id) for _ in range(3)]
-    await enroll_articles(db, project_id, [sent, ta_only], by=MANAGER)
+    ta_sent, _ = await enroll_articles(db, project_id, [sent, ta_only], by=MANAGER)
+    await add_ruling(db, ta_sent, MANAGER, "include")
     later, earlier = [await make_screening_article(db, project_id) for _ in range(2)]
     await _ft_enroll(db, project_id, [later, earlier, sent])
 
@@ -441,8 +456,9 @@ async def test_full_text_rows_carry_the_title_abstract_outcome(db_session: Async
 
     assert [
         (r["ta_outcome"], r["ta_outcome_kind"], r["ta_reviewer_count"])
-        for r in (rows[str(i)] for i in (agreed, split, pending))
-    ] == [("include", "consensus", 2), ("maybe", "arbitrated", 2), (None, None, 2)]
+        for r in (rows[str(i)] for i in (agreed, split))
+    ] == [("include", "consensus", 2), ("maybe", "arbitrated", 2)]
+    assert str(pending) not in rows  # sent, but not kept at title/abstract
 
 
 async def test_title_abstract_rows_have_no_ta_fields(db_session: AsyncSession) -> None:
@@ -570,7 +586,7 @@ async def test_no_phase_lists_removed_duplicates(db_session: AsyncSession) -> No
 async def test_no_phase_full_text_off_has_no_full_text_rows(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     ta, ft = [await make_screening_article(db, project_id) for _ in range(2)]
     await enroll_articles(db, project_id, [ta], by=MANAGER)
     await _ft_enroll(db, project_id, [ft])

@@ -24,7 +24,7 @@ const FIELD_LABEL: Record<CompareField, Parameters<typeof t<'duplicates'>>[1]> =
   pmid: 'fieldPmid',
   ingestion_source: 'fieldSource',
   has_pdf: 'fieldPdf',
-  screening_decisions: 'fieldScreening',
+  has_review_work: 'fieldReviewWork',
 };
 
 function fieldValue(side: Side, field: CompareField): string {
@@ -34,11 +34,8 @@ function fieldValue(side: Side, field: CompareField): string {
     case 'ingestion_source':
       return sourceLabel(side.ingestion_source);
     case 'has_pdf':
-      return side.has_pdf ? t('duplicates', 'yes') : t('duplicates', 'no');
-    case 'screening_decisions':
-      return side.screening_decisions === 1
-        ? t('duplicates', 'decisionsCountOne')
-        : t('duplicates', 'decisionsCount').replace('{{n}}', String(side.screening_decisions));
+    case 'has_review_work':
+      return side[field] ? t('duplicates', 'yes') : t('duplicates', 'no');
     default:
       return side[field] == null ? '' : String(side[field]);
   }
@@ -67,7 +64,6 @@ export function DuplicateComparePanel({pair, busy, onMerge, onDistinct, onSkip, 
 
   const keeper = keeperId === pair.removed.article_id ? pair.removed : pair.kept;
   const other = keeper === pair.kept ? pair.removed : pair.kept;
-  const setAside = !resolved && keeper.screening_decisions < other.screening_decisions;
   // The server refuses removing a side with FT/extraction work; a pair whose
   // both sides have review work can only be "Not duplicates" or left open (§8.3).
   const blockedBy = other.has_refusing_work
@@ -76,6 +72,8 @@ export function DuplicateComparePanel({pair, busy, onMerge, onDistinct, onSkip, 
       ? 'bothHaveReviewWork'
       : null;
   const blocked = blockedBy != null;
+  // A mergeable side's review work is title/abstract answers only, and the other side has none.
+  const setAside = !resolved && !blocked && other.has_review_work;
 
   const mergeButton = (
     <Button disabled={busy || blocked} onClick={() => onMerge(other.article_id, keeper.article_id)}>
@@ -137,7 +135,6 @@ export function DuplicateComparePanel({pair, busy, onMerge, onDistinct, onSkip, 
         <p className="text-[13px] text-warning">
           {t('duplicates', 'setAsideWarning')
             .replace('{{removed}}', truncate(other.title))
-            .replace('{{n}}', String(other.screening_decisions))
             .replace('{{kept}}', truncate(keeper.title))}
         </p>
       )}

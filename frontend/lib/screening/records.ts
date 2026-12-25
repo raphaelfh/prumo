@@ -64,15 +64,11 @@ export function isReadOnly(roles: Roles): boolean {
   return !roles.can_manage && !roles.can_review && !roles.can_arbitrate;
 }
 
-/**
- * Spec §4.2 as amended: every arbitrator is a reviewer in this tree, so the
- * arbitrator rule is the consensus role's.
- */
+/** Whoever has a record for a second look starts there; the server shows one only to who may act on it. */
 export function defaultStatusView(roles: Roles, counts: Record<StatusView, number>): StatusView {
+  if (counts.conflict > 0) return 'conflict';
   if (roles.can_manage) return 'all';
-  if (roles.can_arbitrate) return counts.conflict > 0 ? 'conflict' : 'to_screen';
-  if (roles.can_review) return 'to_screen';
-  return 'all';
+  return roles.can_review || roles.can_arbitrate ? 'to_screen' : 'all';
 }
 
 type FilterValue = FilterValues[string] | undefined;

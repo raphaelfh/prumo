@@ -10,19 +10,24 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
-from app.models.project import ProjectMemberRole
+from app.models.screening import ScreeningPolicy
+from app.schemas.external_selection import ExternalSelectionWrite
+from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION
-from app.services.reporting_methods_service import _arbitrators
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    remove_duplicate,
+    set_policy,
 )
 from tests.integration.helpers.search_events import (
     add_event,
@@ -50,9 +55,9 @@ async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
     status, body = await _facts(db_session, scope.project_id)
     assert status == 200
     facts = body["data"]
-    assert facts["title_abstract_reviewers"] == 1
-    assert facts["full_text_reviewers"] == 2
-    assert facts["arbitrators"] >= 1
+    # Kept one release: a page loaded before it reads "not recorded", never "undefined".
+    retired = ("title_abstract_reviewers", "full_text_reviewers", "arbitrators")
+    assert [facts[key] for key in retired] == [None, None, 0]
     assert sum(s["count"] for s in facts["sources"]) == facts["counts"]["identified_total"]
     assert all(s["first_imported"] and s["last_imported"] for s in facts["sources"])
     assert facts["reports_not_retrieved"] == facts["counts"]["reports_not_retrieved"]
@@ -199,32 +204,12 @@ async def test_a_record_ruled_twice_counts_once_and_the_newest_rule_version_is_n
     assert body["data"]["counts"]["duplicates_removed"] == 3
 
 
-async def test_arbitrators_match_the_sql_function(db_session: AsyncSession) -> None:
-    """The Python role set equals ``public.is_project_arbitrator`` for every role."""
-    project_id = await make_project(db_session)  # one manager
-    members = [
-        await add_member(db_session, project_id, role.value)
-        for role in ProjectMemberRole
-        for _ in range(2)
-    ]
-    members.append(SEED.primary_profile)
-    per_member = 0
-    for user_id in members:
-        ok = await db_session.execute(
-            text("SELECT public.is_project_arbitrator(:p, :u)"),
-            {"p": str(project_id), "u": str(user_id)},
-        )
-        per_member += 1 if ok.scalar_one() else 0
-    assert per_member >= 2
-    assert await _arbitrators(db_session, project_id) == per_member
-
-
 async def test_full_text_off_is_not_recorded(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     await turn_full_text_off(db_session, scope.project_id)
     _, body = await _facts(db_session, scope.project_id)
     facts = body["data"]
-    assert facts["full_text_reviewers"] is None
+    assert facts["full_text"]["decided_by_one"] == facts["full_text"]["waiting"] == 0
     assert facts["reports_not_retrieved"] is None
     assert facts["full_text_in_progress"] is None
 
@@ -235,7 +220,7 @@ async def test_empty_project_has_empty_facts(db_session: AsyncSession) -> None:
     facts = body["data"]
     assert facts["sources"] == [] and facts["dedup_bases"] == []
     assert facts["external_groups"] == []
-    assert facts["title_abstract_reviewers"] is None
+    assert facts["title_abstract"]["waiting"] == 0
     assert facts["searches_without_records"] == []
 
 
@@ -266,7 +251,7 @@ async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSess
     project_id = await make_project(db_session)
     a = await add_member(db_session, project_id, "reviewer")
     b = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     assignments = await enroll_articles(db_session, project_id, articles, by=MANAGER)
 
@@ -279,7 +264,7 @@ async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSess
     assert pending_status == conflict_status == 200
     assert pending["data"] == conflict["data"]
     counts = pending["data"]["counts"]
-    assert counts["screened"] == 2 and counts["screened_decided"] == 0
+    assert (counts["screened"], counts["not_yet_screened"], counts["screened_decided"]) == (1, 1, 0)
     assert not {"pending", "conflict", "in_conflict"} & set(pending["data"])
 
 
@@ -318,10 +303,9 @@ async def test_eligibility_changes_after_screening_count_restores_not_funding(
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
-    article = await make_screening_article(db_session, project_id)
     await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["adults"]}})
     began = await _clock(db_session)
-    await enroll_articles(db_session, project_id, [article], by=MANAGER, enrolled_at=began)
+    await set_policy(db_session, project_id, title_abstract="one_person", at=began)
     await _save(db_session, project_id, {"eligibility_criteria": {"inclusion": ["children"]}})
     await _save(db_session, project_id, {"protocol_metadata": {"funding": "FAPESP"}})
     async with client_as(str(MANAGER), db_session) as client:
@@ -344,8 +328,9 @@ async def test_eligibility_changes_after_screening_count_restores_not_funding(
 async def test_no_recorded_history_is_told_apart_from_no_change(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     article = await make_screening_article(db_session, project_id)
-    await enroll_articles(
-        db_session, project_id, [article], by=MANAGER, enrolled_at=await _clock(db_session)
+    (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(
+        db_session, assignment, MANAGER, "include", created_at=await _clock(db_session)
     )
 
     _, body = await _facts(db_session, project_id)
@@ -355,6 +340,221 @@ async def test_no_recorded_history_is_told_apart_from_no_change(db_session: Asyn
         "dates": [],
         "recorded_from": None,
     }
+
+
+async def _choose(db: AsyncSession, project_id: UUID, decides: str, at: datetime) -> None:
+    """One title/abstract row, as a save that changes only that phase writes it."""
+    db.add(
+        ScreeningPolicy(
+            project_id=project_id, phase="title_abstract", decides=decides, created_at=at
+        )
+    )
+    await db.flush()
+
+
+def _phase(
+    by_one: int = 0,
+    by_two: int = 0,
+    waiting: int = 0,
+    pair: int = 0,
+    other: int = 0,
+    changes: list[datetime] | None = None,
+) -> dict:
+    return {
+        "decided_by_one": by_one,
+        "decided_by_two": by_two,
+        "waiting": waiting,
+        "settled_by_pair": pair,
+        "settled_by_other": other,
+        "choice_changes": changes or [],
+    }
+
+
+def _read_phase(facts: dict) -> dict:
+    return {
+        **facts,
+        "choice_changes": [datetime.fromisoformat(d) for d in facts["choice_changes"]],
+    }
+
+
+async def test_phase_facts_equal_a_recount_of_the_rows_after_one_two_one(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    now = await _clock(db)
+    first, to_two, to_one = (now - timedelta(hours=h) for h in (5, 4, 1))
+    await _choose(db, project_id, "one_person", first)
+    await _choose(db, project_id, "two_people", to_two)
+    articles = [await make_screening_article(db, project_id, title=f"Record {n}") for n in range(9)]
+    (
+        solo,
+        by_pair,
+        by_manager,
+        agreed,
+        was_waiting,
+        differs,
+        untouched,
+        elsewhere,
+        removed,
+    ) = await enroll_articles(db, project_id, articles, by=MANAGER)
+
+    async def answer(assignment: UUID, who: UUID, decision: str, hours: float) -> None:
+        await add_decision(
+            db,
+            assignment,
+            who,
+            decision,
+            reason="Not ML" if decision == "exclude" else None,
+            created_at=now - timedelta(hours=hours),
+        )
+
+    await answer(solo, a, "include", 4.5)  # one person, before the change to two
+    for assignment in (by_pair, by_manager, differs):
+        await answer(assignment, a, "include", 3)
+        await answer(assignment, b, "exclude", 3)
+    await answer(agreed, a, "include", 3)
+    await answer(agreed, b, "include", 3)
+    await answer(was_waiting, a, "include", 3)  # waits for a second person until the change
+    await answer(removed, a, "include", 4.5)
+    await add_ruling(db, by_pair, a, "include")
+    await add_ruling(db, by_manager, MANAGER, "exclude", reason="Not ML")
+    await selection.select_articles(
+        db,
+        project_id,
+        MANAGER,
+        ExternalSelectionWrite(article_ids=[articles[7]], source="Registry"),
+    )
+    await remove_duplicate(db, project_id, articles[8], articles[0])
+    await _choose(db, project_id, "one_person", to_one)
+
+    _, body = await _facts(db, project_id)
+
+    facts = body["data"]
+    # solo and was_waiting; by_pair, by_manager and agreed; differs and untouched
+    assert _read_phase(facts["title_abstract"]) == _phase(
+        by_one=2, by_two=3, waiting=2, pair=1, other=1, changes=[to_two, to_one]
+    )
+    assert _read_phase(facts["full_text"]) == _phase()
+
+
+async def test_full_text_has_its_own_figures_and_none_without_the_step(
+    db_session: AsyncSession,
+) -> None:
+    scope = await build_review_scope(db_session)
+
+    _, body = await _facts(db_session, scope.project_id)
+
+    facts = body["data"]
+    # Seven title/abstract includes, one of them removed; six live, plus none waiting.
+    assert _read_phase(facts["title_abstract"]) == _phase(by_one=6)
+    # a, b, the exclusion and not retrieved by two; the conflict waits.
+    assert _read_phase(facts["full_text"]) == _phase(by_two=4, waiting=1)
+
+    bare = await make_project(db_session)
+    await set_policy(db_session, bare, title_abstract="one_person")
+    article = await make_screening_article(db_session, bare)
+    await enroll_articles(db_session, bare, [article], by=MANAGER, phase="full_text")
+    _, body = await _facts(db_session, bare)
+    assert _read_phase(body["data"]["full_text"]) == _phase()
+
+
+async def test_waiting_does_not_move_when_a_held_record_becomes_a_second_look(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(2)]
+    x, y = await enroll_articles(db, project_id, articles, by=MANAGER)
+
+    await add_decision(db, x, a, "include", created_at=await _clock(db))
+    await add_decision(db, x, b, "exclude", reason="Not ML", created_at=await _clock(db))
+    assert await _title_abstract_phase(db, project_id, x) == "held"
+    _, held = await _facts(db, project_id)
+
+    for who in (a, b):  # each one's next answer releases their answer on x
+        await add_decision(db, y, who, "include", created_at=await _clock(db))
+    assert await _title_abstract_phase(db, project_id, x) == "conflict"
+    _, released = await _facts(db, project_id)
+
+    assert held["data"]["title_abstract"] == released["data"]["title_abstract"]
+    assert _read_phase(released["data"]["title_abstract"]) == _phase(waiting=2)
+
+
+def _settled(phase: dict) -> tuple[int, int]:
+    return phase["settled_by_pair"], phase["settled_by_other"]
+
+
+async def test_a_ruling_on_answers_that_agree_is_not_a_settled_difference(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(4)]
+    own_maybe, ruled_maybe, two_maybes, other_maybes = await enroll_articles(
+        db, project_id, articles, by=MANAGER
+    )
+    # One person's Maybe, answered while one person decided, settled by its author and by another.
+    await _choose(db, project_id, "one_person", await _clock(db) - timedelta(minutes=90))
+    for assignment, who in ((own_maybe, a), (ruled_maybe, MANAGER)):
+        await add_decision(db, assignment, a, "maybe")
+        await add_ruling(db, assignment, who, "include")
+    for assignment, who in ((two_maybes, a), (other_maybes, MANAGER)):
+        await add_decision(db, assignment, a, "maybe")
+        await add_decision(db, assignment, b, "maybe")
+        await add_ruling(db, assignment, who, "include")
+
+    _, body = await _facts(db, project_id)
+
+    phase = body["data"]["title_abstract"]
+    assert (phase["decided_by_one"], phase["decided_by_two"]) == (2, 2)
+    assert _settled(phase) == (0, 0)
+
+
+async def test_at_full_text_a_report_found_later_is_not_a_difference_but_two_reasons_are(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    articles = [await make_screening_article(db, project_id) for _ in range(2)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        for who in (a, b):
+            await add_decision(db, assignment, who, "include")
+    found_later, two_reasons = await enroll_articles(
+        db, project_id, articles, by=MANAGER, phase="full_text"
+    )
+    for who, reason in ((a, "Not ML"), (b, "Wrong population")):
+        await add_decision(db, found_later, who, "not_retrieved")
+        await add_decision(db, two_reasons, who, "exclude", reason=reason)
+    await add_ruling(db, found_later, MANAGER, "include")
+    await add_ruling(db, two_reasons, a, "exclude", reason="Not ML")
+
+    _, body = await _facts(db, project_id)
+
+    phase = body["data"]["full_text"]
+    assert phase["decided_by_two"] == 2
+    assert _settled(phase) == (1, 0)
+
+
+async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: UUID) -> str:
+    states = await assignment_states(
+        db,
+        project_id=project_id,
+        phase="title_abstract",
+        policy=await load_policy(db, project_id),
+    )
+    return states[assignment].state.phase
 
 
 async def _search_with_records(

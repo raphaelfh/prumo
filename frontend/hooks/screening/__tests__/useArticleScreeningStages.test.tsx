@@ -21,14 +21,12 @@ const CONFIG: ScreeningConfigRead = {
   can_review: true,
   enrolled: 2,
   exclusion_reasons: [],
-  full_text_count_locked: false,
   full_text_enrolled: 0,
   full_text_ready: 0,
   full_text_reviewer_count: null,
   not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 1,
-  reviewer_count_locked: false,
 } as ScreeningConfigRead;
 
 function row(articleId: string, status: ScreeningRecordRow['status']): ScreeningRecordRow {

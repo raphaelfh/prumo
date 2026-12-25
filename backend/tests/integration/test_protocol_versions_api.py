@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,7 +19,6 @@ from httpx import Response
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.screening import FULL_TEXT
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.protocol import ProtocolFieldsWrite
 from app.services.project_protocol import write_project_columns
@@ -36,6 +35,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -491,18 +491,11 @@ async def test_restore_keeps_an_outside_change_first(db_session: AsyncSession) -
 async def test_the_page_says_when_screening_began(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     await _versions(db_session, pid, 2)
-    assert (await _page(db_session, pid))["screening_began_at"] is None
     early = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
-    first, second = (
-        await make_screening_article(db_session, pid, title="A"),
-        await make_screening_article(db_session, pid, title="B"),
-    )
-    await enroll_articles(
-        db_session, pid, [first], by=SEED.primary_profile, enrolled_at=early + timedelta(days=5)
-    )
-    await enroll_articles(
-        db_session, pid, [second], by=SEED.primary_profile, enrolled_at=early, phase=FULL_TEXT
-    )
+    article = await make_screening_article(db_session, pid, title="A")
+    await enroll_articles(db_session, pid, [article], by=SEED.primary_profile, enrolled_at=early)
+    assert (await _page(db_session, pid))["screening_began_at"] is None
+    await set_policy(db_session, pid, title_abstract="one_person", at=early)
 
     began = (await _page(db_session, pid))["screening_began_at"]
 

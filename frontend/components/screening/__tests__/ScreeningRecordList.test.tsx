@@ -19,12 +19,12 @@ import {toast} from 'sonner';
 
 import {ScreeningRecordList} from '@/components/screening/ScreeningRecordList';
 import {RECORD_CSV_COLUMNS, type StatusView} from '@/lib/screening/records';
+import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
 import type {components} from '@/types/api/schema';
 import {server} from '@/test/mocks/server';
 
 type Row = components['schemas']['ScreeningRecordRow'];
 type RecordsRead = components['schemas']['ScreeningRecordsRead'];
-type ConfigRead = components['schemas']['ScreeningConfigRead'];
 
 const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
 
@@ -117,9 +117,7 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     not_enrolled: 2,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
     full_text_reviewer_count: null,
-    full_text_count_locked: false,
     full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
@@ -236,7 +234,7 @@ describe('ScreeningRecordList', () => {
       'All 9', 'To screen 2', 'Waiting for others 1', 'In review 1', 'Included 1', 'Excluded 1', 'Maybe 1',
       'Not enrolled 2',
     ]);
-    expect(screen.queryByRole('tab', {name: /Reviewers disagree/})).toBeNull();
+    expect(screen.queryByRole('tab', {name: /Second look/})).toBeNull();
     expect(screen.getByRole('tab', {name: 'All 9'})).toHaveAttribute('aria-selected', 'true');
     first.unmount();
 
@@ -253,7 +251,7 @@ describe('ScreeningRecordList', () => {
 
   it('keeps the active Conflict view visible at 0', () => {
     renderList({read: records([R1, R2, R3]), initialStatus: 'conflict'});
-    const tab = screen.getByRole('tab', {name: 'Reviewers disagree 0'});
+    const tab = screen.getByRole('tab', {name: 'Second look 0'});
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('No records in this view')).toBeInTheDocument();
   });

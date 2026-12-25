@@ -12,7 +12,11 @@ from app.models.screening import FULL_TEXT
 from app.schemas.article_file_match import FileMatchItem, FileMatchResult
 from app.services.article_file_match_service import ArticleFileMatchService
 from tests.integration.fixtures.review_scope import MANAGER, ReviewScope, build_review_scope
-from tests.integration.helpers.screening_fixtures import enroll_articles, make_screening_article
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    enroll_articles,
+    make_screening_article,
+)
 from tests.integration.helpers.shared_fixtures import make_project
 
 
@@ -69,6 +73,10 @@ async def test_a_tie_is_ambiguous_and_lists_both(db_session: AsyncSession) -> No
     twin = await make_screening_article(
         db_session, scope.project_id, title="Twin 2", doi="10.9/TWIN"
     )
+    for assignment in await enroll_articles(
+        db_session, scope.project_id, [shared, twin], by=MANAGER
+    ):
+        await add_decision(db_session, assignment, scope.reviewer_1, "include")
     await enroll_articles(db_session, scope.project_id, [shared, twin], by=MANAGER, phase=FULL_TEXT)
 
     cross, same_doi = await _match(

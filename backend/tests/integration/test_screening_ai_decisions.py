@@ -17,9 +17,10 @@ from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -34,7 +35,7 @@ async def _setup(
     people = [await add_member(db, project_id, "reviewer") for _ in range(max(reviewers, 1))]
     article = await make_screening_article(db, project_id, title="T", abstract="A")
     (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
-    await set_reviewer_count(db, project_id, reviewers)
+    await set_policy(db, project_id, title_abstract={1: "one_person", 2: "two_people"}[reviewers])
     run_id = await make_run(db, project_id, MANAGER, [assignment])
     suggestion = await add_suggestion(db, run_id, assignment, outcome=outcome)
     await db.commit()
@@ -141,6 +142,8 @@ async def test_a_solo_re_decision_after_seeing_the_suggestion_is_recorded_visibl
 async def test_a_full_text_decision_with_an_id_is_refused(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     article = await make_screening_article(db_session, scope.project_id, title="FT", abstract="A")
+    (kept,) = await enroll_articles(db_session, scope.project_id, [article], by=MANAGER)
+    await add_ruling(db_session, kept, MANAGER, "include")
     (full_text,) = await enroll_articles(
         db_session, scope.project_id, [article], by=MANAGER, phase="full_text"
     )

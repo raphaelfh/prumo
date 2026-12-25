@@ -22,6 +22,7 @@ from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateV
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_service import DuplicateService
 from tests.factories.template_factory import TemplateFactory
@@ -32,6 +33,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -301,11 +303,13 @@ async def test_review_work_is_409_and_rolls_back(db_session: AsyncSession, work:
     assert await _rows(db, project_id) == []
 
 
-@pytest.mark.parametrize("ft_decision", [None, "include"], ids=["assignment", "decision"])
-async def test_duplicate_with_full_text_work_is_refused(
-    db_session: AsyncSession, ft_decision: str | None
+@pytest.mark.parametrize(
+    ("ft_decision", "status"), [(None, 200), ("include", 409)], ids=["empty", "answered"]
+)
+async def test_full_text_work_refuses_a_duplicate_verdict(
+    db_session: AsyncSession, ft_decision: str | None, status: int
 ) -> None:
-    """A record sent to full text (a live FT assignment, decided or not) cannot be removed."""
+    """A full-text assignment protects the record only once it holds an answer."""
     db = db_session
     project_id = await make_project(db)
     a, b, _ = await _pmid_triple(db, project_id)
@@ -319,9 +323,10 @@ async def test_duplicate_with_full_text_work_is_refused(
     response = await _post(db, project_id, [_item(b, a, "duplicate")])
     await db.rollback()
 
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "DUPLICATE_HAS_REVIEW_WORK"
-    assert await _rows(db, project_id) == []
+    assert response.status_code == status, response.text
+    if status == 409:
+        assert response.json()["error"]["code"] == "DUPLICATE_HAS_REVIEW_WORK"
+        assert await _rows(db, project_id) == []
 
 
 async def test_keep_the_other_enrolls_the_kept(db_session: AsyncSession) -> None:
@@ -368,7 +373,8 @@ async def test_undo_allowed_after_extraction_started(db_session: AsyncSession) -
     project_id = await make_project(db)
     a, b, _ = await _pmid_triple(db, project_id)
     await _write(db, project_id, [_item(b, a, "duplicate")])
-    await _start_extraction(db, project_id, b)
+    # Older work: none can be started on a removed record any more.
+    await _add_instance(db, project_id, b)
 
     assert (await _write(db, project_id, [_item(b, a, "cleared")]))["written"] == 1
     assert not await _is_removed(db, b)
@@ -592,3 +598,18 @@ async def test_undo_after_the_keeper_was_merged_shows_the_pair_with_the_live_one
     assert (await _rows(db, project_id))[-1].basis == "pmid"
     assert await _is_removed(db, b)
     assert await _open(db, project_id) == []
+
+
+async def test_a_withdrawn_answer_is_no_review_work(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    answer = await add_decision(db, assignment, MANAGER, "include")
+    await withdraw_decision(db, assignment, MANAGER, answer)
+
+    sides = await DuplicateRepository(db).compare_fields(
+        project_id=project_id, article_ids=[article]
+    )
+
+    assert sides[article].has_review_work is False

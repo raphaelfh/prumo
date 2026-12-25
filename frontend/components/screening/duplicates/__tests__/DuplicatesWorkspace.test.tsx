@@ -47,7 +47,6 @@ function side(id: string, title: string, over: Partial<Side> = {}): Side {
     ingestion_source: 'PUBMED',
     has_pdf: false,
     has_abstract: true,
-    screening_decisions: 0,
     has_review_work: false,
     has_refusing_work: false,
     ...over,

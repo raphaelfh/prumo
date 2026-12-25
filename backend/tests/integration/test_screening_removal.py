@@ -25,7 +25,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -78,7 +78,7 @@ async def _verdict(
 async def _abc(db: AsyncSession) -> tuple[UUID, UUID, UUID, UUID]:
     """A project with one reviewer per record and articles A, B, C; nothing enrolled."""
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     a = await make_screening_article(db, project_id, title="A", ingestion_source="RIS")
     b = await make_screening_article(db, project_id, title="B", ingestion_source="RIS")
     c = await make_screening_article(db, project_id, title="C", ingestion_source="RIS")
@@ -109,7 +109,7 @@ async def test_assignment_read_404_on_removed(db_session: AsyncSession) -> None:
     r1 = await add_member(db_session, project_id, "reviewer")
     r2 = await add_member(db_session, project_id, "reviewer")
     _ka, kb = await enroll_articles(db_session, project_id, [a, b], by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     d1 = await add_decision(db_session, kb, r1, "include", created_at=JAN_1)
     d2 = await add_decision(db_session, kb, r2, "exclude", reason="Not ML", created_at=JAN_2)
     assert (
@@ -181,7 +181,7 @@ async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None
     await enroll_articles(db_session, project_id, [a, b], by=MANAGER)
     before = await prisma_counts(db_session, project_id)
     assert (before.identified_total, before.duplicates_removed, before.other_removed) == (3, 0, 1)
-    assert before.screened == 2
+    assert before.not_yet_screened == 2
 
     merged = await _request(
         db_session,
@@ -196,5 +196,8 @@ async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None
     assert after.identified_total == 3
     assert after.duplicates_removed == 1
     assert after.other_removed == 1
-    assert after.screened == 1
-    assert after.identified_total == after.duplicates_removed + after.other_removed + after.screened
+    assert after.not_yet_screened == 1
+    assert (
+        after.identified_total
+        == after.duplicates_removed + after.other_removed + after.not_yet_screened
+    )

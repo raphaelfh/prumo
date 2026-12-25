@@ -23,7 +23,8 @@ from app.schemas.screening import (
     ScreeningAssignmentRef,
     ScreeningDecisionCreate,
 )
-from app.services.screening_review_service import AssignmentNotFoundError, assignment_states
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_review_service import AssignmentNotFoundError
 
 PROJECT = uuid4()
 CALLER = uuid4()
@@ -62,6 +63,8 @@ def _read() -> ScreeningAssignmentRead:
         peer_decisions=[],
         exclusion_reasons=["Not ML"],
         ai_suggestion=None,
+        can_change=False,
+        can_resolve=False,
     )
 
 
@@ -103,7 +106,7 @@ def test_reason_only_on_exclude() -> None:
 @pytest.mark.parametrize(
     "method",
     [
-        "live_assignment_ids",
+        "live_assignment_ids_by_article",
         "current_decisions",
         "latest_rulings",
         "assignments_with_articles",
@@ -180,10 +183,8 @@ async def test_title_abstract_outcomes_tolerate_an_assignment_gone_live_between_
     from app.services import screening_review_service as module
 
     service = module.ScreeningReviewService(MagicMock())
-    monkeypatch.setattr(service, "_reviewer_count", AsyncMock(return_value=2))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value={}))
     service.screening = MagicMock(
         live_assignment_ids_by_article=AsyncMock(return_value={ARTICLE: ASSIGNMENT})
     )
-    count, outcomes = await service._title_abstract_outcomes(PROJECT)
-    assert (count, outcomes) == (2, {ARTICLE: None})
+    assert await service._title_abstract_outcomes(PROJECT, MagicMock()) == {}

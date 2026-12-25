@@ -1,5 +1,6 @@
 """Facts behind the Methods paragraph: stored rows only, never a pending or conflict signal.
 
+``waiting`` is one number, so an unanswered record, a held one and a disagreement read alike.
 A fact with no stored row is ``None`` or an empty list; the client prints "not
 recorded". The nested ``counts`` is the one ``prisma_counts`` read, so every
 number in the paragraph is the diagram's number. A search that brought no records
@@ -32,6 +33,29 @@ class MethodsEligibilityChanges(BaseModel):
     recorded_from: datetime | None = Field(
         description="When version 1 was made, the earliest change on record; null when the "
         "protocol has no versions, so no change before now was recorded."
+    )
+
+
+class MethodsPhaseFacts(BaseModel):
+    """One screening phase, counted from its records; all zero while the phase is not screened."""
+
+    decided_by_one: int = Field(description="Decided records that one person answered.")
+    decided_by_two: int = Field(
+        description="Decided records that two or more people answered, without seeing each "
+        "other's answers."
+    )
+    waiting: int = Field(
+        description="Records with no outcome: unanswered, waiting for another person or in "
+        "disagreement. Unanswered records selected outside prumo are not counted."
+    )
+    settled_by_pair: int = Field(
+        description="Records with differing answers, settled by one of the people who gave them."
+    )
+    settled_by_other: int = Field(
+        description="Records with differing answers, settled by somebody who did not answer."
+    )
+    choice_changes: list[datetime] = Field(
+        description="When who decides was changed after the first choice, oldest first."
     )
 
 
@@ -69,13 +93,12 @@ class MethodsFactsRead(BaseModel):
     duplicate_rule_version: int | None = Field(
         description="The newest rule version among `duplicates_by_rule`; null when there is none."
     )
-    title_abstract_reviewers: int | None = Field(
-        description="Reviewers per record at title/abstract; null when not configured."
-    )
-    full_text_reviewers: int | None = Field(
-        description="Reviewers per record at full text; null when not configured (full text off)."
-    )
-    arbitrators: int = Field(description="Members who resolve disagreements: manager or consensus.")
+    title_abstract: MethodsPhaseFacts
+    full_text: MethodsPhaseFacts
+    # Delete these three the release after this one: a page loaded before it reads them.
+    title_abstract_reviewers: None = Field(default=None, description="Retired; always null.")
+    full_text_reviewers: None = Field(default=None, description="Retired; always null.")
+    arbitrators: int = Field(default=0, description="Retired; always 0.")
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]

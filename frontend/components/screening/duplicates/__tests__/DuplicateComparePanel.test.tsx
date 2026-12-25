@@ -20,7 +20,6 @@ function side(id: string, over: Partial<Side> = {}): Side {
     ingestion_source: 'PUBMED',
     has_pdf: false,
     has_abstract: true,
-    screening_decisions: 0,
     has_review_work: false,
     has_refusing_work: false,
     ...over,
@@ -72,10 +71,10 @@ describe('DuplicateComparePanel', () => {
   it('keep-the-other: removed side with only TA decisions is mergeable, with the set-aside warning', async () => {
     // Server-consistent: TA decisions => has_review_work, but no FT/extraction work.
     const h = setup(
-      pair({screening_decisions: 2, has_review_work: true}, {screening_decisions: 0, title: 'Kept title'}),
+      pair({has_review_work: true}, {title: 'Kept title'}),
     );
     expect(
-      screen.getByText("Title rem's title/abstract decisions (2) are set aside; Kept title will need screening"),
+      screen.getByText("Title rem's title/abstract decisions are set aside; Kept title will need screening"),
     ).toBeInTheDocument();
     const merge = screen.getByRole('button', {name: 'Merge, keep selected'});
     expect(merge).toBeEnabled();
@@ -83,10 +82,10 @@ describe('DuplicateComparePanel', () => {
     expect(h.onMerge).toHaveBeenCalledWith('rem', 'kept');
   });
 
-  it('words the screening work count in the singular for one decision', () => {
-    setup(pair({screening_decisions: 1, has_review_work: true}, {screening_decisions: 3, has_review_work: true}));
-    expect(screen.getByText('1 decision')).toBeInTheDocument();
-    expect(screen.getByText('3 decisions')).toBeInTheDocument();
+  it('says which side has review work, never how many answered', () => {
+    setup(pair({has_review_work: true}));
+    const values = screen.getAllByText('Review work').map((term) => term.parentElement!.querySelector('dd')!.textContent);
+    expect(values).toEqual(['No', 'Yes']);
   });
 
   it('merge posts the selected keeper', async () => {
@@ -114,7 +113,7 @@ describe('DuplicateComparePanel', () => {
 
   it('disables Merge with a tooltip when both sides have review work', async () => {
     const h = setup(
-      pair({screening_decisions: 1, has_review_work: true}, {screening_decisions: 2, has_review_work: true}),
+      pair({has_review_work: true}, {has_review_work: true}),
     );
     const merge = screen.getByRole('button', {name: 'Merge, keep selected'});
     expect(merge).toBeDisabled();

@@ -7,6 +7,8 @@ import {aiRunErrorMessage, screeningErrorMessage} from '@/lib/screening/errors';
 const MAPPED_CODES = [
   'SCREENING_CONFIG_FROZEN',
   'SCREENING_TOO_FEW_REVIEWERS',
+  'SCREENING_POLICY_CHANGED',
+  'SCREENING_CONFIRM_NEEDED',
   'VALIDATION_ERROR',
   'NCBI_EMAIL_NOT_CONFIGURED',
   'SERVICE_UNAVAILABLE',
@@ -16,7 +18,6 @@ const MAPPED_CODES = [
   'SCREENING_STALE_DECISIONS',
   'SCREENING_NOT_IN_CONFLICT',
   'SCREENING_DECISION_FINAL',
-  'SCREENING_SELF_ARBITRATION',
   'SCREENING_PHASE_ADVANCED',
   'SCREENING_DECISION_NOT_IN_PHASE',
   'SCREENING_REASON_REQUIRED',
@@ -47,12 +48,6 @@ describe('screeningErrorMessage', () => {
   it('says a decision is final', () => {
     expect(screeningErrorMessage(new ApiError('SCREENING_DECISION_FINAL', 'x', 409))).toBe(
       'You already decided on this record. Decisions are final.',
-    );
-  });
-
-  it('says a reviewer of the record cannot resolve its conflict', () => {
-    expect(screeningErrorMessage(new ApiError('SCREENING_SELF_ARBITRATION', 'x', 403))).toBe(
-      'You screened this record, so a manager or consensus member who did not screen it resolves the conflict.',
     );
   });
 

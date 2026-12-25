@@ -216,7 +216,6 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
         "ingestion_source": None,
         "has_pdf": True,
         "has_abstract": True,
-        "screening_decisions": 2,
         "has_review_work": True,
         "has_refusing_work": False,
     }
@@ -227,7 +226,6 @@ async def test_each_tier_is_listed(db_session: AsyncSession) -> None:
         removed["has_review_work"],
         removed["has_refusing_work"],
     ) == (False, False, True, True)
-    assert removed["screening_decisions"] == 0
     assert removed["authors"] == []
     assert data["open"][2]["removed"]["doi"] == "https://doi.org/10.5/P"
 

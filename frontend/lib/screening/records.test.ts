@@ -157,20 +157,22 @@ describe('defaultStatusView', () => {
   const withConflict = {...zeroCounts(), conflict: 2, to_screen: 3};
   const noConflict = {...zeroCounts(), to_screen: 3};
 
-  it('manager → all, even with a conflict', () => {
-    expect(defaultStatusView(MANAGER, withConflict)).toBe('all');
+  it('anyone with a record for a second look → that view', () => {
+    for (const roles of [MANAGER, CONSENSUS, REVIEWER]) {
+      expect(defaultStatusView(roles, withConflict)).toBe('conflict');
+    }
   });
-  it('consensus with a conflict → conflict', () => {
-    expect(defaultStatusView(CONSENSUS, withConflict)).toBe('conflict');
+  it('manager without one → all', () => {
+    expect(defaultStatusView(MANAGER, noConflict)).toBe('all');
   });
   it('consensus without a conflict → to_screen', () => {
     expect(defaultStatusView(CONSENSUS, noConflict)).toBe('to_screen');
   });
-  it('reviewer → to_screen, even with a conflict', () => {
-    expect(defaultStatusView(REVIEWER, withConflict)).toBe('to_screen');
+  it('reviewer without one → to_screen', () => {
+    expect(defaultStatusView(REVIEWER, noConflict)).toBe('to_screen');
   });
   it('viewer → all', () => {
-    expect(defaultStatusView(VIEWER, withConflict)).toBe('all');
+    expect(defaultStatusView(VIEWER, noConflict)).toBe('all');
   });
 });
 

@@ -12,6 +12,7 @@ const COUNTS = {
   identified_total: 10,
   duplicates_removed: 2,
   screened: 8,
+  not_yet_screened: 0,
   externally_selected: 2,
   externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
 };
@@ -22,9 +23,10 @@ const FACTS = {
   duplicates_by_rule: 0,
   duplicates_by_person: 1,
   duplicate_rule_version: null,
-  title_abstract_reviewers: 2,
-  full_text_reviewers: 2,
-  arbitrators: 1,
+  title_abstract: {decided_by_one: 2, decided_by_two: 5, waiting: 1, settled_by_pair: 2, settled_by_other: 1,
+    choice_changes: ['2026-12-02T09:00:00Z', '2026-12-02T11:00:00Z', '2026-12-05T09:00:00Z']},
+  full_text: {decided_by_one: 1, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
+    choice_changes: []},
   full_text_in_progress: false,
   reports_not_retrieved: 1,
   external_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
@@ -41,12 +43,25 @@ describe('buildMethodsText', () => {
     expect(text).toContain('Records identified: 10');
     expect(text).toContain('Records screened: 8');
     expect(text).toContain('2 duplicates were removed (DOI: 1, matched at import: 1)');
-    expect(text).toContain('Each title and abstract was screened by 2 reviewers');
-    expect(text).toContain('Each full text was assessed by 2 reviewers');
-    expect(text).toContain('Disagreements were resolved by an arbitrator');
+    expect(text.split('\n')).toContain(
+      'At title and abstract, one person decided 2 records and two people, without seeing each other\'s answers, decided 5. ' +
+        '1 record still waits. ' +
+        'Differences were settled by the two people themselves in 2 records and by another team member in 1. ' +
+        'Who decides at title and abstract was changed on Dec 2, 2026; Dec 5, 2026 (UTC).',
+    );
+    expect(text.split('\n')).toContain('At full text, one person decided 1 record.');
     expect(text).toContain('1 report could not be retrieved');
     expect(text).toContain('2 reports were selected outside prumo (Registry, 2 reports, selected Dec 1, 2026)');
     expect(text).toContain(`AI use: ${NO_AI}`);
+  });
+
+  // A half-done deploy: the new page reads the old server's response.
+  it('leaves the phase sentences out when the response has no phase facts', () => {
+    const old = {...FACTS, title_abstract: undefined, full_text: undefined} as unknown as MethodsFacts;
+    const text = buildMethodsText(old, NO_AI, null);
+    expect(text).toContain('Records screened: 8');
+    expect(text).not.toContain('At title and abstract');
+    expect(text).not.toContain('undefined');
   });
 
   it.each([[{first_imported: null, last_imported: null}], [{}]])('names a source without import dates %o', (dates) => {
@@ -98,8 +113,10 @@ describe('buildMethodsText', () => {
       ...FACTS,
       sources: [{source: 'ris', count: 1, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-01T09:00:00Z'}],
       dedup_bases: [{basis: 'pmid', count: 1}],
-      title_abstract_reviewers: 1,
-      arbitrators: 0,
+      title_abstract: {decided_by_one: 0, decided_by_two: 1, waiting: 2, settled_by_pair: 1, settled_by_other: 0,
+        choice_changes: []},
+      full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 3, settled_by_pair: 0, settled_by_other: 2,
+        choice_changes: ['2026-12-02T09:00:00Z']},
       counts: {...COUNTS, duplicates_removed: 1, externally_selected: 1,
         externally_selected_groups: [{source: 'Registry', selected_on: null, count: 1}]},
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
@@ -107,9 +124,15 @@ describe('buildMethodsText', () => {
     const text = buildMethodsText(one, NO_AI, null);
     expect(text).toContain('RIS (n = 1, imported Nov 1, 2026)');
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
-    expect(text).toContain('Each title and abstract was screened by 1 reviewer.');
+    expect(text).toContain(
+      'At title and abstract, two people, without seeing each other\'s answers, decided 1 record. 2 records still wait. ' +
+        'Differences were settled by the two people themselves in 1 record.',
+    );
+    expect(text).toContain(
+      'At full text, 3 records still wait. Differences were settled by another team member in 2 records. ' +
+        'Who decides at full text was changed on Dec 2, 2026 (UTC).',
+    );
     expect(text).toContain('1 report was selected outside prumo (Registry, 1 report)');
-    expect(text).not.toContain('Disagreements');
   });
 
   it('tells removals by rule from removals by a person, with the rule version', () => {
@@ -127,20 +150,19 @@ describe('buildMethodsText', () => {
     expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('matching rules');
   });
 
-  it('says nothing about disagreements with one reviewer, or without an arbitrator', () => {
-    const solo = {...FACTS, title_abstract_reviewers: 1, full_text_reviewers: 1} as unknown as MethodsFacts;
-    expect(buildMethodsText(solo, NO_AI, null)).not.toContain('Disagreements');
-    const none = {...FACTS, arbitrators: 0} as unknown as MethodsFacts;
-    expect(buildMethodsText(none, NO_AI, null)).not.toContain('Disagreements');
+  it('says nothing of a phase whose figures are all zero', () => {
+    const none = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
+      choice_changes: []};
+    const text = buildMethodsText({...FACTS, title_abstract: none, full_text: none}, NO_AI, null);
+    expect(text).not.toMatch(/title and abstract|full text,|decided|wait|Differences|Who decides/);
   });
 
   it('prints "not recorded" for every fact with no stored row', () => {
-    const empty = {...FACTS, sources: [], dedup_bases: [], title_abstract_reviewers: null,
-      full_text_reviewers: null, reports_not_retrieved: null, external_groups: []} as unknown as MethodsFacts;
+    const empty = {...FACTS, sources: [], dedup_bases: [], reports_not_retrieved: null,
+      external_groups: []} as unknown as MethodsFacts;
     const text = buildMethodsText(empty, NO_AI, null);
     expect(text).toContain('Sources and import dates: not recorded.');
     expect(text).toContain('Deduplication: not recorded.');
-    expect(text).toContain('Reviewers per record: not recorded.');
     expect(text).toContain('Full-text retrieval: not recorded.');
     expect(text).not.toContain('External selection');
   });
@@ -159,9 +181,9 @@ describe('buildMethodsText', () => {
     expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
   });
 
-  it('never mentions pending, conflict or disagreement counts', () => {
+  it('counts what waits as one number: nothing tells a held record from a disagreement', () => {
     const text = buildMethodsText(FACTS, NO_AI, null);
-    expect(text).not.toMatch(/pending|in conflict|\d+ conflicts?|\d+ disagreements?/i);
+    expect(text).not.toMatch(/pending|held|in conflict|\d+ conflicts?|\d+ disagreements?/i);
   });
 });
 
@@ -219,7 +241,7 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   it('comes after the reviewers and before retrieval', () => {
     const lines = changes(0, [], EARLY).split('\n');
     const at = lines.findIndex((l) => l.startsWith(P));
-    expect(lines[at - 1]).toBe('Disagreements were resolved by an arbitrator.');
+    expect(lines[at - 1]).toMatch(/^At full text/);
     expect(lines[at + 1]).toMatch(/^Full-text retrieval/);
   });
 

@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 
 from app.services.screening_ai_calibration import confusion, hidden_outcome, wilson_interval
+from app.services.screening_assignment_states import AssignmentSnapshot
 from app.services.screening_outcome import AssignmentState, CurrentDecision, CurrentRuling, Outcome
-from app.services.screening_review_service import AssignmentSnapshot
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -81,10 +81,11 @@ def _snapshot(
             decision="include",
             exclusion_reason=None,
             created_at=NOW,
+            decided_by=uuid4(),
             ai_visible_at_decision=ruling_visible,
         )
     )
-    return AssignmentSnapshot(uuid4(), decisions, ruling, AssignmentState(phase, outcome))  # type: ignore[arg-type]
+    return AssignmentSnapshot(uuid4(), uuid4(), decisions, ruling, AssignmentState(phase, outcome))  # type: ignore[arg-type]
 
 
 def test_hidden_outcome_needs_a_decided_record_made_with_the_ai_hidden() -> None:
@@ -107,18 +108,16 @@ def test_an_arbitrated_outcome_is_judged_by_the_ruling_alone() -> None:
 
 
 def test_an_outcome_is_final_only_when_neither_write_path_is_open() -> None:
-    from app.services.screening_review_service import outcome_is_final
+    from app.services.screening_assignment_states import outcome_is_final
 
     two = (_decision(visible=False), _decision(visible=False))
-    assert outcome_is_final(_snapshot(two), 2, "title_abstract") is True  # type: ignore[arg-type]
+    assert outcome_is_final(_snapshot(two), "title_abstract") is True
     assert (
-        outcome_is_final(_snapshot(two[:1]), 1, "title_abstract") is False
-    )  # solo re-decides  # type: ignore[arg-type]
+        outcome_is_final(_snapshot(two[:1]), "title_abstract") is False
+    )  # one answer may be redecided
     assert (
-        outcome_is_final(
-            _snapshot(two, kind="arbitrated", ruling_visible=False), 2, "title_abstract"
-        )
+        outcome_is_final(_snapshot(two, kind="arbitrated", ruling_visible=False), "title_abstract")
         is False
-    )  # type: ignore[arg-type]
-    assert outcome_is_final(_snapshot(two, phase="conflict"), 2, "title_abstract") is False  # type: ignore[arg-type]
-    assert outcome_is_final(_snapshot(two, phase="pending"), 2, "title_abstract") is False  # type: ignore[arg-type]
+    )
+    assert outcome_is_final(_snapshot(two, phase="conflict"), "title_abstract") is False
+    assert outcome_is_final(_snapshot(two, phase="pending"), "title_abstract") is False

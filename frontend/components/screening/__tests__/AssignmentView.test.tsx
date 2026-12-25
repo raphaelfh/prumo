@@ -17,6 +17,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {AssignmentView} from '@/components/screening/AssignmentView';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
@@ -63,6 +64,8 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     outcome: null,
     peer_decisions: [],
     ai_suggestion: null,
+    can_change: false,
+    can_resolve: false,
     ...overrides,
   };
 }
@@ -108,7 +111,7 @@ const ROW: ScreeningRecordRow = {
   title: 'Deep learning for sepsis',
 };
 
-function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
+function config(canReview: boolean, canArbitrate = false, fullText: number | null = null): ScreeningConfigRead {
   return {
     can_arbitrate: canArbitrate,
     can_manage: false,
@@ -118,9 +121,7 @@ function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
     not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
-    full_text_reviewer_count: null,
-    full_text_count_locked: false,
+    full_text_reviewer_count: fullText,
     full_text_ready: 0,
     full_text_enrolled: 0,
   };
@@ -130,7 +131,8 @@ function renderView({
   canReview = true,
   canArbitrate = false,
   row = ROW,
-}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow} = {}) {
+  fullText = null,
+}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow; fullText?: number | null} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const onNotInPhase = vi.fn();
   render(
@@ -138,7 +140,7 @@ function renderView({
       <AssignmentView
         assignmentId="a1"
         row={row}
-        config={config(canReview, canArbitrate)}
+        config={config(canReview, canArbitrate, fullText)}
         phase="title_abstract"
         criteria={{inclusion: [], exclusion: []}}
         maximized={false}
@@ -242,6 +244,7 @@ describe('AssignmentView', () => {
     );
     const {client} = renderView({canReview: true});
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
+    passKeyGuard();
 
     fireEvent.keyDown(window, {key: '1'});
     fireEvent.keyDown(window, {key: '2'});
@@ -379,13 +382,73 @@ describe('AssignmentView', () => {
     expect(posts).toBe(1);
   });
 
+  const PEER = {id: 'dB', reviewer_id: 'rB', reviewer_name: 'Ana Lima', decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'};
+
+  it('lets one of the pair record what was agreed, their own answer listed as You', async () => {
+    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [PEER]}));
+    let body: unknown = null;
+    server.use(
+      http.post(ARBITRATION_URL, async ({request}) => {
+        body = await request.json();
+        return HttpResponse.json({ok: true, data: assignment({status: 'decided'})});
+      }),
+    );
+    const user = userEvent.setup();
+    renderView({row: {...ROW, status: 'conflict'}});
+
+    expect(await screen.findByText('You')).toBeInTheDocument();
+    expect(screen.getByText('Reviewer A')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Use your answer'}));
+
+    await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['d1', 'dB'], selected_decision_id: 'd1'}));
+  });
+
+  it('offers no ruling to somebody the server does not let resolve', async () => {
+    serveAssignment(assignment({status: 'conflict', my_decision: null, peer_decisions: [PEER]}));
+    renderView({canArbitrate: true, row: {...ROW, status: 'conflict', my_decision: null}});
+    await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
+    expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+  });
+
+  it('offers the answer again, not a ruling, when both are open (one person said Maybe)', async () => {
+    serveAssignment(assignment({status: 'conflict', can_change: true, can_resolve: true}));
+    renderView({row: {...ROW, status: 'conflict'}});
+    expect(await screen.findByRole('button', {name: 'Exclude'})).toBeEnabled();
+    expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
+  });
+
+  it.each([
+    [null, false],
+    [2, true],
+  ])('lets a Maybe be adopted only with a full-text step (full text: %s)', async (fullText, adoptable) => {
+    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [{...PEER, decision: 'maybe'}]}));
+    renderView({row: {...ROW, status: 'conflict'}, fullText});
+    expect(await screen.findByText('Reviewer A')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: "Use Reviewer A's decision"}) !== null).toBe(adoptable);
+  });
+
+  it('keeps the outcome beside the form while an agreed answer can still change', async () => {
+    serveAssignment(
+      assignment({
+        status: 'decided',
+        can_resolve: true,
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false},
+        peer_decisions: [PEER],
+      }),
+    );
+    renderView({row: {...ROW, status: 'included'}});
+    expect(await screen.findByRole('heading', {name: 'Outcome'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Change what was agreed'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Use your answer'})).toBeInTheDocument();
+  });
+
   it('sends the suggestion id with a ruling', async () => {
     const peers = [
       {id: 'dA', reviewer_id: 'rA', reviewer_name: null, decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T10:00:00Z'},
       {id: 'dB', reviewer_id: 'rB', reviewer_name: null, decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'},
     ];
     serveAssignment(
-      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION}),
+      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION, can_resolve: true}),
     );
     let body: unknown = null;
     server.use(
