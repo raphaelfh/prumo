@@ -202,6 +202,15 @@ describe('ResizablePanel', () => {
     expect(aside.style.opacity).toBe('');
   });
 
+  it('shows its bar on keyboard focus', () => {
+    render(
+      <ResizablePanel id="test-panel" defaultWidth={280} minWidth={240} maxWidth={400} snapCollapseAt={200} side="right">
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    expect(screen.getByRole('separator').firstElementChild).toHaveClass('group-focus-visible/handle:opacity-100');
+  });
+
   it('does not set a native title on the drag handle (uses the shared tooltip)', () => {
     render(
       <ResizablePanel id="test-panel" defaultWidth={280} minWidth={240} maxWidth={400} snapCollapseAt={200} side="right">
@@ -323,6 +332,18 @@ describe('ResizablePanel options', () => {
     expect(handle()).toHaveAttribute('aria-valuenow', '400');
     rerender(view(640));
     expect(aside().style.width).toBe('600px');
+  });
+
+  it('resets to the default even when a small window shows less', () => {
+    localStorage.setItem('prumo:test-panel:width', '600');
+    render(
+      <ResizablePanel {...base} maxWidth={330} resetOnDoubleClick>
+        <div>content</div>
+      </ResizablePanel>,
+    );
+    fireEvent.doubleClick(handle());
+    expect(aside().style.width).toBe('330px');
+    expect(localStorage.getItem('prumo:test-panel:width')).toBe('360');
   });
 
   it('has a 44px target on a coarse pointer when asked, and covers without a handle', () => {

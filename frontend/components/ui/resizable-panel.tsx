@@ -141,6 +141,13 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
     persist(bounded);
   };
 
+  // The default is what is saved, also when `maxWidth` shows less of it now.
+  const resetWidth = () => {
+    setWidth(defaultWidth);
+    setVisualWidth(defaultWidth);
+    persist(defaultWidth);
+  };
+
   const flushPending = () => {
     rafRef.current = null;
     if (pendingRef.current != null) {
@@ -305,7 +312,8 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
     };
   }, [isOpening]);
 
-  const closed = !!collapsed && !isClosing;
+  // Covering, nothing slides: it goes at once instead of blocking the page for the animation's time.
+  const closed = !!collapsed && (cover || !isClosing);
   if (closed && !keepMounted) return null;
 
   // Width is the primary motion; the content fades on a slightly different curve
@@ -333,7 +341,7 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
       onMouseDown={onMouseDown}
       onTouchStart={onTouchStart}
       onKeyDown={onKeyDown}
-      onDoubleClick={resetOnDoubleClick ? () => resizeTo(defaultWidth) : undefined}
+      onDoubleClick={resetOnDoubleClick ? resetWidth : undefined}
       className={cn(
         // Wider hit area (8px) for easier grabbing; visual bar centered inside.
         'absolute top-0 bottom-0 w-2 cursor-col-resize z-10 group/handle',
@@ -348,7 +356,7 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
           // Single neutral 1px bar; opacity is the only thing that changes.
           // Linear/Notion-style: invisible at rest, subtle on hover, slightly stronger while dragging.
           'pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-foreground/30 transition-opacity duration-150',
-          isDragging ? 'opacity-100' : 'opacity-0 group-hover/handle:opacity-60',
+          isDragging ? 'opacity-100' : 'opacity-0 group-hover/handle:opacity-60 group-focus-visible/handle:opacity-100',
         )}
       />
     </div>

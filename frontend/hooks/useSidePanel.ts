@@ -80,10 +80,19 @@ export function fitSidePanel(frame: number, sidebar: number): {aside: boolean; m
   return {aside, max: Math.max(SIDE_PANEL.min, max)};
 }
 
-/** The sidebar's open width, read live; what it saved while it is out of the tree. */
+/** Each frame's sidebar as last measured: a drag, or a refused write, leaves the saved width behind. */
+const lastShown = new WeakMap<Element, number>();
+
+/** The sidebar's open width, read live; while it is out of the tree, the last one seen, then the saved one. */
 function openSidebarWidth(frame: Element | null | undefined): number {
-  const shown = frame?.querySelector<HTMLElement>('#sidebar [data-resizable-content]')?.offsetWidth;
-  if (shown) return shown;
+  if (!frame) return SIDEBAR_DEFAULT_WIDTH;
+  const shown = frame.querySelector<HTMLElement>('#sidebar [data-resizable-content]')?.offsetWidth;
+  if (shown) {
+    lastShown.set(frame, shown);
+    return shown;
+  }
+  const seen = lastShown.get(frame);
+  if (seen) return seen;
   try {
     return Number(localStorage.getItem('prumo:sidebar:width')) || SIDEBAR_DEFAULT_WIDTH;
   } catch {

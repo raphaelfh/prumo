@@ -2,7 +2,7 @@
  * The page's right panel inside the real `AppShell`. The frame's width is a
  * stub: jsdom lays nothing out.
  */
-import {act, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {Keyboard, Trash2} from 'lucide-react';
@@ -53,6 +53,7 @@ function Page() {
 let frameWidth = 1440;
 let media: string[] = [];
 const matchMedia = window.matchMedia;
+const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!;
 
 beforeEach(() => {
   localStorage.clear();
@@ -80,6 +81,7 @@ const COVER = '(max-width: 799px), (max-height: 500px) and (pointer: coarse)';
 afterEach(() => {
   window.matchMedia = matchMedia;
   mediaListeners.clear();
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidth);
   delete (HTMLElement.prototype as unknown as {clientWidth?: number}).clientWidth;
 });
 
@@ -223,6 +225,26 @@ describe('SidePanel', () => {
     expect(localStorage.getItem('prumo:sidebar:collapsed')).toBe('false');
   });
 
+  it('does not flicker when the sidebar was measured wider than what is saved', async () => {
+    // Mid-drag, or when the browser refuses storage: the saved width is not the shown one.
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('#sidebar [data-resizable-content]') ? 330 : 0;
+      },
+    });
+    const user = userEvent.setup();
+    frameWidth = 1100;
+    render(tree());
+    await user.click(toggle());
+    expect(shell()).toHaveAttribute('data-rail', 'hidden');
+    await waitFor(() => expect(document.getElementById('sidebar')).toBeNull());
+
+    // Measured again once it is gone: it must not come back only to leave.
+    resize(1100);
+    expect(document.getElementById('sidebar')).toBeNull();
+  });
+
   it('gives the header its room back only while no docked panel is under the toggle', async () => {
     const user = userEvent.setup();
     render(tree());
@@ -255,6 +277,31 @@ describe('SidePanel', () => {
     await user.click(screen.getByRole('button', {name: t('layout', 'sidePanelClose')}));
     expect(toggle()).toHaveAttribute('aria-pressed', 'false');
     expect(toggle()).toHaveFocus();
+    // Nothing slides here, so the page is back at once.
+    expect(input).not.toBeVisible();
+  });
+
+  it('resizes by keyboard the way the arrow points, resets on a double-click, and comes back as left', async () => {
+    const user = userEvent.setup();
+    const first = render(tree());
+    await user.click(toggle());
+    const handle = () => screen.getByRole('separator', {name: t('layout', 'sidePanelResize')});
+    const width = () => handle().getAttribute('aria-valuenow');
+    expect(handle().className).toContain('[@media(pointer:coarse)]:w-11');
+
+    fireEvent.keyDown(handle(), {key: 'ArrowLeft'});
+    expect(width()).toBe('376');
+    fireEvent.keyDown(handle(), {key: 'Home'});
+    expect(width()).toBe('320');
+    fireEvent.doubleClick(handle());
+    expect(width()).toBe('360');
+
+    fireEvent.keyDown(handle(), {key: 'End'});
+    expect(width()).toBe('580');
+    first.unmount();
+    render(tree());
+    expect(panel()).toBeVisible();
+    expect(width()).toBe('580');
   });
 
   it('does not give a second person the first one\'s width or open state', async () => {
