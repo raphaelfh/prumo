@@ -118,6 +118,28 @@ async def test_a_term_counted_today_costs_nothing(session_factory: Factory) -> N
     assert units_left(TERM_COUNTS, "term", user) == TERM_COUNTS.amount - 2
 
 
+@pytest.mark.parametrize(
+    "kept",
+    [b"not json", b'{"status": "counted"}', b"[7]", b"\xff\xfe"],
+    ids=["not-json", "fields-missing", "not-an-object", "not-utf8"],
+)
+async def test_an_unreadable_cached_value_is_counted_again(
+    session_factory: Factory, kept: bytes
+) -> None:
+    redis, stub = MemoryRedis(), PubMedStub()
+    cache = DayCache(redis, today=lambda: date(2026, 3, 1))  # type: ignore[arg-type]
+    digest = hashlib.sha256(b'"sepsis"[tiab]').hexdigest()
+    redis.values[f"search:term:2026-03-01:{digest}"] = kept
+
+    async with _reviewer(session_factory) as (pid, user):
+        counts = await _count(session_factory, pid, user, _words("sepsis"), stub.open, cache)
+        again = await _count(session_factory, pid, user, _words("sepsis"), stub.open, cache)
+
+    assert _states(counts) == _states(again) == [("counted", 7, False)]
+    # The new answer replaced the unreadable one.
+    assert len(stub.calls) == 1
+
+
 async def test_the_cache_key_holds_no_term(session_factory: Factory) -> None:
     redis = MemoryRedis()
     cache = DayCache(redis, today=lambda: date(2026, 3, 1))  # type: ignore[arg-type]

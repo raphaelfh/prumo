@@ -217,7 +217,7 @@ async def test_missed_by_the_limits(session_factory: Factory) -> None:
     assert len(stub.calls) == 4
 
 
-async def test_a_doi_is_looked_up_once_a_day(session_factory: Factory) -> None:
+async def test_only_a_resolved_doi_is_cached(session_factory: Factory) -> None:
     answers = {
         '"10.1000/x"[aid]': found("5"),
         '"10.1000/none"[aid]': found(),
@@ -240,7 +240,12 @@ async def test_a_doi_is_looked_up_once_a_day(session_factory: Factory) -> None:
         ("not_in_pubmed", None, [], False),
     ]
     assert again.articles == read.articles
-    assert [query for query in stub.queries if "[aid]" in query] == list(answers)
+    # No record and several records are asked again; the resolved one is not.
+    assert [query for query in stub.queries if "[aid]" in query] == [
+        *answers,
+        '"10.1000/none"[aid]',
+        '"10.1000/two"[aid]',
+    ]
     assert stub.calls[0] == ('"10.1000/x"[aid]', 2)
 
 
@@ -317,6 +322,30 @@ async def test_pubmed_is_down(session_factory: Factory) -> None:
 
     assert (down.value.status_code, down.value.message) == (502, "PubMed: did not answer.")
     assert len(stub.calls) == 2
+
+
+@pytest.mark.parametrize("short_call", [0, 1, 2], ids=["which-exist", "the-query", "one-concept"])
+async def test_an_answer_without_all_the_ids_it_counts_is_no_miss(
+    session_factory: Factory, short_call: int
+) -> None:
+    """``count`` above the ids returned: an id may be left out though the query finds it."""
+    answered = _all_but({"sepsis": {"2"}})
+
+    def answer(query: str) -> PubMedSearch:
+        read = answered(query)
+        if len(stub.calls) - 1 != short_call:
+            return read
+        return found(*read.ids, count=len(read.ids) + 1)
+
+    stub = PubMedStub(answer)
+    raw = _two_concepts(known_articles=_pmids("1", "2"))
+
+    async with _project(session_factory, raw) as (pid, user, version):
+        with pytest.raises(ExternalServiceError) as down:
+            await _check(session_factory, pid, user, version, stub)
+
+    assert (down.value.status_code, down.value.message) == (502, "PubMed: did not answer.")
+    assert len(stub.calls) == short_call + 1
 
 
 async def test_pubmed_takes_too_long(

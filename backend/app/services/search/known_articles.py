@@ -21,6 +21,7 @@ from app.schemas.search_strategy import (
     KnownArticle,
     KnownArticleRead,
     KnownArticlesRead,
+    KnownArticleStatus,
     Limits,
     StrategyDocument,
 )
@@ -50,36 +51,47 @@ class _PubMed:
         return await self._client.esearch(query, limit=limit)
 
     async def among(self, pmids: Sequence[str], query: str | None = None) -> set[str]:
-        """Those of ``pmids`` that ``query`` finds; without a query, those that exist."""
+        """Those of ``pmids`` that ``query`` finds; without a query, those that exist.
+
+        An answer that counts other than the ids it holds is ``PubMedFetchError``: an id
+        left out of it would read as missed.
+        """
         if not pmids:
             return set()
         ids = f"({' OR '.join(f'{pmid}[uid]' for pmid in pmids)})"
         found = await self.ask(f"{query} AND {ids}" if query else ids, limit=len(pmids))
+        if found.count != len(found.ids):
+            raise PubMedFetchError("esearch did not return every id it counted")
         return set(found.ids)
 
 
 async def _pmid_of_doi(pubmed: _PubMed, doi: str, cache: DayCache) -> str | None:
-    """The one record with this DOI, or ``None``; either answer is kept for the day."""
+    """The one record with this DOI, kept for the day; ``None``, not kept, without one."""
     text = f'"{doi}"[aid]'
-    pmid = await cache.get("doi", text)
-    if pmid is None:
-        found = await pubmed.ask(text, limit=2)
-        one = found.count == 1 and len(found.ids) == 1 and not found.skipped
-        pmid = found.ids[0] if one else ""
-        await cache.put("doi", text, pmid)
-    return pmid or None
+    if pmid := await cache.get("doi", text):
+        return pmid
+    found = await pubmed.ask(text, limit=2)
+    if found.count != 1 or len(found.ids) != 1 or found.skipped:
+        return None
+    await cache.put("doi", text, found.ids[0])
+    return found.ids[0]
 
 
-def _read(article: KnownArticle, pmid: str | None, **fields: object) -> KnownArticleRead:
-    return KnownArticleRead.model_validate(
-        {
-            "kind": article.kind,
-            "value": article.value,
-            "pmid": pmid,
-            "missed_by": [],
-            "missed_by_limits": False,
-        }
-        | fields
+def _read(
+    article: KnownArticle,
+    pmid: str | None,
+    *,
+    status: KnownArticleStatus,
+    missed_by: Sequence[str] = (),
+    missed_by_limits: bool = False,
+) -> KnownArticleRead:
+    return KnownArticleRead(
+        kind=article.kind,
+        value=article.value,
+        pmid=pmid,
+        status=status,
+        missed_by=list(missed_by),
+        missed_by_limits=missed_by_limits,
     )
 
 

@@ -44,7 +44,10 @@ class DayCache:
         except RedisError as exc:
             _unavailable(exc)
             return None
-        return value.decode() if isinstance(value, bytes) else value
+        try:
+            return value.decode() if isinstance(value, bytes) else value
+        except UnicodeDecodeError:
+            return None
 
     async def put(self, kind: str, text: str, value: str) -> None:
         try:

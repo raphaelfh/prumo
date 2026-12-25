@@ -6,6 +6,7 @@ in-memory exporter; the routes, the real PubMed client and the real ``DayCache``
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -64,7 +65,11 @@ def _pubmed(case: str) -> None:
             raise httpx.ReadTimeout(f"timed out: {request.content!r}", request=request)
         if case == "failure":
             return httpx.Response(500, content=request.content)
-        return httpx.Response(200, content=(_FIXTURES / "esearch_ok.json").read_bytes())
+        answer = json.loads((_FIXTURES / "esearch_ok.json").read_bytes())
+        # A DOI resolves to one record, so it is cached; an ``[uid]`` answer counts its ids.
+        ids = answer["esearchresult"]["idlist"][: 1 if b"aid" in request.content else None]
+        answer["esearchresult"] |= {"idlist": ids, "count": str(len(ids))}
+        return httpx.Response(200, json=answer)
 
     @asynccontextmanager
     async def opener() -> AsyncIterator[PubMedClient]:

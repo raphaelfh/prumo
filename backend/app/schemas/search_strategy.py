@@ -409,13 +409,16 @@ class KnownArticlesCheck(KnownKeysOnly):
     )
 
 
+KnownArticleStatus = Literal["found", "missed", "not_in_pubmed", "not_tested"]
+
+
 class KnownArticleRead(BaseModel):
     """Whether the query finds one known article."""
 
     kind: Literal["pmid", "doi"]
     value: str
     pmid: str | None
-    status: Literal["found", "missed", "not_in_pubmed", "not_tested"]
+    status: KnownArticleStatus
     missed_by: list[str] = Field(
         description="Ids of the concepts that do not find it; empty in text mode."
     )

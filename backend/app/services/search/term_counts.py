@@ -26,6 +26,16 @@ _KIND = "term"
 _ASKING_S = 25
 
 
+def _kept_count(kept: str | None) -> TermCount | None:
+    """The count kept today; an unreadable value is a miss."""
+    if kept is None:
+        return None
+    try:
+        return TermCount.model_validate_json(kept)
+    except ValueError:
+        return None
+
+
 def _uncounted(*, failed: bool = False) -> TermCount:
     return TermCount(status="failed" if failed else "not_counted", count=None, skipped=False)
 
@@ -54,8 +64,8 @@ async def count_terms(
         deadline = loop.time() + _ASKING_S
         for term in terms:
             text = render_term(term)
-            if (kept := await cache.get(_KIND, text)) is not None:
-                counts.append(TermCount.model_validate_json(kept))
+            if kept := _kept_count(await cache.get(_KIND, text)):
+                counts.append(kept)
                 continue
             asking = asking and loop.time() < deadline
             if not asking:
