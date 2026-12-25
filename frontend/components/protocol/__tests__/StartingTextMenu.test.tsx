@@ -106,7 +106,17 @@ function mount({values = {}, chosen, over = {}, read: given, show = 'fields'}: O
     });
     return outcome;
   };
-  return {fake, probe, doc, edits, save};
+  /** A colleague saves, and the background read arrives: cached, and held back while something is edited. */
+  const colleagueSaves = async (values: Parameters<typeof fake.externalWrite>[0]) => {
+    fake.externalWrite(values);
+    await act(async () => {
+      await queryClient.refetchQueries({queryKey: protocolKeys.document('p1')});
+    });
+    expect(queryClient.getQueryData<ProtocolRead>(protocolKeys.document('p1'))?.base_version).toBeGreaterThan(
+      doc().ledger.read.base_version,
+    );
+  };
+  return {fake, probe, doc, edits, save, colleagueSaves};
 }
 
 const field = (key: ProtocolFieldKey) => document.getElementById(fieldId(key)) as HTMLTextAreaElement;
@@ -312,6 +322,30 @@ describe('StartingTextMenu', () => {
     expect(edits()).toEqual({});
     expect(rows()).toEqual([]);
     await waitFor(() => expect(trigger('Databases')).toHaveFocus());
+  });
+
+  // The shortcut writes two fields. One of them goes back to its stored value here: written first, it
+  // would leave nothing edited, and the page would take the colleague's read between the two writes.
+  it('two databases over an unsaved removal from Databases: a colleague’s Other sources is asked about, not overwritten', async () => {
+    const {fake, save, colleagueSaves} = mount({values: {[DATABASES]: [PUBMED, 'Embase'], [OTHER]: 'Old other sources.'}});
+    const embase = screen.getByText('Embase').closest('li') as HTMLElement;
+    await userEvent.click(within(embase).getByRole('button', {name: 'Remove'}));
+    await colleagueSaves({[OTHER]: 'COLLEAGUE TEXT.'});
+
+    await choose('Databases', 'Shortcut: two databases');
+    expect(await save()).toBe('clash');
+    expect(fake.stored(OTHER)).toBe('COLLEAGUE TEXT.');
+  });
+
+  it('two databases over the sentence removed from Other sources: a colleague’s Databases is asked about, not overwritten', async () => {
+    const stored = `Old other sources.\n\n${protocolTexts.dbShortText}`;
+    const {fake, save, colleagueSaves} = mount({values: {[DATABASES]: [PUBMED], [OTHER]: stored}});
+    fireEvent.change(field(OTHER), {target: {value: 'Old other sources.'}});
+    await colleagueSaves({[DATABASES]: [PUBMED, 'CINAHL']});
+
+    await choose('Databases', 'Shortcut: two databases');
+    expect(await save()).toBe('clash');
+    expect(fake.stored(DATABASES)).toEqual([PUBMED, 'CINAHL']);
   });
 
   it('the save carries the chosen field alone', async () => {

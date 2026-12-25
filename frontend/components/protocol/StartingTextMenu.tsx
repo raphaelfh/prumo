@@ -6,6 +6,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, 
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {writeFields} from '@/hooks/protocol/writeFields';
 import {t} from '@/lib/copy';
 import {listItems, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
@@ -40,9 +41,7 @@ export function StartingTextMenu({doc, fieldKey, label}: {doc: ProtocolDocumentA
       return void toast.error(fillCopy(t('protocolTexts', 'refused'), {reason: result.reason}));
     }
     const {edits, added, select} = result;
-    for (const [key, value] of Object.entries(edits) as [ProtocolFieldKey, FieldValue][]) {
-      doc.form.setValue(key, value, {shouldDirty: true, shouldTouch: true, shouldValidate: true});
-    }
+    writeFields(doc, Object.entries(edits) as [ProtocolFieldKey, FieldValue][]);
     if (option.items) {
       const listed = readValue(doc.form.getValues(), fieldKey) as string[];
       tellAdded(added, OTHER_SOURCES in edits, Boolean(option.text), listed);
