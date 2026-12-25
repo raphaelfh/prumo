@@ -170,6 +170,7 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
             "subgroups",
             "reporting_bias",
             "certainty",
+            "planned_ai_use",
         ),
         needed=dict.fromkeys(
             ("screening_plan", "data_extraction_plan", "rob_plan", "data_synthesis_strategy"), 1
@@ -281,7 +282,7 @@ DRAFT_RULES: Mapping[str, DraftRule] = {
         "same_author_existing_review",
     ),
     **_rule("never", "picots_enabled"),
-    **_meta_rule("never", "is_living_review", "review_stage"),
+    **_meta_rule("never", "is_living_review", "review_stage", "planned_ai_use"),
 }
 
 #: The ``projects`` columns a snapshot carries (the switch lives in ``settings``).

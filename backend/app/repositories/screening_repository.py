@@ -1,8 +1,8 @@
 """Screening persistence: assignments, decisions and rulings.
 
 Every read takes ``project_id`` as a required keyword (an id list only narrows
-it), and every assignment-to-article join goes through
-:data:`ARTICLE_STILL_IN_PROJECT`. The two id-keyed calls, ``get_assignment``
+it), and every assignment-to-article read requires the article to still be in the
+assignment's project (see :data:`ARTICLE_STILL_IN_PROJECT`). The two id-keyed calls, ``get_assignment``
 and ``lock_assignment``, belong to the by-id guard and run behind it;
 ``decisions_in_assignment`` is keyed by a guard-bound assignment and runs only
 behind ``screening_review_service.owned_decisions``.
@@ -32,15 +32,15 @@ from app.models.screening import (
     ScreeningDecision,
 )
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import in_project, removed_duplicate
 from app.schemas.screening import ScreeningPhase
 
 # THE assignment-to-article join condition. Members can move an article to
 # another project through PostgREST and nothing binds an assignment's
 # project_id to the article's current project, so a moved article must read as
-# missing. Use it as a ``.join(Article, ...)`` onclause, or as the WHERE of an
-# EXISTS / scalar subquery correlated to an outer ``Article`` (duplicate_repository);
-# never in a top-level ``.where``.
+# missing. Use it as the WHERE of an EXISTS / scalar subquery correlated to an outer
+# ``Article`` (duplicate_repository); never in a top-level ``.where``. A read that lists
+# a project's rows asks the same rule through ``duplicate_predicates.in_project``.
 ARTICLE_STILL_IN_PROJECT = and_(
     Article.id == ScreeningAssignment.article_id,
     Article.project_id == ScreeningAssignment.project_id,
@@ -49,12 +49,17 @@ ARTICLE_STILL_IN_PROJECT = and_(
 
 def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[ScreeningAssignment]]:
     """The project's ``phase`` assignments whose article is still in the project
-    and is not a removed duplicate."""
+    and is not a removed duplicate.
+
+    :data:`ARTICLE_STILL_IN_PROJECT` asked through ``in_project``, whose lookup keeps the read
+    off the project's whole article list for each assignment.
+    """
     return (
         select(ScreeningAssignment)
-        .join(Article, ARTICLE_STILL_IN_PROJECT)
+        .join(Article, Article.id == ScreeningAssignment.article_id)
         .where(
             ScreeningAssignment.project_id == project_id,
+            in_project(ScreeningAssignment.article_id, project_id),
             ScreeningAssignment.phase == phase,
             ~removed_duplicate(Article),
         )
@@ -316,11 +321,11 @@ class ScreeningRepository:
 
         Title/abstract lists every article, enrolled first, then by creation;
         full text lists only the articles with a live full-text assignment.
+
+        The assignments and the articles are never outer joined: with statistics that know
+        nothing of a new project, that pairs every article with every assignment.
         """
-        phase_assignment = and_(ARTICLE_STILL_IN_PROJECT, ScreeningAssignment.phase == phase)
-        base = select(
-            Article.id,
-            ScreeningAssignment.id,
+        columns = (
             Article.title,
             Article.authors,
             Article.publication_year,
@@ -329,16 +334,27 @@ class ScreeningRepository:
             Article.doi,
             Article.ingestion_source,
             has_main_pdf(Article),
-        ).select_from(Article)
-        joined = (
-            base.join(ScreeningAssignment, phase_assignment)
-            if phase == FULL_TEXT
-            else base.outerjoin(ScreeningAssignment, phase_assignment)
         )
-        stmt = joined.where(Article.project_id == project_id, ~removed_duplicate(Article)).order_by(
-            ScreeningAssignment.id.is_(None), *QUEUE_ORDER, Article.created_at, Article.id
+        assigned = live_assignments(project_id, phase).order_by(
+            *QUEUE_ORDER, Article.created_at, Article.id
         )
-        return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
+        if phase == FULL_TEXT:
+            stmt = assigned.with_only_columns(Article.id, ScreeningAssignment.id, *columns)
+            return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
+        ids = assigned.with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.id)
+        by_article: dict[UUID, UUID] = dict((await self.db.execute(ids)).tuples().all())
+        articles = (
+            select(Article.id, *columns)
+            .where(Article.project_id == project_id, ~removed_duplicate(Article))
+            .order_by(Article.created_at, Article.id)
+        )
+        sources = {
+            row[0]: RecordSource(row[0], by_article.get(row[0]), *row[1:])
+            for row in (await self.db.execute(articles)).all()
+        }
+        # The two reads are unlocked: an article gone from the second is not listed.
+        enrolled = [sources[article_id] for article_id in by_article if article_id in sources]
+        return enrolled + [row for row in sources.values() if row.assignment_id is None]
 
     async def full_text_identity_rows(
         self, *, project_id: UUID, doi_keys: Sequence[str], pmids: Sequence[str]

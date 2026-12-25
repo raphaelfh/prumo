@@ -3,6 +3,7 @@ import {CriteriaField} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
 import {StageField} from '@/components/protocol/StageField';
+import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -24,6 +25,8 @@ import {
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {announcesTexts} from '@/lib/protocol/frames';
+import {isStartingField} from '@/lib/protocol/startingTexts';
 import {cn} from '@/lib/utils';
 
 /** A date the native control can show: ISO-shaped and on the calendar ("2026-02-30" is not). */
@@ -83,9 +86,13 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
     <Label htmlFor={id}>{label}</Label>
   );
   const head = (
-    <div className="flex items-baseline gap-2">
+    // The row wraps: on a narrow page the menu goes under the label, never over it.
+    <div className="flex flex-wrap items-baseline gap-2">
       {heading}
       {aiDraft && <AiMark id={id} />}
+      {isStartingField(fieldKey) && canEdit && announcesTexts(doc.ledger.read) && (
+        <StartingTextMenu doc={doc} fieldKey={fieldKey} label={label} />
+      )}
     </div>
   );
 

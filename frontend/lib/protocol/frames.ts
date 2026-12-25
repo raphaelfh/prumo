@@ -8,6 +8,12 @@ export function announcesFrames(read: ProtocolRead): boolean {
   return (read as Announced).review_type_chosen !== undefined;
 }
 
+/** The previous API's document has no such key, although the generated type says it does. */
+export function announcesTexts(read: ProtocolRead): boolean {
+  const metadata: {planned_ai_use?: string} | undefined = read.document.protocol_metadata;
+  return metadata?.planned_ai_use !== undefined;
+}
+
 /** "Scoping review" is offered only to an API that knows it. */
 export function offersType(read: ProtocolRead, type: string): boolean {
   return type !== 'scoping' || announcesFrames(read);

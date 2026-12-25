@@ -169,9 +169,16 @@ export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {})
   return protocolRead({document: nest(flat), needs: needsOf(flat), review_type_chosen: flat.review_type != null, ...over});
 }
 
-/** What the previous API answers: its 21 needs, and neither of the keys that announce the frames. */
+/** A read of the API before the planned use of AI: its document has no such key. */
+export function readBeforeTexts(read: ProtocolRead = protocolRead()): ProtocolRead {
+  const metadata: Record<string, unknown> = {...read.document.protocol_metadata};
+  delete metadata.planned_ai_use;
+  return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
+}
+
+/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, and no planned use of AI. */
 export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
-  const read: Partial<ProtocolRead> = protocolRead(over);
+  const read: Partial<ProtocolRead> = readBeforeTexts(protocolRead(over));
   delete read.review_type_chosen;
   delete read.more_slots;
   const labels = {...read.labels};

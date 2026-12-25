@@ -39,7 +39,7 @@ def _not_started() -> dict[str, str]:
 
 
 class ProtocolMetadataRead(BaseModel):
-    """``ProtocolMetadata`` without its bounds: the same 36 keys and defaults."""
+    """``ProtocolMetadata`` without its bounds: the same 37 keys and defaults."""
 
     original_language_title: str = ""
     review_question: str = ""
@@ -61,6 +61,7 @@ class ProtocolMetadataRead(BaseModel):
     subgroups: str = ""
     reporting_bias: str = ""
     certainty: str = ""
+    planned_ai_use: str = ""
     start_date: str = ""
     completion_date: str = ""
     review_stage: dict[str, str] = Field(default_factory=_not_started)
@@ -192,7 +193,7 @@ class ProtocolSave(BaseModel):
     )
     keep: list[ProtocolClash] = Field(
         default_factory=list,
-        max_length=67,
+        max_length=68,
         description='"Keep mine": the clashes a refusal showed, sent with the same fields and '
         "the same ``base_version``. A kept field is written only while its stored value is still "
         "the ``current`` shown; otherwise it clashes again. An entry for a field that does not "

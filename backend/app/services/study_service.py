@@ -26,7 +26,7 @@ from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
 from app.models.article import Article
 from app.models.study import Study, StudyOverlapFlag, StudyReport
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_predicates import in_project, removed_duplicate
 from app.repositories.in_use_predicates import LIVE_REPORT_LINK
 from app.repositories.project_repository import ProjectRepository
 from app.schemas.common import ApiErrorCode
@@ -182,7 +182,7 @@ async def _study_reads(
             .join(Article, Article.id == StudyReport.article_id)
             .where(
                 StudyReport.project_id == project_id,
-                Article.project_id == project_id,
+                in_project(StudyReport.article_id, project_id),
                 StudyReport.study_id.in_([study.id for study in studies]),
                 ~removed_duplicate(Article),
             )
@@ -197,7 +197,7 @@ async def _study_reads(
                 .where(
                     _live_report_where(project_id),
                     StudyReport.study_id.in_([study.id for study in studies]),
-                    Article.project_id == project_id,
+                    in_project(StudyReport.article_id, project_id),
                     removed_duplicate(Article),
                 )
                 .group_by(StudyReport.study_id)
@@ -369,6 +369,8 @@ async def _flag_reads(
     db: AsyncSession, project_id: UUID, flag_id: UUID | None = None
 ) -> list[OverlapFlagRead]:
     first, second = aliased(Article), aliased(Article)
+    # The titles are joined by primary key and the project is asked through ``in_project``,
+    # which keeps the read off the project's whole article list for each flag.
     rows = (
         await db.execute(
             select(StudyOverlapFlag, first.title, second.title)
@@ -376,8 +378,8 @@ async def _flag_reads(
             .join(second, second.id == StudyOverlapFlag.article_b)
             .where(
                 _flag_where(project_id, flag_id),
-                first.project_id == project_id,
-                second.project_id == project_id,
+                in_project(StudyOverlapFlag.article_a, project_id),
+                in_project(StudyOverlapFlag.article_b, project_id),
                 ~removed_duplicate(first),
                 ~removed_duplicate(second),
             )
