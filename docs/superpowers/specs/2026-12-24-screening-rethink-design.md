@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 owner: '@raphaelfh'
 ---
 
@@ -155,8 +155,8 @@ in one click. A default becomes a stored choice at the first answer, so a new me
 flips it.
 
 **Changing it later** is always possible and applies to what is still open. What is decided
-stays decided. Before saving, one sentence says what moves: "312 decided records stay. 45 with
-one answer become final." No answer is ever deleted.
+stays decided. Before saving, one sentence says what moves: "312 decided records stay. 45
+no longer wait for a second person." No answer is ever deleted.
 
 **Two people differ.** Both see the record under Second look with both answers. Either of them,
 or a manager or consensus member, records what they agreed, stored with that name.
@@ -293,6 +293,8 @@ owner's role included, all ended at "after".
    goes through Second look. Until then the record is waiting, for everyone, in
    every count, list, scope and report. A person working alone can also open any
    record and change it, until a full-text answer exists.
+   A manager is blinded to the AI suggestion only on a record they have never answered, a
+   withdrawn answer included.
 9. **AI match.** Second look lists a record when the outcome is excluded, nobody who excluded it
    had seen that phase's result, and the findings hold no Not met inclusion and no Met
    exclusion. At full text the reverse holds too. The AI never changes an outcome.
@@ -318,7 +320,7 @@ owner's role included, all ended at "after".
 13. **PRISMA and Methods** come from the rows, and every slice carries its own part: removals by
     rule and by person count as "duplicate records removed"; "excluded by automation tools"
     counts only records an AI excluded with no person's answer; Methods names records decided
-    under each choice, dates of changes, how differences were settled, duplicate rules
+    under each choice, dates of changes, how differences were settled (only where the answers differ), duplicate rules
     version, sorting, and for AI the model, dates, role and agreement.
 
 ## 5. Building blocks
@@ -344,7 +346,8 @@ Each module owns its tables; others call its functions only.
 - **New tables** state their cascade on project, article and assignment deletion; a pair read
   requires both articles in the project.
 - **Existing settings.** The two count keys in `projects.settings.screening` become policy rows
-  (1 to one person; 2 or 3 to two people; no full-text count to no full-text step) and go; the
+  (1 to one person; 2 or 3 to two people; no full-text count to no full-text step) and go with
+  `entry`; the
   AI-visibility keys go with the `ai_match` slice. Projects that never used screening get no row.
   Migrated rows take the project's first `enrolled_at` when there is one, and `set_by` is nullable.
 - **Contracts.** Protocol (on `dev`, raphaelfh/prumo#1153): `protocol_facts` for criteria and
