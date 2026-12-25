@@ -175,7 +175,8 @@ npm translator of Bond University is not used: we hold a structure, so there is 
 - **Roles.** Members read. Reviewers and managers write, and only they call a route that spends the shared budget of
   NCBI, NLM or ClinicalTrials.gov. Correcting or withdrawing a search: its creator or a manager, because it changes the
   PRISMA figures. The answers, in this order: not a member 404, no reviewer role 403, no such search in the project 404,
-  neither creator nor manager 403.
+  neither creator nor manager 403. The list of searches says what THIS person may do (`can_review` for the list,
+  `can_retry` and `can_change` per row, all false for a viewer); the screen shows a write button only when it does.
 - **Tables** `search_runs`, `search_strategies` and the suggestion tables follow `external_selections` (migration 0098),
   not `article_sync_runs`: RLS on in the same migration, one SELECT policy with
   `public.is_project_member(project_id, (SELECT auth.uid()))`, no write policy; `REVOKE ALL` from `anon` and
@@ -192,7 +193,10 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   UI says which service receives the query.
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
   person, not per token, with `hit_shared`, inside the service, so `preview_search` is covered: 30 checks, 5 runs and 60
-  term counts a minute.
+  term counts a minute. Every route also has its own `@limiter.limit`, above the person's quota. The web process and the
+  worker use the same gate; the web client is built in one place, which tests replace.
+- **Transactions.** `preview_search` never commits, flushes or rolls back its caller's session. Import run before search
+  row, always: the lock order of slice `runs` holds for a retry too.
 - **Files.** The browser refuses above 25,000 records or 150 MB; the API bounds the bytes of a batch before parsing it.
   One server function keeps a URL only when it is `http` or `https`. Text of a file is never sent to AI.
 - NCBI notice, MeSH and ClinicalTrials.gov credits visible. No email of a person is used: the contact address is the
@@ -285,15 +289,15 @@ This slice ships the Sources view only: no Strategy view and no *Build a search*
 | Id | Requirement | Acceptance test |
 |---|---|---|
 | S1 | "Search" in the sidebar, group Review, before Articles, shortcut F, in the URL and on the phone; empty state with *Paste a PubMed query* and *Log a search I already ran* | navigation tests; `/design-review` at 1280 and 390 |
-| S2 | The PubMed client searches by POST (count, ids, PubMed's reading, phrases not found); the gate as in §7 | client tests on recorded answers, 429 and timeout; Redis test: a slow request does not delay the next start |
+| S2 | The PubMed client searches by POST (count, ids, PubMed's reading, phrases not found); the gate as in §7, in the web process and in the worker | client tests on recorded answers, 429 and timeout; Redis tests: a slow request does not delay the next start; the web client and the worker share the gate |
 | S3 | Check a pasted query: count, PubMed's reading, skipped phrases, and local warnings (fewer than 4 letters before `*`, unbalanced quotes or brackets, an operator inside a phrase). An edit marks the result as outdated. Nothing is saved until *Run* | table test on the cases measured in the review (`hea*`, a stray quote, a phrase outside the index) |
-| S4 | Run: at most 9,999 records, else refused with how to split by date. The search stores the text, PubMed's reading, the count and the date; the existing import job brings the records in, and a retry uses the stored ids. Such a search cannot be corrected, only withdrawn | integration test with a stubbed client; 10,000 is refused and nothing is written; NCBI fails in the middle, retry, all records are in and the count is the same |
-| S5 | Log a search: source, date, count, the query as the user ran it (`pasted`) or "I did not keep it" (`not_recorded`), then files, or zero results, or "records not imported" with a reason. *As copied* and *I changed it* arrive with `translate`: there is no translation to copy yet | form tests; API: a logged search needs zero results or a reason, a search with files is created by its first batch |
+| S4 | Run: at most 9,999 records, else refused with how to split by date. The search stores the text, PubMed's reading, the count and the date; the existing import job brings the records in, and a retry uses the stored ids. When the job cannot be queued after the search was saved, the search stays, its import is failed and can be retried, and the answer is a success that says so; a retry follows the same rule. Several imports of one project are followed at once, each to its own end. Such a search cannot be corrected, only withdrawn | integration test with a stubbed client; 10,000 is refused and nothing is written; NCBI fails in the middle, retry, all records are in and the count is the same; the queue fails after the save, for a run and for a retry; two imports, the second ends first, both refresh the project |
+| S5 | Log a search: source, date, count, the query as the user ran it (`pasted`) or "I did not keep it" (`not_recorded`), then files, or zero results, or "records not imported" with a reason. *As copied* and *I changed it* arrive with `translate`: there is no translation to copy yet. After a lost answer the list is read again before a new try | form tests; API: a logged search needs zero results or a reason, a search with files is created by its first batch |
 | S6 | Several files per search. Imported = records received minus refused, over the distinct files of that search; "500 of 812 imported" until equal, and a note when more arrived than the site showed | service test, with a deleted article and a repeated record |
-| S7 | Correct a logged search from a fixed list of fields (the old value is kept) and withdraw one (its articles stay) | API tests by role: creator, manager, another reviewer refused |
+| S7 | Correct a logged search from a fixed list of fields (the old value is kept) and withdraw one (its articles stay). A new count that would leave a search with neither records, zero results nor a reason is refused (422), and so is zero beside a reason | API tests by role: creator, manager, another reviewer refused; the refused counts |
 | S8 | Every source has its label, kind, steps and export limit, with the page they come from. A limit or step with no page to cite is left out and the card says "Export limit not confirmed" | copy test over the whole list |
-| S9 | `preview_search(query, sources, limit)`, read-only, per source, never summed; it takes the person and checks the reviewer role itself | contract test; a viewer is refused |
-| S10 | Quotas and privacy as in §7 | quota test with two tokens of one person; a marker query never appears in stdlib or structured logs or spans, for all clients |
+| S9 | `preview_search(query, sources, limit)`, read-only, per source, never summed; it takes the person and checks the reviewer role itself, and leaves its caller's transaction alone (§7) | contract test; a viewer is refused; a caller's pending write is neither committed nor lost |
+| S10 | Quotas, route limits and privacy as in §7. The query never enters the browser's URL or storage | quota test with two tokens of one person; a test reads every search route and fails when one has no limit; a marker query never appears in stdlib or structured logs or spans, for all clients |
 | S11 | *Run again* and "Last searched N months ago" | service and component tests |
 | S12 | Notices, credits and "sent to PubMed" line | copy test |
 | S13 | The PubMed dialog moves out of the screening folder; replaced code is deleted | knip in both modes, copy-key gate |
@@ -387,12 +391,15 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 | Error | "Could not load", retry; edits are kept | retry per row | which batch failed, "at least N are in", *Continue* |
 | Outside service down | "Not checked: PubMed did not answer", editing goes on | run refused, nothing written | not applicable |
 | Service not configured, queue down | not applicable | "Searching is not available now", nothing written | not applicable |
+| Saved, but the import could not be queued | not applicable | the row shows a failed import with *Try again*, and a line says that the search is saved; never "Nothing was saved" | not applicable |
+| Answer lost (timeout, no connection) | not applicable | "The search may have been saved", and the list is read again before a new try | "at least N are in", *Continue* |
 | Too many results, too many calls | count shown, *Run* closed with the reason | how to split; "Try again in a minute" | above 25,000 records or 150 MB: split the export |
 | Working | "Checking"; result marked outdated after an edit | queued, importing 1,200 of 4,310, stalled | sending |
 | Partial | terms not checked are marked | "500 of 812 imported"; records PubMed did not return are listed | refused records and unread lines listed |
 | Seen before | "Run with an earlier strategy" | last searched N months ago | "This file was imported on 12 Dec", and the search its records stay under |
 | Withdrawn | not applicable | row kept, struck, with who and when | not applicable |
-| No permission | read-only, no write button, one line saying why | same | the button is disabled with the reason |
+| Leaving with unsaved text | not applicable | Back and Close ask first | not applicable |
+| No permission | read-only, no write button, one line saying why | same: no *Paste*, *Log*, *Run again*, *Try again*, *Add file*, *Correct* or *Withdraw* | the button is disabled with the reason |
 | Not found, not a member | the section's existing not-found page | same | same |
 | Conflict | the other person's version, *Use theirs* or *Copy mine* | not applicable | not applicable |
 
@@ -402,7 +409,8 @@ logged yet"), error, ready.
 ## 11. Limits stated to the user
 
 9,999 records per PubMed or register search; 25,000 records and 150 MB per file; the quotas of §7; PubMed's phrase index
-is not the whole of PubMed; counts change every day, so the date is part of the result.
+is not the whole of PubMed; counts change every day, so the date is part of the result. When an answer is lost, prumo cannot
+tell whether the search was saved: the person looks at the list, and withdraws a search that was logged twice.
 
 What the counting rule cannot know, with the data the files carry:
 
