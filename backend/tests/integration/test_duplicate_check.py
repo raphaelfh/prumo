@@ -31,10 +31,10 @@ from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import live_assignments
-from app.schemas.duplicates import DuplicateVerdictCreate, DuplicateVerdictValue
+from app.schemas.duplicates import DuplicateVerdictValue
 from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_read_service import waiting_groups
 from app.services.duplicate_rules import RULE_VERSION, FoundPair
-from app.services.duplicate_service import DuplicateService
 from app.worker.tasks import duplicate_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
@@ -45,6 +45,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_ruling,
     enroll_articles,
     make_screening_article,
+    withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
@@ -99,9 +100,8 @@ async def _waiting(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID,
     return [tuple(row) for row in (await db.execute(stmt)).all()]
 
 
-async def _open(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID]]:
-    read = await DuplicateService(db).read(project_id)
-    return [(p.article_id, p.kept_article_id) for p in read.open]
+async def _groups(db: AsyncSession, project_id: UUID) -> list[list[UUID]]:
+    return [[c.article_id for c in g.copies] for g in await waiting_groups(db, project_id)]
 
 
 async def _queue(db: AsyncSession, project_id: UUID) -> Sequence[ScreeningAssignment]:
@@ -111,8 +111,14 @@ async def _queue(db: AsyncSession, project_id: UUID) -> Sequence[ScreeningAssign
 async def _rule_on(
     db: AsyncSession, project_id: UUID, copy: UUID, kept: UUID, verdict: DuplicateVerdictValue
 ) -> None:
-    item = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict=verdict)
-    await DuplicateService(db).write_verdicts(project_id, MANAGER, [item])
+    await DuplicateRepository(db).add_verdict(
+        project_id=project_id,
+        article_id=copy,
+        kept_article_id=kept,
+        verdict=verdict,
+        basis="pmid",
+        decided_by=MANAGER,
+    )
 
 
 async def _row(db: AsyncSession, project_id: UUID) -> ArticleDuplicateCheck:
@@ -199,6 +205,12 @@ async def test_a_possible_copy_waits_and_stays(db_session: AsyncSession) -> None
 async def _decide(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
     (assignment,) = await enroll_articles(db, project_id, [article_id], by=MANAGER)
     await add_decision(db, assignment, MANAGER, "include")
+
+
+async def _decide_and_withdraw(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    (assignment,) = await enroll_articles(db, project_id, [article_id], by=MANAGER)
+    answer = await add_decision(db, assignment, MANAGER, "include")
+    await withdraw_decision(db, assignment, MANAGER, answer)
 
 
 async def _answer_at_full_text(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
@@ -312,6 +324,7 @@ async def test_the_sources_say_which_work_exists(db_session: AsyncSession) -> No
     for acts, work in (
         ((), None),
         ((_select_elsewhere,), None),
+        ((_decide_and_withdraw,), None),
         ((_decide,), "title_abstract"),
         ((_decide, _answer_at_full_text), "full_text"),
         ((_answer_at_full_text, _extract), "extraction"),
@@ -381,7 +394,7 @@ async def test_a_chain_waits_the_same_after_two_checks(db_session: AsyncSession)
         assert await _removed(db, project_id) == {b}
         # Stored between its own two records, so that B back would be asked about C again.
         assert await _waiting(db, project_id) == [(c, b, True, "doi_title")]
-        assert await _open(db, project_id) == [(c, a)]
+        assert await _groups(db, project_id) == [[a, c]]
 
 
 @pytest.mark.parametrize("enroller_known", [True, False])

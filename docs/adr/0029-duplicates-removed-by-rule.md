@@ -49,18 +49,36 @@ A removal writes a verdict. It deletes nothing and merges no fields: the record,
 
 - A record with a title and abstract answer that counts, a full-text answer or ruling, an extraction run (quality assessment included) or an extraction instance.
 - A record in an active external selection, with a live link to a study, or in a suspected-overlap flag of any status.
-- A pair a person has called different, or has reopened with Undo. Nothing is removed from the whole group of certain copies that holds such a pair.
+- A pair a person has called different, or has reopened with Undo or Restore. Nothing is removed from the whole group of certain copies that holds such a pair.
 - A pair whose latest verdict is already duplicate or different.
 
 A record of the first two kinds is also the one kept. A copy goes only when it matches the kept record directly. When only the copy was enrolled in screening, the check enrols the kept record, unless that record is in an active external selection.
 
-### How to undo
+### Which record is kept
 
-A manager opens **Duplicates**, then **Resolved**. A rule's removal reads "Removed by rule", and **Undo** brings the record back. Undo writes a `cleared` verdict in the manager's name; no row is edited or deleted. The pair waits again, against the record that stands for the other one if that was merged since, and no rule removes it after that. An enrolment the check added to the kept record stays.
+The first difference decides: extraction data, then a full-text answer or ruling, then a title and abstract answer, then any other protection of the list above, then a PDF, an abstract, a PMID or DOI, and last the oldest record. The rules and the groups use the same order.
+
+### How a person answers
+
+The pairs that wait are read as groups: records joined by waiting pairs, with one kept record and its copies. A manager answers a whole group: which copies are the same record as the kept one, and which are not. An answer to a group that changed since it was read saves nothing (`DUPLICATE_GROUP_CHANGED`).
+
+Removing a copy that has work is not refused; it asks first. The answer comes back with the list of records it would affect (`DUPLICATE_CONFIRM_NEEDED`), and is saved only when the person confirms that exact list. It lists a removed copy with extraction data or a full-text answer, one that is selected outside prumo or in a study while the kept one is not, and a kept record whose extraction data may leave the included set.
+
+### How to undo and restore
+
+- **Undo**, right after an answer or a Restore, puts back the ruling that stood before, and where there was none writes `cleared`, so the pair waits again. A removal by a rule comes back as the rule's. The new row carries the date and the name of whoever pressed Undo, and an enrolment the answer added to the kept record stays.
+- **Restore** is in **Duplicates**, in the **Removed** panel, for a removal by a rule or by a person. It writes `distinct`: the record comes back and stays apart from the one it was removed for. The next check does not remove it again.
+
+Every step appends a verdict; no row is edited or deleted.
+
+### After a merge
+
+- **Second look.** A decided record whose removed copy holds an answer on the other side reads as a conflict until somebody rules on it with the copy merged in. Differences at title and abstract stop counting once the kept record has a full-text answer.
+- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
 
 ### Rule versions
 
-Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
+Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. Version 2 changed the order that chooses the kept record, so each project is checked once more and its waiting pairs are stored with their original records. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
 
 ### Consequences
 
@@ -76,4 +94,4 @@ Each removal stores the rule that matched, the rule version and the title simila
 
 ## More Information
 
-- Related: [screening design](../superpowers/specs/2026-12-24-screening-rethink-design.md), [engine plan](../superpowers/plans/2026-12-24-screening-rethink-dedup_engine.md).
+- Related: [screening design](../superpowers/specs/2026-12-24-screening-rethink-design.md), [engine plan](../superpowers/plans/2026-12-24-screening-rethink-dedup_engine.md), [screen plan](../superpowers/plans/2026-12-24-screening-rethink-dedup_screen.md).

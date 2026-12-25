@@ -239,6 +239,11 @@ async def _group(db: AsyncSession, project_id: UUID) -> Group:
     return group
 
 
+async def _removed_ids(db: AsyncSession, project_id: UUID) -> set[UUID]:
+    ids = (await _get(db, project_id, "duplicates/removed/ids"))["article_ids"]
+    return {UUID(i) for i in ids}
+
+
 def _ids(group: Group) -> list[UUID]:
     return [UUID(c["article_id"]) for c in group["copies"]]
 
@@ -609,6 +614,14 @@ async def test_different_and_a_title_abstract_answer_need_no_yes(db_session: Asy
     assert (len(result["verdict_ids"]), result["removed"]) == (2, 1)
 
 
+async def test_a_full_text_place_without_an_answer_needs_no_yes(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, _, copy = await _pair(db)
+    await enroll_articles(db, project_id, [copy], by=BOSS, phase="full_text")
+
+    assert (await _answer(db, project_id, same=[copy]))["removed"] == 1
+
+
 async def test_the_yes_is_for_the_exact_records(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -819,6 +832,26 @@ async def test_undo_stores_a_pair_that_a_rule_once_removed(db_session: AsyncSess
     assert await _group(db, project_id) == group
 
 
+async def test_undo_asks_about_the_record_that_stands_for_the_kept_one(
+    db_session: AsyncSession,
+) -> None:
+    """b went into a, and a into top since: b back waits against top."""
+    db = db_session
+    project_id = await make_project(db)
+    top, a, b = await _articles(db, project_id, 3)
+    await _wait(db, project_id, (b, a))
+    result = await _answer(db, project_id, same=[b])
+    await _wait(db, project_id, (a, top))
+    await _answer(db, project_id, same=[a])
+
+    _ok(await _undo(db, project_id, result["verdict_ids"]))
+
+    group = await _group(db, project_id)
+    assert _ids(group) == [top, b]
+    assert group["copies"][1]["joined_through"]["article_id"] == str(a)
+    assert await _removed_ids(db, project_id) == {a}
+
+
 async def test_undo_is_refused_after_another_ruling(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -903,6 +936,20 @@ async def test_a_restored_record_takes_its_copies_back(db_session: AsyncSession)
     group = await _group(db, project_id)
     assert _ids(group) == [b, c]
     assert group["copies"][1]["direct"] is True
+
+
+async def test_a_restored_record_keeps_its_own_removed_copy(db_session: AsyncSession) -> None:
+    """b went into a, and a into top: a comes back, and b stays removed into it."""
+    db = db_session
+    project_id = await make_project(db)
+    top, a, b = await _articles(db, project_id, 3)
+    await _rule(db, project_id, b, a, "duplicate", by=BOSS)
+    await _rule(db, project_id, a, top, "duplicate", by=BOSS)
+    assert await _removed_ids(db, project_id) == {a, b}
+
+    await _restore(db, project_id, a)
+
+    assert await _removed_ids(db, project_id) == {b}
 
 
 async def _removed_pair(db: AsyncSession, by: str) -> tuple[UUID, UUID, UUID]:

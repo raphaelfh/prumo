@@ -248,6 +248,13 @@ guard that drifted or was never made.
 - **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
   reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
   as groups.
+- **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
+  (Undo; missing, foreign, another person's or itself an Undo: one 404).
+- **The groups of possible duplicates that wait** → `duplicate_read_service.waiting_groups`.
+- **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with
+  `duplicate_groups.held_in_phase`, asked per phase; chosen without answers, it blocks nothing.
+- **"A removed copy was answered differently"** → `AssignmentSnapshot.copies_differ`, read
+  from `assignment_states` and never re-derived.
 - **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
   `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
   (an import: `request_check_after_import`).

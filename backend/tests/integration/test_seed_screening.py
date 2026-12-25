@@ -16,7 +16,7 @@ from app.models.project import Project
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.models.user import Profile
 from app.seed_screening import _ARTICLES, build, resolve_profiles
-from app.services.duplicate_service import DuplicateService
+from app.services.duplicate_read_service import DuplicateReadService
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import add_member
@@ -75,19 +75,25 @@ async def test_seed_builds_a_conflict_the_manager_can_rule(db_session: AsyncSess
     assert await _enrolled_full_text(db_session, manager, project_id) == 3
 
 
-async def test_seed_leaves_an_open_exact_pair_and_a_merged_one(db_session: AsyncSession) -> None:
+async def test_seed_leaves_a_group_that_waits_and_a_removed_copy(db_session: AsyncSession) -> None:
     manager = SEED.primary_profile
     scratch = await make_project(db_session)
     r1 = await add_member(db_session, scratch, "reviewer")
     r2 = await add_member(db_session, scratch, "reviewer")
     project_id = await build(db_session, manager_id=manager, reviewer_ids=(r1, r2))
+    reads = DuplicateReadService(db_session)
 
-    read = await DuplicateService(db_session).read(project_id)
+    (group,) = (await reads.groups_page(project_id, offset=0, limit=20)).groups
+    (removed,) = (await reads.removed_page(project_id, offset=0, limit=20)).items
+    check = (await reads.status(project_id)).check
 
-    assert [(p.tier, p.match_label) for p in read.open] == [("exact", "pmid")]
-    assert [(p.verdict, p.rule) for p in read.resolved] == [("duplicate", None)]
+    assert [(c.pmid, c.direct) for c in group.copies] == [("39000001", True)] * 2
+    assert removed.rule is None
+    rows = {row["article_id"] for row in await _rows(db_session, manager, project_id)}
+    assert str(removed.article_id) not in rows
+    assert str(removed.kept_article_id) in rows
     # A check already done, at today's rules: opening Screening asks for none.
-    assert (read.check.status, read.check.outdated) == ("done", False)
+    assert (check.status, check.outdated) == ("done", False)
 
 
 async def _enrolled_full_text(db: AsyncSession, user: UUID, project_id: UUID) -> int:
@@ -156,27 +162,3 @@ async def test_resolve_profiles_by_email_and_by_age(db_session: AsyncSession) ->
 
     with pytest.raises(SystemExit):
         await resolve_profiles(db_session, "nobody@nowhere.invalid")
-
-
-async def test_seed_has_an_open_and_a_resolved_duplicate_pair(db_session: AsyncSession) -> None:
-    manager = SEED.primary_profile
-    scratch = await make_project(db_session)
-    r1 = await add_member(db_session, scratch, "reviewer")
-    r2 = await add_member(db_session, scratch, "reviewer")
-    project_id = await build(db_session, manager_id=manager, reviewer_ids=(r1, r2))
-
-    try:
-        async with client_as(str(manager), db_session) as client:
-            response = await client.get(f"/api/v1/projects/{project_id}/duplicates")
-    finally:
-        app.dependency_overrides.clear()
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-
-    (open_pair,) = data["open"]
-    (resolved,) = data["resolved"]
-    assert (open_pair["tier"], open_pair["basis"]) == ("exact", "pmid")
-    assert (resolved["verdict"], resolved["basis"]) == ("duplicate", "doi")
-    rows = {row["article_id"] for row in await _rows(db_session, manager, project_id)}
-    assert resolved["article_id"] not in rows
-    assert resolved["kept_article_id"] in rows

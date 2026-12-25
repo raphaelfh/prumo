@@ -33,7 +33,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
-from tests.integration.test_duplicates_read import _wait
+from tests.integration.test_duplicate_groups_read import _wait
 from tests.integration.test_screening_rethink import CHOICES, _extraction
 
 MANAGER = SEED.primary_profile
@@ -454,7 +454,9 @@ async def _reads(db: AsyncSession, world: Held) -> dict[str, tuple[int, str]]:
                 "overview",
                 "articles/scope",
                 "reporting/methods",
-                "duplicates",
+                "duplicates/status",
+                "duplicates/groups",
+                "duplicates/removed",
             )
         ],
         *[
@@ -484,8 +486,8 @@ async def test_reads_of_a_held_record_do_not_tell_whether_the_colleague_answered
     db = db_session
     world, _ = await _held_world(db, phase)
     before = await _reads(db, world)
-    duplicates = before[f"GET /api/v1/projects/{world.project_id}/duplicates None"]
-    assert json.loads(duplicates[1])["data"]["open"]
+    duplicates = before[f"GET /api/v1/projects/{world.project_id}/duplicates/groups None"]
+    assert json.loads(duplicates[1])["data"]["groups"]
 
     await _answer(db, world.colleague, world.assignment, theirs)
 

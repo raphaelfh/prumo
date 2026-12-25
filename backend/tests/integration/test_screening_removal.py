@@ -183,14 +183,7 @@ async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None
     assert (before.identified_total, before.duplicates_removed, before.other_removed) == (3, 0, 1)
     assert before.not_yet_screened == 2
 
-    merged = await _request(
-        db_session,
-        MANAGER,
-        "POST",
-        f"/api/v1/projects/{project_id}/duplicates/verdicts",
-        {"items": [{"article_id": str(b), "kept_article_id": str(a), "verdict": "duplicate"}]},
-    )
-    assert merged.status_code == 200, merged.text
+    await _verdict(db_session, project_id, b, a, "duplicate")
 
     after = await prisma_counts(db_session, project_id)
     assert after.identified_total == 3

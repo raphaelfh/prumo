@@ -23,10 +23,10 @@ from app.models.extraction import TemplateKind
 from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.duplicates import DuplicateAnswerCreate, DuplicateVerdictCreate
+from app.schemas.duplicates import DuplicateAnswerCreate
 from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
 from app.schemas.screening import (
     ScreeningArbitrationCreate,
@@ -44,7 +44,6 @@ from app.services.duplicate_answer_service import DuplicateAnswerService
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_read_service import waiting_groups
 from app.services.duplicate_rules import FoundPair
-from app.services.duplicate_service import DuplicateService
 from app.services.entry_hierarchy_service import EntryHierarchyService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
@@ -522,67 +521,6 @@ async def test_a_title_abstract_change_and_a_full_text_answer_refuse_one_of_them
 
         assert await _decision_rows(session_factory, assignment) == (1 if full_text_first else 2)
         assert await _decision_rows(session_factory, ft_of[article]) == int(full_text_first)
-
-
-@pytest.mark.parametrize(
-    ("second", "expected"),
-    [("AC", None), ("CB", "DUPLICATE_KEPT_IS_REMOVED")],
-    ids=["chain_sees_the_first", "kept_removed_by_the_first"],
-)
-async def test_concurrent_batches_serialize_on_the_project_lock(
-    session_factory: Factory, second: str, expected: str | None
-) -> None:
-    """Two managers merge overlapping pairs: the second batch parks on the project lock
-    and then reads the first's removal of B."""
-    async with throwaway_project(session_factory) as project_id:
-        async with session_factory() as s:
-            ids = {
-                name: await make_screening_article(s, project_id, title=name, pmid="77")
-                for name in "ABC"
-            }
-            await s.commit()
-
-        def item(pair: str) -> DuplicateVerdictCreate:
-            return DuplicateVerdictCreate(
-                article_id=ids[pair[0]], kept_article_id=ids[pair[1]], verdict="duplicate"
-            )
-
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
-
-        async def first() -> None:
-            async with session_factory() as s1:
-                await DuplicateService(s1).write_verdicts(project_id, MANAGER, [item("BA")])
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await s1.commit()
-
-        async def then() -> None:
-            await locked.wait()
-            async with session_factory() as s2:
-                await DuplicateService(s2).write_verdicts(project_id, MANAGER, [item(second)])
-                await s2.commit()
-
-        results = await asyncio.gather(first(), then(), return_exceptions=True)
-
-        assert saw_waiter == [True]
-        assert results[0] is None
-        if expected is None:
-            assert results[1] is None
-        else:
-            assert isinstance(results[1], ScreeningStateError)
-            assert results[1].code == expected
-        async with session_factory() as s:
-            removed = set(
-                (
-                    await s.execute(
-                        select(Article.title).where(
-                            Article.project_id == project_id, removed_duplicate(Article)
-                        )
-                    )
-                ).scalars()
-            )
-        assert removed == ({"A", "B"} if expected is None else {"B"})
 
 
 async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory: Factory) -> None:
@@ -1178,17 +1116,10 @@ async def test_a_deletion_of_several_articles_locks_them_in_id_order(
 
 
 async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Factory) -> None:
-    """The check, a person's ruling, a group settled, a record restored, an answer, a selection, a study link, an import's request,
-    extraction work, a template republish and a choice being set, together and several times
-    over: none of them deadlocks."""
+    """The check, a group settled, that taken back, a record restored, an answer, a selection, a
+    study link, an import's request, extraction work, a template republish and a choice being
+    set, together and several times over: none of them deadlocks."""
     async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
-        async with session_factory() as s:
-            kept = (
-                await s.execute(
-                    select(Article.id).where(Article.project_id == project_id, Article.id != copy)
-                )
-            ).scalar_one()
-            await s.commit()
         link = await _writer(session_factory, "create_study", project_id, copy)
         template, group = await _extraction_template(session_factory, project_id)
 
@@ -1196,9 +1127,6 @@ async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Fac
             await TemplateVersionService(db).republish(
                 project_id=project_id, project_template_id=template, user_id=MANAGER
             )
-
-        merge = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict="duplicate")
-        undo = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict="cleared")
 
         async def committed(write: Write) -> None:
             async with session_factory() as s:
@@ -1220,6 +1148,12 @@ async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Fac
                 )
                 await DuplicateAnswerService(db).answer(project_id, MANAGER, body)
 
+        async def take_back(db: AsyncSession) -> None:
+            latest = await DuplicateRepository(db).latest_verdicts(project_id=project_id)
+            for ruling in latest:
+                if ruling.decided_by == MANAGER and ruling.verdict != "cleared":
+                    await DuplicateAnswerService(db).undo(project_id, MANAGER, [ruling.id])
+
         for turn in range(5):
             # A new section each turn, so the republish has instances to write.
             async with session_factory() as s:
@@ -1233,13 +1167,8 @@ async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Fac
                     committed(import_batch),
                     committed(lambda db: _select(db, project_id, copy)),
                     committed(link),
-                    committed(
-                        lambda db: DuplicateService(db).write_verdicts(project_id, MANAGER, [merge])
-                    ),
-                    committed(
-                        lambda db: DuplicateService(db).write_verdicts(project_id, MANAGER, [undo])
-                    ),
                     committed(settle),
+                    committed(take_back),
                     committed(
                         lambda db: DuplicateAnswerService(db).restore(project_id, MANAGER, copy)
                     ),

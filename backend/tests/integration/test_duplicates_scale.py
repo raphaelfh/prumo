@@ -28,7 +28,6 @@ from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services import external_selection_service, reporting_methods_service, study_service
-from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import find_pairs
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
@@ -60,34 +59,6 @@ def _rows(project_id: UUID) -> list[dict[str, Any]]:
             row["doi"] = None
         rows.append(row)
     return rows
-
-
-@pytest.mark.performance
-async def test_duplicates_read_at_10k(db_session: AsyncSession) -> None:
-    db = db_session
-    project_id = await make_project(db)
-    await db.execute(insert(Article), _rows(project_id))
-    service = DuplicateCheckService(db)
-    await service.request(project_id)
-    await db.commit()
-    await service.run(project_id)
-
-    try:
-        async with client_as(str(SEED.primary_profile), db) as client:
-            started = time.perf_counter()
-            response = await client.get(f"/api/v1/projects/{project_id}/duplicates")
-            ms = (time.perf_counter() - started) * 1000
-    finally:
-        app.dependency_overrides.clear()
-
-    print(f"duplicates read 10k: {ms:.0f} ms")
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    # Two shared titles whose numbers are near each other also wait, as similar.
-    assert [p["match_label"] for p in data["open"]].count("title") == _TITLE_PAIRS
-    assert {p["tier"] for p in data["open"]} == {"possible"}
-    assert [p["rule"] for p in data["resolved"]] == ["pmid"] * _PMID_PAIRS
-    assert ms < 15_000
 
 
 @pytest.mark.performance

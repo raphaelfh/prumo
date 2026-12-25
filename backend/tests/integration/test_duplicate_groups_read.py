@@ -598,3 +598,22 @@ async def test_only_what_is_removed_now_and_here_is_listed(db_session: AsyncSess
     assert (await _read(db, project_id, "check"))["removed"] == 1
     for read in ("removed", "groups"):
         assert (await _read(db, other, read))["total"] == 0
+
+
+async def test_a_pair_is_asked_only_while_both_records_are_here(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, other = await make_project(db), await make_project(db)
+    a, b, moved, copy, kept_gone = await _articles(db, project_id, 5)
+    (foreign,) = await _articles(db, other, 1)
+    await _wait(db, project_id, (b, a), (moved, a), (copy, moved), (copy, kept_gone), (foreign, b))
+    # Its keeper leaves, so the removed copy is a record again, with nothing to compare.
+    await _rule(db, project_id, copy, kept_gone, day=1)
+    await move_article(db, moved, other)
+    await move_article(db, kept_gone, other)
+    db.expire_all()
+
+    data = await _read(db, project_id, "groups")
+
+    assert [_ids(g) for g in data["groups"]] == [[str(a), str(b)]]
+    assert (await _read(db, project_id, "check"))["removed"] == 0
+    assert (await _read(db, other, "groups"))["total"] == 0

@@ -96,7 +96,7 @@ def _pair_row(project_id: UUID, pair: FoundPair) -> ArticleDuplicatePair:
 
 async def wait_again(
     db: AsyncSession, *, project_id: UUID, a: CandidateSource, b: CandidateSource
-) -> FoundPair | None:
+) -> None:
     """Store a pair whose ruling is taken back, unless its two records were never alike.
 
     Only for a pair that is not stored. The caller holds the project lock.
@@ -108,7 +108,6 @@ async def wait_again(
     pair = found_again(a, b, rule_removal)
     if pair is not None:
         await repo.add_waiting(_pair_row(project_id, pair))
-    return pair
 
 
 def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:

@@ -1,4 +1,4 @@
-"""The records the rules compare, the verdicts, waiting pairs and checks, and the compare fields.
+"""The records the rules compare, the verdicts, waiting pairs and checks, and what a group shows.
 
 Every read takes ``project_id`` and binds each article to it in the WHERE
 clause; a verdict is listed only while both of its articles are in the project.
@@ -62,15 +62,7 @@ from app.repositories.screening_repository import (
     has_main_pdf,
     live_assignments,
 )
-from app.schemas.duplicates import DuplicateSide, Work
-
-
-def refusing_work(article: type[Article]) -> ColumnElement[bool]:
-    """Work that refuses a ``duplicate`` verdict on the article (R11), in its current project.
-
-    :func:`_full_text_work` or :func:`extraction_work`. ``extraction_batch_items`` do not count.
-    """
-    return or_(_full_text_work(article), extraction_work(article))
+from app.schemas.duplicates import Work
 
 
 def _full_text_work(article: type[Article]) -> ColumnElement[bool]:
@@ -98,11 +90,6 @@ def extraction_work(article: type[Article]) -> ColumnElement[bool]:
     return or_(run, instance)
 
 
-def review_work(article: type[Article]) -> ColumnElement[bool]:
-    """A counted title/abstract answer, or :func:`refusing_work`."""
-    return or_(_title_abstract_answer(article), refusing_work(article))
-
-
 def _title_abstract_answer(article: type[Article]) -> ColumnElement[bool]:
     return (
         exists()
@@ -117,7 +104,7 @@ def _title_abstract_answer(article: type[Article]) -> ColumnElement[bool]:
 
 
 def _work(article: type[Article]) -> ColumnElement[Work | None]:
-    """The most advanced work on the article: :func:`review_work`, told by its kind."""
+    """The most advanced work on the article, told by its kind."""
     return case(
         (extraction_work(article), "extraction"),
         (_full_text_work(article), "full_text"),
@@ -147,15 +134,21 @@ def _in_study(article: type[Article]) -> ColumnElement[bool]:
 def protected(article: type[Article]) -> ColumnElement[bool]:
     """A rule never removes this record, and the keep order puts it before all but ``work`` (R12).
 
-    :func:`review_work`, an active external selection, a live study-report link, or a
+    Any :func:`_work`, an active external selection, a live study-report link, or a
     suspected-overlap flag whatever its status, each in the article's current project.
-    A person's own ruling asks only :func:`refusing_work`.
     """
     flagged = exists().where(
         StudyOverlapFlag.project_id == article.project_id,
         or_(StudyOverlapFlag.article_a == article.id, StudyOverlapFlag.article_b == article.id),
     )
-    return or_(review_work(article), _selected(article), _in_study(article), flagged)
+    return or_(
+        _title_abstract_answer(article),
+        _full_text_work(article),
+        extraction_work(article),
+        _selected(article),
+        _in_study(article),
+        flagged,
+    )
 
 
 def _has_abstract(article: type[Article]) -> ColumnElement[bool]:
@@ -456,17 +449,6 @@ class DuplicateRepository:
         )
         return {frozenset(row) for row in (await self.db.execute(stmt)).all()}
 
-    async def has_refusing_work(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> bool:
-        """Any of the given project articles has :func:`refusing_work`."""
-        stmt = select(
-            exists().where(
-                Article.project_id == project_id,
-                Article.id.in_(article_ids),
-                refusing_work(Article),
-            )
-        )
-        return bool((await self.db.execute(stmt)).scalar_one())
-
     async def any_answered(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> bool:
         """Any of the given project articles has a counted answer or a ruling, in any phase."""
         answered = exists().where(ARTICLE_STILL_IN_PROJECT, answered_or_ruled()).correlate(Article)
@@ -662,28 +644,3 @@ class DuplicateRepository:
             _in_study(Article).label("in_study"),
         ).where(Article.project_id == project_id, any_of(Article.id, article_ids))
         return {row.article_id: dict(row._mapping) for row in await self._by_index(stmt)}
-
-    async def compare_fields(
-        self, *, project_id: UUID, article_ids: Sequence[UUID]
-    ) -> dict[UUID, DuplicateSide]:
-        """The compare fields of the given project articles."""
-        stmt = select(
-            Article.id.label("article_id"),
-            Article.title,
-            Article.authors,
-            Article.publication_year,
-            Article.journal_title,
-            Article.doi,
-            Article.pmid,
-            Article.ingestion_source,
-            has_main_pdf(Article).label("has_pdf"),
-            _has_abstract(Article).label("has_abstract"),
-            review_work(Article).label("has_review_work"),
-            refusing_work(Article).label("has_refusing_work"),
-        ).where(Article.project_id == project_id, Article.id.in_(article_ids))
-        sides: dict[UUID, DuplicateSide] = {}
-        for row in (await self.db.execute(stmt)).mappings().all():
-            sides[row["article_id"]] = DuplicateSide.model_validate(
-                {**row, "authors": row["authors"] or []}
-            )
-        return sides
