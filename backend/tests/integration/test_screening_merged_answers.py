@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
@@ -25,6 +26,7 @@ from app.services.screening_assignment_states import (
     assignment_states,
     load_assignments,
 )
+from app.services.screening_merged_answers import load_merged_answers
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
 from tests.integration.conftest import SEED
@@ -509,6 +511,38 @@ async def test_every_load_gives_one_title_abstract_state(
     )
     # In Second look or in full text, never both.
     assert (kept in {s.article_id for s in at_full_text.values()}) is answered_at_full_text
+
+
+async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
+    db_session: AsyncSession,
+) -> None:
+    """Every read of a record asks this. With statistics that know nothing of the new rows, a
+    read narrowed on the answers' side compares each record with every answer (seconds)."""
+    db = db_session
+    world = await _world(db)
+    ids = {"p": world.project_id, "one": world.one, "boss": BOSS}
+    for statement in (
+        "CREATE TEMP TABLE many ON COMMIT DROP AS SELECT n, gen_random_uuid() AS article, "
+        "gen_random_uuid() AS assignment FROM generate_series(1, 10000) n",
+        "INSERT INTO articles (id, project_id, title) SELECT article, :p, 'T' || n FROM many",
+        "INSERT INTO screening_assignments (id, project_id, article_id, phase, enrolled_by) "
+        "SELECT assignment, :p, article, 'title_abstract', :boss FROM many",
+        "INSERT INTO screening_decisions (assignment_id, reviewer_id, decision) "
+        "SELECT assignment, :one, 'include' FROM many",
+        "INSERT INTO article_duplicate_verdicts "
+        "(project_id, article_id, kept_article_id, verdict, basis, decided_by) "
+        "SELECT :p, c.article, k.article, 'duplicate', 'manual', :boss "
+        "FROM many c JOIN many k ON k.n = c.n - 1000 WHERE c.n BETWEEN 1001 AND 2000",
+    ):
+        wanted = {name: value for name, value in ids.items() if f":{name}" in statement}
+        await db.execute(text(statement), wanted)
+
+    started = time.perf_counter()
+    merged = await load_merged_answers(db, world.project_id)
+    took = time.perf_counter() - started
+
+    assert len(merged) == 1000
+    assert took < 3, f"{took:.1f} s"
 
 
 # --- PRISMA and Methods -------------------------------------------------------------

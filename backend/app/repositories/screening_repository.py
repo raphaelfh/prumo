@@ -381,7 +381,7 @@ class ScreeningRepository:
                 ScreeningDecision.id.desc(),
             )
         )
-        stmt = _narrowed(stmt, ScreeningDecision.assignment_id, assignment_ids)
+        stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
         return list((await self.db.execute(stmt)).tuples().all())
 
     def _answered_past(self, project_id: UUID, cutoff: ColumnElement[datetime]) -> Select[Any]:
@@ -473,7 +473,7 @@ class ScreeningRepository:
                 ScreeningArbitration.id.desc(),
             )
         )
-        stmt = _narrowed(stmt, ScreeningArbitration.assignment_id, assignment_ids)
+        stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
         rows = (await self.db.execute(stmt)).scalars().all()
         return {row.assignment_id: row for row in rows}
 
