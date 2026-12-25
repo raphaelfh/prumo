@@ -15,7 +15,6 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.models.article import Article
 from app.models.article_duplicate import (
@@ -29,7 +28,7 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import current_duplicate_verdict
+from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
@@ -178,7 +177,6 @@ _HIGH = func.greatest(ArticleDuplicateVerdict.article_id, ArticleDuplicateVerdic
 def _latest_stmt(project_id: UUID) -> Select[Any]:
     """One row per unordered pair, its latest verdict; both articles bound to the project."""
     verdict = ArticleDuplicateVerdict
-    removed, kept = aliased(Article), aliased(Article)
     return (
         select(
             verdict.article_id,
@@ -190,12 +188,10 @@ def _latest_stmt(project_id: UUID) -> Select[Any]:
             verdict.score,
             verdict.created_at,
         )
-        .join(removed, removed.id == verdict.article_id)
-        .join(kept, kept.id == verdict.kept_article_id)
         .where(
             verdict.project_id == project_id,
-            removed.project_id == project_id,
-            kept.project_id == project_id,
+            in_project(verdict.article_id, project_id),
+            in_project(verdict.kept_article_id, project_id),
         )
         .distinct(_LOW, _HIGH)
         .order_by(_LOW, _HIGH, verdict.created_at.desc(), verdict.id.desc())
@@ -251,10 +247,9 @@ class DuplicateRepository:
         verdict = ArticleDuplicateVerdict
         stmt = (
             select(verdict.article_id, verdict.kept_article_id)
-            .join(Article, Article.id == verdict.article_id)
             .where(
                 verdict.project_id == project_id,
-                Article.project_id == project_id,
+                in_project(verdict.article_id, project_id),
                 current_duplicate_verdict(verdict),
             )
             .order_by(verdict.created_at, verdict.id)
@@ -333,16 +328,10 @@ class DuplicateRepository:
         ``duplicate_rules.waiting_pairs``.
         """
         pair = ArticleDuplicatePair
-        copy, kept = aliased(Article), aliased(Article)
-        stmt = (
-            select(pair)
-            .join(copy, copy.id == pair.article_id)
-            .join(kept, kept.id == pair.kept_article_id)
-            .where(
-                pair.project_id == project_id,
-                copy.project_id == project_id,
-                kept.project_id == project_id,
-            )
+        stmt = select(pair).where(
+            pair.project_id == project_id,
+            in_project(pair.article_id, project_id),
+            in_project(pair.kept_article_id, project_id),
         )
         return list((await self.db.execute(stmt)).scalars())
 
