@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.screening import FULL_TEXT, ScreeningAssignment, ScreeningDecision
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
@@ -25,7 +24,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -86,7 +85,7 @@ async def _project(
     article_ids = [await make_screening_article(db, project_id) for _ in range(articles)]
     assignment_ids = await enroll_articles(db, project_id, article_ids, by=MANAGER)
     if rc is not None:
-        await set_reviewer_count(db, project_id, rc)
+        await set_policy(db, project_id, title_abstract={1: "one_person", 2: "two_people"}[rc])
     return project_id, members, article_ids, assignment_ids
 
 
@@ -111,13 +110,13 @@ async def test_full_text_assignment_reads_by_id(db_session: AsyncSession) -> Non
         .all()
     )
 
-    unset = await _get(db_session, reviewer, _assignment_path(assignment))
-    assert unset.status_code == 200
-    assert unset.json()["data"]["outcome"] is None  # unconfigured reads as pending
+    unkept = await _get(db_session, reviewer, _assignment_path(assignment))
+    assert unkept.status_code == 404  # the record is not kept at title/abstract
 
-    await ProjectRepository(db_session).update_settings_key(
-        project_id, "screening", lambda old: {**(old or {}), "full_text_reviewer_count": 2}
-    )
+    await set_policy(db_session, project_id, title_abstract="two_people", full_text="two_people")
+    [title_abstract] = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    for member in [reviewer, await add_member(db_session, project_id, "reviewer")]:
+        await add_decision(db_session, title_abstract, member, "include")
     configured = await _get(db_session, reviewer, _assignment_path(assignment))
     assert configured.status_code == 200
     assert configured.json()["data"]["status"] == "awaiting_me"
@@ -196,19 +195,6 @@ async def test_conflict_is_hidden_from_reviewers_and_shown_to_arbitrators(
     assert manager_view["status"] == "conflict"
     assert manager_view["my_decision"] is None
     assert {p["reviewer_id"] for p in manager_view["peer_decisions"]} == {str(a), str(b)}
-
-
-async def test_three_reviewers(db_session: AsyncSession) -> None:
-    _, (a, b, c), _, (assignment,) = await _project(db_session, rc=3, reviewers=3)
-    await _decide(db_session, a, assignment, "include")
-
-    after_b = (await _decide(db_session, b, assignment, "include")).json()["data"]
-    assert (after_b["status"], after_b["outcome"]) == ("awaiting_others", None)
-
-    after_c = (await _decide(db_session, c, assignment, "include")).json()["data"]
-    assert after_c["status"] == "decided"
-    assert after_c["outcome"]["kind"] == "consensus"
-    assert len(after_c["peer_decisions"]) == 2
 
 
 async def test_reviewer_beyond_cap_is_409(db_session: AsyncSession) -> None:
@@ -418,7 +404,7 @@ async def test_deleted_article_assignment_is_404(db_session: AsyncSession) -> No
 async def test_moved_article_leaves_the_records_and_404s(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     reviewer = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     moved = await make_screening_article(db_session, project_id)
     (moved_assignment,) = await enroll_articles(
         db_session, project_id, [moved], by=MANAGER, enrolled_at=JAN_1
@@ -468,7 +454,7 @@ async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
         {"e": '{"exclusion": ["Wrong population", "Not ML"]}', "p": str(project_id)},
     )
     a, b, c = [await add_member(db_session, project_id, "reviewer") for _ in range(3)]
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     first = [await make_screening_article(db_session, project_id) for _ in range(12)]
     second = [await make_screening_article(db_session, project_id) for _ in range(13)]
     first_ids = await enroll_articles(db_session, project_id, first, by=MANAGER, enrolled_at=JAN_1)
@@ -530,8 +516,13 @@ async def _ft_project(
     article = await make_screening_article(db, project_id)
     (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
-    await set_reviewer_count(db, project_id, ta_rc)
-    await set_reviewer_count(db, project_id, ft_rc, key="full_text_reviewer_count")
+    await add_ruling(db, ta, MANAGER, "include")  # kept, with no title/abstract answer
+    await set_policy(
+        db,
+        project_id,
+        title_abstract={1: "one_person", 2: "two_people"}[ta_rc],
+        full_text={1: "one_person", 2: "two_people"}[ft_rc],
+    )
     return project_id, members, ta, ft
 
 
@@ -632,8 +623,9 @@ async def test_full_text_uses_its_own_count(db_session: AsyncSession) -> None:
 async def test_title_abstract_re_decide_after_full_text_is_refused(
     db_session: AsyncSession,
 ) -> None:
-    _, (r, *_), ta, _ = await _ft_project(db_session, ta_rc=1)
+    _, (r, *_), ta, ft = await _ft_project(db_session, ta_rc=1)
     await add_decision(db_session, ta, r, "include", created_at=JAN_1)
+    await add_decision(db_session, ft, r, "include", created_at=JAN_1)
     before = await _rows_of(db_session, ta, r)
 
     refused = await _decide(db_session, r, ta, "exclude", "Wrong population")

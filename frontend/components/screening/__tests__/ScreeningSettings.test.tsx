@@ -20,10 +20,9 @@ import {toast} from 'sonner';
 import {ScreeningSettings} from '@/components/screening/ScreeningSettings';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {components} from '@/types/api/schema';
+import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
-type ConfigRead = components['schemas']['ScreeningConfigRead'];
 
 const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
 

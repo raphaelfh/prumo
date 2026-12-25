@@ -194,8 +194,11 @@ async def _decide(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
     await add_decision(db, assignment, MANAGER, "include")
 
 
-async def _send_to_full_text(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
-    await enroll_articles(db, project_id, [article_id], by=MANAGER, phase="full_text")
+async def _answer_at_full_text(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    (assignment,) = await enroll_articles(
+        db, project_id, [article_id], by=MANAGER, phase="full_text"
+    )
+    await add_decision(db, assignment, MANAGER, "include")
 
 
 async def _extract(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
@@ -248,7 +251,7 @@ async def _flag_overlap(db: AsyncSession, project_id: UUID, article_id: UUID) ->
 
 @pytest.mark.parametrize(
     "work",
-    [_decide, _send_to_full_text, _extract, _select_elsewhere, _link_to_study, _flag_overlap],
+    [_decide, _answer_at_full_text, _extract, _select_elsewhere, _link_to_study, _flag_overlap],
 )
 async def test_a_copy_a_person_worked_on_is_never_removed(
     db_session: AsyncSession, work: Any

@@ -20,9 +20,7 @@ from sqlalchemy.orm import aliased
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.project import ProjectMember, ProjectMemberRole
-from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.reporting_methods import (
@@ -32,7 +30,7 @@ from app.schemas.reporting_methods import (
 )
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_policy import load_policy
 
 MATCHED_AT_IMPORT = "matched_at_import"
 
@@ -135,8 +133,7 @@ async def _eligibility_changes(
 
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
-    project = await ProjectRepository(db).get_by_id(project_id)
-    settings = project.settings if project else None
+    policy = await load_policy(db, project_id)
     removals = await _removals(db, project_id)
     return MethodsFactsRead(
         sources=counts.identified,
@@ -144,8 +141,8 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         duplicates_by_rule=removals.by_rule,
         duplicates_by_person=removals.by_person,
         duplicate_rule_version=removals.rule_version,
-        title_abstract_reviewers=reviewer_count_of(settings, TITLE_ABSTRACT),
-        full_text_reviewers=reviewer_count_of(settings, FULL_TEXT),
+        title_abstract_reviewers=policy.title_abstract.required,
+        full_text_reviewers=policy.full_text.required,
         arbitrators=await _arbitrators(db, project_id),
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,

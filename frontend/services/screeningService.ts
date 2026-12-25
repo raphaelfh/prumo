@@ -10,8 +10,13 @@ import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {ImportSearch} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
 
-export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'];
-export type ScreeningConfigUpdate = components['schemas']['ScreeningConfigUpdate'];
+// The API no longer sends the two locks nor takes PUT /screening/config: the settings
+// form that still uses them is replaced by the `/screening/policy` one.
+export type ScreeningConfigRead = components['schemas']['ScreeningConfigRead'] & {
+  reviewer_count_locked?: boolean;
+  full_text_count_locked?: boolean;
+};
+export type ScreeningConfigUpdate = {reviewer_count: number; full_text_reviewer_count?: number | null};
 /** `phase` defaults to `title_abstract` on the server. */
 export type ScreeningEnrollRequest = Partial<components['schemas']['ScreeningEnrollRequest']>;
 export type ScreeningEnrollResult = components['schemas']['ScreeningEnrollResult'];

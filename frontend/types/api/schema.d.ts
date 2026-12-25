@@ -1734,8 +1734,7 @@ export interface paths {
         };
         /** Get Screening Config */
         get: operations["get_screening_config_api_v1_projects__project_id__screening_config_get"];
-        /** Put Screening Config */
-        put: operations["put_screening_config_api_v1_projects__project_id__screening_config_put"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1772,6 +1771,23 @@ export interface paths {
         /** Put Screening Policy */
         put: operations["put_screening_policy_api_v1_projects__project_id__screening_policy_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/policy/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Screening Policy */
+        post: operations["preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4587,6 +4603,23 @@ export interface components {
         ApiResponse_ScreeningEnrollResult_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningEnrollResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningPolicyPreview] */
+        ApiResponse_ScreeningPolicyPreview_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningPolicyPreview"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -11159,8 +11192,6 @@ export interface components {
             enrolled: number;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
-            /** Full Text Count Locked */
-            full_text_count_locked: boolean;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Ready */
@@ -11173,18 +11204,6 @@ export interface components {
             reviewer_capable: number;
             /** Reviewer Count */
             reviewer_count: number | null;
-            /** Reviewer Count Locked */
-            reviewer_count_locked: boolean;
-        };
-        /**
-         * ScreeningConfigUpdate
-         * @description Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off.
-         */
-        ScreeningConfigUpdate: {
-            /** Full Text Reviewer Count */
-            full_text_reviewer_count?: number | null;
-            /** Reviewer Count */
-            reviewer_count: number;
         };
         /**
          * ScreeningDecisionCreate
@@ -11280,6 +11299,43 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /**
+         * ScreeningPhasePreview
+         * @description What a change of who decides does to one phase's records.
+         */
+        ScreeningPhasePreview: {
+            /** Decided Stay */
+            decided_stay: number;
+            /** Reopen */
+            reopen: number;
+            /** Stop Waiting */
+            stop_waiting: number;
+        };
+        /**
+         * ScreeningPolicyChange
+         * @description Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.
+         */
+        ScreeningPolicyChange: {
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
+        /** ScreeningPolicyPreview */
+        ScreeningPolicyPreview: {
+            /** Affected */
+            affected: number;
+            /** Affected Titles */
+            affected_titles: string[];
+            full_text: components["schemas"]["ScreeningPhasePreview"];
+            title_abstract: components["schemas"]["ScreeningPhasePreview"];
         };
         /**
          * ScreeningPolicyRead
@@ -16870,55 +16926,6 @@ export interface operations {
             };
         };
     };
-    put_screening_config_api_v1_projects__project_id__screening_config_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScreeningConfigUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningConfigRead_"];
-                };
-            };
-            /** @description Project not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Config frozen by a decision (or by a record sent to full text), or fewer reviewers than requested */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     enroll_screening_api_v1_projects__project_id__screening_enroll_post: {
         parameters: {
             query?: never;
@@ -17021,12 +17028,47 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
                 };
             };
-            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), or full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN) */
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningPolicyChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyPreview_"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -9,7 +9,7 @@ included, so a pending record and one in conflict must count identically.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -31,8 +31,8 @@ from app.services import study_service
 from app.services.external_selection_service import never_enrolled_groups
 from app.services.prisma_invariants import invariant_violations
 from app.services.screening_outcome import AssignmentState, is_include
+from app.services.screening_policy import ProjectPolicy, load_policy
 from app.services.screening_review_service import assignment_states, full_text_candidates
-from app.services.screening_settings import reviewer_count_of
 from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
@@ -155,14 +155,10 @@ async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
 
 
 async def _reports_fields(
-    db: AsyncSession,
-    project_id: UUID,
-    project_settings: Mapping[str, Any] | None,
-    ta_reviewer_count: int | None,
+    db: AsyncSession, project_id: UUID, policy: ProjectPolicy
 ) -> dict[str, Any]:
     """The ``reports_*`` payload fields and the in-progress flag; all ``None`` with full text off."""
-    ft_reviewer_count = reviewer_count_of(project_settings, FULL_TEXT)
-    if ft_reviewer_count is None:
+    if not policy.has_full_text:
         return {
             "reports_not_retrieved": None,
             "reports_assessed": None,
@@ -170,13 +166,9 @@ async def _reports_fields(
             "reports_included": None,
             "full_text_in_progress": None,
         }
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=FULL_TEXT, reviewer_count=ft_reviewer_count
-    )
+    snapshots = await assignment_states(db, project_id=project_id, phase=FULL_TEXT, policy=policy)
     box = reports_box([snapshot.state for snapshot in snapshots.values()])
-    ready = await full_text_candidates(
-        db, project_id=project_id, ta_reviewer_count=ta_reviewer_count
-    )
+    ready = await full_text_candidates(db, project_id=project_id, policy=policy)
     return {
         "reports_not_retrieved": box.not_retrieved,
         "reports_assessed": box.assessed,
@@ -207,14 +199,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
 
     project = await ProjectRepository(db).get_by_id(project_id)
     project_settings = project.settings if project else None
-    ta_reviewer_count = reviewer_count_of(project_settings, TITLE_ABSTRACT)
+    policy = await load_policy(db, project_id)
     snapshots = await assignment_states(
-        db, project_id=project_id, phase=TITLE_ABSTRACT, reviewer_count=ta_reviewer_count
+        db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
-    reports = await _reports_fields(db, project_id, project_settings, ta_reviewer_count)
+    reports = await _reports_fields(db, project_id, policy)
     groups = await never_enrolled_groups(db, project_id)
     externally_selected = sum(count for _, _, count in groups)
 

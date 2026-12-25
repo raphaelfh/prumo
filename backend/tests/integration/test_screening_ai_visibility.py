@@ -22,7 +22,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -37,7 +37,7 @@ async def _setup(db: AsyncSession, *, outcome: str = "ok") -> tuple[UUID, UUID, 
     reviewer = await add_member(db, project_id, "reviewer")
     article = await make_screening_article(db, project_id, title="T", abstract="A")
     (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     run_id = await make_run(db, project_id, MANAGER, [assignment])
     suggestion = await add_suggestion(db, run_id, assignment, outcome=outcome)
     await db.commit()
@@ -186,7 +186,7 @@ async def test_the_state_read_carries_the_flag_when_there_is_no_run(
     assert data["run"] is None and data["ai_visible"] is True
 
 
-async def test_saving_the_screening_config_keeps_ai_visible(db_session: AsyncSession) -> None:
+async def test_saving_who_decides_keeps_ai_visible(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await db_session.commit()
     await _flip(db_session, project_id, True)
@@ -194,8 +194,13 @@ async def test_saving_the_screening_config_keeps_ai_visible(db_session: AsyncSes
         db_session,
         MANAGER,
         "PUT",
-        f"/api/v1/projects/{project_id}/screening/config",
-        {"reviewer_count": 1},
+        f"/api/v1/projects/{project_id}/screening/policy",
+        {
+            "title_abstract": "one_person",
+            "full_text": "none",
+            "expected_title_abstract_id": None,
+            "expected_full_text_id": None,
+        },
     )
     assert save.status_code == 200, save.text
     state = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"]
@@ -287,7 +292,7 @@ async def test_the_suggestion_never_reveals_a_peer_decision_or_a_conflict(
     b = await add_member(db_session, project_id, "reviewer")
     article = await make_screening_article(db_session, project_id, title="T", abstract="A")
     (assignment,) = await enroll_articles(db_session, project_id, [article], by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     run_id = await make_run(db_session, project_id, MANAGER, [assignment])
     await add_suggestion(db_session, run_id, assignment)
     await db_session.commit()

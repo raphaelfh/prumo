@@ -22,11 +22,10 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
 from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.duplicate_predicates import removed_duplicate
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateVerdictCreate
 from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
-from app.schemas.screening import ScreeningConfigUpdate, ScreeningDecisionCreate
+from app.schemas.screening import ScreeningDecisionCreate, ScreeningPolicyWrite
 from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
 from app.services import external_selection_service, study_service
 from app.services.article_delete_service import delete_project_articles
@@ -38,19 +37,20 @@ from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import Outcome
+from app.services.screening_policy import load_policy
+from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
     ScreeningReviewService,
     assignment_states,
 )
-from app.services.screening_settings import reviewer_count_of
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
@@ -76,7 +76,9 @@ async def _screening(
                 )
                 article = await make_screening_article(s, project_id)
                 (assignment,) = await enroll_articles(s, project_id, [article], by=MANAGER)
-                await set_reviewer_count(s, project_id, reviewer_count)
+                await set_policy(
+                    s, project_id, title_abstract={1: "one_person", 2: "two_people"}[reviewer_count]
+                )
                 await s.commit()
             yield project_id, users, assignment
     finally:
@@ -116,7 +118,7 @@ async def test_two_reviewers_deciding_at_once_reach_consensus(session_factory: F
                 s,
                 project_id=project_id,
                 phase="title_abstract",
-                reviewer_count=2,
+                policy=await load_policy(s, project_id),
                 assignment_ids=[assignment],
             )
         assert states[assignment].state.outcome == Outcome("consensus", "include", None, False)
@@ -133,45 +135,6 @@ async def test_cap_holds_when_three_reviewers_decide_at_once(session_factory: Fa
         assert isinstance(errors[0], ScreeningStateError)
         assert errors[0].code == "SCREENING_REVIEWER_CAP"
         assert await _decision_rows(session_factory, assignment) == 2
-
-
-async def test_reviewer_count_change_racing_the_first_decision_is_frozen(
-    session_factory: Factory,
-) -> None:
-    async with _screening(session_factory, reviewers=2) as (project_id, (a, _), assignment):
-        decided, put_done = asyncio.Event(), asyncio.Event()
-        recorded: list[str] = []
-
-        async def decide() -> None:
-            async with session_factory() as s1:
-                await ScreeningReviewService(s1).decide(assignment, a, INCLUDE)
-                decided.set()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(put_done.wait(), timeout=1)
-                await s1.commit()
-
-        async def put() -> None:
-            await decided.wait()
-            async with session_factory() as s2:
-                try:
-                    await ScreeningConfigService(s2).set_config(
-                        project_id, MANAGER, ScreeningConfigUpdate(reviewer_count=1)
-                    )
-                    await s2.commit()
-                except ScreeningStateError as exc:
-                    recorded.append(exc.code)
-                finally:
-                    put_done.set()
-
-        await asyncio.gather(decide(), put())
-
-        assert recorded == ["SCREENING_CONFIG_FROZEN"]
-        async with session_factory() as s:
-            settings = (
-                await s.execute(select(Project.settings).where(Project.id == project_id))
-            ).scalar_one()
-        assert reviewer_count_of(settings, "title_abstract") == 2
-        assert await _decision_rows(session_factory, assignment) == 1
 
 
 async def test_one_reviewer_posting_twice_at_once_writes_one_decision(
@@ -305,7 +268,7 @@ async def _sendable(factory: Factory) -> AsyncIterator[UUID]:
         async with factory() as s:
             second_article = await make_screening_article(s, project_id)
             (second,) = await enroll_articles(s, project_id, [second_article], by=MANAGER)
-            await set_reviewer_count(s, project_id, 1, key="full_text_reviewer_count")
+            await set_policy(s, project_id, title_abstract="one_person", full_text="one_person")
             await s.execute(
                 text(
                     "UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"
@@ -358,11 +321,7 @@ async def test_full_text_enroll_and_config_serialize(session_factory: Factory) -
 
         async def turn_off() -> None:
             async with session_factory() as s1:
-                await ProjectRepository(s1).update_settings_key(
-                    project_id,
-                    "screening",
-                    lambda old: {k: v for k, v in old.items() if k != "full_text_reviewer_count"},
-                )
+                await _save(s1, project_id, "one_person", "none")
                 locked.set()
                 saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
                 await s1.commit()
@@ -380,64 +339,162 @@ async def test_full_text_enroll_and_config_serialize(session_factory: Factory) -
         assert await _full_text_rows(session_factory, project_id) == 0
 
 
-async def test_title_abstract_re_decide_and_full_text_send_serialize(
-    session_factory: Factory,
-) -> None:
-    """A TA re-decide parked on the project's FOR SHARE lock sees the committed send and is refused."""
-    async with _sendable(session_factory) as project_id:
-        async with session_factory() as s:
-            first = (
-                await s.execute(
-                    select(ScreeningAssignment.id, ScreeningAssignment.article_id).where(
-                        ScreeningAssignment.project_id == project_id
-                    )
-                )
-            ).first()
-            assert first is not None
-            assignment = first.id
-            reviewer = (
-                await s.execute(
-                    select(ScreeningDecision.reviewer_id).where(
-                        ScreeningDecision.assignment_id == assignment
-                    )
-                )
-            ).scalar_one()
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
+async def _save(s: AsyncSession, project_id: UUID, title_abstract: str, full_text: str) -> None:
+    """A manager saves who decides over the choices stored now; the caller commits."""
+    service = ScreeningPolicyService(s)
+    read = await service.read(project_id)
+    await service.set(
+        project_id,
+        MANAGER,
+        ScreeningPolicyWrite(
+            title_abstract=title_abstract,
+            full_text=full_text,
+            expected_title_abstract_id=read.title_abstract and read.title_abstract.id,
+            expected_full_text_id=read.full_text and read.full_text.id,
+        ),
+    )
 
-        async def send() -> None:
-            async with session_factory() as s1:
-                await s1.execute(
-                    text("SELECT id FROM public.projects WHERE id = :p FOR UPDATE"),
-                    {"p": str(project_id)},
-                )
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await ScreeningConfigService(s1).enroll(project_id, MANAGER, None, "full_text")
-                await s1.commit()
 
-        async def redecide() -> None:
-            await locked.wait()
-            async with session_factory() as s2:
-                await ScreeningReviewService(s2).decide(
-                    assignment,
-                    reviewer,
-                    ScreeningDecisionCreate(
-                        decision="exclude", exclusion_reason="Wrong population"
-                    ),
-                )
-                await s2.commit()
+Step = Callable[[AsyncSession], Awaitable[object]]
 
-        results = await asyncio.gather(send(), redecide(), return_exceptions=True)
 
-        assert saw_waiter == [True]
-        assert results[0] is None
-        assert isinstance(results[1], ScreeningStateError)
-        assert results[1].code == "SCREENING_PHASE_ADVANCED"
-        assert (
-            await _current_decision_of(session_factory, project_id, assignment, reviewer)
-            == "include"
+async def _in_turn(factory: Factory, first: Step, second: Step) -> BaseException | None:
+    """``first`` keeps its locks, uncommitted, until ``second`` is parked on one of them.
+
+    Returns what refused ``second``, else ``None`` once both committed.
+    """
+    done = asyncio.Event()
+    saw_waiter: list[bool] = []
+
+    async def hold() -> None:
+        async with factory() as s:
+            await first(s)
+            done.set()
+            saw_waiter.append(await _wait_for_a_lock_waiter(factory))
+            await s.commit()
+
+    async def follow() -> None:
+        await done.wait()
+        async with factory() as s:
+            await second(s)
+            await s.commit()
+
+    held, refused = await asyncio.gather(hold(), follow(), return_exceptions=True)
+    assert held is None and saw_waiter == [True], (held, saw_waiter)
+    return refused
+
+
+def _answer(assignment: UUID, reviewer: UUID, **body: str) -> Step:
+    decision = ScreeningDecisionCreate(**(body or {"decision": "include"}))
+
+    async def step(s: AsyncSession) -> None:
+        await ScreeningReviewService(s).decide(assignment, reviewer, decision)
+
+    return step
+
+
+def _choose(project_id: UUID, title_abstract: str, full_text: str = "none") -> Step:
+    async def step(s: AsyncSession) -> None:
+        await _save(s, project_id, title_abstract, full_text)
+
+    return step
+
+
+async def _state(factory: Factory, project_id: UUID, assignment: UUID) -> str:
+    async with factory() as s:
+        states = await assignment_states(
+            s,
+            project_id=project_id,
+            phase="title_abstract",
+            policy=await load_policy(s, project_id),
         )
+    return states[assignment].state.phase
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_choice_and_an_answer_take_turns(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    """The answer reads who decides after it holds the project row, so it never reads a choice
+    that a waiting save has just replaced."""
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, _),
+        assignment,
+    ):
+        steps = [_answer(assignment, a), _choose(project_id, "two_people")]
+        if not answer_first:
+            steps.reverse()
+
+        assert await _in_turn(session_factory, *steps) is None
+
+        expected = "decided" if answer_first else "pending"
+        assert await _state(session_factory, project_id, assignment) == expected
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_second_answer_on_a_decided_record_is_refused_whatever_the_order(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, b),
+        assignment,
+    ):
+        await _decide(session_factory, assignment, a)
+        steps = [_answer(assignment, b), _choose(project_id, "two_people")]
+
+        if answer_first:  # refused at once, so it holds nothing for the save to wait on
+            with pytest.raises(ScreeningStateError) as refused:
+                await _decide(session_factory, assignment, b)
+            async with session_factory() as s:
+                await steps[1](s)
+                await s.commit()
+            error: BaseException | None = refused.value
+        else:
+            error = await _in_turn(session_factory, steps[1], steps[0])
+
+        assert isinstance(error, ScreeningStateError)
+        assert error.code == "SCREENING_REVIEWER_CAP"
+        assert await _decision_rows(session_factory, assignment) == 1
+        assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+@pytest.mark.parametrize("full_text_first", [True, False])
+async def test_a_title_abstract_change_and_a_full_text_answer_refuse_one_of_them(
+    session_factory: Factory, full_text_first: bool
+) -> None:
+    """Both hold the project FOR SHARE; the title/abstract assignment lock puts them in turn."""
+    async with _sendable(session_factory) as project_id:
+        await _send(session_factory, project_id)
+        async with session_factory() as s:
+            repo = ScreeningRepository(s)
+            ta_of = await repo.live_assignment_ids_by_article(
+                project_id=project_id, phase="title_abstract"
+            )
+            ft_of = await repo.live_assignment_ids_by_article(
+                project_id=project_id, phase="full_text"
+            )
+            article, assignment = next(iter(ta_of.items()))
+            [decision] = await repo.current_decisions(
+                project_id=project_id, assignment_ids=[assignment]
+            )
+        reviewer = decision.reviewer_id
+        full_text = _answer(ft_of[article], reviewer)
+        change = _answer(
+            assignment, reviewer, decision="exclude", exclusion_reason="Wrong population"
+        )
+
+        if full_text_first:
+            error = await _in_turn(session_factory, full_text, change)
+            assert isinstance(error, ScreeningStateError)
+            assert error.code == "SCREENING_PHASE_ADVANCED"
+        else:
+            error = await _in_turn(session_factory, change, full_text)
+            assert isinstance(error, AssignmentNotFoundError)
+
+        assert await _decision_rows(session_factory, assignment) == (1 if full_text_first else 2)
+        assert await _decision_rows(session_factory, ft_of[article]) == int(full_text_first)
 
 
 @pytest.mark.parametrize(

@@ -42,7 +42,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -119,8 +119,7 @@ async def _conflict_or_pending(db: AsyncSession, *, conflict: bool) -> tuple[UUI
     project_id = await make_project(db)
     r1 = await add_member(db, project_id, "reviewer")
     r2 = await add_member(db, project_id, "reviewer")
-    await set_reviewer_count(db, project_id, 1)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
     article = await make_screening_article(db, project_id, title="Disputed")
     (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     await add_decision(db, ta, r1, "include")
@@ -368,12 +367,12 @@ async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_e
     assert after.next_action is None or after.next_action.label_key != "enroll_references"
 
 
-#: Statements one Overview read may issue. Measured at 28 on a project with TA + full-text screening
-#: and the seeded templates, for 2 and for 12 articles alike: each phase's
-#: ``assignment_states`` is three reads, never one per article, and the protocol numbers
+#: Statements one Overview read may issue. Measured at 31 on a project with TA + full-text screening
+#: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is three
+#: reads at title/abstract and four at full text, never one per article, and the protocol numbers
 #: are three (latest version, history, project row).
-# 30, not the measured 28: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 30
+# 32, not the measured 31: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 32
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:
@@ -394,8 +393,7 @@ async def _project_of(db: AsyncSession, articles: int) -> tuple[UUID, UUID]:
     project_id = await make_project(db)
     r1 = await add_member(db, project_id, "reviewer")
     r2 = await add_member(db, project_id, "reviewer")
-    await set_reviewer_count(db, project_id, 2)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     ids = [await make_screening_article(db, project_id) for _ in range(articles)]
     ta = await enroll_articles(db, project_id, ids, by=MANAGER)
     ft = await enroll_articles(db, project_id, ids, by=MANAGER, phase=FULL_TEXT)

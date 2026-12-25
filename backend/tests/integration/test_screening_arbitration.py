@@ -28,7 +28,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -110,7 +110,7 @@ async def _project(db: AsyncSession, *, articles: int = 1) -> tuple[UUID, UUID, 
         assignments += await enroll_articles(
             db, project_id, [article], by=MANAGER, enrolled_at=datetime(2025, 1, 1 + i, tzinfo=UTC)
         )
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     return project_id, a, b, assignments
 
 
@@ -386,15 +386,19 @@ async def test_override_reason_must_be_in_the_protocol(db_session: AsyncSession)
 
 
 async def _with_full_text(db: AsyncSession, project_id: UUID, ta_assignment: UUID) -> UUID:
-    """Send the TA assignment's article to full text (FT count 2); returns the FT assignment."""
+    """Send the TA assignment's article to full text; returns the FT assignment."""
     article = (
         await db.execute(
             select(ScreeningAssignment.article_id).where(ScreeningAssignment.id == ta_assignment)
         )
     ).scalar_one()
     (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
     return ft
+
+
+async def _keep(db: AsyncSession, ta_assignment: UUID) -> None:
+    """A title/abstract ruling to include, so the record goes on to full text."""
+    await add_ruling(db, ta_assignment, MANAGER, "include", created_at=JAN_1)
 
 
 @pytest.mark.parametrize(
@@ -410,7 +414,10 @@ async def test_override_must_fit_the_phase(
     db_session: AsyncSession, phase: str, fields: dict[str, str], code: str
 ) -> None:
     project_id, a, b, (a1,) = await _project(db_session)
-    target = await _with_full_text(db_session, project_id, a1) if phase == "full_text" else a1
+    target = a1
+    if phase == "full_text":
+        await _keep(db_session, a1)
+        target = await _with_full_text(db_session, project_id, a1)
     d_a, d_b = await _conflict(db_session, target, a, b)
 
     refused = await _rule(db_session, MANAGER, target, [d_a, d_b], **fields)
@@ -424,7 +431,8 @@ async def test_title_abstract_ruling_after_full_text_is_refused(db_session: Asyn
     project_id, a, b, (a1,) = await _project(db_session)
     d_a, d_b = await _conflict(db_session, a1, a, b)
     await add_ruling(db_session, a1, MANAGER, "include", selected=d_a, created_at=JAN_3)
-    await _with_full_text(db_session, project_id, a1)
+    ft = await _with_full_text(db_session, project_id, a1)
+    await add_decision(db_session, ft, a, "include", created_at=JAN_3)
 
     refused = await _rule(db_session, MANAGER, a1, [d_a, d_b], decision="exclude")
 
@@ -441,6 +449,7 @@ async def _full_text_pair(
     Returns (project, FT assignment, B, (decision ids)).
     """
     project_id, a, b, (a1,) = await _project(db)
+    await _keep(db, a1)
     ft = await _with_full_text(db, project_id, a1)
     first_user = MANAGER if seat_manager else a
     d_a = await add_decision(db, ft, first_user, first, created_at=JAN_1)

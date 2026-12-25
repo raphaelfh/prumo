@@ -2,8 +2,8 @@
 
 The production fixture: one project, one reviewer per record, twelve title/abstract
 assignments, one include and one exclude. The expected values were captured from the code
-that derived outcomes from the reviewer counts. It carries both the count key that code read
-and the choice rows the 0110 upgrade writes for it.
+that derived outcomes from the reviewer counts. The fixture holds the choice rows the 0110
+upgrade writes for such a project.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -71,7 +70,6 @@ async def _production(db: AsyncSession) -> Fixture:
             created_at=ENROLLED + timedelta(hours=n + 1),
         )
         names[str(row)] = f"decision {n + 1}"
-    await set_reviewer_count(db, project_id, 1)
     db.add_all(
         ScreeningPolicy(
             project_id=project_id,

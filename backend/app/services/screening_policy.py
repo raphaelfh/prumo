@@ -31,6 +31,11 @@ class PhasePolicy:
     def current(self) -> Decides | None:
         return self.history[-1].decides if self.history else None
 
+    @property
+    def required(self) -> int | None:
+        """Answers a record needs now; ``None`` while the phase has no screening."""
+        return None if self.current is None else REQUIRED.get(self.current)
+
     def needed_since(self, answered_at: datetime) -> int:
         """The fewest answers asked by the choice in force at ``answered_at`` or any later one.
 

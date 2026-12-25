@@ -1,7 +1,7 @@
 """Screening outcome derivation: pure rules over each reviewer's current decision.
 
-Nothing here touches the database. ``derive_state`` turns the current decisions
-and the latest ruling into a phase and an outcome; ``caller_status`` and
+Nothing here touches the database. ``derive_state`` turns the current decisions,
+the latest ruling and the history of who decides into a phase and an outcome; ``caller_status`` and
 ``reveals_peers`` decide what one caller is told about it; ``record_status``
 is the records list's reading of ``caller_status``. ``reveals_peers`` is
 THE blind-review rule: every read that could show another reviewer's decision
@@ -22,6 +22,7 @@ from app.schemas.screening import (
     ScreeningOutcomeKind,
     ScreeningRecordStatus,
 )
+from app.services.screening_policy import PhasePolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +63,7 @@ class Outcome:
 
 @dataclass(frozen=True, slots=True)
 class AssignmentState:
-    phase: Literal["pending", "conflict", "decided"]
+    phase: Literal["pending", "held", "conflict", "decided"]
     outcome: Outcome | None
 
 
@@ -84,35 +85,52 @@ def is_exclude(state: AssignmentState) -> bool:
     return state.outcome is not None and state.outcome.decision == "exclude"
 
 
+def is_kept(state: AssignmentState) -> bool:
+    """THE title/abstract outcome that goes on to full text: include or maybe."""
+    return state.outcome is not None and state.outcome.decision in ("include", "maybe")
+
+
 def derive_state(
-    reviewer_count: int,
+    phase: PhasePolicy,
     decisions: Sequence[CurrentDecision],
     ruling: CurrentRuling | None,
-    reasons_must_match: bool = False,
+    *,
+    is_full_text: bool,
+    has_full_text: bool,
 ) -> AssignmentState:
-    """The assignment's phase and outcome; ``decisions`` holds each reviewer's decision.
+    """The assignment's phase and outcome; ``decisions`` holds each reviewer's counted answer.
 
-    A reviewer's latest decision is their current one: final in dual review,
-    re-decidable by a solo reviewer until a ruling (§6.3); the latest ruling is
-    the last word. With ``reasons_must_match`` (full text), differing exclusion
-    reasons are a conflict too.
+    ``phase`` is the history of who decides in the record's phase: the answers needed are
+    the fewest asked since the newest one (``needed_since``), so a later choice reopens
+    nothing. A ruling wins, except a Maybe with no full-text step, which is a conflict.
     """
+    if phase.current in (None, "none"):
+        return _PENDING
     if ruling is not None:
+        if ruling.decision == "maybe" and not has_full_text:
+            return _CONFLICT
         return AssignmentState(
             "decided", Outcome("arbitrated", ruling.decision, ruling.exclusion_reason, False)
         )
-    if len(decisions) < reviewer_count:
+    if not decisions or len(decisions) < phase.needed_since(max(d.created_at for d in decisions)):
         return _PENDING
     values = {d.decision for d in decisions}
-    if len(values) != 1:
-        return _CONFLICT
     reasons = {d.exclusion_reason for d in decisions}
     differ = len(reasons) > 1
-    if reasons_must_match and differ:
+    decision: ScreeningDecisionValue
+    if values == {"exclude"} and not (is_full_text and differ):
+        decision = "exclude"
+    elif is_full_text:
+        if len(values) != 1 or values == {"exclude"}:
+            return _CONFLICT
+        decision = next(iter(values))
+    elif "exclude" in values or (not has_full_text and "maybe" in values):
         return _CONFLICT
-    kind: ScreeningOutcomeKind = "solo" if reviewer_count == 1 else "consensus"
+    else:
+        decision = "maybe" if "maybe" in values else "include"
+    kind: ScreeningOutcomeKind = "solo" if len(decisions) == 1 else "consensus"
     reason = None if differ else next(iter(reasons))
-    return AssignmentState("decided", Outcome(kind, values.pop(), reason, differ))
+    return AssignmentState("decided", Outcome(kind, decision, reason, differ))
 
 
 def caller_status(

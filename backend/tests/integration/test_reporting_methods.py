@@ -22,7 +22,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.search_events import add_event, add_run, add_search
 from tests.integration.helpers.shared_fixtures import make_project
@@ -260,7 +260,7 @@ async def test_reviewer_facts_are_blind_to_a_peer_decision(db_session: AsyncSess
     project_id = await make_project(db_session)
     a = await add_member(db_session, project_id, "reviewer")
     b = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     assignments = await enroll_articles(db_session, project_id, articles, by=MANAGER)
 

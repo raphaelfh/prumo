@@ -10,22 +10,23 @@ earlier row with an explicit past ``enrolled_at`` / ``created_at``.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import (
+    FULL_TEXT,
     TITLE_ABSTRACT,
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
+    ScreeningPolicy,
 )
-from app.repositories.project_repository import ProjectRepository
 from tests.integration.conftest import SEED
 
 
@@ -171,13 +172,17 @@ async def move_article(db: AsyncSession, article_id: UUID, to_project: UUID) -> 
     )
 
 
-async def set_reviewer_count(
-    db: AsyncSession, project_id: UUID, n: int, *, key: str = "reviewer_count"
+async def set_policy(
+    db: AsyncSession, project_id: UUID, *, title_abstract: str, full_text: str = "none"
 ) -> None:
-    """Write ``settings["screening"][key]`` through the one settings writer.
-
-    ``key="full_text_reviewer_count"`` sets the full-text phase's count.
-    """
-    await ProjectRepository(db).update_settings_key(
-        project_id, "screening", lambda old: {**(old or {}), key: n}
-    )
+    """Store who decides in both phases, dated two hours back so every later answer falls under it."""
+    for phase, decides in ((TITLE_ABSTRACT, title_abstract), (FULL_TEXT, full_text)):
+        db.add(
+            ScreeningPolicy(
+                project_id=project_id,
+                phase=phase,
+                decides=decides,
+                created_at=func.clock_timestamp() - timedelta(hours=2),
+            )
+        )
+        await db.flush()

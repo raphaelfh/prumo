@@ -32,6 +32,8 @@ from app.repositories.duplicate_predicates import current_duplicate_verdict, in_
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
+    answered_or_ruled,
+    counted_answer,
     has_main_pdf,
     live_assignments,
 )
@@ -41,12 +43,16 @@ from app.schemas.duplicates import DuplicateSide
 def refusing_work(article: type[Article]) -> ColumnElement[bool]:
     """Work that refuses a ``duplicate`` verdict on the article (R11), in its current project.
 
-    A non-title/abstract assignment, an extraction run (QA runs included) or an
-    extraction instance. ``extraction_batch_items`` do not count.
+    A counted answer or a ruling after title/abstract, an extraction run (QA runs included)
+    or an extraction instance. ``extraction_batch_items`` do not count.
     """
     later_phase = (
         exists()
-        .where(ScreeningAssignment.phase != TITLE_ABSTRACT, ARTICLE_STILL_IN_PROJECT)
+        .where(
+            ScreeningAssignment.phase != TITLE_ABSTRACT,
+            ARTICLE_STILL_IN_PROJECT,
+            answered_or_ruled(),
+        )
         .correlate(article)
     )
     run = exists().where(
@@ -60,13 +66,14 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
 
 
 def review_work(article: type[Article]) -> ColumnElement[bool]:
-    """Any title/abstract decision, or :func:`refusing_work`."""
+    """A counted title/abstract answer, or :func:`refusing_work`."""
     ta_decision = (
         exists()
         .where(
             ScreeningDecision.assignment_id == ScreeningAssignment.id,
             ScreeningAssignment.phase == TITLE_ABSTRACT,
             ARTICLE_STILL_IN_PROJECT,
+            counted_answer(),
         )
         .correlate(article)
     )
@@ -391,7 +398,11 @@ class DuplicateRepository:
         decisions = (
             select(func.count(func.distinct(ScreeningDecision.reviewer_id)))
             .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
-            .where(ScreeningAssignment.phase == TITLE_ABSTRACT, ARTICLE_STILL_IN_PROJECT)
+            .where(
+                ScreeningAssignment.phase == TITLE_ABSTRACT,
+                ARTICLE_STILL_IN_PROJECT,
+                counted_answer(),
+            )
             .correlate(Article)
             .scalar_subquery()
         )

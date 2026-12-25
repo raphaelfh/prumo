@@ -21,11 +21,12 @@ from app.schemas.screening import (
     ScreeningArbitrationCreate,
     ScreeningAssignmentRead,
     ScreeningConfigRead,
-    ScreeningConfigUpdate,
     ScreeningDecisionCreate,
     ScreeningEnrollRequest,
     ScreeningEnrollResult,
     ScreeningPhase,
+    ScreeningPolicyChange,
+    ScreeningPolicyPreview,
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
     ScreeningRecordsRead,
@@ -57,34 +58,6 @@ async def get_screening_config(
     return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
 
 
-@router.put(
-    "/projects/{project_id}/screening/config",
-    responses={
-        404: {"description": "Project not found"},
-        409: {
-            "description": "Config frozen by a decision (or by a record sent to full text), "
-            "or fewer reviewers than requested"
-        },
-    },
-)
-@limiter.limit("30/minute")
-async def put_screening_config(
-    request: Request,
-    project_id: UUID,
-    body: ScreeningConfigUpdate,
-    db: DbSession,
-    user_sub: UUID = Depends(require_project_manager),
-) -> ApiResponse[ScreeningConfigRead]:
-    try:
-        config = await ScreeningConfigService(db).set_config(project_id, user_sub, body)
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
-    await db.commit()
-    return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
-
-
 @router.get("/projects/{project_id}/screening/policy")
 @limiter.limit("60/minute")
 async def get_screening_policy(
@@ -103,8 +76,10 @@ async def get_screening_policy(
         409: {
             "description": (
                 "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
-                "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), or full text "
-                "already has answers, so the step stays (SCREENING_CONFIG_FROZEN)"
+                "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
+                "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
+                "extraction data may move and confirmed_affected differs "
+                "(SCREENING_CONFIRM_NEEDED, with the count in details)"
             )
         },
     },
@@ -120,6 +95,19 @@ async def put_screening_policy(
     policy = await ScreeningPolicyService(db).set(project_id, user_sub, body)
     await db.commit()
     return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post("/projects/{project_id}/screening/policy/preview")
+@limiter.limit("60/minute")
+async def preview_screening_policy(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningPolicyChange,
+    db: DbSession,
+    _manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningPolicyPreview]:
+    preview = await ScreeningPolicyService(db).preview(project_id, body)
+    return ApiResponse.success(preview, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.post(

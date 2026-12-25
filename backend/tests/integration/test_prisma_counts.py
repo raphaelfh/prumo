@@ -34,7 +34,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.search_events import (
     add_event,
@@ -235,7 +235,7 @@ async def test_moved_article_is_not_counted(db_session: AsyncSession) -> None:
     kept = await make_screening_article(db_session, p)
     moved = await make_screening_article(db_session, p)
     await enroll_articles(db_session, p, [kept, moved], by=MANAGER)
-    await set_reviewer_count(db_session, p, 1)
+    await set_policy(db_session, p, title_abstract="one_person")
     await move_article(db_session, moved, to_project=q)
 
     in_p = await prisma_counts(db_session, p)
@@ -253,7 +253,7 @@ async def test_screening_box_from_rows(db_session: AsyncSession) -> None:
     included, excluded, conflict, pending = await enroll_articles(
         db_session, project_id, articles, by=MANAGER
     )
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     for reviewer in (a, b):
         await add_decision(db_session, included, reviewer, "include")
         await add_decision(db_session, excluded, reviewer, "exclude", reason="Not ML")
@@ -282,7 +282,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     b = await add_member(db_session, project_id, "reviewer")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     x, _y = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     await study_service.set_reconciliation(db_session, project_id, True)
 
     async def decide(user: UUID, decision: str, reason: str | None = None) -> None:
@@ -325,7 +325,7 @@ async def test_a_final_include_with_a_peer_pending_elsewhere_is_blind(
     b = await add_member(db_session, project_id, "reviewer")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     final, other = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     await study_service.set_reconciliation(db_session, project_id, True)
     await add_decision(db_session, final, a, "include")
     await add_decision(db_session, final, b, "include")  # the final record: outcome include
@@ -365,9 +365,8 @@ async def _ta_and_ft(
     Returns the project, the TA assignment ids and the FT assignment ids.
     """
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
-    if ft_count is not None:
-        await set_reviewer_count(db, project_id, ft_count, key="full_text_reviewer_count")
+    full_text = {None: "none", 1: "one_person", 2: "two_people"}[ft_count]
+    await set_policy(db, project_id, title_abstract="one_person", full_text=full_text)
     articles = [await make_screening_article(db, project_id) for _ in ta]
     ta_ids = await enroll_articles(db, project_id, articles, by=MANAGER)
     for assignment_id, decision in zip(ta_ids, ta, strict=True):
@@ -431,7 +430,7 @@ async def test_full_text_off_payload(db_session: AsyncSession) -> None:
     counts = await prisma_counts(db_session, project_id)
 
     assert counts.ta_included == 1
-    assert counts.ta_maybe == 1
+    assert counts.ta_maybe == 0  # with no full-text step a maybe waits for a ruling
     assert counts.reports_not_retrieved is None
     assert counts.reports_assessed is None
     assert counts.reports_excluded_by_reason is None
@@ -553,7 +552,7 @@ async def test_screened_decided_is_the_decided_set_and_invariants_hold(
     included, excluded, conflict, pending = await enroll_articles(
         db_session, project_id, articles, by=MANAGER
     )
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     for reviewer in (a, b):
         await add_decision(db_session, included, reviewer, "include")
         await add_decision(db_session, excluded, reviewer, "exclude", reason="Not ML")
@@ -580,7 +579,7 @@ async def test_pending_and_conflict_projects_return_identical_payloads(
         b = await add_member(db_session, project_id, "reviewer")
         articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
         done, open_ = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-        await set_reviewer_count(db_session, project_id, 2)
+        await set_policy(db_session, project_id, title_abstract="two_people")
         for reviewer in (a, b):
             await add_decision(db_session, done, reviewer, "include")
         await add_decision(db_session, open_, a, "include")

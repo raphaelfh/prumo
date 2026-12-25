@@ -32,10 +32,8 @@ MAX_ENROLL_ARTICLES = 10_000
 class ScreeningConfigRead(BaseModel):
     """Screening setup of a project plus the caller's roles in it."""
 
-    reviewer_count: int | None
-    reviewer_count_locked: bool
+    reviewer_count: int | None  # from who decides now; None = no choice yet
     full_text_reviewer_count: int | None  # None = title/abstract only
-    full_text_count_locked: bool  # a full-text assignment exists
     full_text_ready: int  # include/maybe outcomes not yet sent to full text
     full_text_enrolled: int
     reviewer_capable: int
@@ -45,15 +43,6 @@ class ScreeningConfigRead(BaseModel):
     can_review: bool
     can_arbitrate: bool
     exclusion_reasons: list[str]
-
-
-class ScreeningConfigUpdate(BaseModel):
-    """Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    reviewer_count: int = Field(ge=1, le=3)
-    full_text_reviewer_count: int | None = Field(default=None, ge=1, le=3)
 
 
 class ScreeningPolicyChange(BaseModel):
@@ -91,6 +80,21 @@ class ScreeningPolicyRead(BaseModel):
     full_text: ScreeningPhaseChoice | None
     reviewer_capable: int
     can_remove_full_text: bool
+
+
+class ScreeningPhasePreview(BaseModel):
+    """What a change of who decides does to one phase's records."""
+
+    decided_stay: int  # decided before and after
+    reopen: int  # decided before, not after
+    stop_waiting: int  # two people to one: answered records that no longer wait
+
+
+class ScreeningPolicyPreview(BaseModel):
+    title_abstract: ScreeningPhasePreview
+    full_text: ScreeningPhasePreview
+    affected: int  # articles with extraction or quality data that may enter or leave
+    affected_titles: list[str]  # the first 50 of them
 
 
 class ScreeningEnrollRequest(BaseModel):

@@ -180,10 +180,8 @@ async def test_title_abstract_outcomes_tolerate_an_assignment_gone_live_between_
     from app.services import screening_review_service as module
 
     service = module.ScreeningReviewService(MagicMock())
-    monkeypatch.setattr(service, "_reviewer_count", AsyncMock(return_value=2))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value={}))
     service.screening = MagicMock(
         live_assignment_ids_by_article=AsyncMock(return_value={ARTICLE: ASSIGNMENT})
     )
-    count, outcomes = await service._title_abstract_outcomes(PROJECT)
-    assert (count, outcomes) == (2, {ARTICLE: None})
+    assert await service._title_abstract_outcomes(PROJECT, MagicMock()) == {}

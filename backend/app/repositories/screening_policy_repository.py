@@ -6,32 +6,22 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
+from app.models.article import Article
+from app.models.extraction import ExtractionRun
+from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import (
     FULL_TEXT,
-    ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
     ScreeningPolicy,
 )
+from app.repositories.screening_repository import answered_or_ruled
 from app.schemas.screening import Decides, ScreeningPhase
 
 _WITHDRAWN = "withdrawn"
-
-
-def _counted_answer() -> ColumnElement[bool]:
-    """An answer that still counts: not a withdrawal, and not withdrawn by a later row."""
-    withdrawal = aliased(ScreeningDecision)
-    return and_(
-        ScreeningDecision.decision != _WITHDRAWN,
-        ~exists().where(
-            withdrawal.assignment_id == ScreeningDecision.assignment_id,
-            withdrawal.withdraws_id == ScreeningDecision.id,
-        ),
-    )
 
 
 class ScreeningPolicyRepository:
@@ -70,15 +60,32 @@ class ScreeningPolicyRepository:
 
     async def has_full_text_work(self, *, project_id: UUID) -> bool:
         """A counted answer or a ruling at full text."""
-        answered = exists().where(
-            ScreeningDecision.assignment_id == ScreeningAssignment.id, _counted_answer()
-        )
-        ruled = exists().where(ScreeningArbitration.assignment_id == ScreeningAssignment.id)
         stmt = select(
             exists().where(
                 ScreeningAssignment.project_id == project_id,
                 ScreeningAssignment.phase == FULL_TEXT,
-                or_(answered, ruled),
+                answered_or_ruled(),
             )
         )
         return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def titles_with_extraction(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> list[str]:
+        """Titles of the listed project articles that have an extraction run (quality
+        assessment included) or instance, by title."""
+        run = exists().where(
+            ExtractionRun.article_id == Article.id, ExtractionRun.project_id == project_id
+        )
+        instance = exists().where(
+            ExtractionInstance.article_id == Article.id,
+            ExtractionInstance.project_id == project_id,
+        )
+        stmt = (
+            select(Article.title)
+            .where(
+                Article.project_id == project_id, Article.id.in_(article_ids), or_(run, instance)
+            )
+            .order_by(Article.title, Article.id)
+        )
+        return list((await self.db.execute(stmt)).scalars().all())

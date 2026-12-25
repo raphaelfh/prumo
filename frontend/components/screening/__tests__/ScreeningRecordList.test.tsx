@@ -19,12 +19,12 @@ import {toast} from 'sonner';
 
 import {ScreeningRecordList} from '@/components/screening/ScreeningRecordList';
 import {RECORD_CSV_COLUMNS, type StatusView} from '@/lib/screening/records';
+import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
 import type {components} from '@/types/api/schema';
 import {server} from '@/test/mocks/server';
 
 type Row = components['schemas']['ScreeningRecordRow'];
 type RecordsRead = components['schemas']['ScreeningRecordsRead'];
-type ConfigRead = components['schemas']['ScreeningConfigRead'];
 
 const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
 

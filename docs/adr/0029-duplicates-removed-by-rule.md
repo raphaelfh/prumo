@@ -47,7 +47,7 @@ A removal writes a verdict. It deletes nothing and merges no fields: the record,
 
 ### What a rule may never touch
 
-- A record with a title and abstract decision, an assignment in a later phase, an extraction run (quality assessment included) or an extraction instance.
+- A record with a title and abstract answer that counts, a full-text answer or ruling, an extraction run (quality assessment included) or an extraction instance.
 - A record in an active external selection, with a live link to a study, or in a suspected-overlap flag of any status.
 - A pair a person has called different, or has reopened with Undo. Nothing is removed from the whole group of certain copies that holds such a pair.
 - A pair whose latest verdict is already duplicate or different.
