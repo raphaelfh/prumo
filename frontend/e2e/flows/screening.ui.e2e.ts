@@ -101,6 +101,11 @@ async function openRecordTitle(page: Page, after?: string): Promise<string> {
   return (await heading.textContent()) ?? "";
 }
 
+/** The app ignores answer keys in the first 350 ms of a record; no page state says when that ends. */
+async function pastKeyGuard(page: Page) {
+  await page.waitForTimeout(400);
+}
+
 /**
  * Press "1" (include) on the record in the panel and wait for the decision's
  * response. The buttons are enabled only once the assignment read settled,
@@ -108,6 +113,7 @@ async function openRecordTitle(page: Page, after?: string): Promise<string> {
  */
 async function includeOpenRecord(page: Page) {
   await expect(page.getByRole("button", { name: "Include", exact: true })).toBeEnabled();
+  await pastKeyGuard(page);
   const saved = decisionSaved(page);
   await page.keyboard.press("1");
   expect((await saved).status()).toBe(200);
@@ -269,6 +275,7 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
     if (title === ALPHA.title) {
       await expect(ftReviewer.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
       await expect(ftReviewer.getByRole("button", { name: "Include", exact: true })).toBeEnabled();
+      await pastKeyGuard(ftReviewer);
       await ftReviewer.keyboard.press("2");
       const saved = decisionSaved(ftReviewer);
       await ftReviewer.getByRole("button", { name: "Wrong outcome" }).click();
