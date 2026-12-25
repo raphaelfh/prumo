@@ -217,20 +217,11 @@ def test_the_text_cannot_close_its_own_fence(text: str) -> None:
     assert fences == ["<researcher_text", "</researcher_text"]
 
 
+# Every format character of the first plane, and the tag characters.
 _INVISIBLE = [
-    "\u00ad",
-    "\u180e",
-    "\u200b",
-    "\u200c",
-    "\u200d",
-    "\u200e",
-    "\u200f",
-    "\u2060",
-    "\u2061",
-    "\u2062",
-    "\u2063",
-    "\u2064",
-    "\ufeff",
+    chr(code)
+    for code in (*range(0x10000), *range(0xE0000, 0xE0080))
+    if unicodedata.category(chr(code)) == "Cf"
 ]
 _NAMES = ["researcher_text", "chosen_question"]
 

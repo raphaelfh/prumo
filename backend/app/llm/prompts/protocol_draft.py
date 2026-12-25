@@ -11,6 +11,7 @@ too, and neither can open or close either fence.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Literal
 
 from app.llm.prompts import content_version
@@ -69,10 +70,14 @@ _USER_TEMPLATE = "<researcher_text>\n{text}\n</researcher_text>"
 _CHOSEN_TEMPLATE = "<chosen_question>\n{question}\n</chosen_question>"
 
 # A fence's tag as a reader would see it: its name, or "<" and "/" before it, may hold
-# invisible characters, and "<", "/" and the name's letters may be their fullwidth
+# invisible characters (Unicode's format class), and "<", "/" and the name's letters may be their fullwidth
 # look-alikes. The lookbehind starts the match at the head of a run of marks only, so a
 # long run is read once.
-_INVISIBLE = "\u00ad\u180e\u200b\u200c\u200d\u200e\u200f\u2060\u2061\u2062\u2063\u2064\ufeff"
+_INVISIBLE = "".join(
+    char
+    for char in map(chr, (*range(0x10000), *range(0xE0000, 0xE0080)))
+    if unicodedata.category(char) == "Cf"
+)
 _OPENERS = "<\uff1c"
 _MARK = rf"[{_OPENERS}/\uff0f\s{_INVISIBLE}]"
 # A fullwidth form stands 0xFEE0 past its ASCII character.
