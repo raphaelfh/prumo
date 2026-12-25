@@ -12,7 +12,7 @@ import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs
@@ -286,6 +286,31 @@ async def test_a_run_stores_the_search_and_queues_its_ids(project: _Project) -> 
     # Every commit came before the enqueue.
     assert committed
     assert set(committed) == {0}
+
+
+@pytest.mark.parametrize("days", [-1, 0, 1])
+async def test_a_run_is_dated_on_the_day_of_the_person(project: _Project, days: int) -> None:
+    day = datetime.now(UTC).date() + timedelta(days=days)
+
+    response = await project.request(
+        "POST", "pubmed", {"query_text": _QUERY, "searched_on": day.isoformat()}
+    )
+
+    assert response.status_code == 202, response.text
+    assert [search.searched_on for search in await project.searches()] == [day]
+
+
+@pytest.mark.parametrize("days", [-2, 2])
+async def test_a_day_that_is_today_nowhere_is_refused(project: _Project, days: int) -> None:
+    day = datetime.now(UTC).date() + timedelta(days=days)
+
+    response = await project.request(
+        "POST", "pubmed", {"query_text": _QUERY, "searched_on": day.isoformat()}
+    )
+
+    assert _error(response)[:2] == (422, "VALIDATION_ERROR")
+    assert project.pubmed.calls == []
+    assert await project.rows() == (0, 0)
 
 
 async def test_ten_thousand_is_refused_and_writes_nothing(project: _Project) -> None:

@@ -10224,6 +10224,19 @@ export interface components {
             query_text: string;
         };
         /**
+         * PubmedRunQuery
+         * @description A PubMed query to run now, and the day it is where the person runs it.
+         */
+        PubmedRunQuery: {
+            /** Query Text */
+            query_text: string;
+            /**
+             * Searched On
+             * @description The person's own date, at most a day from the UTC date; the UTC date without it.
+             */
+            searched_on?: string | null;
+        };
+        /**
          * PubmedSearchStarted
          * @description A saved PubMed search and the state of its import.
          */
@@ -17451,7 +17464,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PubmedQuery"];
+                "application/json": components["schemas"]["PubmedRunQuery"];
             };
         };
         responses: {
@@ -17478,7 +17491,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A blank query, one over 50,000 characters or with NUL, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
+            /** @description A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
             422: {
                 headers: {
                     [name: string]: unknown;

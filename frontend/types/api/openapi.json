@@ -17088,6 +17088,37 @@
         "title": "PubmedQuery",
         "type": "object"
       },
+      "PubmedRunQuery": {
+        "additionalProperties": false,
+        "description": "A PubMed query to run now, and the day it is where the person runs it.",
+        "properties": {
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's own date, at most a day from the UTC date; the UTC date without it.",
+            "title": "Searched On"
+          }
+        },
+        "required": [
+          "query_text"
+        ],
+        "title": "PubmedRunQuery",
+        "type": "object"
+      },
       "PubmedSearchStarted": {
         "description": "A saved PubMed search and the state of its import.",
         "properties": {
@@ -30494,7 +30525,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PubmedQuery"
+                "$ref": "#/components/schemas/PubmedRunQuery"
               }
             }
           },
@@ -30518,7 +30549,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "422": {
-            "description": "A blank query, one over 50,000 characters or with NUL, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
+            "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
           },
           "429": {
             "description": "Over 5 searches a minute, retries included"

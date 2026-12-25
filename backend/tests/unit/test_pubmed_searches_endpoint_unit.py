@@ -6,6 +6,7 @@ handler's own body needs a direct call.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -15,7 +16,7 @@ import pytest
 
 from app.api.v1.endpoints import pubmed_searches as ep
 from app.core.error_handler import ExternalServiceError
-from app.schemas.pubmed_search import PubmedQuery, QueryWarning, SourcePreview
+from app.schemas.pubmed_search import PubmedQuery, PubmedRunQuery, QueryWarning, SourcePreview
 from app.services.search.pubmed_run import QueuedImport
 
 
@@ -98,7 +99,7 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
     saved = QueuedImport(search_id=uuid4(), sync_run_id=uuid4(), count=2, pmids=["1", "2"])
     service, enqueue = AsyncMock(return_value=saved), AsyncMock(return_value=queued)
     monkeypatch.setattr(ep, "enqueue_import", enqueue)
-    project_id, user_sub = uuid4(), uuid4()
+    project_id, user_sub, today = uuid4(), uuid4(), datetime.now(UTC).date()
     request = SimpleNamespace(state=SimpleNamespace(trace_id="t-1"))
     common: dict[str, Any] = {
         "project_id": project_id,
@@ -110,10 +111,17 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
     if route == "run":
         monkeypatch.setattr(ep, "run_pubmed_search", service)
         response = await ep.run_pubmed_query.__wrapped__(
-            body=PubmedQuery(query_text="asthma"), open_client="opener", **common
+            body=PubmedRunQuery(query_text="asthma", searched_on=today),
+            open_client="opener",
+            **common,
         )
         service.assert_awaited_once_with(
-            "db", project_id=project_id, user_id=user_sub, query="asthma", open_client="opener"
+            "db",
+            project_id=project_id,
+            user_id=user_sub,
+            query="asthma",
+            searched_on=today,
+            open_client="opener",
         )
     else:
         monkeypatch.setattr(ep, "retry_pubmed_search", service)
@@ -164,7 +172,7 @@ async def test_zero_results_queue_nothing(monkeypatch: pytest.MonkeyPatch) -> No
 
     response = await ep.run_pubmed_query.__wrapped__(
         project_id=uuid4(),
-        body=PubmedQuery(query_text="asthma"),
+        body=PubmedRunQuery(query_text="asthma"),
         request=SimpleNamespace(state=SimpleNamespace()),
         db="db",
         user_sub=uuid4(),

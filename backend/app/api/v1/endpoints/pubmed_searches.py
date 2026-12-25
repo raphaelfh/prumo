@@ -19,7 +19,12 @@ from app.core.deps import DbSession
 from app.core.error_handler import ExternalServiceError
 from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
-from app.schemas.pubmed_search import PubmedCheckRead, PubmedQuery, PubmedSearchStarted
+from app.schemas.pubmed_search import (
+    PubmedCheckRead,
+    PubmedQuery,
+    PubmedRunQuery,
+    PubmedSearchStarted,
+)
 from app.services.pubmed_client import MAX_SEARCH_RECORDS
 from app.services.search.preview import OpenPubMed, preview_search
 from app.services.search.pubmed_run import QueuedImport, retry_pubmed_search, run_pubmed_search
@@ -123,7 +128,7 @@ async def _started(
             "description": "Not a member of the project, or no such project"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "A blank query, one over 50,000 characters or with NUL, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
+            "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
         },
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "Over 5 searches a minute, retries included"
@@ -139,7 +144,7 @@ async def _started(
 @limiter.limit("30/minute")
 async def run_pubmed_query(
     project_id: UUID,
-    body: PubmedQuery,
+    body: PubmedRunQuery,
     request: Request,
     db: DbSession,
     user_sub: UUID = Depends(get_current_user_sub),
@@ -151,6 +156,7 @@ async def run_pubmed_query(
         project_id=project_id,
         user_id=user_sub,
         query=body.query_text,
+        searched_on=body.searched_on,
         open_client=open_client,
     )
     return await _started(db, request, project_id, saved)

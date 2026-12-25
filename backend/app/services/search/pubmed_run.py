@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -104,9 +104,13 @@ async def run_pubmed_search(
     project_id: UUID,
     user_id: UUID,
     query: str,
+    searched_on: date | None = None,
     open_client: OpenPubMed = web_pubmed_client,
 ) -> QueuedImport:
-    """Search PubMed and save the search with every id it found, and the run to import them."""
+    """Search PubMed and save the search with every id it found, and the run to import them.
+
+    ``searched_on`` is the person's own date; the UTC date when they did not send it.
+    """
     await _spend_a_run(db, project_id, user_id)
     found, ids = await _found(query, open_client)
 
@@ -117,7 +121,7 @@ async def run_pubmed_search(
         created_by=user_id,
         source=_SOURCE,
         kind=kind_of(_SOURCE),
-        searched_on=datetime.now(UTC).date(),
+        searched_on=searched_on or datetime.now(UTC).date(),
         query_text=query,
         query_origin="run_here",
         reported_count=found.count,

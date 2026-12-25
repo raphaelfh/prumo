@@ -1,18 +1,35 @@
 """A query checked on PubMed, and what each source answers to a preview."""
 
-from typing import Literal
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.common import KnownKeysOnly
-from app.schemas.search_run import QueryText, SearchSource
+from app.schemas.search_run import QueryText, SearchedOn, SearchSource
 
 
 class PubmedQuery(KnownKeysOnly):
     """A PubMed query, as it was typed or pasted."""
 
     query_text: QueryText
+
+
+def _not_before_yesterday(value: date) -> date:
+    # The other side of ``SearchedOn``: it is today somewhere, or it is not the day of a run.
+    if value < datetime.now(UTC).date() - timedelta(days=1):
+        raise ValueError("searched_on is not today")
+    return value
+
+
+class PubmedRunQuery(PubmedQuery):
+    """A PubMed query to run now, and the day it is where the person runs it."""
+
+    searched_on: Annotated[SearchedOn, AfterValidator(_not_before_yesterday)] | None = Field(
+        default=None,
+        description="The person's own date, at most a day from the UTC date; the UTC date without it.",
+    )
 
 
 class QueryWarning(BaseModel):
