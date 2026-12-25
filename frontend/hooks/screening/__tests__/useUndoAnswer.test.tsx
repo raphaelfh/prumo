@@ -27,6 +27,7 @@ import {
   search,
   serveAssignments,
 } from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 import {server} from '@/test/mocks/server';
 
 const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
@@ -127,6 +128,7 @@ describe('Undo last answer', () => {
     renderWorkspace({path: '/projects/p1?tab=screening&article=art2'});
     await within(await waitFor(() => panel() as HTMLElement)).findByRole('button', {name: /^Include/});
 
+    passKeyGuard();
     await user.keyboard('1');
 
     await waitFor(() => expect(screen.getByRole('button', {name: UNDO})).toBeDisabled());
