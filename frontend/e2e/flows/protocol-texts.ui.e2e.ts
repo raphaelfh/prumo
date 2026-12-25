@@ -37,8 +37,9 @@ const protocolApi = (projectId: string) => `${loadE2EEnv().apiUrl}/api/v1/projec
 
 const field = (page: Page, label: string): Locator => page.getByLabel(label, { exact: true });
 const typeField = (page: Page): Locator => page.getByRole("combobox", { name: "Review type" });
+// A browser puts a space before the screen-reader-only part of the name; a DOM without layout does not.
 const insertButton = (page: Page, label: string): Locator =>
-  page.getByRole("button", { name: `Insert a starting text: ${label}`, exact: true });
+  page.getByRole("button", { name: new RegExp(`^Insert a starting text ?: ${label}$`) });
 const item = (page: Page, name: RegExp): Locator => page.getByRole("menuitem", { name });
 const databases = (page: Page): Locator => page.getByRole("region", { name: "Searches", exact: true }).getByRole("listitem");
 
