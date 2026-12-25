@@ -288,7 +288,7 @@ async def test_phase_rows_title_abstract_skips_the_title_abstract_lookup(
     monkeypatch.setattr(service, "_title_abstract_outcomes", ta)
 
     rows = await service._phase_rows(
-        PROJECT, CALLER, "title_abstract", _policy({"title_abstract": 2}), ROLES, set()
+        PROJECT, CALLER, "title_abstract", _policy({"title_abstract": 2}), ROLES, {}
     )
 
     ta.assert_not_awaited()
