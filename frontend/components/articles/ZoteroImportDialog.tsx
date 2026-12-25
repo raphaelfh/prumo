@@ -2,7 +2,7 @@
  * Multi-step dialog for importing articles from Zotero
  */
 
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -89,6 +89,9 @@ export function ZoteroImportDialog({
   });
   const [draft, setDraft] = useState(() => emptySearchDraft());
   const searchProblem = searchDraftProblem(draft);
+  // One sync per press of Start import: `importing` disables the button only from the next render.
+  // Not held until the sync ends, which a minimised one would do to the next.
+  const startPressed = useRef(false);
 
     // Reset the wizard when the dialog opens or projectId changes (during
     // render, so the effect below never sets local state synchronously).
@@ -121,6 +124,7 @@ export function ZoteroImportDialog({
 
   const handleNext = () => {
     if (currentStep === 'select-collection' && selectedCollection) {
+      startPressed.current = false;
       setCurrentStep('configure-options');
     }
   };
@@ -132,7 +136,8 @@ export function ZoteroImportDialog({
   };
 
   const handleStartImport = async () => {
-    if (!selectedCollection) return;
+    if (!selectedCollection || startPressed.current) return;
+    startPressed.current = true;
 
     const selectedCollectionData = collections.find(c => c.key === selectedCollection);
 

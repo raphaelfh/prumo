@@ -272,8 +272,7 @@ export function RISImportDialog({
         if (!risFile) return;
         const typed = forSearch || hasSearch ? null : draft;
         const search = forSearch ? forSearch.search : typed && toImportSearch(typed);
-        setSent({sha256: risFile.sha256, draft: typed, mayBeSaved});
-        importFile.mutate({file: risFile, from, search}, {
+        const taken = importFile.mutate({file: risFile, from, search}, {
             onSuccess: (o) => {
                 if (o.progress.created > 0) onImportComplete?.();
                 const named = o.progress.search;
@@ -281,6 +280,8 @@ export function RISImportDialog({
                 if (!named && o.error && !wasRefused(o.error)) onAnswerLost?.();
             },
         });
+        // A second press in the same tick is not taken: it says nothing of what was sent.
+        if (taken) setSent({sha256: risFile.sha256, draft: typed, mayBeSaved});
     };
 
     const handleOpenChange = (next: boolean) => {

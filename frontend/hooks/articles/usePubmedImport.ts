@@ -9,6 +9,7 @@
 import {queryOptions, useMutation, useQueries, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect} from 'react';
 
+import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {ApiError} from '@/integrations/api/client';
 import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import type {ImportSearch} from '@/lib/search/sources';
@@ -42,7 +43,7 @@ export function usePubmedDryRun(projectId: string) {
  */
 export function useStartPubmedImport(projectId: string) {
   const track = usePubmedImportRuns((state) => state.track);
-  return useMutation<PubmedImportStarted, Error, {pmids: string[]; search: ImportSearch | null}>({
+  return useSingleFlightMutation<PubmedImportStarted, {pmids: string[]; search: ImportSearch | null}>({
     mutationFn: async ({pmids, search}) => {
       const result = await startPubmedImport(projectId, pmids, search);
       if (!result.ok) throw result.error;

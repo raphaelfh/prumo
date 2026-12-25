@@ -266,6 +266,15 @@ describe('the form', () => {
     await waitFor(() => expect(inPanel().getAllByRole('radio')[0]).toHaveFocus());
   });
 
+  it('the focus follows the screen: an empty name of Other comes before the outcome', async () => {
+    await open();
+    await chooseSource('Other');
+    await userEvent.type(query(), MARKER);
+    await userEvent.click(save());
+    expect(await inPanel().findByText('Write the name of the source.')).toBeInTheDocument();
+    await waitFor(() => expect(inPanel().getByRole('textbox', {name: 'Name of the source'})).toHaveFocus());
+  });
+
   it('the button is disabled while the request runs', async () => {
     let answer = () => {};
     const gate = new Promise<void>((resolve) => (answer = resolve));
@@ -394,6 +403,20 @@ async function toFiles(count = '') {
 }
 
 describe('the files of a logged search', () => {
+  it('two clicks in one tick on Import send one file once, and the panel says the search is saved', async () => {
+    const bodies = serveImport();
+    serveSearches(() => (bodies.length ? [searchRow({id: 'new', imported: 1, reported_count: 812})] : []));
+    renderSearch(LOG_PATH);
+    await screen.findByRole('region', {name: OPEN});
+    await toFiles('812');
+    await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([FILE], 'a.ris'));
+    await clickTwice(await screen.findByRole('button', {name: /^Import \d/}));
+    await screen.findByText('1 imported');
+    expect(bodies).toHaveLength(1);
+    await closeDialog();
+    expect(await inPanel().findByRole('button', {name: 'Add another file'})).toBeInTheDocument();
+  });
+
   it('logs nothing when the dialog closes without an import', async () => {
     const calls = postLog();
     const bodies = serveImport();

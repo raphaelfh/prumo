@@ -24,6 +24,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 import {PubMedImportDialog} from '@/components/articles/PubMedImportDialog';
 import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/search/pmidInput';
 import {localToday} from '@/lib/search/sources';
+import {clickTwice} from '@/test/helpers/searchHarness';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {server} from '@/test/mocks/server';
 import type {components} from '@/types/api/schema';
@@ -291,6 +292,26 @@ describe('PubMedImportDialog search text and counts', () => {
 });
 
 describe('PubMedImportDialog import', () => {
+  it('two clicks in one tick start one import', async () => {
+    let starts = 0;
+    server.use(
+      http.post(IMPORT_URL, async ({request}) => {
+        const body = (await request.json()) as {dry_run: boolean};
+        if (body.dry_run) return ok(DRY_RUN);
+        starts += 1;
+        return ok(STARTED, 202);
+      }),
+      http.get(RUN_URL, () => ok(run({status: 'completed'}))),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await paste(user, '1 2 2 3');
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await clickTwice(await screen.findByRole('button', {name: 'Import 3 PMIDs'}));
+    await waitFor(() => expect(usePubmedImportRuns.getState().runs.p1).toBeDefined());
+    expect(starts).toBe(1);
+  });
+
   it('imports, shows progress, then the result', async () => {
     serveImport([run({status: 'running', persisted: 1, total_received: 4}), run({status: 'completed', persisted: 2, skipped: 1, failed: 1, not_found: 1})]);
     const user = userEvent.setup();

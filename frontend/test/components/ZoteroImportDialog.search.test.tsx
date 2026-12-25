@@ -12,6 +12,7 @@ vi.mock('@/contexts/ProjectContext', () => ({useProject: () => ({project: null})
 
 import {ZoteroImportDialog} from '@/components/articles/ZoteroImportDialog';
 import {localToday} from '@/lib/search/sources';
+import {clickTwice} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
@@ -94,6 +95,16 @@ describe('ZoteroImportDialog search', () => {
     await start(user);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual(PLAIN_BODY);
+  });
+
+  it('two clicks in one tick start one sync', async () => {
+    const sent = serveZotero();
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    await clickTwice(screen.getByRole('button', {name: /start import/i}));
+    expect(await screen.findByText('Import finished')).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
   });
 
   it('an incomplete draft disables Start import and says why', async () => {
