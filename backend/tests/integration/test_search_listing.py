@@ -23,9 +23,12 @@ from app.main import app
 from app.models.article import Article
 from app.models.article_author import ArticleSyncRun
 from app.models.search_run import SearchRun
+from app.models.search_strategy import SearchStrategy
 from app.schemas.search_run import ImportSearch, SearchListRead, SearchRow
 from app.services.article_delete_service import delete_project_articles
 from app.services.search.listing import _OUTSTANDING, list_searches
+from app.services.search.render.pubmed import render_query
+from app.services.search.strategy import save_strategy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import (
@@ -44,6 +47,8 @@ from tests.integration.helpers.search_events import (
     add_search,
     withdraw_search,
 )
+from tests.integration.helpers.search_strategy import blocks, document
+from tests.integration.helpers.search_terms import saved_strategy
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 _DAY = date(2026, 3, 1)
@@ -414,6 +419,73 @@ async def test_a_withdrawn_search_is_not_tried_again(session_factory: Factory) -
         assert row.import_run is not None and not row.import_run.can_retry
 
 
+# ---- the strategy a run used
+
+
+async def test_a_run_of_an_earlier_strategy_is_told(session_factory: Factory) -> None:
+    raw = blocks("sepsis")
+
+    async with throwaway_project(session_factory) as pid:
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, raw)
+        here = await _run_here(session_factory, pid)
+        async with _writing(session_factory) as session:
+            pasted = await add_search(session, pid, "embase")
+            await session.execute(
+                update(SearchRun)
+                .where(SearchRun.id == here.search_id)
+                .values(
+                    query_text=render_query(document(raw)),
+                    strategy_snapshot={"row_version": version, "document": raw},
+                )
+            )
+
+        async def told_after(change: dict[str, Any] | None = None) -> str | None:
+            nonlocal version
+            if change is not None:
+                async with session_factory() as session:
+                    saved = await save_strategy(
+                        session,
+                        project_id=pid,
+                        user_id=SEED.primary_profile,
+                        row_version=version,
+                        document=document(change),
+                    )
+                version = saved.row_version
+            rows = {r.id: r for r in (await _list(session_factory, pid)).searches}
+            assert rows[pasted].strategy is None
+            return rows[here.search_id].strategy
+
+        assert await told_after() == "current"
+        article = [{"kind": "pmid", "value": "1"}]
+        assert await told_after(blocks("sepsis", known_articles=article)) == "current"
+        assert await told_after(blocks("sepsis", "septic shock")) == "earlier"
+        assert await told_after(blocks()) == "earlier"
+
+
+async def test_an_unreadable_strategy_does_not_close_the_list(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, blocks("sepsis"))
+        here = await _run_here(session_factory, pid)
+        async with _writing(session_factory) as session:
+            user = await add_member(session, pid, "reviewer")
+            await session.execute(
+                update(SearchRun)
+                .where(SearchRun.id == here.search_id)
+                .values(strategy_snapshot={"row_version": version, "document": {"version": 2}})
+            )
+            await session.execute(
+                update(SearchStrategy)
+                .where(SearchStrategy.project_id == pid)
+                .values(document={"version": 2})
+            )
+
+        response = await _get(session_factory, pid, user)
+
+        assert response.status_code == 200, response.text
+        [row] = response.json()["data"]["searches"]
+        assert row["strategy"] is None
+
+
 # ---- cost
 
 
@@ -450,7 +522,9 @@ async def test_the_list_makes_a_fixed_number_of_statements(session_factory: Fact
 
     assert len(one) == len(many)
     # ``corrections`` is read for its last date only.
-    loaded = re.compile(r"search_runs\.(?:found_ids|strategy_snapshot|corrections(?!\[))")
+    loaded = re.compile(
+        r"search_runs\.(?:found_ids|strategy_snapshot(?! IS NOT NULL)|corrections(?!\[))"
+    )
     assert not [s for s in many if loaded.search(s)]
 
 

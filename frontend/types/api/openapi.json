@@ -18327,6 +18327,19 @@
             ],
             "description": "The person's own date, at most a day from the UTC date; the UTC date without it.",
             "title": "Searched On"
+          },
+          "strategy_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the saved strategy this query is the text of.",
+            "title": "Strategy Version"
           }
         },
         "required": [
@@ -22599,6 +22612,22 @@
             ],
             "title": "Source Label"
           },
+          "strategy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "current",
+                  "earlier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the strategy it ran still gives the same query; null for a search made without one.",
+            "title": "Strategy"
+          },
           "withdrawn_at": {
             "anyOf": [
               {
@@ -22648,6 +22677,7 @@
           "corrected_at",
           "withdrawn_at",
           "withdrawn_by_name",
+          "strategy",
           "can_change"
         ],
         "title": "SearchRow",
@@ -32987,6 +33017,9 @@
           "404": {
             "description": "Not a member of the project, or no such project"
           },
+          "409": {
+            "description": "The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked"
+          },
           "422": {
             "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
           },
@@ -32997,7 +33030,7 @@
             "description": "PubMed did not answer, answered with an error, or did not list every record"
           },
           "503": {
-            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+            "description": "NCBI_EMAIL unset, task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved"
           }
         },
         "security": [

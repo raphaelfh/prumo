@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID
@@ -27,7 +27,7 @@ class PubMedStub:
         self,
         answer: Callable[[str], PubMedSearch | Exception] = lambda _query: found(count=7),
         *,
-        during: Callable[[], None] | None = None,
+        during: Callable[[], Awaitable[None] | None] | None = None,
     ) -> None:
         self.calls: list[tuple[str, int]] = []
         self._answer = answer
@@ -39,8 +39,8 @@ class PubMedStub:
 
     async def esearch(self, query: str, *, limit: int) -> PubMedSearch:
         self.calls.append((query, limit))
-        if self._during:
-            self._during()
+        if self._during and (waiting := self._during()) is not None:
+            await waiting
         answered = self._answer(query)
         if isinstance(answered, Exception):
             raise answered

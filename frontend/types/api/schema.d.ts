@@ -10918,6 +10918,11 @@ export interface components {
              * @description The person's own date, at most a day from the UTC date; the UTC date without it.
              */
             searched_on?: string | null;
+            /**
+             * Strategy Version
+             * @description The version of the saved strategy this query is the text of.
+             */
+            strategy_version?: number | null;
         };
         /**
          * PubmedSearchStarted
@@ -12636,6 +12641,11 @@ export interface components {
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
             /** Source Label */
             source_label: string | null;
+            /**
+             * Strategy
+             * @description Whether the strategy it ran still gives the same query; null for a search made without one.
+             */
+            strategy: ("current" | "earlier") | null;
             /** Withdrawn At */
             withdrawn_at: string | null;
             /** Withdrawn By Name */
@@ -18954,6 +18964,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
             422: {
                 headers: {
@@ -18975,7 +18992,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description NCBI_EMAIL unset or task queue unavailable; nothing was saved */
+            /** @description NCBI_EMAIL unset, task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved */
             503: {
                 headers: {
                     [name: string]: unknown;
