@@ -5,6 +5,7 @@
  */
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
+import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import type {ErrorResult} from '@/lib/error-utils';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {
@@ -31,7 +32,7 @@ export function useCheckPubmedQuery(projectId: string) {
 function useSearchWrite(projectId: string, write: (input: string) => Promise<ErrorResult<PubmedSearchStarted>>) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
-  return useMutation<PubmedSearchStarted, Error, string>({
+  return useSingleFlightMutation<PubmedSearchStarted, string>({
     mutationFn: (input) => unwrap(write(input)),
     // At hook level, so it lands even if the panel or the row is gone by then.
     onSuccess: ({sync_run_id, import_status}) => {

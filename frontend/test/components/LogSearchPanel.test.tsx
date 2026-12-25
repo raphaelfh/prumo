@@ -8,7 +8,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {localToday} from '@/lib/search/sources';
-import {LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
+import {clickTwice, LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import type {SearchRow} from '@/services/searchService';
@@ -236,6 +236,34 @@ describe('the form', () => {
     await userEvent.dblClick(save());
     await waitFor(() => expect(noPanel()).toBeNull());
     expect(calls.count).toBe(1);
+  });
+
+  it('two clicks in one tick log one search', async () => {
+    const calls = postLog(async () => {
+      await delay(20);
+      return ok({id: 'new'}, 201);
+    });
+    await open();
+    await nothingFound();
+    await clickTwice(save());
+    await waitFor(() => expect(noPanel()).toBeNull());
+    expect(calls.count).toBe(1);
+  });
+
+  it('an empty form sends the focus to the source', async () => {
+    await open();
+    await userEvent.click(save());
+    expect(await inPanel().findByText('Choose what came of the search.')).toBeInTheDocument();
+    await waitFor(() => expect(source()).toHaveFocus());
+  });
+
+  it('a missing outcome sends the focus to the first choice', async () => {
+    await open();
+    await chooseSource('Embase');
+    await userEvent.type(query(), MARKER);
+    await userEvent.click(save());
+    expect(await inPanel().findByText('Choose what came of the search.')).toBeInTheDocument();
+    await waitFor(() => expect(inPanel().getAllByRole('radio')[0]).toHaveFocus());
   });
 
   it('the button is disabled while the request runs', async () => {

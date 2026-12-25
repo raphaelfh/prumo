@@ -1,5 +1,5 @@
 /** The Search section as the shell mounts it: a real history, the header slot and the leave guard. */
-import {render} from '@testing-library/react';
+import {act, render} from '@testing-library/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {BrowserRouter, useSearchParams} from 'react-router';
 import {http, HttpResponse} from 'msw';
@@ -66,6 +66,13 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
   );
   return reads;
 }
+
+/** Two presses before React can render: `user.dblClick` lets it render in between. */
+export const clickTwice = (element: HTMLElement) =>
+  act(async () => {
+    element.click();
+    element.click();
+  });
 
 function Shell() {
   const actions = useHeaderActions();

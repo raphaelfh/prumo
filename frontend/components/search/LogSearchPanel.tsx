@@ -2,7 +2,7 @@
  * Log a search made elsewhere: what was searched, what came of it, and the guide
  * to bring its files. A search with files is made by the first file's import.
  */
-import {useEffect, useId, useRef} from 'react';
+import {useEffect, useId} from 'react';
 import {useFormState, useWatch, type UseFormReturn} from 'react-hook-form';
 
 import {SourceGuide} from '@/components/search/SourceGuide';
@@ -107,8 +107,8 @@ function Saved({saved, savedRow, onAddFile}: LogSearchPanelProps & {saved: NonNu
 
 function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProps) {
   const id = useId();
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => first.current?.focus(), []);
+  // Through the field's ref, which a refused submit uses too.
+  useEffect(() => form.setFocus('source'), [form]);
   const save = useLogSearch(projectId);
   const [source, outcome, notKept] = useWatch({control: form.control, name: ['source', 'outcome', 'notKept']});
   const {isSubmitting} = useFormState({control: form.control});
@@ -157,7 +157,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
                 }}
               >
                 <FormControl>
-                  <SelectTrigger ref={first} size="sm">
+                  <SelectTrigger ref={field.ref} size="sm">
                     <SelectValue placeholder={t('search', 'logChooseSource')} />
                   </SelectTrigger>
                 </FormControl>
@@ -268,9 +268,10 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
               <FormLabel id={`${id}-outcome`}>{t('search', 'logOutcome')}</FormLabel>
               <FormControl>
                 <RadioGroup aria-labelledby={`${id}-outcome`} value={field.value} onValueChange={field.onChange}>
-                  {OUTCOMES.map(([value, label]) => (
+                  {OUTCOMES.map(([value, label], index) => (
                     <div key={value} className="flex items-center gap-2">
-                      <RadioGroupItem id={`${id}-${value}`} value={value} />
+                      {/* The first choice takes the focus of a refused submit. */}
+                      <RadioGroupItem ref={index === 0 ? field.ref : undefined} id={`${id}-${value}`} value={value} />
                       <Label htmlFor={`${id}-${value}`} className="font-normal">
                         {t('search', label)}
                       </Label>

@@ -85,8 +85,11 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
         <Button
           size="sm"
           variant={canRun ? 'outline' : 'default'}
-          disabled={text.trim() === '' || tooLong || check.isPending || run.isPending}
+          disabled={text.trim() === '' || tooLong}
+          // aria-disabled while busy: a disabled button would drop the focus it holds.
+          aria-disabled={check.isPending || run.isPending}
           onClick={() => {
+            if (check.isPending || run.isPending) return;
             run.reset();
             check.mutate(text);
           }}

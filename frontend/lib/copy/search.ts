@@ -135,7 +135,7 @@ export const search = {
     correctBadCount: 'Write the number of records, 0 or more.',
     withdraw: 'Withdraw',
     withdrawTitle: 'Withdraw this search?',
-    withdrawBody: 'Its articles stay in the project, but the search leaves the PRISMA figures and the Methods text. This cannot be undone.',
+    withdrawBody: 'Its articles stay in the project and are still counted in PRISMA, but this search, with its date and query, is no longer reported as their source. This cannot be undone.',
     correctedOn: 'Corrected on {{date}}',
     detailPlatform: 'Platform',
     detailLimits: 'Limits used',

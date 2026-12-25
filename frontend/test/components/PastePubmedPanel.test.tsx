@@ -9,7 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
+import {clickTwice, LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -215,7 +215,7 @@ describe('checking', () => {
     renderSearch();
     await openAndType();
     await userEvent.click(button('Check on PubMed'));
-    expect(button('Checking...')).toBeDisabled();
+    expect(button('Checking...')).toHaveAttribute('aria-disabled', 'true');
     await userEvent.type(box(), 'x');
     expect(await screen.findByText(/You changed the query/)).toBeInTheDocument();
     expect(button('Run and import 12 records')).toBeDisabled();
@@ -250,6 +250,46 @@ describe('running', () => {
     const row = screen.getByRole('region', {name: 'Databases'}).querySelector('[data-search-id="new"]');
     await waitFor(() => expect(row).toHaveFocus());
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('two clicks in one tick make one search, and a failed run can be pressed again', async () => {
+    serveSearches(() => []);
+    post(CHECK_URL, () => ok(checked()));
+    const runs = post(RUN_URL, async () => {
+      await delay(20);
+      return fail('CONFLICT', 409, 'Busy.');
+    });
+    renderSearch();
+    await check();
+    await clickTwice(button('Run and import 12 records'));
+    expect(await screen.findByText('Busy.')).toBeInTheDocument();
+    expect(runs.count).toBe(1);
+    await userEvent.click(button('Run and import 12 records'));
+    await waitFor(() => expect(runs.count).toBe(2));
+  });
+
+  it('keeps the focus on Check while it checks, and ignores a second press', async () => {
+    serveSearches(() => []);
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const checks = post(CHECK_URL, async () => {
+      await gate;
+      return ok(checked());
+    });
+    renderSearch();
+    await openAndType();
+    button('Check on PubMed').focus();
+    await userEvent.keyboard('{Enter}');
+    const busy = await screen.findByRole('button', {name: 'Checking...'});
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await act(async () => answer());
+    await screen.findByText(/12 records on /);
+    expect(checks.count).toBe(1);
+    expect(button('Check on PubMed')).toHaveFocus();
+    expect(button('Check on PubMed')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('tracks nothing when there is nothing to import', async () => {
@@ -512,6 +552,19 @@ describe('rows', () => {
     await screen.findByRole('region', {name: 'Databases'});
     expect(screen.getAllByRole('button', {name: 'Try again'})).toHaveLength(1);
     await userEvent.dblClick(button('Try again'));
+    await waitFor(() => expect(usePubmedImportRuns.getState().searchRuns.p1).toEqual(['r2']));
+    expect(retries.count).toBe(1);
+  });
+
+  it('tries again once for two clicks in one tick', async () => {
+    serveSearches(() => [failedRow()]);
+    const retries = post(RETRY_URL, async () => {
+      await delay(20);
+      return ok(started({sync_run_id: 'r2'}), 202);
+    });
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    await clickTwice(button('Try again'));
     await waitFor(() => expect(usePubmedImportRuns.getState().searchRuns.p1).toEqual(['r2']));
     expect(retries.count).toBe(1);
   });

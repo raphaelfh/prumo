@@ -1,14 +1,14 @@
 /** Correcting and withdrawing a search, from the row's menu. */
 import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
+import {delay, http, HttpResponse} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {renderSearch, searchRow, serveSearches} from '@/test/helpers/searchHarness';
+import {renderSearch, searchRow, clickTwice, serveSearches} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
 
@@ -217,6 +217,18 @@ describe('correct', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('saves once for two clicks in one tick', async () => {
+    const bodies = serveCorrect(async () => {
+      await delay(20);
+      return ok();
+    });
+    const {user, dialog, save} = await openCorrect();
+    await user.type(within(dialog).getByRole('textbox', {name: 'Platform (optional)'}), 'Ovid');
+    await clickTwice(save());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(bodies).toHaveLength(1);
+  });
+
   it('returns the focus to the menu of a row that moved to the other group', async () => {
     let row = mine();
     serveCorrect(() => {
@@ -262,7 +274,7 @@ describe('withdraw', () => {
     const confirm = await screen.findByRole('alertdialog', {name: 'Withdraw this search?'});
     await waitFor(() => expect(within(confirm).getByRole('button', {name: 'Cancel'})).toHaveFocus());
     expect(confirm).toHaveAccessibleDescription(
-      'Its articles stay in the project, but the search leaves the PRISMA figures and the Methods text. This cannot be undone.',
+      'Its articles stay in the project and are still counted in PRISMA, but this search, with its date and query, is no longer reported as their source. This cannot be undone.',
     );
     const action = within(confirm).getByRole('button', {name: 'Withdraw'});
     await user.click(action);
@@ -275,6 +287,25 @@ describe('withdraw', () => {
     expect(within(item).getByText('Embase').closest('s')).not.toBeNull();
     expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
     await waitFor(() => expect(item).toHaveFocus());
+  });
+
+  it('withdraws once for two clicks in one tick', async () => {
+    let sent = 0;
+    server.use(
+      http.post(WITHDRAW_URL, async () => {
+        sent += 1;
+        await delay(20);
+        return ok();
+      }),
+    );
+    serveSearches(() => [mine()]);
+    const user = userEvent.setup();
+    renderSearch();
+    await choose(user, 'Withdraw');
+    const confirm = await screen.findByRole('alertdialog');
+    await clickTwice(within(confirm).getByRole('button', {name: 'Withdraw'}));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(sent).toBe(1);
   });
 
   it('keeps the dialog and says why when refused', async () => {
