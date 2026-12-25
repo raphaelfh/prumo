@@ -2,7 +2,8 @@
  * The one right panel of a page: several views, one at a time. A page holds its
  * state (`useSidePanel`) and passes the views; the content goes through a portal
  * into `AppShell`, so it keeps the page's context and state. The shell draws the
- * toggle. Under 800px a view covers everything below the header, on the same tree.
+ * toggle. Under 800px a view covers everything below the header, on the same tree:
+ * the page behind is inert, the focus moves into the panel, and closing returns it.
  *
  * A view stays mounted once shown, also while the panel is closed: a view that
  * must not request anything unseen checks `panel.open` and `panel.view`.
@@ -36,6 +37,7 @@ import {useIsBelowDesktop, useIsPanelCover} from '@/hooks/use-mobile';
 import {isDialogOpen, isTypingTarget, useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {fitSidePanel, SIDE_PANEL, type SidePanelState, useShellWidths} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
+import {focusedOpener} from '@/lib/dialogOpener';
 import {cn} from '@/lib/utils';
 
 export interface SidePanelView {
@@ -109,13 +111,32 @@ function PagePanel({panel, views}: SidePanelProps) {
   // The view menu gives the focus back to its button as it closes: the heading takes it there.
   const picked = useRef(false);
 
-  // Closing with the focus inside hands it to the toggle.
+  // Covering, the page behind takes neither focus nor clicks. On close this frees it
+  // before the effect below gives the focus back.
+  const covering = panel.open && cover;
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!covering) return;
+    const inside = document.getElementById(panel.id)?.contains(document.activeElement);
+    opener.current = inside ? null : focusedOpener();
+    const page = slot?.parentElement?.querySelector('main');
+    page?.setAttribute('inert', '');
+    if (!inside) focusHeading();
+    return () => page?.removeAttribute('inert');
+  }, [covering, slot, panel.id]);
+
+  // Closing with the focus inside hands it to what opened a covering panel, else to the toggle.
   const toggle = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     if (panel.open) return;
-    if (document.getElementById(panel.id)?.contains(document.activeElement)) {
-      toggle.current?.querySelector('button')?.focus();
-    }
+    const from = opener.current;
+    opener.current = null;
+    const active = document.activeElement;
+    // A click on the panel's bare surface leaves the focus nowhere, on the body.
+    const lost = from !== null && active === document.body;
+    if (!lost && !document.getElementById(panel.id)?.contains(active)) return;
+    const usable = from?.isConnected && !from.matches(':disabled');
+    (usable ? from : toggle.current?.querySelector('button'))?.focus();
   }, [panel.open, panel.id]);
 
   useSetPanelToggle(
@@ -221,7 +242,13 @@ function PagePanel({panel, views}: SidePanelProps) {
               </DropdownMenu>
             </h2>
           ) : (
-            <h2 className="pl-1 text-sm font-semibold">{t('layout', 'sidePanelViews')}</h2>
+            <h2
+              ref={heading}
+              tabIndex={-1}
+              className="rounded-md pl-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('layout', 'sidePanelViews')}
+            </h2>
           )}
           {cover ? (
             <Button variant="ghost" size="sm" className={cn('ml-auto', TOUCH)} onClick={panel.close}>

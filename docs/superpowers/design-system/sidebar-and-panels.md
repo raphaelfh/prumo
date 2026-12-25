@@ -164,6 +164,8 @@ const panel = useSidePanel('duplicates'); // page type
 - **Role** `complementary`, not a dialog: page keys stay live, so a page pauses its own where a
   view asks for that.
 - **Under 800 px, or a phone on its side** (`useIsPanelCover`): the view covers everything below
-  the header, with **Close**. One content tree on both sides of the switch.
+  the header, with **Close**. One content tree on both sides of the switch. The page behind is
+  `inert`, the focus moves into the panel, and closing returns it to what opened it, else to the
+  toggle. It never loads already open there; a wide window still opens as remembered.
 - **A view stays mounted** once shown, also while closed. A view that must not request anything
   unseen checks `panel.open` and `panel.view`.

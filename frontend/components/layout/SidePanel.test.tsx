@@ -317,4 +317,77 @@ describe('SidePanel', () => {
     await user.click(toggle());
     expect(screen.getByRole('separator', {name: t('layout', 'sidePanelResize')})).toHaveAttribute('aria-valuenow', '360');
   });
+
+  describe('while it covers the page', () => {
+    const page = () => shell().querySelector('main')!;
+    const opener = () => within(page()).getByText('Page asks for keys');
+
+    it('makes the page behind inert, takes the focus, and gives both back on Close', async () => {
+      const user = userEvent.setup();
+      cover(true);
+      render(tree());
+      expect(page()).not.toHaveAttribute('inert');
+      await user.click(opener());
+      expect(page()).toHaveAttribute('inert');
+      expect(screen.getByRole('heading', {name: 'Keys'})).toHaveFocus();
+
+      // A browser refuses the focus while the page is still inert; jsdom does not.
+      const inertAtFocus: boolean[] = [];
+      opener().addEventListener('focus', () => inertAtFocus.push(page().hasAttribute('inert')));
+      await user.click(screen.getByRole('button', {name: t('layout', 'sidePanelClose')}));
+      expect(page()).not.toHaveAttribute('inert');
+      expect(opener()).toHaveFocus();
+      expect(inertAtFocus).toEqual([false]);
+    });
+
+    it('takes the focus from the toggle too, on the list of views', async () => {
+      const user = userEvent.setup();
+      cover(true);
+      render(tree());
+      opener().focus();
+      await user.click(toggle());
+      expect(screen.getByRole('heading', {name: t('layout', 'sidePanelViews')})).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(opener()).toHaveFocus();
+    });
+
+    it('returns to the toggle when what opened it is gone', async () => {
+      const user = userEvent.setup();
+      cover(true);
+      render(tree());
+      await user.click(opener());
+      opener().setAttribute('disabled', '');
+      await user.click(screen.getByRole('button', {name: t('layout', 'sidePanelClose')}));
+      expect(toggle()).toHaveFocus();
+    });
+
+    it('frees the page when the window widens or the page goes', async () => {
+      const user = userEvent.setup();
+      render(tree());
+      await user.click(toggle());
+      expect(page()).not.toHaveAttribute('inert');
+      cover(true);
+      expect(page()).toHaveAttribute('inert');
+      cover(false);
+      expect(page()).not.toHaveAttribute('inert');
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('never loads already open, and keeps what is remembered for a wide window', async () => {
+      const user = userEvent.setup();
+      const first = render(tree());
+      await user.click(opener());
+      first.unmount();
+
+      cover(true);
+      const second = render(tree());
+      expect(panel()).toBeNull();
+      expect(page()).not.toHaveAttribute('inert');
+      second.unmount();
+
+      cover(false);
+      render(tree());
+      expect(panel()).toBeVisible();
+    });
+  });
 });

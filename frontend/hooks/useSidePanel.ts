@@ -1,9 +1,11 @@
 /**
  * State and room of the page's right panel (`components/layout/SidePanel`).
- * Open state and view are remembered in this browser per person and page type.
+ * Open state and view are remembered in this browser per person and page type; where the
+ * panel would cover the page it never loads already open.
  */
 import {useCallback, useState, useSyncExternalStore} from 'react';
 
+import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
 
 export const SIDE_PANEL = {width: 360, min: 320, max: 640, contentMin: 480} as const;
@@ -47,8 +49,13 @@ export function useSidePanel(pageType: string): SidePanelState {
   const {userId} = useCurrentUser();
   const id = `side-panel:${userId ?? 'anonymous'}:${pageType}`;
   const key = `prumo:${id}`;
-  const [state, setState] = useState(() => ({key, chosen: 0, ...read(key)}));
-  if (state.key !== key) setState({key, chosen: 0, ...read(key)});
+  const cover = useIsPanelCover();
+  const load = () => {
+    const stored = read(key);
+    return {key, chosen: 0, view: stored.view, open: stored.open && !cover};
+  };
+  const [state, setState] = useState(load);
+  if (state.key !== key) setState(load());
 
   const update = (next: (previous: typeof state) => Partial<typeof state>) =>
     setState((previous) => {
