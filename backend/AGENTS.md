@@ -103,7 +103,7 @@ guard that drifted or was never made.
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
   `screening_assignment_states.outcome_is_final`: decided, `may_rule` closed to an
-  arbitrator, and more than one answer (a single answer may be redecided whenever one
+  arbitrator, and more than one answer (a single answer may be re-decided whenever one
   person decides, so it is open whatever the current choice). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)
   asks it; never re-derive it. Blind review: a record a manager can still

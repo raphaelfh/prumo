@@ -301,7 +301,7 @@ def _assignment(n: int, *, mine: bool) -> dict[str, Any]:
         "rationale": None,
         "created_at": at,
     }
-    peer = {**answer, "reviewer_id": "answerer", "reviewer_name": ""}
+    peer = {**answer, "reviewer_id": "answerer", "reviewer_name": "Screening Test User"}
     return {
         "id": f"assignment {n}",
         "project_id": "project",

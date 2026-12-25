@@ -46,7 +46,7 @@ async def add_member(db: AsyncSession, project_id: UUID, role: str) -> UUID:
         text(
             "INSERT INTO public.profiles (id, email, full_name) "
             "VALUES (:id, :email, 'Screening Test User') "
-            "ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email"
+            "ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, full_name = EXCLUDED.full_name"
         ),
         {"id": str(user_id), "email": email},
     )
