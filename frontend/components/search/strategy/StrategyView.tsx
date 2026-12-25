@@ -2,6 +2,7 @@
 import {useRef, useState} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {ConceptList} from '@/components/search/strategy/ConceptList';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
 import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConflictDialog';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
@@ -14,6 +15,7 @@ import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
 
 interface StrategyViewProps {
+  projectId: string;
   draft: StrategyDraft;
   visible: boolean;
   onLogSearch: () => void;
@@ -22,7 +24,7 @@ interface StrategyViewProps {
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
-export function StrategyView({draft, visible, onLogSearch}: StrategyViewProps) {
+export function StrategyView({projectId, draft, visible, onLogSearch}: StrategyViewProps) {
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -111,13 +113,15 @@ export function StrategyView({draft, visible, onLogSearch}: StrategyViewProps) {
             )}
           </div>
           {strategyDocument?.mode === 'blocks' ? (
-            <ul className="max-w-[36em] divide-y divide-border/40">
-              {strategyDocument.concepts.map((concept) => (
-                <li key={concept.id} className="py-2 font-medium text-foreground">
-                  {concept.name}
-                </li>
-              ))}
-            </ul>
+            <ConceptList
+              key={revision}
+              projectId={projectId}
+              document={strategyDocument}
+              page={page}
+              saved={saved}
+              locked={conflict !== null}
+              onEdit={draft.edit}
+            />
           ) : (
             writing && (
               <TextStrategyEditor

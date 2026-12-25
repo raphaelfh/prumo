@@ -106,7 +106,7 @@ export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
-  {canReview = true, concepts = [] as StrategyPageRead['concepts'], projectId = ':projectId'} = {},
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId'} = {},
 ) {
   const url = STRATEGY_URL.replace(':projectId', projectId);
   let gate: Promise<void> | null = null;
@@ -129,7 +129,7 @@ export function serveStrategy(
   server.use(
     http.get(url, async () => {
       server_.gets += 1;
-      const data = {strategy: server_.stored, concepts, keywords: [], can_review: canReview};
+      const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
       await gate;
       return HttpResponse.json({ok: true, data});
     }),

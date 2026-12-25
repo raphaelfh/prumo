@@ -59,7 +59,7 @@ describe('StrategyView', () => {
     });
     await screen.findByText('Start a search strategy');
     await press('Build a search');
-    expect(screen.getByText('Population')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'Concept name'})).toHaveValue('Population');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0]).toMatchObject({row_version: null, document: {mode: 'blocks', concepts: [{terms: []}]}});
   });
@@ -362,7 +362,7 @@ describe('StrategyView', () => {
     const action = said.mock.calls[0][1]?.action as unknown as {label: string; onClick: (event: object) => void};
     expect(action.label).toBe('Open strategy');
     act(() => action.onClick({preventDefault: () => {}}));
-    if (mode === 'blocks') expect(await screen.findByText('Population')).toBeVisible();
+    if (mode === 'blocks') expect(await screen.findByRole('textbox', {name: 'Concept name'})).toHaveValue('Population');
     else expect(await findBox()).toHaveValue('mine');
     expect(window.location.pathname + window.location.search).toBe(STRATEGY_PATH);
     expect(screen.getByText('Not saved')).toBeInTheDocument();

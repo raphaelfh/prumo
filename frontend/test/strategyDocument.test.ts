@@ -1,6 +1,20 @@
 import {describe, expect, it} from 'vitest';
 
-import {documentToSave, newBlocksStrategy, sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
+import {
+  addConcept,
+  addTerm,
+  canBeNearby,
+  documentToSave,
+  newBlocksStrategy,
+  removeConcept,
+  removeTerm,
+  renameConcept,
+  replaceTerm,
+  sameDocument,
+  termProblem,
+  type BlocksStrategy,
+  type StrategyDocument,
+} from '@/lib/search/strategyDocument';
 
 const blocks = (over: object = {}) =>
   ({version: 1, mode: 'blocks', concepts: [], known_articles: [], reused: [], ...over}) as unknown as StrategyDocument;
@@ -99,5 +113,85 @@ describe('newBlocksStrategy', () => {
 
   it('starts Concept 1 with an empty protocol', () => {
     expect(newBlocksStrategy([]).concepts).toMatchObject([{name: 'Concept 1', element: null, terms: []}]);
+  });
+});
+
+describe('edits of a blocks strategy', () => {
+  const word = (value: string) => ({kind: 'word' as const, text: value});
+  const nearby = (value: string) => ({kind: 'nearby' as const, text: value});
+  const mesh = {kind: 'mesh' as const, heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
+  const start = (...terms: object[]) => blocks({concepts: [concept(terms)]}) as BlocksStrategy;
+  const terms = (document: BlocksStrategy) => document.concepts[0].terms;
+  /** Runs an edit and fails when it changed what it was given. */
+  const applied = (document: BlocksStrategy, edit: (d: BlocksStrategy) => BlocksStrategy) => {
+    const before = structuredClone(document);
+    const next = edit(document);
+    expect(document).toEqual(before);
+    return next;
+  };
+
+  it('addConcept takes the proposal, or the next free number', () => {
+    const one = applied(start(), (d) => addConcept(d, {element: 'outcomes', name: 'Outcomes', description: '', suggested: false}));
+    expect(one.concepts[1]).toMatchObject({name: 'Outcomes', element: 'outcomes', terms: []});
+    const two = addConcept(addConcept(one, null), null);
+    expect(two.concepts.map((c) => c.name)).toEqual(['P', 'Outcomes', 'Concept 1', 'Concept 2']);
+    expect(new Set(two.concepts.map((c) => c.id)).size).toBe(4);
+    expect(addConcept(removeConcept(two, two.concepts[2].id), null).concepts.at(-1)?.name).toBe('Concept 1');
+  });
+
+  it('addConcept stops at ten', () => {
+    let document = start();
+    for (let i = 0; i < 12; i += 1) document = addConcept(document, null);
+    expect(document.concepts).toHaveLength(10);
+  });
+
+  it('renameConcept and removeConcept touch only their concept', () => {
+    const two = addConcept(start(), null);
+    expect(applied(two, (d) => renameConcept(d, 'c1', 'People')).concepts.map((c) => c.name)).toEqual(['People', 'Concept 1']);
+    expect(applied(two, (d) => removeConcept(d, 'c1')).concepts.map((c) => c.name)).toEqual(['Concept 1']);
+    expect(renameConcept(two, 'c1', 'P')).toBe(two);
+  });
+
+  it('the same term twice stays once', () => {
+    const one = applied(start(), (d) => addTerm(d, 'c1', word('heart failure')));
+    expect(terms(one)).toEqual([word('heart failure')]);
+    expect(addTerm(one, 'c1', word('Heart  Failure'))).toBe(one);
+    expect(terms(addTerm(one, 'c1', nearby('heart failure')))).toHaveLength(2);
+    const headed = addTerm(one, 'c1', mesh);
+    expect(addTerm(headed, 'c1', {...mesh, narrower: false})).toBe(headed);
+  });
+
+  it('a concept holds 100 terms', () => {
+    let document = start();
+    for (let i = 0; i < 101; i += 1) document = addTerm(document, 'c1', word(`w${i}`));
+    expect(terms(document)).toHaveLength(100);
+  });
+
+  it('replaceTerm changes one term, and with a term already there one stays', () => {
+    const two = start(word('heart failure'), nearby('heart failure'), mesh);
+    expect(terms(applied(two, (d) => replaceTerm(d, 'c1', 0, nearby('heart failure'))))).toEqual([nearby('heart failure'), mesh]);
+    expect(terms(replaceTerm(two, 'c1', 2, {...mesh, narrower: false}))[2]).toEqual({...mesh, narrower: false});
+  });
+
+  it('removeTerm takes the one at the index', () => {
+    const two = start(word('a'), word('b'));
+    expect(terms(applied(two, (d) => removeTerm(d, 'c1', 0)))).toEqual([word('b')]);
+  });
+});
+
+describe('what a term may be', () => {
+  it('canBeNearby needs two words and no wildcard', () => {
+    expect(canBeNearby('heart failure')).toBe(true);
+    for (const value of ['sepsis', 'heart fail*', 'heart -', '  ']) expect(canBeNearby(value)).toBe(false);
+  });
+
+  it('termProblem holds the bounds of the server', () => {
+    expect(termProblem('heart failure', 'nearby')).toBeNull();
+    expect(termProblem('sepsis', 'word')).toBeNull();
+    expect(termProblem('  - ', 'word')).toBe('empty');
+    expect(termProblem('a'.repeat(200), 'word')).toBeNull();
+    expect(termProblem('a'.repeat(201), 'word')).toBe('long');
+    for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value, 'word')).toBe('characters');
+    for (const value of ['sepsis', 'heart fail*', 'heart -']) expect(termProblem(value, 'nearby')).toBe('nearby');
   });
 });

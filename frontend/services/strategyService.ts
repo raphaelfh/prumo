@@ -5,6 +5,8 @@ import type {components} from '@/types/api/schema';
 
 export type StrategyPageRead = components['schemas']['StrategyPageRead'];
 export type StrategyRead = components['schemas']['StrategyRead'];
+type MeshHeadingsRead = components['schemas']['MeshHeadingsRead'];
+export type MeshHeadingRead = components['schemas']['MeshHeadingRead'];
 type StrategySave = components['schemas']['StrategySave'];
 
 const url = (projectId: string) => `/api/v1/projects/${projectId}/search-strategy`;
@@ -17,5 +19,21 @@ export function saveStrategy(projectId: string, body: StrategySave): Promise<Err
   return toResult(
     () => apiClient<StrategyRead>(url(projectId), {method: 'PUT', body}),
     'strategyService.saveStrategy',
+  );
+}
+
+/* The text goes in the body, never in a URL of ours. */
+
+export function searchMeshHeadings(projectId: string, text: string): Promise<ErrorResult<MeshHeadingsRead>> {
+  return toResult(
+    () => apiClient<MeshHeadingsRead>(`${url(projectId)}/mesh/search`, {method: 'POST', body: {text}}),
+    'strategyService.searchMeshHeadings',
+  );
+}
+
+export function readMeshHeading(projectId: string, heading: string): Promise<ErrorResult<MeshHeadingRead>> {
+  return toResult(
+    () => apiClient<MeshHeadingRead>(`${url(projectId)}/mesh/heading`, {method: 'POST', body: {heading}}),
+    'strategyService.readMeshHeading',
   );
 }

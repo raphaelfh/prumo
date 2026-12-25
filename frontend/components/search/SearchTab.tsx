@@ -46,6 +46,7 @@ export function SearchTab({projectId}: {projectId: string}) {
       />
       {visited && (
         <StrategyView
+          projectId={projectId}
           draft={draft}
           visible={onStrategy}
           // Guarded: the panel it opens would take the place of one with unsaved text.
