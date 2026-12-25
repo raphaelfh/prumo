@@ -217,6 +217,15 @@ describe('the form', () => {
     expect(query()).toHaveValue(MARKER);
   });
 
+  it("says to wait when the route's own limit answers", async () => {
+    // slowapi's body: no envelope, `error` a string.
+    postLog(() => HttpResponse.json({error: 'Rate limit exceeded: 60 per 1 minute'}, {status: 429}));
+    await open();
+    await nothingFound();
+    await userEvent.click(save());
+    expect(await inPanel().findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
+  });
+
   it('a double click logs one search', async () => {
     const calls = postLog(async () => {
       await delay(50);
@@ -256,7 +265,7 @@ describe('the form', () => {
     await nothingFound();
     await userEvent.click(save());
     await waitFor(() => expect(document.querySelector('[data-search-id="new"]')).toHaveFocus());
-    expect(noPanel()).toBeNull();
+    await waitFor(() => expect(noPanel()).toBeNull());
     expect(panelParam()).toBeNull();
   });
 
@@ -368,6 +377,7 @@ describe('the files of a logged search', () => {
     noDialog();
     expect(calls.count + bodies.length).toBe(0);
     expect(query()).toHaveValue(MARKER);
+    await waitFor(() => expect(button('Add file')).toHaveFocus());
   });
 
   it('sends the draft and its count first, then only the id; says how many are in until all are', async () => {
@@ -393,7 +403,7 @@ describe('the files of a logged search', () => {
     expect(inPanel().queryByRole('button', {name: 'Add another file'})).toBeNull();
     await userEvent.click(button('Close'));
     await waitFor(() => expect(document.querySelector('[data-search-id="new"]')).toHaveFocus());
-    expect(noPanel()).toBeNull();
+    await waitFor(() => expect(noPanel()).toBeNull());
     expect(screen.queryByRole('button', {name: 'Leave without saving'})).toBeNull();
   });
 
@@ -406,6 +416,44 @@ describe('the files of a logged search', () => {
     await closeDialog();
     await waitFor(noDialog);
     await waitFor(() => expect(inPanel().getByRole('heading', {name: OPEN})).toHaveFocus());
+  });
+
+  it('gives the focus back to Add another file while records are missing', async () => {
+    const bodies = serveImport();
+    serveSearches(() => (bodies.length ? [searchRow({id: 'new', imported: 1})] : []));
+    renderSearch(LOG_PATH);
+    await screen.findByRole('region', {name: OPEN});
+    await toFiles('812');
+    await importFile();
+    await screen.findByText('1 imported');
+    await closeDialog();
+    await waitFor(noDialog);
+    await userEvent.click(button('Add another file'));
+    await screen.findByRole('dialog');
+    await closeDialog();
+    await waitFor(() => expect(button('Add another file')).toHaveFocus());
+  });
+
+  it("gives the focus back to the row's Add file, or to the row once that is gone", async () => {
+    let row = searchRow({imported: 1});
+    serveImport({joins: {...ref, id: 's1'}});
+    serveSearches(() => [row]);
+    renderSearch();
+    const item = await screen.findByRole('listitem');
+    const add = within(item).getByRole('button', {name: 'Add file'});
+    await userEvent.click(add);
+    await screen.findByRole('dialog');
+    await closeDialog();
+    await waitFor(() => expect(add).toHaveFocus());
+
+    await userEvent.click(add);
+    await screen.findByRole('dialog');
+    // Withdrawn by someone else meanwhile.
+    row = searchRow({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'});
+    await importFile();
+    await waitFor(() => expect(add).not.toBeInTheDocument());
+    await closeDialog();
+    await waitFor(() => expect(document.querySelector('[data-search-id="s1"]')).toHaveFocus());
   });
 
   it('after a lost answer asks to look for the search in the list, and keeps the form for one that is not', async () => {

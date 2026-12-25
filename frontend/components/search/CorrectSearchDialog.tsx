@@ -50,18 +50,19 @@ interface CorrectSearchDialogProps {
 export function CorrectSearchDialog(props: CorrectSearchDialogProps) {
   const {projectId, row, open, onClose, onCloseAutoFocus, onWithdraw} = props;
   const correct = useCorrectSearch(projectId);
+  const kept = correctValuesOf(row);
   const form = useForm<CorrectSearchForm>({
-    resolver: zodResolver(correctSearchSchema),
-    defaultValues: correctValuesOf(row),
+    resolver: zodResolver(correctSearchSchema(kept)),
+    defaultValues: kept,
   });
-  const {dirtyFields, errors} = useFormState({control: form.control});
+  const {errors} = useFormState({control: form.control});
   const values = useWatch({control: form.control}) as CorrectSearchForm;
-  const unchanged = Object.keys(toSearchCorrection(values, dirtyFields)).length === 0;
+  const unchanged = Object.keys(toSearchCorrection(values, kept)).length === 0;
   const error = correct.error && !refusedField(correct.error) ? changeErrorMessage(correct.error) : null;
 
   const submit = form.handleSubmit((sent) =>
     correct.mutate(
-      {id: row.id, body: toSearchCorrection(sent, dirtyFields)},
+      {id: row.id, body: toSearchCorrection(sent, kept)},
       {
         onSuccess: onClose,
         onError: (refusal) => {

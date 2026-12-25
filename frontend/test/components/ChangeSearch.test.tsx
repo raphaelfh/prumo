@@ -122,6 +122,20 @@ describe('correct', () => {
     await waitFor(async () => expect(await menuButton()).toHaveFocus());
   });
 
+  it('Save waits for a real change, and a kept date ahead of today does not stop one', async () => {
+    const bodies = serveCorrect();
+    const {user, dialog, save} = await openCorrect(() => [mine({platform: 'Ovid', searched_on: '2999-01-01'})]);
+    const count = within(dialog).getByRole('textbox', {name: 'Records the site showed (optional)'});
+    await user.type(within(dialog).getByRole('textbox', {name: 'Platform (optional)'}), ' ');
+    await user.clear(count);
+    await user.type(count, '0812');
+    expect(save()).toBeDisabled();
+    await user.clear(count);
+    await user.type(count, '813');
+    await user.click(save());
+    await waitFor(() => expect(bodies).toEqual([{reported_count: 813}]));
+  });
+
   it('entering other needs both name and kind; leaving it sends neither', async () => {
     const bodies = serveCorrect();
     const {user, dialog, save} = await openCorrect();

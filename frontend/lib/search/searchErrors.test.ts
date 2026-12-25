@@ -45,6 +45,12 @@ describe('searchErrorMessage', () => {
     expect(searchErrorMessage(error(code, status))).toBe(message);
   });
 
+  it("reads a route's own limit, which has no code", () => {
+    expect(searchErrorMessage(error(undefined as unknown as string, 429))).toBe(
+      'Too many requests. Try again in a minute.',
+    );
+  });
+
   it('gives both numbers and the split for a search too large', () => {
     const message = searchErrorMessage(error('SEARCH_TOO_LARGE', 422, {count: 154074, limit: 9999}));
     expect(message).toContain('PubMed found 154,074 records. One search can bring in 9,999.');

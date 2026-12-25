@@ -43,6 +43,8 @@ interface Files {
   searchId: string | null;
   forSearch: {search: ImportSearch; name: string; searchedOn: string};
   fromPanel: boolean;
+  /** The button that opened it: the dialog has no trigger of its own to give the focus back to. */
+  opener: HTMLElement | null;
 }
 
 /** A row being corrected or withdrawn, as it was when asked. `load` remounts the dialogs. */
@@ -103,7 +105,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   const logAgain = (row: SearchRow) => guard.open('log', () => form.reset(logValuesOf(row)));
 
   /** Opens the dialog for a search: the one of this log panel, or a row's. */
-  const openFiles = (forSearch: Files['forSearch'], searchId: string | null, fromPanel: boolean) =>
+  const openFiles = (
+    forSearch: Files['forSearch'],
+    searchId: string | null,
+    fromPanel: boolean,
+    opener: HTMLElement | null,
+  ) =>
     setFiles((current) => ({
       open: true,
       key:
@@ -113,8 +120,9 @@ export function SearchSection({projectId}: {projectId: string}) {
       searchId,
       forSearch,
       fromPanel,
+      opener,
     }));
-  const addFile = (row: SearchRow) =>
+  const addFile = (row: SearchRow, opener: HTMLElement) =>
     openFiles(
       {
         search: {id: row.id, source: row.source},
@@ -123,6 +131,7 @@ export function SearchSection({projectId}: {projectId: string}) {
       },
       row.id,
       false,
+      opener,
     );
 
   const openChange = (row: SearchRow, dialog: Change['dialog']) =>
@@ -190,7 +199,7 @@ export function SearchSection({projectId}: {projectId: string}) {
             setToFocus(id);
             guard.done();
           }}
-          onAddFile={(forSearch) => openFiles(forSearch, log.saved?.id ?? null, true)}
+          onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
           onPaste={openPaste}
           onClose={() => {
             if (!log.saved) return guard.close();
@@ -207,10 +216,12 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           forSearch={files.forSearch}
           onCloseAutoFocus={(event) => {
-            // A saved search replaces the panel's Add file, and a lost answer disables it.
-            if (!files.fromPanel || (!log.saved && log.lostAt === null)) return;
             event.preventDefault();
-            root.current?.querySelector<HTMLElement>('[data-log-heading]')?.focus();
+            const {opener, fromPanel, searchId} = files;
+            // A saved search replaces the panel's Add file, a lost answer disables it, a withdrawal removes a row's.
+            const usable = opener?.isConnected && !opener.matches(':disabled');
+            const fallback = fromPanel ? '[data-log-heading]' : `[data-search-id="${searchId}"]`;
+            (usable ? opener : root.current?.querySelector<HTMLElement>(fallback))?.focus();
           }}
           onSearch={(search) => {
             if (!files.fromPanel) return;

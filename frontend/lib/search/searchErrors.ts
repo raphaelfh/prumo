@@ -16,12 +16,12 @@ export function isAnswerLost(error: unknown): boolean {
 export function searchErrorMessage(error: unknown): string {
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
+  // By status: a route's own limit answers without the envelope, so without a code.
+  if (error.status === 429) return t('search', 'errTryLater');
   switch (error.code) {
     case 'NCBI_EMAIL_NOT_CONFIGURED':
     case 'SERVICE_UNAVAILABLE':
       return t('search', 'errUnavailable');
-    case 'RATE_LIMIT_EXCEEDED':
-      return t('search', 'errTryLater');
     case 'EXTERNAL_SERVICE_ERROR':
       return t('search', 'errPubmed');
     case 'SEARCH_TOO_LARGE': {

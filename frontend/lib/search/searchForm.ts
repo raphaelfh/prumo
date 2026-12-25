@@ -11,16 +11,20 @@ export const MAX_LABEL_LENGTH = 200;
 export const MAX_REASON_LENGTH = 2_000;
 const MAX_COUNT = 2_147_483_647;
 
+/** `kept` is the date a row already has, which stands even when it is ahead of this person's day. */
+const searchDate = (kept?: string) =>
+  z
+    .string()
+    .min(1, {error: () => t('search', 'needDate')})
+    // The input's `max` only limits the picker: a typed date gets past it.
+    .refine((date) => date === kept || date <= localToday(), {error: () => t('search', 'futureDate')});
+
 /** The fields a search has however it is written down. The name is asked only of `other`. */
 export const searchFields = {
   source: z.enum(['', ...SEARCH_SOURCES]).refine((source): boolean => source !== '', {error: () => t('search', 'logNeedSource')}),
   name: z.string().max(MAX_LABEL_LENGTH),
   kind: z.enum(['database', 'register']),
-  date: z
-    .string()
-    .min(1, {error: () => t('search', 'needDate')})
-    // The input's `max` only limits the picker: a typed date gets past it.
-    .refine((date) => date <= localToday(), {error: () => t('search', 'futureDate')}),
+  date: searchDate(),
 };
 
 /** Counted in code points, as the server does; a pasted strategy is never cut. */
@@ -109,26 +113,28 @@ export function toFileSearch(values: LogSearchForm): ImportSearch {
 }
 
 /** The eight fields the server lets a logged search change. Empty text stands for no value. */
-export const correctSearchSchema = z
-  .object({
-    ...searchFields,
-    platform: z.string().max(MAX_LABEL_LENGTH),
-    query: z.string(),
-    limits: z.string().max(MAX_REASON_LENGTH),
-    count: z.string(),
-  })
-  .superRefine((values, context) => {
-    const refuse = (path: string, message: string) => context.addIssue({code: 'custom', path: [path], message});
-    if (values.source === 'other' && !values.name.trim()) refuse('name', t('search', 'needName'));
-    const tooLong = queryTooLong(values.query);
-    if (tooLong) refuse('query', tooLong);
-    const count = Number(values.count);
-    if (values.count.trim() && !(Number.isInteger(count) && count >= 0 && count <= MAX_COUNT)) {
-      refuse('count', t('search', 'correctBadCount'));
-    }
-  });
+export const correctSearchSchema = (kept: {date: string}) =>
+  z
+    .object({
+      ...searchFields,
+      date: searchDate(kept.date),
+      platform: z.string().max(MAX_LABEL_LENGTH),
+      query: z.string(),
+      limits: z.string().max(MAX_REASON_LENGTH),
+      count: z.string(),
+    })
+    .superRefine((values, context) => {
+      const refuse = (path: string, message: string) => context.addIssue({code: 'custom', path: [path], message});
+      if (values.source === 'other' && !values.name.trim()) refuse('name', t('search', 'needName'));
+      const tooLong = queryTooLong(values.query);
+      if (tooLong) refuse('query', tooLong);
+      const count = Number(values.count);
+      if (values.count.trim() && !(Number.isInteger(count) && count >= 0 && count <= MAX_COUNT)) {
+        refuse('count', t('search', 'correctBadCount'));
+      }
+    });
 
-export type CorrectSearchForm = z.infer<typeof correctSearchSchema>;
+export type CorrectSearchForm = z.infer<ReturnType<typeof correctSearchSchema>>;
 
 export function correctValuesOf(row: SearchRow): CorrectSearchForm {
   return {
@@ -143,23 +149,34 @@ export function correctValuesOf(row: SearchRow): CorrectSearchForm {
   };
 }
 
-/** Only what was changed. The name and kind go with `other` alone, both when it is entered. */
-export function toSearchCorrection(
-  values: CorrectSearchForm,
-  dirty: Partial<Record<keyof CorrectSearchForm, boolean>>,
-): SearchCorrection {
-  const other = values.source === 'other';
-  const entering = other && dirty.source;
-  const orNull = (text: string) => text.trim() || null;
+/** The values as they are compared: trimmed, the count as a number. */
+function plain(values: CorrectSearchForm) {
   return {
-    ...(dirty.source && {source: values.source as SearchCorrection['source']}),
-    ...(other && (entering || dirty.name) && {source_label: values.name.trim()}),
-    ...(other && (entering || dirty.kind) && {kind: values.kind}),
-    ...(dirty.platform && {platform: orNull(values.platform)}),
-    ...(dirty.date && {searched_on: values.date}),
-    // Kept as it was pasted.
-    ...(dirty.query && {query_text: values.query.trim() ? values.query : null}),
-    ...(dirty.limits && {limits_note: orNull(values.limits)}),
-    ...(dirty.count && {reported_count: values.count.trim() ? Number(values.count) : null}),
+    ...values,
+    name: values.name.trim(),
+    platform: values.platform.trim(),
+    query: values.query.trim(),
+    limits: values.limits.trim(),
+    count: values.count.trim() ? Number(values.count) : null,
+  };
+}
+
+/** Only what differs from `kept`. The name and kind go with `other` alone, both when it is entered. */
+export function toSearchCorrection(values: CorrectSearchForm, kept: CorrectSearchForm): SearchCorrection {
+  const now = plain(values);
+  const before = plain(kept);
+  const changed = (field: keyof CorrectSearchForm) => now[field] !== before[field];
+  const other = now.source === 'other';
+  const entering = other && changed('source');
+  return {
+    ...(changed('source') && {source: now.source as SearchCorrection['source']}),
+    ...(other && (entering || changed('name')) && {source_label: now.name}),
+    ...(other && (entering || changed('kind')) && {kind: now.kind}),
+    ...(changed('platform') && {platform: now.platform || null}),
+    ...(changed('date') && {searched_on: now.date}),
+    // Sent as it was pasted.
+    ...(changed('query') && {query_text: now.query ? values.query : null}),
+    ...(changed('limits') && {limits_note: now.limits || null}),
+    ...(changed('count') && {reported_count: now.count}),
   };
 }

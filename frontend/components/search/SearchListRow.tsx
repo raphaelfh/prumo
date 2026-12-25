@@ -90,7 +90,7 @@ export interface RowActions {
   /** Absent for who may not run a search. */
   onRunAgain?: (query: string) => void;
   /** Absent for who may not log a search. */
-  onAddFile?: (row: SearchRow) => void;
+  onAddFile?: (row: SearchRow, opener: HTMLElement) => void;
   onLogAgain?: (row: SearchRow) => void;
   /** Offered on a row only when the server says this person may change it. */
   onCorrect: (row: SearchRow) => void;
@@ -111,7 +111,7 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
   const underWay = importUnderWay(row);
   const notStarted = retry.data?.import_status === 'failed';
   const logged = row.query_origin !== 'run_here';
-  // Zero results take no file: the count is corrected first.
+  // Zero results take no file: such a search is withdrawn and logged again.
   const takesFiles =
     logged && row.withdrawn_at === null && row.not_imported_reason === null && row.reported_count !== 0;
   const {reset} = retry;
@@ -139,7 +139,7 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
         </Button>
       )}
       {takesFiles && onAddFile && (
-        <Button variant="ghost" size="xs" onClick={() => onAddFile(row)}>
+        <Button variant="ghost" size="xs" onClick={(event) => onAddFile(row, event.currentTarget)}>
           {t('search', 'addFile')}
         </Button>
       )}

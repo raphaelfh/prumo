@@ -90,7 +90,7 @@ describe('a correction', () => {
   const row = searchRow({platform: 'Ovid', limits_note: 'English', query_text: 'asthma'});
   const values = correctValuesOf(row);
   const problems = (over: object) => {
-    const result = correctSearchSchema.safeParse({...values, ...over});
+    const result = correctSearchSchema(values).safeParse({...values, ...over});
     return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
   };
 
@@ -113,25 +113,43 @@ describe('a correction', () => {
     expect(problems({source: '', date: ''})).toEqual(['source', 'date']);
   });
 
+  it('checks the date only when it was changed', () => {
+    // Dated by someone whose day had already begun.
+    const ahead = correctValuesOf(searchRow({searched_on: '2999-01-01'}));
+    const dated = (date: string) => correctSearchSchema(ahead).safeParse({...ahead, date}).success;
+    expect(dated('2999-01-01')).toBe(true);
+    expect(dated('2999-01-02')).toBe(false);
+    expect(dated('')).toBe(false);
+    expect(problems({date: '2999-01-01'})).toEqual(['date']);
+  });
+
   it('sends only the changed fields, and null for an emptied one', () => {
-    expect(toSearchCorrection(values, {})).toEqual({});
-    expect(toSearchCorrection({...values, date: '2026-11-30'}, {date: true})).toEqual({searched_on: '2026-11-30'});
-    expect(
-      toSearchCorrection(
-        {...values, platform: ' ', limits: '', query: '  ', count: ''},
-        {platform: true, limits: true, query: true, count: true},
-      ),
-    ).toEqual({platform: null, limits_note: null, query_text: null, reported_count: null});
-    expect(toSearchCorrection({...values, count: '0'}, {count: true})).toEqual({reported_count: 0});
+    expect(toSearchCorrection(values, values)).toEqual({});
+    expect(toSearchCorrection({...values, date: '2026-11-30'}, values)).toEqual({searched_on: '2026-11-30'});
+    expect(toSearchCorrection({...values, platform: ' ', limits: '', query: '  ', count: ''}, values)).toEqual({
+      platform: null, limits_note: null, query_text: null, reported_count: null,
+    });
+    expect(toSearchCorrection({...values, count: '0'}, values)).toEqual({reported_count: 0});
+  });
+
+  it('a space around a value, or 0812 for 812, is no change', () => {
+    const same = {...values, platform: 'Ovid ', limits: ' English', query: 'asthma\n', count: ' 0812 '};
+    expect(toSearchCorrection(same, values)).toEqual({});
+    const other = {...values, source: 'other' as const, name: 'PsycINFO'};
+    expect(toSearchCorrection({...other, name: 'PsycINFO '}, other)).toEqual({});
+    // A changed query is sent as it was pasted.
+    expect(toSearchCorrection({...values, query: 'asthma AND child\n'}, values)).toEqual({
+      query_text: 'asthma AND child\n',
+    });
   });
 
   it('sends name and kind on entering other, only what changed while in it, and neither on leaving', () => {
     const entered = {...values, source: 'other' as const, name: ' PsycINFO '};
-    expect(toSearchCorrection(entered, {source: true, name: true})).toEqual({
+    expect(toSearchCorrection(entered, values)).toEqual({
       source: 'other', source_label: 'PsycINFO', kind: 'database',
     });
-    expect(toSearchCorrection({...entered, kind: 'register'}, {kind: true})).toEqual({kind: 'register'});
-    expect(toSearchCorrection({...values, source: 'central'}, {source: true, name: true, kind: true})).toEqual({
+    expect(toSearchCorrection({...entered, kind: 'register'}, entered)).toEqual({kind: 'register'});
+    expect(toSearchCorrection({...entered, source: 'central', name: 'x', kind: 'register'}, entered)).toEqual({
       source: 'central',
     });
   });

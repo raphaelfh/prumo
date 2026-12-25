@@ -47,7 +47,7 @@ interface LogSearchPanelProps {
   /** A file's answer was lost: whether the list has been read since. */
   lost: 'reading' | 'read' | null;
   onLogged: (searchId: string) => void;
-  onAddFile: (forSearch: {search: ImportSearch; name: string; searchedOn: string}) => void;
+  onAddFile: (forSearch: {search: ImportSearch; name: string; searchedOn: string}, opener: HTMLElement | null) => void;
   onPaste: () => void;
   onClose: () => void;
 }
@@ -91,8 +91,11 @@ function Saved({saved, savedRow, onAddFile}: LogSearchPanelProps & {saved: NonNu
       {!complete && (
         <Button
           size="sm"
-          onClick={() =>
-            onAddFile({search: {id: saved.id, source: saved.source}, name: saved.name, searchedOn: saved.searchedOn})
+          onClick={(event) =>
+            onAddFile(
+              {search: {id: saved.id, source: saved.source}, name: saved.name, searchedOn: saved.searchedOn},
+              event.currentTarget,
+            )
           }
         >
           {t('search', 'addAnotherFile')}
@@ -110,14 +113,17 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
   const [source, outcome, notKept] = useWatch({control: form.control, name: ['source', 'outcome', 'notKept']});
   const {isSubmitting} = useFormState({control: form.control});
 
-  const submit = form.handleSubmit((values) => {
+  const submit = form.handleSubmit((values, event) => {
     if (values.outcome === 'files') {
       const search = toFileSearch(values);
-      onAddFile({
-        search,
-        name: searchSourceLabel(values.source as SearchSource, search.source_label),
-        searchedOn: values.date,
-      });
+      onAddFile(
+        {
+          search,
+          name: searchSourceLabel(values.source as SearchSource, search.source_label),
+          searchedOn: values.date,
+        },
+        (event?.nativeEvent as SubmitEvent | undefined)?.submitter ?? null,
+      );
     } else {
       save.mutate(toSearchLog(values), {onSuccess: (search) => onLogged(search.id)});
     }
