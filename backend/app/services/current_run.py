@@ -12,7 +12,7 @@ Readers:
 
 Writers, both under the coordinate's ``(article, template)`` advisory lock so
 their SELECT-then-INSERT cannot race (the 0045 index backstops any path that
-skips it):
+skips it), the project row held first (``hold_for_extraction``):
 
 * ``open_for_session`` — the HITL session's run: the resolved run (a finalized
   one is shown read-only, never forked), else a new one;
@@ -110,6 +110,9 @@ class CurrentRunResolver:
         pending run is parked in EXTRACT. A finalized run is returned as is —
         forking past it would silently abandon its published values; reopen is
         its own explicit action. ``created`` is True only for a new row."""
+        await RunLifecycleService(self.db).hold_article(
+            project_id=project_id, article_id=article_id
+        )
         await take_advisory_xact_lock(self.db, article_id, template_id)
         run = await self.resolve(
             project_id=project_id, article_id=article_id, template_id=template_id
@@ -140,6 +143,9 @@ class CurrentRunResolver:
         ``created=True`` → the caller owns the run's lifecycle
         (start/complete/fail); ``created=False`` → session-owned, hands off.
         """
+        await RunLifecycleService(self.db).hold_article(
+            project_id=project_id, article_id=article_id
+        )
         await take_advisory_xact_lock(self.db, article_id, template_id)
         run = await self.resolve(
             project_id=project_id, article_id=article_id, template_id=template_id

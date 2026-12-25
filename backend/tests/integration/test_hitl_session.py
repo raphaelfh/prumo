@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from tests.integration.conftest import SEED, get_config_draft_marker
+from tests.integration.helpers.batch_fixtures import make_article, remove_as_duplicate
 
 _SESSION_URL = "/api/v1/hitl/sessions"
 
@@ -1455,3 +1456,45 @@ async def test_member_qa_session_open_cannot_publish_pending_instruction_draft(
     assert live == draft_text, "the draft itself must survive, still unpublished"
 
     await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_seed_primary: UUID,  # noqa: ARG001
+) -> None:
+    worked, untouched = [
+        await make_article(db_session, SEED.primary_project, title) for title in ("worked", "new")
+    ]
+
+    def session(article_id: UUID) -> dict[str, str]:
+        return {
+            "kind": "extraction",
+            "project_id": str(SEED.primary_project),
+            "article_id": str(article_id),
+            "project_template_id": str(SEED.primary_template),
+        }
+
+    opened = await db_client.post(_SESSION_URL, json=session(worked))
+    assert opened.status_code == 201, opened.text
+    for article_id in (worked, untouched):
+        await remove_as_duplicate(db_session, SEED.primary_project, article_id)
+    await db_session.commit()
+
+    resumed = await db_client.post(_SESSION_URL, json=session(worked))
+    refused = await db_client.post(_SESSION_URL, json=session(untouched))
+    manual = await db_client.post(
+        "/api/v1/runs",
+        json={
+            "project_id": str(SEED.primary_project),
+            "article_id": str(untouched),
+            "project_template_id": str(SEED.primary_template),
+        },
+    )
+
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["data"]["run_id"] == opened.json()["data"]["run_id"]
+    for response in (refused, manual):
+        assert response.status_code == 409, response.text
+        assert response.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"

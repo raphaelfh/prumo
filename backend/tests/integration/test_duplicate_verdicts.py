@@ -373,7 +373,8 @@ async def test_undo_allowed_after_extraction_started(db_session: AsyncSession) -
     project_id = await make_project(db)
     a, b, _ = await _pmid_triple(db, project_id)
     await _write(db, project_id, [_item(b, a, "duplicate")])
-    await _start_extraction(db, project_id, b)
+    # Older work: none can be started on a removed record any more.
+    await _add_instance(db, project_id, b)
 
     assert (await _write(db, project_id, [_item(b, a, "cleared")]))["written"] == 1
     assert not await _is_removed(db, b)

@@ -28,7 +28,11 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import StudyOverlapFlag, StudyReport
 from app.repositories.article_repository import doi_match_key
-from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
+from app.repositories.duplicate_predicates import (
+    current_duplicate_verdict,
+    in_project,
+    removed_duplicate,
+)
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
 from app.repositories.screening_repository import (
     ARTICLE_STILL_IN_PROJECT,
@@ -55,6 +59,11 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
         )
         .correlate(article)
     )
+    return or_(later_phase, extraction_work(article))
+
+
+def extraction_work(article: type[Article]) -> ColumnElement[bool]:
+    """An extraction run (QA runs included) or instance on the article, in its current project."""
     run = exists().where(
         ExtractionRun.article_id == article.id, ExtractionRun.project_id == article.project_id
     )
@@ -62,7 +71,7 @@ def refusing_work(article: type[Article]) -> ColumnElement[bool]:
         ExtractionInstance.article_id == article.id,
         ExtractionInstance.project_id == article.project_id,
     )
-    return or_(later_phase, run, instance)
+    return or_(run, instance)
 
 
 def review_work(article: type[Article]) -> ColumnElement[bool]:
@@ -281,6 +290,18 @@ class DuplicateRepository:
             )
         )
         return bool((await self.db.execute(stmt)).scalar_one())
+
+    async def removed_without_extraction_work(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """The given project articles that are removed duplicates with no :func:`extraction_work`."""
+        stmt = select(Article.id).where(
+            Article.project_id == project_id,
+            Article.id.in_(article_ids),
+            removed_duplicate(Article),
+            ~extraction_work(Article),
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
 
     async def enrolled_among(
         self, *, project_id: UUID, article_ids: Sequence[UUID]

@@ -7,7 +7,8 @@ Replaces ``model_hierarchy_service``, which could only ever create the one
 Scope is bound before any write, through the guards that already exist —
 this module adds none of its own (`.claude/rules/backend.md`
 § Ownership guards): ``owned_template`` (with the template's kind),
-``owned_article``, ``owned_section`` and
+``hold_for_extraction`` (the article, first: it takes the project row),
+``owned_section`` and
 ``ExtractionInstanceRepository.get_in_coordinate``.
 """
 
@@ -34,7 +35,7 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_versioning import TemplateKind
 from app.repositories.extraction_repository import ExtractionInstanceRepository
 from app.schemas.extraction import EntryCreateResponse, ExtractionErrorCode
-from app.services.article_read_service import ArticleNotFoundError, owned_article
+from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
 from app.services.entity_key import ENTITY_KEY_UNIQUE_INDEX, match_or_none, stamp
 from app.services.extraction_review_service import (
     ExtractionReviewService,
@@ -219,6 +220,10 @@ class EntryHierarchyService:
     ) -> ExtractionEntityType:
         """Bind every client-supplied id to the caller's scope, before any write."""
         try:
+            await hold_for_extraction(self.db, project_id=project_id, article_id=article_id)
+        except ArticleNotFoundError as exc:
+            raise EntryTargetNotFoundError("Article not found") from exc
+        try:
             # ``kind`` is part of the bind: without it a quality-assessment
             # template accepts extraction entries, and the decision lookup
             # below — which filters runs to kind=extraction — records nothing,
@@ -231,10 +236,6 @@ class EntryHierarchyService:
             )
         except ProjectTemplateNotFoundError as exc:
             raise EntryTargetNotFoundError("Template not found") from exc
-        try:
-            await owned_article(self.db, project_id=project_id, article_id=article_id)
-        except ArticleNotFoundError as exc:
-            raise EntryTargetNotFoundError("Article not found") from exc
         try:
             return await owned_section(self.db, template_id=template_id, section_id=entity_type_id)
         except SectionNotFoundError as exc:
