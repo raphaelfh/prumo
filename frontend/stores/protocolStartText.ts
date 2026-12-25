@@ -111,6 +111,8 @@ interface StartTextState {
   returned: Record<string, {draftId: string; text: string}>;
   /** The requests by project id, each kept until the server names a draft it made. */
   sent: Record<string, SentRequest[]>;
+  /** The asked draft whose idea is being changed, by project. Memory only. */
+  changing: Record<string, string>;
   /** A project is being made. One at a time, whichever entry asked: they share the typed text. */
   creating: boolean;
   /** The person has gone elsewhere since the press that claimed it. */
@@ -137,6 +139,7 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     texts: {},
     returned: {},
     sent: {},
+    changing: {},
     arrival: null,
     creating: false,
     left: false,
@@ -166,8 +169,21 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, arrival: null, creating: false, left: false});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, changing: {}, arrival: null, creating: false, left: false});
 };
+
+/** The person goes back to the box with their idea; another text already held there stays. */
+export function changeIdea(projectId: string, asked: {draftId: string; text: string}): void {
+  if (startTextOf(projectId) === '') keepStartText(projectId, asked.text);
+  useStartTextStore.setState((state) => ({changing: {...state.changing, [projectId]: asked.draftId}}));
+}
+
+export function backToQuestions(projectId: string): void {
+  useStartTextStore.setState((state) => ({changing: withoutKey(state.changing, projectId)}));
+}
+
+/** The asked draft's id while its idea is being changed, or ''. */
+export const useChangingIdea = (projectId: string): string => useStartTextStore((state) => state.changing[projectId] ?? '');
 
 /**
  * Claims the one creation under way: its release, or null while another holds it. A new account
@@ -251,6 +267,9 @@ export const gaveNothing = (draft: ProtocolDraft): boolean =>
 export function settleDrafts(projectId: string, state: ProtocolDraftState): void {
   // `kept` is the older: its text may already have been started over by `draft`, in another tab.
   for (const draft of [state.kept, state.draft]) if (draft?.mine) settle(projectId, draft);
+  // A change of an idea ends with its questions: a new start, a save or a finished draft took them.
+  const changing = useStartTextStore.getState().changing[projectId];
+  if (changing && ![state.draft, state.kept].some((draft) => draft?.ask?.draft_id === changing)) backToQuestions(projectId);
 }
 
 function settle(projectId: string, draft: ProtocolDraft): void {

@@ -6,6 +6,8 @@ import type {components} from '@/types/api/schema';
 export type ProtocolDraftStart = components['schemas']['ProtocolDraftStart'];
 export type ProtocolDraftState = components['schemas']['ProtocolDraftState'];
 export type ProtocolDraft = components['schemas']['ProtocolDraftRead'];
+export type ProtocolDraftAsk = components['schemas']['ProtocolDraftAsk'];
+export type ProtocolDraftCandidate = components['schemas']['ProtocolDraftCandidate'];
 
 const route = (projectId: string): string => `/api/v1/projects/${projectId}/protocol/draft`;
 

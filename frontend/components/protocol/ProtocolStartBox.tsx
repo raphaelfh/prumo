@@ -2,18 +2,20 @@ import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {Loader2, PenLine, Plug, Sparkles} from 'lucide-react';
 import {useEffect, useRef} from 'react';
+import {flushSync} from 'react-dom';
 import {useForm, useWatch} from 'react-hook-form';
-import {Link, useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
-import {DRAFT_LIMIT, endedSentence, engineSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
+import {AskedQuestions} from '@/components/protocol/AskedQuestions';
+import {DRAFT_LIMIT, endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, runsOnSentence} from '@/components/protocol/draftCopy';
+import {NoEngine, useConnectAgent} from '@/components/protocol/NoEngine';
 import {overLimit, startQuestionSchema, type StartQuestion} from '@/components/protocol/startQuestion';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
 import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
+import {useAskedQuestions} from '@/hooks/protocol/useAskedQuestions';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
   DraftRefused,
@@ -23,7 +25,6 @@ import {
   useEndedDraft,
   useFocusHandOff,
   useProtocolDraft,
-  useRefusalFocus,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
@@ -31,11 +32,14 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {useProtocolOutline} from '@/stores/protocolOutline';
-import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
+import type {ProtocolDraft} from '@/services/protocolDraftService';
 import {
+  backToQuestions,
+  changeIdea,
   keepStartText,
   startTextOf,
   takeArrival,
+  useChangingIdea,
   useStartText,
   useUnsettled,
 } from '@/stores/protocolStartText';
@@ -47,89 +51,7 @@ const EXAMPLES = [
 ] as const;
 
 const NOTE = 'text-[13px] text-muted-foreground';
-
-/** The way on from each problem: a key is added in one's own settings, an engine is chosen in the project's, and an
- * own choice that is gone gives way to the project's engine on the spot. */
-const WAY_ON = {
-  MISSING_API_KEY: 'draftSetUp',
-  PROTOCOL_DRAFT_LIMIT: 'draftAddKey',
-  ENGINE_RETIRED: 'draftChooseEngine',
-  OWN_ENGINE_RETIRED: 'draftUseProjectEngine',
-  LLM_ENDPOINT_UNAVAILABLE: 'draftUseProjectEngine',
-} as const satisfies Record<NonNullable<ProtocolDraftState['engine_problem']>, string>;
-
-/** Opens the connect dialog, which reads the address; every other part of the address stays. Replaced,
- * not added: Back would open the dialog again. */
-function useConnectAgent(): () => void {
-  const [, setSearchParams] = useSearchParams();
-  return () =>
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set('connect', 'agent');
-        return next;
-      },
-      {replace: true},
-    );
-}
-
-interface NoEngineProps {
-  projectId: string;
-  state: ProtocolDraftState;
-  problem: keyof typeof WAY_ON;
-  refused: boolean;
-  /** The engine is the project's again, and this block is about to go: focus moves to the text. */
-  onRepaired: () => void;
-}
-
-/** Where no draft can start: why, and the ways on, in place of its button. */
-function NoEngine({projectId, state, problem, refused, onRepaired}: NoEngineProps) {
-  const line = useRef<HTMLParagraphElement>(null);
-  useRefusalFocus(line, refused);
-  const connect = useConnectAgent();
-  const queryClient = useQueryClient();
-  const clearMine = useClearMyEngine(projectId);
-  const wayOn = WAY_ON[problem];
-  const backToProjectEngine = () => {
-    // The button is disabled while it waits, and would drop the focus.
-    line.current?.focus();
-    clearMine.mutate(undefined, {
-      onSuccess: () => {
-        // Not from somebody who went elsewhere meanwhile.
-        if (document.activeElement === line.current) onRepaired();
-        void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
-      },
-    });
-  };
-  return (
-    <div className="space-y-2">
-      <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
-        {engineSentence(state)}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        {wayOn === 'draftUseProjectEngine' ? (
-          <Button type="button" size="sm" disabled={clearMine.isPending} onClick={backToProjectEngine}>
-            {t('protocolStart', wayOn)}
-          </Button>
-        ) : (
-          <Button asChild size="sm">
-            <Link to={wayOn === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
-              {t('protocolStart', wayOn)}
-            </Link>
-          </Button>
-        )}
-        <Button type="button" size="sm" variant="outline" onClick={connect}>
-          {t('protocolStart', 'draftConnectAgent')}
-        </Button>
-      </div>
-      {clearMine.isError && (
-        <p role="alert" className="text-[13px] text-destructive">
-          {t('protocolStart', 'draftUseProjectEngineFailed')}
-        </p>
-      )}
-    </div>
-  );
-}
+const QUESTION_BOX_ID = 'protocol-start-question';
 
 interface FormProps {
   doc: ProtocolDocumentApi;
@@ -177,12 +99,12 @@ function StartForm({doc, draft, start}: FormProps) {
       className="space-y-8"
     >
       <div className="space-y-3">
-        <Label htmlFor="protocol-start-question" className="sr-only">
+        <Label htmlFor={QUESTION_BOX_ID} className="sr-only">
           {t('protocolStart', 'label')}
         </Label>
         <Textarea
           grip={false}
-          id="protocol-start-question"
+          id={QUESTION_BOX_ID}
           placeholder={t('protocolStart', 'placeholder')}
           className="min-h-28 px-4 py-3 text-base leading-relaxed shadow-elev-card"
           aria-invalid={error ? true : undefined}
@@ -313,6 +235,8 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
     : name
       ? fillCopy(t('protocolStart', 'draftRunningBy'), {name})
       : t('protocolStart', 'draftRunningByColleague');
+  // Still deciding whether to ask which question is meant; said of one's own draft only.
+  const says = waiting.reading ? t('protocolAsk', 'reading') : `${lead} ${t('protocolStart', 'draftRunningRest')}`;
   return (
     <div className="space-y-4 rounded-lg bg-muted/50 p-4">
       <div className="flex items-start gap-2">
@@ -320,7 +244,7 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
           <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
         )}
         <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
-          {unread ? t('protocolStart', 'draftUnread') : `${lead} ${t('protocolStart', 'draftRunningRest')}`}
+          {unread ? t('protocolStart', 'draftUnread') : says}
         </p>
       </div>
       {holdsText && <p className={NOTE}>{t('protocolStart', 'draftTextKept')}</p>}
@@ -376,6 +300,21 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const engine = draft.data?.engine_problem;
   // With no usable engine now, the ways on say it: a second sentence about the engine adds nothing.
   const showEnded = !waiting && ended && !(engine && isEngineCode(ended.error_code));
+  const asked = useAskedQuestions(projectId, draft.data, doc.ledger.read.version);
+  const changing = useChangingIdea(projectId);
+  const changingAsked = asked !== null && changing === asked.ask.draft_id;
+  const questions = asked && !changingAsked ? asked : null;
+  // The button goes with the screen it is on: focus goes to what takes its place.
+  const change = () => {
+    if (!asked) return;
+    start.reset();
+    flushSync(() => changeIdea(projectId, {draftId: asked.ask.draft_id, text: asked.idea}));
+    document.getElementById(QUESTION_BOX_ID)?.focus();
+  };
+  const back = () => {
+    flushSync(() => backToQuestions(projectId));
+    document.querySelector<HTMLElement>('[data-draft-outcome]')?.focus();
+  };
 
   return (
     <div className="@container/start min-h-0 flex-1 overflow-y-auto">
@@ -383,7 +322,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
         <div className="mx-auto max-w-xl space-y-1.5 text-center">
           <h2 id={START_HEADING_ID} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground outline-hidden">{t('protocolStart', 'title')}</h2>
           {/* The hint is about the box, which gives way while a draft runs. */}
-          {!waiting && <p className="text-sm text-muted-foreground">{t('protocolStart', 'hint')}</p>}
+          {!waiting && !questions && <p className="text-sm text-muted-foreground">{t('protocolStart', 'hint')}</p>}
         </div>
         {showEnded && (
           <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
@@ -399,8 +338,24 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
             unread={arriving && readFailed}
             takeFocus={start.isSuccess || start.isError}
           />
+        ) : questions && draft.data ? (
+          <AskedQuestions
+            projectId={projectId}
+            asked={questions}
+            state={draft.data}
+            start={start}
+            onChangeIdea={change}
+            onByHand={doc.startByHand}
+          />
         ) : (
-          <StartForm doc={doc} draft={draft} start={start} />
+          <>
+            {changingAsked && (
+              <Button type="button" size="sm" variant="ghost" className="self-start" onClick={back}>
+                {t('protocolAsk', 'back')}
+              </Button>
+            )}
+            <StartForm doc={doc} draft={draft} start={start} />
+          </>
         )}
       </div>
     </div>

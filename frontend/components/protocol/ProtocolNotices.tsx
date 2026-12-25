@@ -4,10 +4,12 @@ import {get, useFormState, useWatch} from 'react-hook-form';
 import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
+import {AskedQuestions} from '@/components/protocol/AskedQuestions';
 import {ClashSides} from '@/components/protocol/ChangeList';
 import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
+import {useAskedQuestions, type AskedQuestions as Asked} from '@/hooks/protocol/useAskedQuestions';
 import {firstErrorKey, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {
@@ -27,8 +29,8 @@ import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFiel
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import type {ProtocolDraft} from '@/services/protocolDraftService';
-import {clearStartText, useStartText} from '@/stores/protocolStartText';
+import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
+import {changeIdea, clearStartText, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -182,6 +184,44 @@ function RunningLine({checkFailed, takeFocus, onFocused}: {checkFailed: boolean;
   );
 }
 
+interface QuestionsProps {
+  doc: ProtocolDocumentApi;
+  asked: Asked;
+  state: ProtocolDraftState;
+  start: ReturnType<typeof useStartDraft>;
+  open: boolean;
+  onToggle: () => void;
+}
+
+/** Questions still waiting once the document is open: one line, which opens them where it stands. */
+function QuestionsLine({doc, asked, state, start, open, onToggle}: QuestionsProps) {
+  const panel = useId();
+  const dirty = useProtocolFact(doc, isDirty);
+  const change = () => {
+    changeIdea(doc.projectId, {draftId: asked.ask.draft_id, text: asked.idea});
+    doc.backToStart();
+  };
+  return (
+    <>
+      <div className={LINE}>
+        {/* Open, the title inside is where a wait that ends hands the focus. */}
+        <p role="status" {...(open ? {} : OUTCOME)} className={`${OUTCOME_CLASS} min-w-0 flex-1 basis-56`}>
+          {t('protocolAsk', 'waiting')}
+        </p>
+        <Button size="sm" variant="outline" aria-expanded={open} aria-controls={open ? panel : undefined} onClick={onToggle}>
+          {t('protocolAsk', open ? 'hide' : 'see')}
+        </Button>
+      </div>
+      {open && (
+        // Three questions are taller than a phone: they scroll here, and the document stays in reach.
+        <div id={panel} className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-border/40 px-4 py-3">
+          <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} onChangeIdea={dirty ? undefined : change} />
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
  * Where the AI draft is, above the document, and the text still waiting. One state read serves both,
  * so a text that can be drafted again is never offered twice.
@@ -202,6 +242,11 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   // Asked from a line that goes (the kept text, a failed read): focus moves to what happens next,
   // once, never to a later draft somebody else starts.
   const [wantsFocus, setWantsFocus] = useState(false);
+  const asked = useAskedQuestions(doc.projectId, data, doc.ledger.read.version);
+  // Kept here: a chosen question takes the line away while it runs, and a failure brings it back open.
+  const [open, setOpen] = useState(false);
+  // One place for one idea: the questions hold it, so it is not offered again as a kept text.
+  const waitingText = asked && keptText.trim() === asked.idea.trim() ? '' : keptText;
 
   const lead = ended
     ? endedSentence(ended, !running && !data?.engine_problem)
@@ -231,6 +276,24 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     });
   };
 
+  // A question chosen here leaves with its button too: the running line takes the focus.
+  const choose = {
+    ...start,
+    mutate: (how: Parameters<typeof start.mutate>[0]) => {
+      setWantsFocus(true);
+      // A refusal is said over the questions themselves.
+      start.mutate(how, {
+        // No wait line comes, so nothing later may take the focus.
+        onSuccess: (answer) => {
+          if (answer?.draft?.status !== 'running') setWantsFocus(false);
+        },
+        onError: (error) => {
+          if (!(error instanceof DraftRefused && error.why === null)) setWantsFocus(false);
+        },
+      });
+    },
+  } as typeof start;
+
   const checkAgain = () => {
     setWantsFocus(true);
     void queryClient.refetchQueries({queryKey: protocolKeys.document(doc.projectId)});
@@ -255,10 +318,13 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
       )}
       {draft?.status === 'done' && <DoneLine doc={doc} draft={draft} onCheckAgain={checkAgain} />}
       <AlreadyDrafted projectId={doc.projectId} state={data} takeFocus={start.isSuccess} className={LINE} />
-      {keptText !== '' && (
+      {asked && data && (
+        <QuestionsLine doc={doc} asked={asked} state={data} start={choose} open={open} onToggle={() => setOpen(!open)} />
+      )}
+      {waitingText !== '' && (
         <KeptText
           doc={doc}
-          text={keptText}
+          text={waitingText}
           lead={lead}
           failed={ended !== null}
           onDraft={canDraft ? ask : undefined}
