@@ -67,6 +67,8 @@ export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outl
  * runs and the engine can be used, so starting over is offered.
  */
 export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
+  // Asked, and nothing left to choose from: a save ended the questions.
+  if (draft.status === 'asked') return t('protocolAsk', 'ended');
   if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
   const failure = t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED']);
   return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;

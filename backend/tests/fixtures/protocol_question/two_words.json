@@ -1,0 +1,54 @@
+{
+  "name": "two_words",
+  "note": "Two words: a topic and no question.",
+  "text": "telehealth diabetes",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "In adults with type 2 diabetes, does care by telehealth lower blood sugar compared with usual care?",
+        "review_type": "interventional",
+        "choose_if": "whether care at a distance changes blood sugar",
+        "assumes": "That you mean type 2 diabetes in adults, followed by their usual care team.",
+        "condition": "Type 2 diabetes",
+        "keywords": [
+          "telehealth",
+          "telemedicine",
+          "type 2 diabetes",
+          "glycaemic control"
+        ]
+      },
+      {
+        "question": "How do adults with diabetes experience care by telehealth?",
+        "review_type": "qualitative",
+        "choose_if": "what patients think and feel about care at a distance",
+        "assumes": "That you care about experiences more than test results.",
+        "condition": "Diabetes",
+        "keywords": [
+          "telehealth",
+          "diabetes",
+          "patient experience"
+        ]
+      },
+      {
+        "question": "What has been studied about telehealth for people with diabetes?",
+        "review_type": "scoping",
+        "choose_if": "what kinds of studies and programmes exist",
+        "assumes": "That you do not yet have one effect to measure.",
+        "condition": "Diabetes",
+        "keywords": [
+          "telehealth",
+          "diabetes"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "vague",
+    "questions": [
+      "In adults with type 2 diabetes, does care by telehealth lower blood sugar compared with usual care?",
+      "How do adults with diabetes experience care by telehealth?",
+      "What has been studied about telehealth for people with diabetes?"
+    ]
+  }
+}

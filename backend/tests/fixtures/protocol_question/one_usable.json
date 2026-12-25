@@ -1,0 +1,33 @@
+{
+  "name": "one_usable",
+  "note": "Only one candidate passes, so there is nothing to choose between.",
+  "text": "vitamin D",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "Does vitamin D supplementation prevent falls in older adults?",
+        "review_type": "interventional",
+        "choose_if": "whether taking vitamin D means fewer falls",
+        "assumes": "That you mean older adults.",
+        "condition": "Falls",
+        "keywords": [
+          "vitamin D",
+          "falls"
+        ]
+      },
+      {
+        "question": "Is vitamin D good?",
+        "review_type": "interventional",
+        "choose_if": "",
+        "assumes": "Nothing.",
+        "condition": "",
+        "keywords": []
+      }
+    ]
+  },
+  "expect": {
+    "ending": "unusable",
+    "questions": []
+  }
+}

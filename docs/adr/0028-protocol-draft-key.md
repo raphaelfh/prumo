@@ -1,13 +1,13 @@
 ---
 status: accepted
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 adr_number: '0028'
 ---
 
 # Protocol drafts run on a Claude key of their own, with a limit per person
 
-> **Status:** Accepted · Date: 2026-12-23 · Deciders: @raphaelfh
+> **Status:** Accepted · Date: 2026-12-23 · Amended: 2026-12-24 (the question before a draft) · Deciders: @raphaelfh
 > **Supersedes:** N/A · **Superseded by:** N/A
 
 ## Context and Problem Statement
@@ -42,11 +42,21 @@ Chosen option: **D**. With C the limit would bound the drafts, not the key: extr
 
 ### Consequences
 
-- Good: a new person gets a draft at once, and the most one can spend in a day is bounded: 10 drafts, each at most three requests and about 200,000 tokens.
+- Good: a new person gets a draft at once, and the most one can spend in a day is bounded: 10 drafts, each at most three requests and about 200,000 tokens, and 20 questions (see the amendment), each at most two requests and 30,000 tokens.
 - Good: the most the drafts' key can cost depends on the number of people and the limit alone. `ANTHROPIC_API_KEY` stays what it was: whoever sets it opens extraction and screening on Claude to every member, without a limit.
 - Bad: people whose engine ran on the deployment's OpenAI key now get their drafts from Claude.
 - Bad: the pasted text of a draft on the drafts' key goes to Anthropic. The default model does not require 30-day data retention; what Anthropic keeps is on [its retention page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
 - The limit is per account. Somebody with several accounts has several limits; the per-minute rate limit and the provider's own spending limit are what is left then.
+
+## Amendment 2026-12-24: the question before a draft
+
+A draft of a short idea, over an empty protocol, may first ask the AI whether the idea is already an answerable question. When it is not, the draft ends with two or three questions to choose from and fills nothing ([design](../superpowers/specs/2026-12-24-protocol-ideation-design.md) §4.2). This is a second call on the same key.
+
+- **The call.** It runs in the draft's job, on the draft's engine and key, with `PROTOCOL_DRAFT_EFFORT`: at most 30 seconds (part of the job's 300), two requests, 6,000 output tokens and 30,000 tokens in all.
+- **Its own limit.** 20 questions per person in any 24 hours on the drafts' key, apart from the 10 drafts. It is a constant in the code (`protocol_draft_uses.QUESTION_DAILY_LIMIT`), not a setting. When it is used up, the draft goes on from the person's words without asking. A question on a person's or a project's own key is not counted. `PROTOCOL_DRAFT_DAILY_LIMIT=0` turns the key off, questions included.
+- **One table.** `protocol_draft_uses` keeps one row per draft and kind (`draft` or `question`), and each limit counts its own kind, under the same advisory lock of the person. The run takes that lock alone for a question, and lets it go before it writes the draft's row.
+- **What gives a use back.** A draft use comes back as described above, and also when the draft ends with questions, since its own request is never made. The same holds when the draft is closed or passes its deadline while the question runs, or when no time is left for its own call. A question use, once taken, stays taken whatever happens.
+- **A draft from a chosen question** is a new start: it takes a draft use and no question use.
 
 ## More Information
 

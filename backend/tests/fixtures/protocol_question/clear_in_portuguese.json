@@ -1,0 +1,12 @@
+{
+  "name": "clear_in_portuguese",
+  "note": "Answerable, in Portuguese. Fixture text is user data.",
+  "text": "Em idosos que vivem na comunidade, programas de exercício supervisionado reduzem as quedas em comparação com o cuidado usual?",
+  "reply": {
+    "answerable": true
+  },
+  "expect": {
+    "ending": "clear",
+    "questions": []
+  }
+}

@@ -6,55 +6,64 @@ endpoint, which hands this service the engine. The text is private: it reaches t
 row and, on the state read, its author; never a log line or an error.
 
 A draft on the deployment's key takes one of its author's uses, in the start's own
-transaction. The locks are always the project row, then the person: nothing that holds the
-person's lock asks for a project row, so two starts never wait for each other. The person's
-old uses go last, so none is locked while the start still waits for something.
+transaction. The locks are always the project row, then the person (``protocol_draft_uses``),
+so two starts never wait for each other. The person's old uses go last, so none is locked
+while the start still waits for something.
 
 The state read has two sides. The author keeps their own draft that gave back nothing
 (failed, nothing, or past its deadline) for ``TEXT_KEPT_FOR``, whatever happened since,
-until they start another. Everybody else sees only the project's latest draft, never a
-text, and an ended one only until the protocol is saved again.
+until they start another. Questions asked of the author, by their draft or by the one a
+failed draft was chosen from, stay with the idea until the protocol is saved; the idea
+stays ``TEXT_KEPT_FOR`` from that save. Everybody else sees only the project's latest
+draft, never a text or a question, an ended one only until the protocol is saved again,
+and never one that ended with questions.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.error_handler import AppError, NotFoundError
 from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
 from app.llm.catalog import find_entry
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.project_repository import ProjectRepository
-from app.repositories.protocol_draft_repository import LatestDraft, ProtocolDraftRepository
+from app.repositories.protocol_draft_repository import (
+    TEXT_KEPT_FOR,
+    AskedDraft,
+    LatestDraft,
+    ProtocolDraftRepository,
+)
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.protocol_draft import (
     DraftErrorCode,
     EngineProblem,
+    ProtocolDraftAsk,
+    ProtocolDraftChoice,
     ProtocolDraftEngine,
     ProtocolDraftRead,
     ProtocolDraftState,
 )
-from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
 from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
-from app.services.protocol_version_service import latest_version_number
+from app.services.protocol_draft_uses import limit_of, locked_full_until
+from app.services.protocol_version_service import latest_version_number, saved_after
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 
 #: How long a draft may wait for a worker before it counts as stopped.
 QUEUE_SECONDS = 300
-#: With a person's id, the key of the lock their counted starts take turns on.
-_USES_LOCK = UUID("7d3f0c52-6a0e-4d0b-9a55-0c1d6f2b8e41")
 
 logger = get_logger(__name__)
 
@@ -76,6 +85,21 @@ def _limit_reached(until: datetime) -> AppError:
     )
 
 
+def _questions_gone() -> NotFoundError:
+    return NotFoundError("Questions", message="Those questions are no longer there.")
+
+
+async def owned_asked_draft(
+    db: AsyncSession, project_id: UUID, draft_id: UUID, *, user_id: UUID
+) -> AskedDraft:
+    """The guard of a draft id a client sends: ``user_id``'s draft of the project that
+    ended ``asked``. Missing, foreign, another person's and not asked are one answer."""
+    asked = await ProtocolDraftRepository(db).asked(project_id, draft_id, created_by=user_id)
+    if asked is None:
+        raise _questions_gone()
+    return asked
+
+
 async def _seen_version(db: AsyncSession, project_id: UUID) -> int:
     return await latest_version_number(db, project_id) or 0
 
@@ -86,10 +110,14 @@ async def start_draft(
     *,
     user_id: UUID,
     request_id: UUID,
-    text: str,
+    text: str | None,
     engine: DraftEngine,
+    kind: Literal["ask", "draft"] = "draft",
+    choice: ProtocolDraftChoice | None = None,
 ) -> UUID | None:
-    """One open draft for the project, to be queued (flush only). ``text`` is already cleaned.
+    """One open draft for the project, to be queued (flush only). It takes ``text``, already
+    cleaned, or ``choice``: then it drafts from the idea that was asked and the question
+    chosen from it.
 
     The same request again makes no other: it answers with its draft while that one still
     waits for a worker, as its message may be lost, and with ``None`` once a worker took it
@@ -103,6 +131,19 @@ async def start_draft(
     if made is not None:
         waits = made.draft.claimed_at is None and made.draft.outcome is None and not made.expired
         return made.draft.id if waits else None
+    # After the repeat: its answer never depends on the choice still being there.
+    stored_choice = None
+    if choice is not None:
+        asked = await owned_asked_draft(db, project_id, choice.draft_id, user_id=user_id)
+        if choice.index >= len(asked.candidates):
+            raise _questions_gone()
+        text = asked.input_text
+        stored_choice = {
+            "draft_id": str(asked.id),
+            "index": choice.index,
+            "candidate": asked.candidates[choice.index].model_dump(mode="json"),
+        }
+    assert text is not None  # the request model takes exactly one of text and choice
     seen = await _seen_version(db, project_id)
     found = await drafts.latest(project_id)
     if found is not None and found.draft.outcome is None:
@@ -116,11 +157,11 @@ async def start_draft(
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
     if engine.deployment_key:
-        await take_advisory_xact_lock(db, _USES_LOCK, user_id)
-        until = await uses.full_until(user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT)
+        until = await locked_full_until(db, user_id, kind="draft")
         if until is not None:
             raise _limit_reached(until)
-    source = source_of(text)
+    # A choice was asked as an idea, however long it is.
+    source = "idea" if choice is not None else source_of(text)
     try:
         draft = await drafts.add(
             project_id=project_id,
@@ -132,11 +173,13 @@ async def start_draft(
             prompt={
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
-                "system_prompt": prompt.system_prompt(source),
+                "system_prompt": prompt.system_prompt(source, chosen=choice is not None),
             },
             deployment_key=engine.deployment_key,
             seen_version=seen,
             queue_seconds=QUEUE_SECONDS,
+            kind=kind,
+            choice=stored_choice,
         )
     except DBAPIError as error:
         # The database's error quotes the row, text included: it goes no further.
@@ -155,7 +198,7 @@ async def start_draft(
             status_code=500,
         ) from None
     if engine.deployment_key:
-        await uses.add(user_id, draft.id)
+        await uses.add(user_id, draft.id, kind="draft")
     return draft.id
 
 
@@ -175,11 +218,11 @@ async def _engine(
     entry = find_entry(engine.target.provider, engine.target.model)
     shown = ProtocolDraftEngine(
         model=entry.label if entry else engine.target.model,
-        daily_limit=settings.PROTOCOL_DRAFT_DAILY_LIMIT if engine.deployment_key else None,
+        daily_limit=limit_of("draft") if engine.deployment_key else None,
     )
     if engine.deployment_key:
         until = await ProtocolDraftUseRepository(db).full_until(
-            user_id, settings.PROTOCOL_DRAFT_DAILY_LIMIT
+            user_id, limit_of("draft"), kind="draft"
         )
         if until is not None:
             return shown, "PROTOCOL_DRAFT_LIMIT", until
@@ -198,21 +241,68 @@ def _gave_nothing(found: LatestDraft) -> bool:
     return _status(found)[0] in ("failed", "nothing")
 
 
-async def _read(
+@dataclass(frozen=True, slots=True)
+class _Left:
+    """What an author's ended draft still holds for them: the idea, and perhaps questions."""
+
+    ask: ProtocolDraftAsk | None
+
+
+async def _left(
     db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID
+) -> _Left | None:
+    """What ``user_id``'s own ended draft still holds for them; ``None``: nothing.
+
+    Questions stand while nothing was saved after them, however old they are. The save that
+    ends them starts ``TEXT_KEPT_FOR`` for the idea; a draft that gave back nothing also
+    keeps it that long past its own deadline.
+    """
+    if found.draft.created_by != user_id:
+        return None
+    asked_id: UUID | None
+    if _status(found)[0] == "asked":
+        asked_id, kept = found.draft.id, False
+    elif _gave_nothing(found):
+        asked_id, kept = found.chosen_from, found.recent
+    else:
+        return None
+    asked = None
+    if asked_id is not None:
+        asked = await ProtocolDraftRepository(db).asked(project_id, asked_id, created_by=user_id)
+    if asked is not None:
+        # ``seen_version`` was set under the project lock: any later version is a save.
+        fresh = await saved_after(db, project_id, asked.seen_version, within=TEXT_KEPT_FOR)
+        if fresh is None:
+            return _Left(
+                ProtocolDraftAsk(
+                    draft_id=asked.id, candidates=asked.candidates, version=asked.seen_version
+                )
+            )
+        kept = kept or fresh
+    return _Left(None) if kept else None
+
+
+async def _read(
+    db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID, left: _Left | None
 ) -> ProtocolDraftRead:
     draft = found.draft
     status, error_code = _status(found)
     mine = draft.created_by == user_id
     names = await profile_names(db, {draft.created_by})
     input_text = None
-    if mine and _gave_nothing(found):
+    if mine and (left is not None or _gave_nothing(found)):
         input_text = await ProtocolDraftRepository(db).input_text(project_id, draft.id)
     return ProtocolDraftRead.model_validate(
         {
             "id": draft.id,
             "request_id": draft.request_id if mine else None,
             "status": status,
+            "kind": draft.kind,
+            "reading": mine
+            and status == "running"
+            and draft.kind == "ask"
+            and draft.source == "idea"
+            and found.unasked,
             "source": draft.source,
             "mine": mine,
             "author_name": names.get(draft.created_by),
@@ -224,16 +314,21 @@ async def _read(
                 {"key": item["key"], "reason": item.get("reason")} for item in found.skipped
             ],
             "input_text": input_text,
+            "ask": left.ask if left else None,
         }
     )
 
 
-async def _is_news(db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID) -> bool:
+async def _is_news(
+    db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID, left: _Left | None
+) -> bool:
     """Whether the project's latest draft is still shown to this caller."""
-    if _status(found)[0] == "running":
+    status = _status(found)[0]
+    if status == "running" or left is not None:
         return True
-    if found.draft.created_by == user_id and _gave_nothing(found):
-        return found.recent
+    # Their own with nothing left, and questions that are not the caller's: nothing to show.
+    if status == "asked" or (found.draft.created_by == user_id and _gave_nothing(found)):
+        return False
     return found.draft.seen_version >= await _seen_version(db, project_id)
 
 
@@ -249,19 +344,28 @@ async def draft_state(
     latest = await drafts.latest(project_id)
     draft = kept = None
     if latest is not None:
-        if await _is_news(db, project_id, latest, user_id):
-            draft = await _read(db, project_id, latest, user_id)
+        left = await _left(db, project_id, latest, user_id)
+        if await _is_news(db, project_id, latest, user_id, left):
+            draft = await _read(db, project_id, latest, user_id, left)
         if latest.draft.created_by != user_id:
             own = await drafts.latest(project_id, created_by=user_id)
-            if own is not None and own.recent and _gave_nothing(own):
-                kept = await _read(db, project_id, own, user_id)
+            if own is not None:
+                left = await _left(db, project_id, own, user_id)
+                if left is not None:
+                    kept = await _read(db, project_id, own, user_id, left)
     if request_id is not None and (draft is None or draft.request_id != request_id):
-        asked = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
-        if asked is not None:
-            kept = await _read(db, project_id, asked, user_id)
+        made = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
+        if made is not None:
+            left = await _left(db, project_id, made, user_id)
+            kept = await _read(db, project_id, made, user_id, left)
     engine, problem, until = await _engine(db, project_id, user_id)
     return ProtocolDraftState(
-        engine_problem=problem, engine=engine, limit_until=until, draft=draft, kept=kept
+        asks=True,
+        engine_problem=problem,
+        engine=engine,
+        limit_until=until,
+        draft=draft,
+        kept=kept,
     )
 
 
@@ -277,4 +381,4 @@ async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> 
         unclaimed=True,
     )
     if closed:
-        await ProtocolDraftUseRepository(db).remove(draft_id)
+        await ProtocolDraftUseRepository(db).remove_draft_use(draft_id)

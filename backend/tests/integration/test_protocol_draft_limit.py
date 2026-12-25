@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import settings
 from app.core.error_handler import AppError
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
-from app.services import project_delete_service
+from app.services import project_delete_service, protocol_draft_uses
 from app.services import protocol_draft_service as service
 from app.services.protocol_draft_engine import DraftEngine
 from app.worker import queue_health
@@ -65,16 +66,33 @@ async def _start(
     )
 
 
-async def _used(db: AsyncSession, count: int, *, age: timedelta, user: UUID = _USER) -> None:
-    """``count`` uses, the oldest ``age`` ago and each next one a minute later."""
+async def _used(
+    db: AsyncSession, count: int, *, age: timedelta, user: UUID = _USER, kind: str | None = None
+) -> None:
+    """``count`` uses, the oldest ``age`` ago and each next one a minute later. Without a
+    ``kind``, the row the previous API writes."""
+    column, value = (", kind", ", :kind") if kind else ("", "")
     await db.execute(
         text(
-            "INSERT INTO public.protocol_draft_uses (draft_id, user_id, created_at) "
+            f"INSERT INTO public.protocol_draft_uses (draft_id, user_id, created_at{column}) "
             "SELECT gen_random_uuid(), :u, clock_timestamp() - CAST(:age AS interval) "
-            "+ n * interval '1 minute' FROM generate_series(0, CAST(:count AS int) - 1) AS n"
+            f"+ n * interval '1 minute'{value} "
+            "FROM generate_series(0, CAST(:count AS int) - 1) AS n"
         ),
-        {"u": str(user), "age": age, "count": count},
+        {"u": str(user), "age": age, "count": count, **({"kind": kind} if kind else {})},
     )
+
+
+async def _full_until(db: AsyncSession, kind: str, user: UUID = _USER) -> datetime | None:
+    return await protocol_draft_uses.locked_full_until(db, user, kind=kind)
+
+
+async def _kinds(db: AsyncSession, user: UUID = _USER) -> list[str]:
+    rows = await db.execute(
+        text("SELECT kind FROM public.protocol_draft_uses WHERE user_id = :u ORDER BY kind"),
+        {"u": str(user)},
+    )
+    return list(rows.scalars())
 
 
 async def _uses(db: AsyncSession, user: UUID = _USER) -> list[datetime]:
@@ -280,6 +298,89 @@ async def test_the_row_keeps_whose_key_was_promised(db_session: AsyncSession) ->
         )
 
     assert kept == [True, False]
+
+
+# =================== EACH KIND ITS OWN ===================
+
+
+async def test_each_kind_counts_its_own(db_session: AsyncSession) -> None:
+    await _used(db_session, 10, age=timedelta(hours=5), kind="draft")
+    oldest = (await _uses(db_session))[0]
+    await _used(db_session, 20, age=timedelta(hours=5), user=_OTHER, kind="question")
+
+    assert await _full_until(db_session, "draft") == oldest + _DAY
+    assert await _full_until(db_session, "question") is None
+    assert await _full_until(db_session, "draft", _OTHER) is None
+    assert await _full_until(db_session, "question", _OTHER) is not None
+    pid = await make_project(db_session)
+    assert await _start(db_session, pid, user=_OTHER) is not None
+
+
+@pytest.mark.parametrize(("used", "full"), [(19, False), (20, True)])
+async def test_question_uses_are_per_person(
+    db_session: AsyncSession, used: int, full: bool
+) -> None:
+    await _used(db_session, used, age=timedelta(hours=5), kind="question")
+
+    assert (await _full_until(db_session, "question") is not None) is full
+    assert await _full_until(db_session, "question", _OTHER) is None
+
+
+async def test_giving_the_draft_back_keeps_the_question_use(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    draft_id = await _start(db_session, pid)
+    assert draft_id is not None
+    await db_session.execute(
+        text(
+            "INSERT INTO public.protocol_draft_uses (draft_id, user_id, kind) "
+            "VALUES (:d, :u, 'question')"
+        ),
+        {"d": str(draft_id), "u": str(_USER)},
+    )
+    assert await _kinds(db_session) == ["draft", "question"]
+
+    await service.close_unqueued(db_session, pid, draft_id)
+
+    assert await _kinds(db_session) == ["question"]
+
+
+@pytest_asyncio.fixture
+async def nineteen_questions(session_factory: Sessions) -> AsyncGenerator[None, None]:  # noqa: F811
+    """Nineteen committed question uses; all gone at the end."""
+
+    async def clear() -> None:
+        async with session_factory() as db:
+            await db.execute(
+                text("DELETE FROM public.protocol_draft_uses WHERE user_id = :u"),
+                {"u": str(_USER)},
+            )
+            await db.commit()
+
+    await clear()
+    async with session_factory() as db:
+        await _used(db, 19, age=timedelta(hours=1), kind="question")
+        await db.commit()
+    try:
+        yield
+    finally:
+        await clear()
+
+
+@pytest.mark.usefixtures("nineteen_questions")
+async def test_two_takers_of_the_last_question_use(
+    session_factory: Sessions,  # noqa: F811
+) -> None:
+    async with session_factory() as a, session_factory() as b:
+        assert await _full_until(a, "question") is None
+        await ProtocolDraftUseRepository(a).add(_USER, uuid4(), kind="question")
+        waiting = asyncio.create_task(_full_until(b, "question"))
+        try:
+            await asyncio.sleep(0.3)
+            assert not waiting.done(), "the second taker did not wait for the first"
+            await a.commit()
+            assert await asyncio.wait_for(waiting, timeout=10) is not None
+        finally:
+            waiting.cancel()
 
 
 # =================== TWO STARTS AT ONCE ===================

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -30,7 +31,11 @@ from app.llm.observability import instrument_api
 from app.main import create_app
 from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
-from app.schemas.protocol_draft import ProtocolDraftStart, ProtocolDraftState
+from app.schemas.protocol_draft import (
+    ProtocolDraftChoice,
+    ProtocolDraftStart,
+    ProtocolDraftState,
+)
 from app.services.llm_connection_service import MissingCredentialError
 from app.services.protocol_draft_engine import DraftEngine
 from app.utils.rate_limiter import limiter
@@ -44,7 +49,7 @@ _MARKER = "PASTED-MARKER-7f3a"
 _ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 _BODY = ProtocolDraftStart(text="Does X help?", request_id=uuid4())
 _STATE = ProtocolDraftState(
-    engine_problem=None, engine=None, limit_until=None, draft=None, kept=None
+    asks=True, engine_problem=None, engine=None, limit_until=None, draft=None, kept=None
 )
 
 
@@ -110,10 +115,38 @@ async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
         "request_id": request_id,
         "text": "Does X help?",
         "engine": _ENGINE,
+        "kind": "draft",
+        "choice": None,
     }
     assert collaborators.kicks == [collaborators.start.return_value]
     assert collaborators.state.await_args.kwargs == {"user_id": manager, "request_id": request_id}
     assert (answer.data, answer.trace_id) == (_STATE, "t-1")
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        {"choice": {"draft_id": str(uuid4()), "index": 2}},
+        {"text": "Does X help?", "kind": "ask"},
+    ],
+    ids=["choice", "ask"],
+)
+async def test_a_start_passes_its_kind_and_choice_on(
+    collaborators: SimpleNamespace, sent: dict[str, Any]
+) -> None:
+    manager, request_id = uuid4(), uuid4()
+    body = ProtocolDraftStart.model_validate({**sent, "request_id": str(request_id)})
+
+    await _start(uuid4(), body, _request(), collaborators.db, manager)
+
+    assert collaborators.start.await_args.kwargs == {
+        "user_id": manager,
+        "request_id": request_id,
+        "text": sent.get("text"),
+        "engine": _ENGINE,
+        "kind": sent.get("kind", "draft"),
+        "choice": ProtocolDraftChoice(**sent["choice"]) if "choice" in sent else None,
+    }
 
 
 async def test_a_repeated_start_commits_and_kicks_nothing(collaborators: SimpleNamespace) -> None:
@@ -260,3 +293,61 @@ async def test_the_read_keeps_its_project_id_in_the_trace(
     await traced.get(f"/api/v1/projects/{project}/protocol/draft")
 
     assert str(project) in repr(capfire.exporter.exported_spans_as_dict())
+
+
+_CANDIDATE_MARKER = "CANDIDATE-MARKER-9b1c"
+
+
+def _asked_state() -> ProtocolDraftState:
+    """The author's own asked draft, as the service answers it."""
+    candidate = {
+        "question": f"{_CANDIDATE_MARKER} Does walking help?",
+        "review_type": "interventional",
+        "choose_if": "whether walking helps",
+        "assumes": "That you want to test an action.",
+        "condition": "Stroke",
+        "keywords": ["walking"],
+    }
+    draft = {
+        "id": uuid4(),
+        "request_id": uuid4(),
+        "status": "asked",
+        "kind": "ask",
+        "reading": False,
+        "source": "idea",
+        "mine": True,
+        "author_name": None,
+        "created_at": datetime.now(UTC),
+        "error_code": None,
+        "version": None,
+        "filled": [],
+        "skipped": [],
+        "input_text": _MARKER,
+        "ask": {"draft_id": uuid4(), "candidates": [candidate, candidate], "version": 0},
+    }
+    return ProtocolDraftState.model_validate({**_STATE.model_dump(), "asks": True, "draft": draft})
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_the_authors_questions_are_in_the_answer_and_nowhere_else(
+    traced: AsyncClient,
+    collaborators: SimpleNamespace,
+    capfire: CaptureLogfire,
+    caplog: pytest.LogCaptureFixture,
+    method: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    collaborators.state.return_value = _asked_state()
+    sent = _body(text="x") if method == "POST" else {}
+
+    with capture_logs() as logs:
+        response = await traced.request(
+            method, f"/api/v1/projects/{uuid4()}/protocol/draft", **sent
+        )
+
+    assert response.status_code == (202 if method == "POST" else 200), response.text
+    assert _CANDIDATE_MARKER in response.text
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans and logs
+    seen = repr(spans) + repr(logs) + caplog.text
+    assert _CANDIDATE_MARKER not in seen and _MARKER not in seen

@@ -1,0 +1,40 @@
+{
+  "name": "mapping",
+  "note": "One candidate maps a topic: the type is 'scoping'.",
+  "text": "wearables and older people",
+  "reply": {
+    "answerable": false,
+    "candidates": [
+      {
+        "question": "What has been studied about wearable devices used by older people?",
+        "review_type": "scoping",
+        "choose_if": "what devices and uses have been studied",
+        "assumes": "That you want an overview before choosing a narrower question.",
+        "condition": "",
+        "keywords": [
+          "wearable devices",
+          "older adults"
+        ]
+      },
+      {
+        "question": "Do wearable activity trackers increase physical activity in older adults?",
+        "review_type": "interventional",
+        "choose_if": "whether a tracker makes older people move more",
+        "assumes": "That the devices you mean count steps or activity.",
+        "condition": "Physical inactivity",
+        "keywords": [
+          "activity tracker",
+          "older adults",
+          "physical activity"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ending": "vague",
+    "questions": [
+      "What has been studied about wearable devices used by older people?",
+      "Do wearable activity trackers increase physical activity in older adults?"
+    ]
+  }
+}
