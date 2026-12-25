@@ -2,11 +2,12 @@
 
 NLM accepts only GET, so the word is in the URL sent to it, and nowhere else: no error
 of this client repeats what was sent or answered. The host is fixed and no redirect is
-followed.
+followed. Each request has a total deadline and its answer a largest size.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from typing import TypeVar
@@ -16,6 +17,7 @@ from pydantic import BaseModel, TypeAdapter
 
 _HOST = "https://id.nlm.nih.gov"
 _MAX_HEADINGS = 10
+_MAX_ANSWER_BYTES = 1_000_000
 _RESOURCE = re.compile(r"https?://id\.nlm\.nih\.gov/mesh/(D[0-9]{6,9})")
 
 
@@ -84,18 +86,36 @@ class MeshClient:
     ) -> _Answer:
         # ``from None`` throughout: the chained errors carry the URL or the answer.
         try:
-            async with httpx.AsyncClient(
+            # httpx's timeout restarts with every part received; this one does not.
+            async with asyncio.timeout(self._timeout_s):
+                content = await self._read(lookup, params)
+        except (httpx.HTTPError, TimeoutError) as exc:
+            raise MeshFetchError(f"MeSH request failed: {type(exc).__name__}") from None
+        try:
+            return shape.validate_json(content)
+        except ValueError:
+            raise MeshFetchError("MeSH answered in a shape prumo cannot read") from None
+
+    async def _read(self, lookup: str, params: dict[str, str]) -> bytes:
+        """The body of one 200 answer, read no further than ``_MAX_ANSWER_BYTES``."""
+        async with (
+            httpx.AsyncClient(
                 base_url=_HOST,
                 transport=self._transport,
                 timeout=self._timeout_s,
                 follow_redirects=False,
-            ) as client:
-                response = await client.get(f"/mesh/lookup/{lookup}", params=params)
-        except httpx.HTTPError as exc:
-            raise MeshFetchError(f"MeSH request failed: {type(exc).__name__}") from None
-        if response.status_code != 200:
-            raise MeshFetchError(f"MeSH answered {response.status_code}")
-        try:
-            return shape.validate_json(response.content)
-        except ValueError:
-            raise MeshFetchError("MeSH answered in a shape prumo cannot read") from None
+                # A compressed part is expanded whole, before its size can be checked.
+                headers={"Accept-Encoding": "identity"},
+            ) as client,
+            client.stream("GET", f"/mesh/lookup/{lookup}", params=params) as response,
+        ):
+            if response.status_code != 200:
+                raise MeshFetchError(f"MeSH answered {response.status_code}")
+            if response.headers.get("Content-Encoding", "identity") != "identity":
+                raise MeshFetchError("MeSH answered compressed")
+            content = bytearray()
+            async for part in response.aiter_bytes():
+                content += part
+                if len(content) > _MAX_ANSWER_BYTES:
+                    raise MeshFetchError("MeSH answer is too long")
+            return bytes(content)

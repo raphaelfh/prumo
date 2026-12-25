@@ -6,8 +6,10 @@ recorded: those pin what prumo sends and how it reads the known shape.
 
 from __future__ import annotations
 
+import asyncio
+import gzip
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import httpx
@@ -160,6 +162,58 @@ async def test_an_answer_it_cannot_use_is_a_failure(
     assert _MARKER not in str(failed.value)
     # A chained error would carry the URL or the answer into a traceback.
     assert failed.value.__context__ is None or failed.value.__suppress_context__
+
+
+async def test_a_slowly_sent_answer_is_cut_off() -> None:
+    async def trickle() -> AsyncIterator[bytes]:
+        # Each part is well within the timeout of one read; the whole is not.
+        for part in [b"["] + [b" "] * 40 + [b"]"]:
+            await asyncio.sleep(0.02)
+            yield part
+
+    client = MeshClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, content=trickle())),
+        timeout_s=0.2,
+    )
+
+    with pytest.raises(MeshFetchError, match="TimeoutError") as failed:
+        await client.search("heart")
+
+    assert failed.value.__suppress_context__
+
+
+async def test_an_oversized_answer_is_not_read_to_the_end() -> None:
+    sent: list[int] = []
+
+    async def spaces() -> AsyncIterator[bytes]:
+        yield b"["
+        for _ in range(100):
+            sent.append(1)
+            yield b" " * 100_000
+        yield b"]"
+
+    client = _client(lambda _r: httpx.Response(200, content=spaces()))
+
+    with pytest.raises(MeshFetchError, match="too long"):
+        await client.search("heart")
+
+    assert len(sent) < 20
+
+
+async def test_a_compressed_answer_is_neither_asked_for_nor_read() -> None:
+    # A few kB on the wire would be many MB in memory.
+    seen: list[httpx.Request] = []
+    client = _client(
+        lambda _r: httpx.Response(
+            200, headers={"Content-Encoding": "gzip"}, content=gzip.compress(b"[]")
+        ),
+        seen,
+    )
+
+    with pytest.raises(MeshFetchError, match="compressed"):
+        await client.search("heart")
+
+    assert [request.headers["Accept-Encoding"] for request in seen] == ["identity"]
 
 
 @pytest.mark.usefixtures("logging_set_up")
