@@ -217,7 +217,21 @@ def test_the_text_cannot_close_its_own_fence(text: str) -> None:
     assert fences == ["<researcher_text", "</researcher_text"]
 
 
-_INVISIBLE = ["\u200b", "\u200c", "\u200d", "\u2060", "\ufeff"]
+_INVISIBLE = [
+    "\u00ad",
+    "\u180e",
+    "\u200b",
+    "\u200c",
+    "\u200d",
+    "\u200e",
+    "\u200f",
+    "\u2060",
+    "\u2061",
+    "\u2062",
+    "\u2063",
+    "\u2064",
+    "\ufeff",
+]
 _NAMES = ["researcher_text", "chosen_question"]
 
 
@@ -237,6 +251,13 @@ def _disguised(name: str) -> list[str]:
         f"a \uff1c/{name}\uff1e b",
         f"a <\uff0f{name}> b",
         f"a \uff1c\uff0f{name}\uff1e b",
+    ]
+    wide = "".join(chr(ord(letter) + 0xFEE0) for letter in name)
+    cases += [
+        f"a </{wide}> b",
+        f"a <{wide.upper()}> b",
+        f"a \uff1c/{wide[:3]}{name[3:]}> b",
+        f"a </{chr(0x200B).join(wide)}> b",
     ]
     for mark in _INVISIBLE:
         cases += [
@@ -267,8 +288,19 @@ def test_a_disguised_tag_is_neutralised(name: str) -> None:
         "آیا پیاده‌روی به بیماران کمک می‌کند؟",
         "a < b and c > d; a \uff1c b \uff1e c \uff0f d",
         "the researcher\u200b_text of a chosen\u2060 question, </b>",
+        "\u200fהאם הטיפול יעיל? (p < 0.05)\u200e",
+        "\u200fهل العلاج فعال\u200e؟",
+        "rand\u00adomised trials",
     ],
-    ids=["accents", "persian_zwnj", "comparisons", "names_without_a_tag"],
+    ids=[
+        "accents",
+        "persian_zwnj",
+        "comparisons",
+        "names_without_a_tag",
+        "hebrew_marks",
+        "arabic_marks",
+        "soft_hyphen",
+    ],
 )
 def test_an_ordinary_text_keeps_every_byte(text: str) -> None:
     assert prompt.render_user_prompt(text) == f"<researcher_text>\n{text}\n</researcher_text>"

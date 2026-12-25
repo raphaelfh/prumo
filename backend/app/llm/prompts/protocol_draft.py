@@ -69,12 +69,17 @@ _USER_TEMPLATE = "<researcher_text>\n{text}\n</researcher_text>"
 _CHOSEN_TEMPLATE = "<chosen_question>\n{question}\n</chosen_question>"
 
 # A fence's tag as a reader would see it: its name, or "<" and "/" before it, may hold
-# invisible characters, and "<" and "/" may be their fullwidth look-alikes. The lookbehind
-# starts the match at the head of a run of marks only, so a long run is read once.
-_INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff"
+# invisible characters, and "<", "/" and the name's letters may be their fullwidth
+# look-alikes. The lookbehind starts the match at the head of a run of marks only, so a
+# long run is read once.
+_INVISIBLE = "\u00ad\u180e\u200b\u200c\u200d\u200e\u200f\u2060\u2061\u2062\u2063\u2064\ufeff"
 _OPENERS = "<\uff1c"
 _MARK = rf"[{_OPENERS}/\uff0f\s{_INVISIBLE}]"
-_NAMES = "|".join(f"[{_INVISIBLE}]*".join(name) for name in ("researcher_text", "chosen_question"))
+# A fullwidth form stands 0xFEE0 past its ASCII character.
+_NAMES = "|".join(
+    f"[{_INVISIBLE}]*".join(f"[{char}{chr(ord(char) + 0xFEE0)}]" for char in name)
+    for name in ("researcher_text", "chosen_question")
+)
 _FENCE_MARKS = re.compile(rf"(?<!{_MARK}){_MARK}+(?={_NAMES})", re.IGNORECASE)
 _NO_OPENERS = str.maketrans("", "", _OPENERS)
 
