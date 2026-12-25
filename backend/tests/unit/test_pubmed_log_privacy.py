@@ -12,13 +12,10 @@ from pathlib import Path
 import httpx
 import logfire
 import pytest
-from logfire.testing import TestExporter
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from structlog.testing import capture_logs
 
-from app.llm import observability
 from app.services.pubmed_client import PubMedClient, PubMedFetchError
-from tests.unit.helpers.log_privacy import assert_sent_nowhere
+from tests.unit.helpers.log_privacy import assert_sent_nowhere, span_exporter
 
 _MARKER = "zz-marker-query"
 _FIXTURES = Path(__file__).parents[1] / "fixtures/pubmed"
@@ -48,10 +45,7 @@ async def _no_sleep(_seconds: float) -> None:
 async def test_what_is_sent_is_in_no_log_and_no_span(
     caplog: pytest.LogCaptureFixture, call: str
 ) -> None:
-    exporter = TestExporter()
-    observability.configure_observability(
-        service_name="test", span_processors=[SimpleSpanProcessor(exporter)]
-    )
+    exporter = span_exporter()
     cases = ["200", "429", "timeout", "error"] if call == "esearch" else ["200", "429", "timeout"]
     outcomes: list[str] = []
 

@@ -40,10 +40,13 @@ from app.services.pubmed_import_service import NcbiEmailMissingError
 from app.services.search.preview import preview_search, web_pubmed_client
 from app.services.search.quotas import CHECKS
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory, count_rows
 from tests.integration.helpers.search_events import add_search
-from tests.integration.helpers.search_quota import committed_member, units_left
+from tests.integration.helpers.search_quota import (
+    committed_member,
+    member_client,
+    units_left,
+)
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 _URL = "/api/v1/projects/{}/searches/pubmed/check"
@@ -334,11 +337,8 @@ def _answer_with(fixture: str | None) -> None:
 
 @asynccontextmanager
 async def _api(factory: Factory, role: str | None = "reviewer") -> AsyncIterator[_Api]:
-    async with throwaway_project(factory) as pid:
-        user = uuid4() if role is None else await committed_member(factory, pid, role)
-        async with factory() as session, client_as(str(user), session) as client:
-            client.headers["Authorization"] = f"Bearer {uuid4().hex}"
-            yield _Api(client, pid)
+    async with member_client(factory, role) as (client, pid, _user):
+        yield _Api(client, pid)
 
 
 @pytest_asyncio.fixture(autouse=True)

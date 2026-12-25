@@ -15,13 +15,10 @@ from pathlib import Path
 import httpx
 import logfire
 import pytest
-from logfire.testing import TestExporter
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from structlog.testing import capture_logs
 
-from app.llm import observability
 from app.services.mesh_client import MeshClient, MeshFetchError, MeshHeading
-from tests.unit.helpers.log_privacy import assert_sent_nowhere
+from tests.unit.helpers.log_privacy import assert_sent_nowhere, span_exporter
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures/mesh"
 _MARKER = "zz-marker-word"
@@ -218,10 +215,7 @@ async def test_a_compressed_answer_is_neither_asked_for_nor_read() -> None:
 
 @pytest.mark.usefixtures("logging_set_up")
 async def test_nothing_sent_is_in_a_log_or_a_span(caplog: pytest.LogCaptureFixture) -> None:
-    exporter = TestExporter()
-    observability.configure_observability(
-        service_name="test", span_processors=[SimpleSpanProcessor(exporter)]
-    )
+    exporter = span_exporter()
     answers = [_answers(_fixture("exact_none.json")), _answers(b"[]", 500), _timing_out]
     outcomes: list[str] = []
 

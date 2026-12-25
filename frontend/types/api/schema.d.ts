@@ -1860,6 +1860,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy/known-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Search Known Articles
+         * @description Which known articles the saved query finds, and what leaves out the others.
+         */
+        post: operations["check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/search-strategy/mesh/heading": {
         parameters: {
             query?: never;
@@ -1894,6 +1914,26 @@ export interface paths {
          * @description The MeSH headings that contain a text. The text goes to NLM and is not stored.
          */
         post: operations["search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/term-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Search Terms
+         * @description PubMed's count of each term alone. The terms go to PubMed and are not stored.
+         */
+        post: operations["count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4014,6 +4054,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[KnownArticlesRead] */
+        ApiResponse_KnownArticlesRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["KnownArticlesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[LlmConnectionDeleteResult] */
         ApiResponse_LlmConnectionDeleteResult_: {
             /** @description Response data */
@@ -5211,6 +5268,23 @@ export interface components {
         ApiResponse_TemplateVersionHistoryRead_: {
             /** @description Response data */
             data?: components["schemas"]["TemplateVersionHistoryRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[TermCountsRead] */
+        ApiResponse_TermCountsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["TermCountsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7699,6 +7773,57 @@ export interface components {
             kind: "pmid" | "doi";
             /** Value */
             value: string;
+        };
+        /**
+         * KnownArticleRead
+         * @description Whether the query finds one known article.
+         */
+        KnownArticleRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pmid" | "doi";
+            /**
+             * Missed By
+             * @description Ids of the concepts that do not find it; empty in text mode.
+             */
+            missed_by: string[];
+            /** Missed By Limits */
+            missed_by_limits: boolean;
+            /** Pmid */
+            pmid: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "missed" | "not_in_pubmed" | "not_tested";
+            /** Value */
+            value: string;
+        };
+        /**
+         * KnownArticlesCheck
+         * @description Test the known articles of the saved strategy.
+         */
+        KnownArticlesCheck: {
+            /**
+             * Strategy Version
+             * @description The saved version that is on screen.
+             */
+            strategy_version: number;
+        };
+        /**
+         * KnownArticlesRead
+         * @description The known articles of the strategy, in its order.
+         */
+        KnownArticlesRead: {
+            /** Articles */
+            articles: components["schemas"]["KnownArticleRead"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
         };
         /**
          * LanguageLimit
@@ -13861,6 +13986,41 @@ export interface components {
             versions?: components["schemas"]["TemplateVersionHistoryEntry"][];
         };
         /**
+         * TermCount
+         * @description How many records PubMed has for one term.
+         */
+        TermCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Skipped
+             * @description PubMed does not have this phrase or heading, and leaves it out of a query.
+             */
+            skipped: boolean;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /**
+         * TermCountsRead
+         * @description One count per term, in the order asked.
+         */
+        TermCountsRead: {
+            /** Counts */
+            counts: components["schemas"]["TermCount"][];
+        };
+        /**
+         * TermCountsRequest
+         * @description Terms to count, each on its own.
+         */
+        TermCountsRequest: {
+            /** Terms */
+            terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
          * TestConnectionResponse
          * @description Connection test response.
          */
@@ -18385,6 +18545,88 @@ export interface operations {
             };
         };
     };
+    check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnownArticlesCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KnownArticlesRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored, or none (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A query with an unclosed quotation mark or bracket, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 PubMed term counts or 30 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server, or the strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post: {
         parameters: {
             query?: never;
@@ -18514,6 +18756,74 @@ export interface operations {
             };
             /** @description MeSH did not answer */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermCountsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TermCountsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No term, more than 5, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 120 requests a minute; a spent quota of term counts is told per term instead */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

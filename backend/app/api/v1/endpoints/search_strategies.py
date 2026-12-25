@@ -1,7 +1,7 @@
-"""Read and save the search strategy of a project, and look up MeSH headings for it.
+"""Read and save the search strategy of a project, look up MeSH headings for it, count its
+terms and test its known articles on PubMed.
 
-Auth, gate order and envelope only; the work lives in ``app.services.search.strategy``
-and ``app.services.search.mesh``.
+Auth, gate order and envelope only; the work lives in ``app.services.search``.
 A non-member and a missing project both get 404. Every member reads; a viewer gets 403
 on a write. A body over ``MAX_STRATEGY_BODY_BYTES`` is refused before it is parsed, for
 every route of this router.
@@ -14,12 +14,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, status
 
 from app.api.deps.mesh import mesh_client
+from app.api.deps.pubmed import day_cache, pubmed_opener
 from app.api.deps.security import get_current_user_sub, is_project_member
 from app.core.deps import DbSession
 from app.core.error_handler import NotFoundError
 from app.schemas.common import ApiResponse
 from app.schemas.search_strategy import (
     MAX_STRATEGY_BODY_BYTES,
+    KnownArticlesCheck,
+    KnownArticlesRead,
     MeshHeadingHit,
     MeshHeadingQuery,
     MeshHeadingRead,
@@ -28,11 +31,16 @@ from app.schemas.search_strategy import (
     StrategyPageRead,
     StrategyRead,
     StrategySave,
+    TermCountsRead,
+    TermCountsRequest,
 )
 from app.services.mesh_client import MeshClient
+from app.services.search.day_cache import DayCache
+from app.services.search.known_articles import check_known_articles
 from app.services.search.mesh import find_headings, known_heading
-from app.services.search.preview import ensure_can_search
+from app.services.search.preview import OpenPubMed, ensure_can_search
 from app.services.search.strategy import read_page, save_strategy
+from app.services.search.term_counts import count_terms
 from app.utils.rate_limiter import limiter
 from app.utils.request_body import capped_route
 
@@ -169,5 +177,97 @@ async def read_mesh_heading(
     """One heading by its name, with its synonyms."""
     read = await known_heading(
         db, project_id=project_id, user_id=user_sub, heading=body.heading, client=client
+    )
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/search-strategy/term-counts",
+    response_model=ApiResponse[TermCountsRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": "A request body over 2,000,000 bytes"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "No term, more than 5, or an unknown or invalid field"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Over 120 requests a minute; a spent quota of term counts is "
+            "told per term instead"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "PubMed is not configured on this server"
+        },
+    },
+)
+@limiter.limit("120/minute")
+async def count_search_terms(
+    project_id: UUID,
+    body: TermCountsRequest,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+    cache: DayCache = Depends(day_cache),
+) -> ApiResponse[TermCountsRead]:
+    """PubMed's count of each term alone. The terms go to PubMed and are not stored."""
+    counts = await count_terms(
+        db,
+        project_id=project_id,
+        user_id=user_sub,
+        terms=body.terms,
+        open_client=open_client,
+        cache=cache,
+    )
+    read = TermCountsRead(counts=counts)
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/search-strategy/known-articles",
+    response_model=ApiResponse[KnownArticlesRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Another version is stored, or none (STRATEGY_CHANGED)"
+        },
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": "A request body over 2,000,000 bytes"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "A query with an unclosed quotation mark or bracket, or an unknown "
+            "or invalid field"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Over 60 PubMed term counts or 30 requests a minute"
+        },
+        status.HTTP_502_BAD_GATEWAY: {"description": "PubMed did not answer"},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "PubMed is not configured on this server, or the strategy was "
+            "saved by a newer version of prumo"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def check_search_known_articles(
+    project_id: UUID,
+    body: KnownArticlesCheck,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+    cache: DayCache = Depends(day_cache),
+) -> ApiResponse[KnownArticlesRead]:
+    """Which known articles the saved query finds, and what leaves out the others."""
+    read = await check_known_articles(
+        db,
+        project_id=project_id,
+        user_id=user_sub,
+        version=body.strategy_version,
+        open_client=open_client,
+        cache=cache,
     )
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))

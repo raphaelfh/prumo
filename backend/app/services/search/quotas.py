@@ -14,8 +14,15 @@ CHECKS = parse("30/minute")
 RUNS = parse("5/minute")
 #: MeSH headings looked up at NLM.
 LOOKUPS = parse("30/minute")
+#: ESearch calls that count a term or test known articles.
+TERM_COUNTS = parse("60/minute")
 
-_COUNTED = {"check": "PubMed checks", "run": "PubMed searches", "mesh": "MeSH lookups"}
+_COUNTED = {
+    "check": "PubMed checks",
+    "run": "PubMed searches",
+    "mesh": "MeSH lookups",
+    "term": "PubMed term counts",
+}
 
 
 def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:

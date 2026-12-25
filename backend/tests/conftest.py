@@ -58,6 +58,8 @@ def logging_set_up(
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.NOTSET)
     configure_logging()
+    # A logger cached under this set-up would keep it after the test, past ``capture_logs``.
+    structlog.configure(cache_logger_on_first_use=False)
     # The root may already have pytest's handlers, so basicConfig set no level.
     caplog.set_level(logging.DEBUG if request.param else logging.INFO)
     yield

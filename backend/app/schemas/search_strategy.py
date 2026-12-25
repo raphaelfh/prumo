@@ -375,3 +375,55 @@ class MeshHeadingRead(MeshHeadingHit):
     """A heading that exists, with the other names MeSH gives it."""
 
     synonyms: list[str]
+
+
+class TermCountsRequest(KnownKeysOnly):
+    """Terms to count, each on its own."""
+
+    terms: list[Term] = Field(min_length=1, max_length=5)
+
+
+class TermCount(BaseModel):
+    """How many records PubMed has for one term."""
+
+    status: Literal["counted", "failed", "not_counted"] = Field(
+        description="not_counted: the quota or the time ended first."
+    )
+    count: int | None
+    skipped: bool = Field(
+        description="PubMed does not have this phrase or heading, and leaves it out of a query."
+    )
+
+
+class TermCountsRead(BaseModel):
+    """One count per term, in the order asked."""
+
+    counts: list[TermCount]
+
+
+class KnownArticlesCheck(KnownKeysOnly):
+    """Test the known articles of the saved strategy."""
+
+    strategy_version: int = Field(
+        ge=1, le=INT4_MAX, description="The saved version that is on screen."
+    )
+
+
+class KnownArticleRead(BaseModel):
+    """Whether the query finds one known article."""
+
+    kind: Literal["pmid", "doi"]
+    value: str
+    pmid: str | None
+    status: Literal["found", "missed", "not_in_pubmed", "not_tested"]
+    missed_by: list[str] = Field(
+        description="Ids of the concepts that do not find it; empty in text mode."
+    )
+    missed_by_limits: bool
+
+
+class KnownArticlesRead(BaseModel):
+    """The known articles of the strategy, in its order."""
+
+    articles: list[KnownArticleRead]
+    checked_at: datetime

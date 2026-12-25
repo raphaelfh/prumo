@@ -8,9 +8,21 @@ from typing import Any
 
 import pytest
 from logfire.testing import TestExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+
+from app.llm import observability
 
 #: The HTTP libraries, which write each request's URL below WARNING.
 QUIET_LOGGERS = ("httpx", "httpcore")
+
+
+def span_exporter() -> TestExporter:
+    """The app's tracing set-up, exporting to memory."""
+    exporter = TestExporter()
+    observability.configure_observability(
+        service_name="test", span_processors=[SimpleSpanProcessor(exporter)]
+    )
+    return exporter
 
 
 def assert_sent_nowhere(

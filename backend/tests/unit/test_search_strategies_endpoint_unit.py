@@ -16,13 +16,18 @@ import pytest
 from app.api.v1.endpoints import search_strategies as ep
 from app.core.error_handler import NotFoundError
 from app.schemas.search_strategy import (
+    KnownArticlesCheck,
+    KnownArticlesRead,
     MeshHeadingQuery,
     MeshHeadingRead,
     MeshSearch,
     StrategyPageRead,
     StrategyRead,
     StrategySave,
+    TermCount,
+    TermCountsRequest,
     TextStrategy,
+    WordTerm,
 )
 from app.services.mesh_client import MeshHeading
 
@@ -136,4 +141,60 @@ async def test_a_heading_is_returned_with_its_synonyms(monkeypatch: pytest.Monke
     assert (response.data, response.trace_id) == (read, "t-1")
     service.assert_awaited_once_with(
         "db", project_id=project_id, user_id=user_sub, heading="heart failure", client="client"
+    )
+
+
+async def test_the_counts_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    counted = TermCount(status="counted", count=7, skipped=False)
+    service = AsyncMock(return_value=[counted])
+    monkeypatch.setattr(ep, "count_terms", service)
+    terms = [WordTerm(kind="word", text="sepsis")]
+
+    response = await ep.count_search_terms.__wrapped__(
+        project_id=project_id,
+        body=TermCountsRequest(terms=terms),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+
+    assert response.data is not None
+    assert (response.data.counts, response.trace_id) == ([counted], "t-1")
+    service.assert_awaited_once_with(
+        "db",
+        project_id=project_id,
+        user_id=user_sub,
+        terms=terms,
+        open_client="opener",
+        cache="cache",
+    )
+
+
+async def test_the_known_articles_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    read = KnownArticlesRead(articles=[], checked_at=datetime(2026, 3, 1, tzinfo=UTC))
+    service = AsyncMock(return_value=read)
+    monkeypatch.setattr(ep, "check_known_articles", service)
+
+    response = await ep.check_search_known_articles.__wrapped__(
+        project_id=project_id,
+        body=KnownArticlesCheck(strategy_version=3),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+
+    assert (response.data, response.trace_id) == (read, "t-1")
+    service.assert_awaited_once_with(
+        "db",
+        project_id=project_id,
+        user_id=user_sub,
+        version=3,
+        open_client="opener",
+        cache="cache",
     )
