@@ -24,7 +24,7 @@ interface TextStrategyEditorProps {
   /** Focus the query box on mounting. */
   autoFocus: boolean;
   onEdit: (next: TextStrategy, from?: StrategyRead | null) => void;
-  onRefused: (refused: boolean) => void;
+  onRefused: (refused: boolean, writtenOn?: StrategyRead | null) => void;
 }
 
 const boxesOf = (document: TextStrategy | null) => ({
@@ -62,8 +62,9 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
     setBox(next);
     const good = next.query.trim() !== '' && !tooLong(next.query);
     const query = good ? next.query : document?.query_text;
-    // A new strategy starts at its first good query.
-    if (query !== undefined) {
+    // A new strategy starts at its first good query. Over a newer version nothing is
+    // written until the text can be sent: the last good query is that version's.
+    if (query !== undefined && (good || !stale)) {
       onEdit(
         {
           ...(document ?? {version: 1, mode: 'text', known_articles: [], reused: []}),
@@ -75,7 +76,7 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
       setSeen({query, note: next.note, saved: stale ? seen.saved : saved});
     }
     // After the edit: a text that is good again is saved over the version it was refused on.
-    onRefused(isRefused(next));
+    onRefused(isRefused(next), stale ? seen.saved : undefined);
   };
 
   const field = {readOnly, size: 'sm' as const, onFocus: () => setTyping(true), onBlur: () => setTyping(false)};

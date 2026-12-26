@@ -37,10 +37,11 @@ const settle = async () => {
   for (let i = 0; i < 20; i += 1) await tick(1);
 };
 
-async function start(options: {read?: boolean; client?: QueryClient; projectId?: string} = {}) {
+/** `enabled: false` is a visit that stays on *Sources*. */
+async function start(options: {read?: boolean; client?: QueryClient; projectId?: string; enabled?: boolean} = {}) {
   const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
-  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', true), {
+  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', options.enabled ?? true), {
     wrapper: ({children}: {children: ReactNode}) => (
       <QueryClientProvider client={client}>
         <MemoryRouter>{children}</MemoryRouter>
@@ -491,6 +492,42 @@ describe('useStrategyDraft', () => {
     act(() => takeTheirs(second.draft()));
     expect(query(second.draft().document)).toBe('theirs');
     expect(second.draft().unsaved).toBe(false);
+  });
+
+  /** A save fails as the section is left, and the message says so. */
+  const leftUnsaved = async (api: ReturnType<typeof serveStrategy>) => {
+    const first = await start();
+    api.next = {response: lostAnswer};
+    await first.edit(textStrategy('mine'));
+    first.view.unmount();
+    await settle();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const {id} = vi.mocked(toast.error).mock.calls[0][1] ?? {};
+    expect(id).toBeDefined();
+    vi.mocked(toast.dismiss).mockClear();
+    return {client: first.client, id};
+  };
+
+  it('the not-saved message goes once a later save succeeds, without the strategy being opened', async () => {
+    const api = serveStrategy(strategyRead());
+    const {client, id} = await leftUnsaved(api);
+    const sources = await start({client, enabled: false});
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    sources.view.unmount();
+    await settle();
+    expect(api.stored?.document).toMatchObject({query_text: 'mine'});
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
+  });
+
+  it('the not-saved message goes once the draft is discarded', async () => {
+    const api = serveStrategy(strategyRead());
+    const {client, id} = await leftUnsaved(api);
+    const sources = await start({client, enabled: false});
+    act(() => sources.draft().abandon());
+    sources.view.unmount();
+    await settle();
+    expect(api.puts).toHaveLength(1);
+    expect(toast.dismiss).toHaveBeenCalledWith(id);
   });
 
   it('leaving without saving discards the kept conflict and draft', async () => {

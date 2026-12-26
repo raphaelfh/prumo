@@ -42,8 +42,11 @@ export interface StrategyDraft {
   edit(next: StrategyDocument, from?: StrategyRead | null): void;
   /** Drops the document; `saved` stays, and nothing is sent until the next edit. */
   startOver(): void;
-  /** The query box has a text the server refuses. */
-  holdText(refused: boolean): void;
+  /**
+   * The query box has a text the server refuses. `writtenOn` as `from` of `edit`:
+   * the version the box holds, when a newer one has arrived since.
+   */
+  holdText(refused: boolean, writtenOn?: StrategyRead | null): void;
   /** Sends what is unsaved now, without the delay: the person is leaving the view. */
   flush(): void;
   /** The person chose to leave without saving: unmounting drops the draft, unless they edit again. */
@@ -136,6 +139,8 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
   /** Back to what the server holds. A save under way ends by itself, and a document it may hold stays known as ours. */
   const discard = () => {
     clearDelay();
+    // Nothing of the person's is left unsaved.
+    toast.dismiss(notSavedToastId(projectId));
     const {status, revision} = current();
     patch({
       local: null,
@@ -180,6 +185,8 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
       if (result.ok) {
         put(result.data);
         patch({local: over(result.data), status: 'idle', lost: []});
+        // It said the opposite, and the strategy need not be opened for it to go.
+        toast.dismiss(notSavedToastId(projectId));
         if (result.data.query_text !== previousQuery) readSearchesAgain();
         goOn = current().timer === undefined;
         continue;
@@ -295,11 +302,12 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
       discard();
       patch({local: {document: null, base: saved}});
     },
-    holdText(refused) {
+    holdText(refused, writtenOn) {
       if (refused === current().refused) return;
       // The box keeps its text over the version it was written on, whatever is read meanwhile.
       const pinned = refused && followsServer(current(), server);
-      patch(pinned ? {refused, local: {document: server?.document ?? null, base: server}} : {refused});
+      const base = writtenOn !== undefined ? writtenOn : server;
+      patch(pinned ? {refused, local: {document: base?.document ?? null, base}} : {refused});
     },
     flush,
     abandon() {

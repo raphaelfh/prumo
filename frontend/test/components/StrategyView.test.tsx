@@ -208,6 +208,26 @@ describe('StrategyView', () => {
     act(() => focusManager.setFocused(undefined));
   });
 
+  it('a box cleared over a newer version sends nothing, and the text typed next is a conflict', async () => {
+    const api = start();
+    await findBox();
+    await userEvent.click(box());
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(api.gets).toBe(2));
+    // The answer has landed, under a box that keeps its own text.
+    await afterDelay();
+    await userEvent.clear(box());
+    await afterDelay();
+    expect(api.puts).toHaveLength(0);
+    await userEvent.type(box(), 'mine');
+    expect(await screen.findByRole('dialog', {}, {timeout: 3000})).toBeInTheDocument();
+    expect(api.puts.map((put) => put.row_version)).toEqual([1]);
+    expect(api.stored).toMatchObject({row_version: 2, document: {query_text: 'theirs'}});
+    act(() => focusManager.setFocused(undefined));
+  });
+
   it('an empty or too long query says why and keeps the last one', async () => {
     const api = start();
     await findBox();
