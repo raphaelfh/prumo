@@ -18,6 +18,7 @@ import {useLocation, useSearchParams} from 'react-router';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {MethodsView} from '@/components/reporting/MethodsView';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDuplicates';
@@ -37,7 +38,6 @@ import {SetupButton} from './SetupButton';
 import {AllRecords} from './title/AllRecords';
 import {Announcer} from './title/Announcer';
 import {KeysView} from './title/KeysView';
-import {MethodsPanel} from './title/MethodsPanel';
 import {SecondLook} from './title/SecondLook';
 import {SetupView} from './title/SetupView';
 import {TitleHome} from './title/TitleHome';
@@ -157,7 +157,7 @@ function CurrentView({projectId, config, check}: ViewProps) {
       id: METHODS_VIEW,
       label: t('screeningHome', 'rowMethods'),
       icon: FileText,
-      content: <MethodsPanel projectId={projectId} />,
+      content: <MethodsView projectId={projectId} />,
     },
   ];
   if (place.view === 'queue' || place.record !== null) {
