@@ -264,7 +264,8 @@ describe('StrategyCheckPane', () => {
     const {rows} = start();
     serveRun(rows, 'failed');
     await userEvent.click(await findRun());
-    expect(await screen.findByText(/The search is saved, but its import did not start/)).toBeVisible();
+    // Said a moment before the switch to Sources ends, which is when it shows.
+    await waitFor(() => expect(screen.getByText(/The search is saved, but its import did not start/)).toBeVisible());
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
   });
 
