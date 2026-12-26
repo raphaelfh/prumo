@@ -174,6 +174,23 @@ async def _question_retyped(db: AsyncSession, pid: UUID) -> dict[str, Any]:
     return {}
 
 
+async def _question_put_back_by_agent(db: AsyncSession, pid: UUID) -> dict[str, Any]:
+    """The draft's exact question stands again, so only whose text it is can refuse."""
+    await drafted(db, pid)
+    for question in (_OTHER_QUESTION, QUESTION):
+        changed = await _metadata(db, pid, review_question=question)
+        await _as_agent(db, pid, protocol_metadata=changed)
+    return {}
+
+
+async def _question_put_back_outside(db: AsyncSession, pid: UUID) -> dict[str, Any]:
+    await drafted(db, pid)
+    await _save(db, pid, {"protocol_metadata": {"review_question": _OTHER_QUESTION}})
+    changed = await _metadata(db, pid, review_question=QUESTION)
+    await _write(db, pid, protocol_metadata=changed)
+    return {}
+
+
 async def _choice_stored(db: AsyncSession, pid: UUID) -> dict[str, Any]:
     await drafted(db, pid)
     await set_policy(db, pid, title_abstract="one_person")
@@ -201,6 +218,8 @@ async def _answer_without_a_choice(db: AsyncSession, pid: UUID) -> dict[str, Any
         (_question_saved_by_agent, "QUESTION_CHANGED"),
         (_question_changed_outside, "QUESTION_CHANGED"),
         (_question_retyped, "QUESTION_CHANGED"),
+        (_question_put_back_by_agent, "QUESTION_CHANGED"),
+        (_question_put_back_outside, "QUESTION_CHANGED"),
         (_choice_stored, "SCREENING_BEGUN"),
         (_answer_without_a_choice, "SCREENING_BEGUN"),
     ],
@@ -256,7 +275,16 @@ async def _agent_writes(db: AsyncSession, pid: UUID) -> str:
 
 async def _pasted_fills(db: AsyncSession, pid: UUID) -> str:
     await _save(db, pid, {"condition_studied": ""})
-    await drafted(db, pid, body=PASTED)
+    draft_id = await drafted(db, pid, body=PASTED)
+    # Or the field would be the person's only because this draft wrote nothing.
+    row = (
+        await db.execute(
+            text("SELECT outcome, filled FROM public.protocol_drafts WHERE id = :id"),
+            {"id": str(draft_id)},
+        )
+    ).one()
+    assert row.outcome == "done"
+    assert "condition_studied" in row.filled
     return "condition_studied"
 
 
