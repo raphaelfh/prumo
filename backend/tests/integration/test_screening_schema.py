@@ -1,4 +1,5 @@
-"""Screening schema (migration 0094): posture, append-only, CHECKs, cascades.
+"""Screening schema (migration 0094): posture, append-only, CHECKs, cascades, and the triggers
+that enter every article in screening (0114).
 
 The three screening tables are backend-only with the 0072 ``deny_all``
 posture: the client roles hold no privilege, and the ``deny_all`` policy is
@@ -12,10 +13,10 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,8 +32,17 @@ from app.models.screening import (
     ScreeningPolicy,
 )
 from app.services.project_delete_service import delete_project_row
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_article
+from tests.integration.helpers.screening_fixtures import (
+    add_member,
+    enroll_articles,
+    make_screening_article,
+    move_article,
+)
+from tests.integration.helpers.shared_fixtures import make_project
 
 SCREENING = [
     "screening_assignments",
@@ -86,15 +96,10 @@ async def _as_manager(
 
 
 async def _assignment(db: AsyncSession) -> ScreeningAssignment:
+    """The title/abstract assignment that a new article gets by itself."""
     article_id = await make_article(db, SEED.primary_project, title="screening article")
-    assignment = ScreeningAssignment(
-        project_id=SEED.primary_project,
-        article_id=article_id,
-        enrolled_by=SEED.primary_profile,
-    )
-    db.add(assignment)
-    await db.flush()
-    return assignment
+    found = select(ScreeningAssignment).where(ScreeningAssignment.article_id == article_id)
+    return (await db.execute(found)).scalar_one()
 
 
 async def _decision(
@@ -544,6 +549,147 @@ async def test_deleting_an_article_with_a_withdrawn_answer_cascades(
     )
     await db_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     assert await _count_for(db_session, "screening_decisions", "assignment_id", assignment.id) == 0
+
+
+# --- Entry by itself (migration 0114) --------------------------------------------
+
+ENTRY_FUNCTIONS = ["enter_title_abstract()", "enter_full_text()"]
+_INSERT_ARTICLE = "INSERT INTO public.articles (id, project_id, title) VALUES (:id, :pid, 'Entry')"
+_SAVE_ARTICLE = "UPDATE public.articles SET title = 'Edited', project_id = :pid WHERE id = :id"
+_UPSERT_ARTICLE = (
+    f"{_INSERT_ARTICLE} ON CONFLICT (id) DO UPDATE "
+    "SET title = EXCLUDED.title, project_id = EXCLUDED.project_id"
+)
+
+
+async def _as_user(db: AsyncSession, user_id: UUID, *writes: str, **params: Any) -> None:
+    """Run ``writes`` as PostgREST does: under ``authenticated``, with the user's JWT claims."""
+    await db.execute(
+        text("SELECT set_config('request.jwt.claims', :claims, true)"),
+        {"claims": json.dumps({"sub": str(user_id), "role": "authenticated"})},
+    )
+    await db.execute(text("SET LOCAL ROLE authenticated"))
+    for sql in writes:
+        await db.execute(text(sql), params)
+    await db.execute(text("RESET ROLE"))
+
+
+async def _phases(db: AsyncSession, article_id: UUID) -> list[str]:
+    """The phase of every assignment the article has, in any project."""
+    found = select(ScreeningAssignment.phase).where(ScreeningAssignment.article_id == article_id)
+    return sorted((await db.execute(found)).scalars())
+
+
+@pytest.mark.parametrize("function", ENTRY_FUNCTIONS)
+@pytest.mark.parametrize("role", ["public", "anon", "authenticated"])
+async def test_no_client_role_executes_the_entry_functions(
+    db_session: AsyncSession, role: str, function: str
+) -> None:
+    held = await db_session.execute(
+        text("SELECT has_function_privilege(:role, :function, 'EXECUTE')"),
+        {"role": role, "function": f"public.{function}"},
+    )
+    assert held.scalar_one() is False
+
+
+async def test_an_orm_insert_enters_title_abstract(db_session: AsyncSession) -> None:
+    article = await make_screening_article(db_session, SEED.primary_project)
+    assert await _phases(db_session, article) == ["title_abstract"]
+
+
+@pytest.mark.parametrize(
+    "writes",
+    [
+        [_INSERT_ARTICLE],
+        [_INSERT_ARTICLE, _SAVE_ARTICLE],
+        [_UPSERT_ARTICLE],
+        [_UPSERT_ARTICLE, _UPSERT_ARTICLE],
+    ],
+    ids=["insert", "edit", "upsert", "upsert-again"],
+)
+async def test_a_members_own_write_leaves_one_assignment(
+    db_session: AsyncSession, writes: list[str]
+) -> None:
+    article = uuid4()
+    await _as_user(db_session, SEED.primary_profile, *writes, id=article, pid=SEED.primary_project)
+    assert await _phases(db_session, article) == ["title_abstract"]
+
+
+async def test_an_insert_by_a_non_member_is_refused_and_enters_nothing(
+    db_session: AsyncSession,
+) -> None:
+    stranger = await add_member(db_session, await make_project(db_session), "manager")
+    article = uuid4()
+    with pytest.raises(DBAPIError, match="row-level security"):
+        async with db_session.begin_nested():
+            await _as_user(
+                db_session, stranger, _INSERT_ARTICLE, id=article, pid=SEED.primary_project
+            )
+    assert await _phases(db_session, article) == []
+
+
+async def test_a_moved_article_enters_the_new_project_and_finds_its_answers_back_home(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    home, away = await make_project(db), await make_project(db)
+    article = await make_screening_article(db, home)
+
+    async def live(project_id: UUID) -> dict[UUID, list[UUID]]:
+        """assignment id -> the answers that count, of the project's live records."""
+        policy = await load_policy(db, project_id)
+        states = await assignment_states(
+            db, project_id=project_id, phase="title_abstract", policy=policy
+        )
+        return {a: [d.id for d in s.decisions] for a, s in states.items()}
+
+    [assignment] = await live(home)
+    answer = await _decision(db, assignment)
+
+    await move_article(db, article, away)
+    [entered] = await live(away)
+    assert (await live(home), await live(away)) == ({}, {entered: []})
+    assert entered != assignment
+
+    await move_article(db, article, home)
+    assert (await live(home), await live(away)) == ({assignment: [answer.id]}, {})
+
+
+@pytest.mark.parametrize(
+    ("decision", "entered"), [("include", 1), ("maybe", 1), ("exclude", 0), ("not_retrieved", 0)]
+)
+@pytest.mark.parametrize("write", [_decision, _arbitration], ids=["answer", "ruling"])
+async def test_a_kept_answer_or_ruling_enters_full_text(
+    db_session: AsyncSession, write: Any, decision: str, entered: int
+) -> None:
+    assignment = await _assignment(db_session)
+    for _ in range(2):
+        await write(db_session, assignment.id, decision)
+    phases = await _phases(db_session, assignment.article_id)
+    assert phases == ["full_text"] * entered + ["title_abstract"]
+
+
+async def test_a_withdrawn_answer_enters_nothing(db_session: AsyncSession) -> None:
+    assignment = await _assignment(db_session)
+    answer = await _decision(db_session, assignment.id, "exclude")
+    await _withdrawal(db_session, assignment.id, answer.id)
+    assert await _phases(db_session, assignment.article_id) == ["title_abstract"]
+
+
+async def test_an_answer_at_full_text_enters_nothing(db_session: AsyncSession) -> None:
+    db = db_session
+    assignment = await _assignment(db)
+    [report] = await enroll_articles(
+        db,
+        SEED.primary_project,
+        [assignment.article_id],
+        by=SEED.primary_profile,
+        phase="full_text",
+    )
+    before = await _phases(db, assignment.article_id)
+    await _decision(db, report)
+    await _arbitration(db, report)
+    assert await _phases(db, assignment.article_id) == before == ["full_text", "title_abstract"]
 
 
 # --- Duplicate verdicts (migration 0095) ---------------------------------------

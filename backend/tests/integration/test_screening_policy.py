@@ -13,12 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.security import get_current_user
 from app.main import app
+from app.models.extraction import TemplateKind
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningDecision, ScreeningPolicy
 from app.schemas.screening import ScreeningPolicyWrite
+from app.services import screening_policy_service
+from app.services.external_selection_service import active_ids
+from app.services.hitl_session_service import HITLSessionService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy, screening_began_at
 from app.services.screening_policy_service import ScreeningPolicyService
-from tests.integration.conftest import SEED
+from tests.integration.conftest import SEED, clone_charms
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -304,6 +308,58 @@ async def test_screening_begins_at_the_first_choice_or_answer(db_session: AsyncS
     answer = await add_decision(db_session, assignment, MANAGER, "include", created_at=earlier)
     await _withdraw(db_session, assignment, MANAGER, answer)
     assert await screening_began_at(db_session, project_id) == earlier
+
+
+async def test_only_the_first_save_marks_as_selected(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    saved = await _save(db_session, project_id, "one_person", "none")
+    seen = (saved["title_abstract"]["id"], saved["full_text"]["id"])
+    body = _body("one_person", "one_person", seen=seen) | {"mark_selected": True}
+
+    response = await _call_as(db_session, MANAGER, "PUT", _path(project_id), body)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert response.json()["error"]["details"]["field"] == "mark_selected"
+    assert len(await _rows(db_session, project_id)) == 2
+
+
+async def test_a_mark_that_fails_stores_no_choice(
+    session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More articles than one selection takes: the second slice fails after the first is written."""
+    select_articles = screening_policy_service.select_articles
+    slices: list[int] = []
+
+    async def fail_on_the_second(db: AsyncSession, project_id: UUID, user: UUID, body: Any) -> Any:
+        slices.append(len(body.article_ids))
+        if len(slices) == 2:
+            raise RuntimeError("the selection failed")
+        return await select_articles(db, project_id, user, body)
+
+    monkeypatch.setattr(screening_policy_service, "MAX_SELECTION_IDS", 2)
+    monkeypatch.setattr(screening_policy_service, "select_articles", fail_on_the_second)
+    async with throwaway_project(session_factory) as project_id:
+        async with session_factory() as s:
+            template = (await clone_charms(s, project_id, MANAGER)).project_template_id
+            for _ in range(3):
+                await HITLSessionService(s).open_or_resume(
+                    kind=TemplateKind.EXTRACTION,
+                    project_id=project_id,
+                    article_id=await make_screening_article(s, project_id),
+                    user_id=MANAGER,
+                    project_template_id=template,
+                )
+            await s.commit()
+        body = _body() | {"confirmed_affected": 3, "mark_selected": True}
+        async with session_factory() as s:
+            with pytest.raises(RuntimeError, match="the selection failed"):
+                await _call_as(s, MANAGER, "PUT", _path(project_id), body)
+
+        assert slices == [2, 1]
+        async with session_factory() as s:
+            assert await _rows(s, project_id) == []
+            assert await active_ids(s, project_id) == []
 
 
 async def test_two_managers_saving_at_once_one_is_refused(

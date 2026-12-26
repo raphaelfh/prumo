@@ -22,7 +22,8 @@ from app.schemas.screening import (
     ScreeningRecordsRead,
 )
 from app.services import screening_review_service as module
-from app.services.screening_outcome import Outcome
+from app.services.screening_assignment_states import AssignmentSnapshot
+from app.services.screening_outcome import AssignmentState, Outcome
 from app.services.screening_policy import PhasePolicy, PolicyChoice, ProjectPolicy
 from app.services.screening_settings import ScreeningRoles
 from app.utils.rate_limiter import limiter
@@ -53,6 +54,7 @@ _WIRE_FIELDS = {
     "ta_outcome_kind",
     "ta_reviewer_count",
     "held_as_duplicate",
+    "selected_elsewhere",
 }
 
 
@@ -146,7 +148,7 @@ ROLES = ScreeningRoles(can_manage=False, can_review=True, can_arbitrate=False)
 def _source(article_id: UUID) -> RecordSource:
     return RecordSource(
         article_id=article_id,
-        assignment_id=None,
+        assignment_id=article_id,  # any id: ``_Every`` answers by it
         title=f"T-{article_id}",
         authors=None,
         publication_year=None,
@@ -167,11 +169,20 @@ def _policy(counts: dict[str, int | None]) -> ProjectPolicy:
     return ProjectPolicy(of("title_abstract"), of("full_text"))
 
 
-class _Every(dict[None, None]):
-    """Snapshots that list every row (the sources carry no assignment) with no state."""
+def _snapshot(assignment_id: UUID) -> AssignmentSnapshot:
+    return AssignmentSnapshot(
+        assignment_id, assignment_id, (), None, AssignmentState("pending", None)
+    )
+
+
+class _Every(dict[UUID, AssignmentSnapshot]):
+    """Lists every row as a record nobody answered."""
 
     def __contains__(self, key: object) -> bool:
         return True
+
+    def __missing__(self, key: UUID) -> AssignmentSnapshot:
+        return _snapshot(key)
 
 
 def _service(
@@ -187,8 +198,9 @@ def _service(
     monkeypatch.setattr(module, "screening_roles", AsyncMock(return_value=ROLES))
     monkeypatch.setattr(module, "held_copies", AsyncMock(return_value={}))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
+    monkeypatch.setattr(module, "selected_without_outcome", AsyncMock(return_value=set()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))
-    monkeypatch.setattr(module, "load_exclusion_reasons", AsyncMock(return_value=["Not ML"]))
+    monkeypatch.setattr(module, "exclusion_reasons_for", AsyncMock(return_value=["Not ML"]))
     service.screening = MagicMock(
         record_rows=AsyncMock(side_effect=lambda **kw: [_source(a) for a in sources[kw["phase"]]]),
         removed_duplicate_ids=AsyncMock(return_value=removed or []),
@@ -306,4 +318,6 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, set())
+    return module._record_row(
+        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set()
+    )

@@ -127,7 +127,7 @@ _WRITES = [
         "answer",
         DuplicateAnswerCreate(version="v", kept_article_id=ARTICLE, same=[uuid4()], different=[]),
         lambda body: body,
-        DuplicateAnswerResult(verdict_ids=[], removed=1, enrolled_kept=0, remaining=[]),
+        DuplicateAnswerResult(verdict_ids=[], removed=1, remaining=[]),
         "120 per 1 minute",
     ),
     (

@@ -31,6 +31,7 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.models.screening import FULL_TEXT
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.mcp_review_question import (
@@ -224,6 +225,27 @@ def protocol_exclusion_reasons(picots: Any, eligibility: Any) -> list[str]:
 async def load_exclusion_reasons(db: AsyncSession, project_id: UUID) -> list[str]:
     project = await _load(db, project_id)
     return protocol_exclusion_reasons(project.picots_config_ai_review, project.eligibility_criteria)
+
+
+#: What a full-text exclusion may cite while the protocol has no reason of its own.
+#: Never part of the protocol: no AI prompt, protocol count or criteria panel reads them.
+USUAL_FULL_TEXT_REASONS = (
+    "Wrong population",
+    "Wrong intervention or exposure",
+    "Wrong comparator",
+    "Wrong outcome",
+    "Wrong study design",
+    "Wrong publication type",
+    "Other",
+)
+
+
+async def exclusion_reasons_for(db: AsyncSession, project_id: UUID, phase: str) -> list[str]:
+    """The exclusion reasons a screening reviewer may pick in ``phase``."""
+    reasons = await load_exclusion_reasons(db, project_id)
+    if not reasons and phase == FULL_TEXT:
+        return list(USUAL_FULL_TEXT_REASONS)
+    return reasons
 
 
 def protocol_inclusion_criteria(picots: Any, eligibility: Any) -> list[str]:

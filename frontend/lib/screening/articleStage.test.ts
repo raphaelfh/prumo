@@ -13,6 +13,7 @@ function row(phase: ScreeningPhase, status: RecordStatus): ScreeningRecordRow {
     first_author: null,
     has_pdf: false,
     held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: null,
     journal_title: null,
     my_decision: null,
@@ -42,17 +43,11 @@ describe('articleScreeningStage', () => {
     const stage = articleScreeningStage(r, {fullTextOn: true, isDuplicate: true});
     expect(stage?.label).toBe('stageDuplicate');
     expect(stage?.prefix).toBeNull();
-    expect(stage?.tone).toContain('border-dashed');
+    expect(stage?.tone).toBe('bg-muted text-muted-foreground');
   });
 
   it('is null for an unknown, non-duplicate article', () => {
     expect(articleScreeningStage(undefined, OFF)).toBeNull();
-  });
-
-  it('shows a not-enrolled article muted and dashed, with no prefix', () => {
-    const stage = articleScreeningStage(row('title_abstract', 'not_enrolled'), OFF);
-    expect(stage).toMatchObject({label: 'statusNotEnrolled', prefix: null});
-    expect(stage?.tone).toContain('border-dashed');
   });
 
   it.each([
@@ -115,6 +110,28 @@ describe('articleScreeningStage', () => {
       label: 'statusExcluded',
       prefix: null,
     });
+  });
+
+  it.each([
+    ['held', {held_as_duplicate: true}, {label: 'statusPossibleDuplicate', prefix: null}],
+    ['selected elsewhere', {selected_elsewhere: true}, {label: 'statusSelectedElsewhere', prefix: null}],
+    ['both', {held_as_duplicate: true, selected_elsewhere: true}, {label: 'statusPossibleDuplicate', prefix: null}],
+    ['neither', {}, {label: 'statusToScreen', prefix: 'tabTitleAbstract'}],
+  ] as const)('names a to-screen row that is %s', (_name, flags, expected) => {
+    expect(articleScreeningStage({...row('title_abstract', 'to_screen'), ...flags}, OFF)).toMatchObject(expected);
+  });
+
+  it.each([{held_as_duplicate: true}, {selected_elsewhere: true}])(
+    'gives a row kept out of the queue the neutral tone (%o)',
+    (flags) => {
+      const stage = articleScreeningStage({...row('title_abstract', 'to_screen'), ...flags}, OFF);
+      expect(stage?.tone).toBe('bg-muted text-foreground');
+    },
+  );
+
+  it('ignores a queue flag on a decided row', () => {
+    const decided = {...row('title_abstract', 'excluded'), held_as_duplicate: true, selected_elsewhere: true};
+    expect(articleScreeningStage(decided, OFF)).toMatchObject({label: 'statusExcluded', prefix: null});
   });
 
   it('reuses the S1 chip tone for open statuses', () => {

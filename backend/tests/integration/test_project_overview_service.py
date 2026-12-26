@@ -17,10 +17,8 @@ from app.main import app
 from app.models.article import ArticleFile
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.screening import FULL_TEXT
-from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.schemas.project_overview import OverviewProtocol, ProjectOverviewRead
-from app.services import external_selection_service as selection
 from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
 from app.services.protocol_version_service import (
@@ -74,16 +72,14 @@ async def test_cards_on_the_eight_report_project(db_session: AsyncSession) -> No
 
     assert (view.references.total, view.references.removed_duplicates) == (8, 1)
     assert view.screening.configured is True
-    assert view.screening.not_enrolled == 1
     ta = view.screening.title_abstract
     assert ta is not None
-    assert (ta.team.enrolled, ta.team.decided) == (6, 6)
+    assert (ta.team.enrolled, ta.team.decided) == (7, 6)
     ft = view.full_text.progress
     assert ft is not None
-    assert (ft.team.enrolled, ft.team.decided) == (5, 4)
+    assert (ft.team.enrolled, ft.team.decided) == (6, 4)
     assert view.full_text.enabled is True
-    assert view.full_text.awaiting_send == 1
-    assert view.full_text.missing_pdfs == 5
+    assert view.full_text.missing_pdfs == 6
     assert (view.extraction.in_scope, view.quality.in_scope) == (2, 2)
 
 
@@ -173,7 +169,6 @@ async def test_an_unconfigured_project(db_session: AsyncSession) -> None:
 
     assert view.screening.configured is False
     assert view.screening.title_abstract is None
-    assert view.screening.not_enrolled == 1
     assert view.full_text.enabled is False
     assert view.full_text.progress is None and view.full_text.missing_pdfs is None
     assert view.extraction.in_scope == 0
@@ -189,7 +184,6 @@ async def test_full_text_off_leaves_title_abstract_includes_in_scope(
     view = await _overview(db_session, MANAGER, scope.project_id)
 
     assert view.full_text.enabled is False
-    assert view.full_text.awaiting_send == 0
     assert view.full_text.missing_pdfs is None and view.full_text.progress is None
     assert view.extraction.in_scope == len(scope.title_abstract_includes)
 
@@ -212,7 +206,7 @@ async def test_missing_pdfs_counts_only_reports_without_a_main_file(
 
     view = await _overview(db_session, MANAGER, scope.project_id)
 
-    assert view.full_text.missing_pdfs == 4  # five live full-text reports, one with a MAIN file
+    assert view.full_text.missing_pdfs == 5  # six live full-text reports, one with a MAIN file
     # Parity with the records list the Missing PDFs shortcut counts over (has_pdf false).
     rows = await _records(db_session, MANAGER, scope.project_id, "full_text")
     assert view.full_text.missing_pdfs == sum(1 for row in rows if not row["has_pdf"])
@@ -239,9 +233,7 @@ async def test_published_counts_included_reports_with_a_finalized_run(
     template = (await clone_charms(db_session, scope.project_id, MANAGER)).project_template_id
     await _run(db_session, scope, template, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
     await _run(db_session, scope, template, scope.inclusion_b, ExtractionRunStage.EXTRACT.value)
-    await _run(
-        db_session, scope, template, scope.never_enrolled, ExtractionRunStage.FINALIZED.value
-    )
+    await _run(db_session, scope, template, scope.unanswered, ExtractionRunStage.FINALIZED.value)
 
     view = await _overview(db_session, MANAGER, scope.project_id)
 
@@ -249,7 +241,7 @@ async def test_published_counts_included_reports_with_a_finalized_run(
     assert (view.extraction.in_scope, view.extraction.published) == (
         2,
         1,
-    )  # never_enrolled is out of scope
+    )  # the unanswered report is out of scope
     assert (view.quality.active_templates, view.quality.published) == (0, 0)
 
 
@@ -273,6 +265,15 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     assert view.protocol.needed_total == 16
     assert view.protocol.needed_missing == 14
     assert view.protocol.to_register == 7
+
+
+async def test_the_usual_reasons_are_not_protocol_counts(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="one_person")
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert view.protocol.exclusion_reasons == 0
 
 
 async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession) -> None:
@@ -365,8 +366,7 @@ async def test_figures_equal_the_records_list_statuses_for_every_role(
             held = sum(row["held_as_duplicate"] for row in rows)
             assert held == (0 if user == scope.viewer else 1), (user, phase)
             decided = sum(counts[s] for s in ("included", "excluded", "maybe", "not_retrieved"))
-            enrolled = sum(n for status, n in counts.items() if status != "not_enrolled")
-            assert (card.team.decided, card.team.enrolled) == (decided, enrolled), (user, phase)
+            assert (card.team.decided, card.team.enrolled) == (decided, len(rows)), (user, phase)
             if card.personal is None:
                 assert user == scope.viewer
                 continue
@@ -377,44 +377,6 @@ async def test_figures_equal_the_records_list_statuses_for_every_role(
 async def test_an_unknown_project_is_not_found(db_session: AsyncSession) -> None:
     with pytest.raises(NotFoundError):
         await _overview(db_session, MANAGER, uuid4())
-
-
-async def test_an_externally_selected_never_enrolled_report_is_not_waiting_for_enrolment(
-    db_session: AsyncSession,
-) -> None:
-    scope = await build_review_scope(db_session)
-    before = await _overview(db_session, MANAGER, scope.project_id)
-    assert before.screening.not_enrolled == 1
-
-    await selection.select_articles(
-        db_session,
-        scope.project_id,
-        MANAGER,
-        ExternalSelectionWrite(article_ids=[scope.never_enrolled], source="Hand search"),
-    )
-    after = await _overview(db_session, MANAGER, scope.project_id)
-
-    assert after.screening.not_enrolled == 0
-    assert after.next_action is None or after.next_action.label_key != "enroll_references"
-
-
-async def test_a_selected_record_is_never_taken_off_the_enrolment_figure_twice(
-    db_session: AsyncSession,
-) -> None:
-    """Selected, enrolled and unanswered: PRISMA calls it external, the figure only enrolled."""
-    scope = await build_review_scope(db_session)
-    fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
-    await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
-    await selection.select_articles(
-        db_session,
-        scope.project_id,
-        MANAGER,
-        ExternalSelectionWrite(article_ids=[fresh], source="Hand search"),
-    )
-
-    view = await _overview(db_session, MANAGER, scope.project_id)
-
-    assert view.screening.not_enrolled == 1
 
 
 #: Statements one Overview read may issue. Measured at 33 on a project with TA + full-text screening

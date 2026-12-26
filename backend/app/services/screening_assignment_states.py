@@ -164,7 +164,8 @@ class LoadedAssignments:
         self, phase: ScreeningPhase, policy: ProjectPolicy
     ) -> dict[UUID, AssignmentSnapshot]:
         """The loaded ``phase`` assignments, derived; at full text only the articles kept
-        at title/abstract. A phase nobody chose reads as pending everywhere."""
+        at title/abstract, and none without a full-text step. A phase nobody chose reads as
+        pending everywhere."""
 
         def snapshot(
             article_id: UUID, assignment_id: UUID, of: ScreeningPhase
@@ -208,6 +209,8 @@ class LoadedAssignments:
                 assignment_id: snapshot(article_id, assignment_id, phase)
                 for article_id, assignment_id in self.title_abstract.items()
             }
+        if not policy.has_full_text:
+            return {}
         return {
             assignment_id: snapshot(article_id, assignment_id, phase)
             for article_id, assignment_id in self.full_text.items()
@@ -227,7 +230,7 @@ async def load_assignments(
     """What deriving the project's live ``phase`` assignments (or the given subset) needs:
     for full text, the same articles' title/abstract assignments too. A moved or deleted
     article's assignment is absent. ``every_phase`` (with ``full_text``) reads title/abstract
-    even when nothing was sent to full text.
+    even when no record is in full text.
     """
     repo = ScreeningRepository(db)
     merged = await load_merged_answers(db, project_id)
@@ -287,3 +290,22 @@ async def assignment_states(
         db, project_id=project_id, phase=phase, assignment_ids=assignment_ids
     )
     return loaded.states(phase, policy)
+
+
+async def selected_without_outcome(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    phase: ScreeningPhase,
+    snapshots: dict[UUID, AssignmentSnapshot],
+) -> set[UUID]:
+    """THE articles kept out of the ``phase`` queue by an active external selection.
+
+    Only while the record has no outcome, which shows to everyone anyway. It never asks whether
+    somebody answered: a record that left or entered a queue would tell that a colleague did.
+    Title/abstract only: a report is at full text because somebody kept it.
+    """
+    if phase != TITLE_ABSTRACT:
+        return set()
+    selected = await ScreeningRepository(db).selected_elsewhere_ids(project_id=project_id)
+    return selected - {s.article_id for s in snapshots.values() if s.state.outcome is not None}

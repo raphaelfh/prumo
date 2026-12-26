@@ -10,7 +10,7 @@ export const DUPLICATES_URL = `${SCREENING_URL}&screeningTab=duplicates`;
 export const PRISMA_URL = `/projects/${SCREENING_PROJECT_ID}?tab=prisma`;
 
 export interface RecordsResponse {
-  rows: Array<{ article_id: string; assignment_id: string | null; status: string }>;
+  rows: Array<{ article_id: string; assignment_id: string; queue_rank: number; status: string }>;
 }
 
 export async function apiGet<T>(path: string, token: string): Promise<T> {

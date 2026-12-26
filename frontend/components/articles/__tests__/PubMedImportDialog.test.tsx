@@ -487,21 +487,16 @@ describe('PubMedImportDialog import', () => {
     expect(usePubmedImportRuns.getState().runs.p1?.runId).toBe(tracked);
   });
 
-  it('points a manager to enrollment and a member to the manager', async () => {
+  it.each([
+    ['a manager', true],
+    ['a reviewer', false],
+  ])('names no enrolling in a finished import, for %s', async (_role, canManage) => {
     serveImport([run({status: 'completed', persisted: 2, total_received: 4})]);
     const user = userEvent.setup();
-    const manager = renderDialog(true);
+    renderDialog(canManage);
     await pasteCheckAndImport(user);
-    expect(await screen.findByText('Enroll the new articles to screen them.')).toBeInTheDocument();
-    manager.unmount();
-    // A new session: the tracked run belongs to the first dialog.
-    usePubmedImportRuns.setState({runs: {}});
-
-    const memberUser = userEvent.setup();
-    renderDialog(false);
-    await pasteCheckAndImport(memberUser);
-    expect(await screen.findByText('A project manager enrolls them for screening.')).toBeInTheDocument();
-    expect(screen.queryByText('Enroll the new articles to screen them.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Imported: 2 new, 0 updated')).toBeInTheDocument();
+    expect(screen.queryByText(/enrol/i)).toBeNull();
   });
 });
 

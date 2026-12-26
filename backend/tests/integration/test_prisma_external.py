@@ -43,7 +43,7 @@ async def _three_external(db: AsyncSession, scope: ReviewScope) -> list[UUID]:
     extra = [
         await make_screening_article(db, scope.project_id, title=f"External {n}") for n in (1, 2)
     ]
-    return [scope.never_enrolled, *extra]
+    return [scope.unanswered, *extra]
 
 
 async def test_three_external_reports_and_two_internal_inclusions(
@@ -59,8 +59,9 @@ async def test_three_external_reports_and_two_internal_inclusions(
     assert counts.externally_selected == 3
     groups = {(g.source, g.selected_on): g.count for g in counts.externally_selected_groups}
     assert groups == {("Hand search", date(2026, 3, 12)): 2, ("Registry", None): 1}
-    # the two extras are new live records (+2), the three selections leave it (-3)
-    assert counts.other_removed == before.other_removed - 1
+    # the two extras are new live records (+2), the three selections leave the queue (-3)
+    assert counts.not_yet_screened == before.not_yet_screened - 1
+    assert counts.other_removed == before.other_removed == 0
     assert (
         counts.identified_total
         == counts.duplicates_removed
@@ -71,15 +72,16 @@ async def test_three_external_reports_and_two_internal_inclusions(
     )
 
 
-async def test_other_removed_loses_exactly_the_externally_selected(
+async def test_not_yet_screened_loses_exactly_the_externally_selected(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
     before = await prisma_counts(db_session, scope.project_id)
-    await _select(db_session, scope.project_id, [scope.never_enrolled])
+    await _select(db_session, scope.project_id, [scope.unanswered])
     after = await prisma_counts(db_session, scope.project_id)
     assert after.externally_selected == 1
-    assert after.other_removed == before.other_removed - 1
+    assert after.not_yet_screened == before.not_yet_screened - 1
+    assert after.other_removed == before.other_removed
     assert (after.screened, after.duplicates_removed, after.identified_total) == (
         before.screened,
         before.duplicates_removed,
@@ -102,12 +104,12 @@ async def test_an_enrolled_article_is_counted_where_it_was_screened(
 async def test_a_selected_record_moves_to_screened_with_its_first_answer(
     db_session: AsyncSession,
 ) -> None:
-    """Enrolled without an answer, a selected report stays in the external box."""
+    """Without an answer, a selected report stays in the external box."""
     scope = await build_review_scope(db_session)
     before = await prisma_counts(db_session, scope.project_id)
-    await _select(db_session, scope.project_id, [scope.never_enrolled])
+    await _select(db_session, scope.project_id, [scope.unanswered])
     (assignment,) = await enroll_articles(
-        db_session, scope.project_id, [scope.never_enrolled], by=MANAGER
+        db_session, scope.project_id, [scope.unanswered], by=MANAGER
     )
 
     waiting = await prisma_counts(db_session, scope.project_id)
@@ -115,7 +117,7 @@ async def test_a_selected_record_moves_to_screened_with_its_first_answer(
     assert (waiting.externally_selected, waiting.screened, waiting.not_yet_screened) == (
         1,
         before.screened,
-        before.not_yet_screened,
+        before.not_yet_screened - 1,
     )
     assert [(g.source, g.count) for g in waiting.externally_selected_groups] == [("Hand search", 1)]
     assert waiting.invariant_violations == []
@@ -126,9 +128,9 @@ async def test_a_selected_record_moves_to_screened_with_its_first_answer(
     assert (answered.externally_selected, answered.screened, answered.not_yet_screened) == (
         0,
         before.screened + 1,
-        before.not_yet_screened,
+        before.not_yet_screened - 1,
     )
-    assert answered.other_removed == waiting.other_removed == before.other_removed - 1
+    assert answered.other_removed == waiting.other_removed == before.other_removed
     assert answered.invariant_violations == []
 
 
@@ -136,8 +138,8 @@ async def test_a_removed_duplicate_and_a_removed_selection_are_not_counted(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
-    await _select(db_session, scope.project_id, [scope.never_enrolled])
-    await selection.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
+    await _select(db_session, scope.project_id, [scope.unanswered])
+    await selection.remove(db_session, scope.project_id, [scope.unanswered], MANAGER)
     await _select(db_session, scope.project_id, [scope.removed_duplicate])  # skipped, not written
     counts = await prisma_counts(db_session, scope.project_id)
     assert counts.externally_selected == 0

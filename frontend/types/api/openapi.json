@@ -5216,54 +5216,6 @@
         "title": "ApiResponse[ScreeningConfigRead]",
         "type": "object"
       },
-      "ApiResponse_ScreeningEnrollResult_": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ScreeningEnrollResult"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Response data"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Error details"
-          },
-          "ok": {
-            "description": "Whether the operation succeeded",
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "trace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Trace identifier",
-            "title": "Trace Id"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ApiResponse[ScreeningEnrollResult]",
-        "type": "object"
-      },
       "ApiResponse_ScreeningPolicyPreview_": {
         "properties": {
           "data": {
@@ -7733,7 +7685,7 @@
         "description": "Article ids in a scope. Outcomes only: no decision, reviewer or conflict.",
         "properties": {
           "awaiting_full_text": {
-            "description": "Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.",
+            "description": "Full-text records without an outcome; 0 with full text off.",
             "title": "Awaiting Full Text",
             "type": "integer"
           },
@@ -9187,11 +9139,6 @@
       "DuplicateAnswerResult": {
         "description": "What was written, and what is left of the group.",
         "properties": {
-          "enrolled_kept": {
-            "description": "Kept records that entered title/abstract screening.",
-            "title": "Enrolled Kept",
-            "type": "integer"
-          },
           "remaining": {
             "description": "What is left of it, to ask next.",
             "items": {
@@ -9217,7 +9164,6 @@
         "required": [
           "verdict_ids",
           "removed",
-          "enrolled_kept",
           "remaining"
         ],
         "title": "DuplicateAnswerResult",
@@ -14237,11 +14183,6 @@
       },
       "OverviewFullText": {
         "properties": {
-          "awaiting_send": {
-            "description": "Title/abstract includes and maybes not yet in full text.",
-            "title": "Awaiting Send",
-            "type": "integer"
-          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -14272,7 +14213,6 @@
         },
         "required": [
           "enabled",
-          "awaiting_send",
           "missing_pdfs",
           "progress"
         ],
@@ -14292,11 +14232,9 @@
               "import_references",
               "plan_eligibility",
               "set_up_screening",
-              "enroll_references",
               "screen_title_abstract",
               "screen_full_text",
               "resolve_conflicts",
-              "send_to_full_text",
               "attach_missing_pdfs",
               "set_up_extraction",
               "open_included_reports"
@@ -14419,11 +14357,6 @@
             "title": "Configured",
             "type": "boolean"
           },
-          "not_enrolled": {
-            "description": "Live references not yet enrolled in title/abstract.",
-            "title": "Not Enrolled",
-            "type": "integer"
-          },
           "title_abstract": {
             "anyOf": [
               {
@@ -14438,7 +14371,6 @@
         },
         "required": [
           "configured",
-          "not_enrolled",
           "title_abstract"
         ],
         "title": "OverviewScreening",
@@ -14477,7 +14409,7 @@
             "type": "integer"
           },
           "enrolled": {
-            "description": "Live records in the phase.",
+            "description": "Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.",
             "title": "Enrolled",
             "type": "integer"
           }
@@ -15321,31 +15253,6 @@
         "title": "PortableTemplate",
         "type": "object"
       },
-      "PrefixRead": {
-        "description": "One enrollment batch: how many records it enrolled and how many are in the blind prefix.",
-        "properties": {
-          "enrolled": {
-            "title": "Enrolled",
-            "type": "integer"
-          },
-          "enrolled_at": {
-            "format": "date-time",
-            "title": "Enrolled At",
-            "type": "string"
-          },
-          "in_prefix": {
-            "title": "In Prefix",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "enrolled_at",
-          "enrolled",
-          "in_prefix"
-        ],
-        "title": "PrefixRead",
-        "type": "object"
-      },
       "PrismaCountsRead": {
         "properties": {
           "duplicates_removed": {
@@ -15414,7 +15321,7 @@
             "type": "array"
           },
           "not_yet_screened": {
-            "description": "Records enrolled at title/abstract with neither, and not selected elsewhere.",
+            "description": "Records at title/abstract with neither, and not selected elsewhere; 0 until screening began.",
             "title": "Not Yet Screened",
             "type": "integer"
           },
@@ -22351,7 +22258,7 @@
         "type": "object"
       },
       "ScreeningCalibrationRead": {
-        "description": "Calibration of the AI against the human outcome of the blind prefix of the queue.\n\nA report only: nothing here writes a decision. ``prefix_size`` and\n``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.",
+        "description": "Calibration of the AI against the human outcome of the blind prefix of the queue.\n\nA report only: nothing here writes a decision. ``prefix_size`` is\n``None`` unless the caller is a project manager.",
         "properties": {
           "keys": {
             "items": {
@@ -22359,20 +22266,6 @@
             },
             "title": "Keys",
             "type": "array"
-          },
-          "prefix_by_enrollment": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/PrefixRead"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prefix By Enrollment"
           },
           "prefix_size": {
             "anyOf": [
@@ -22388,7 +22281,6 @@
         },
         "required": [
           "prefix_size",
-          "prefix_by_enrollment",
           "keys"
         ],
         "title": "ScreeningCalibrationRead",
@@ -22424,10 +22316,6 @@
             "title": "Full Text Enrolled",
             "type": "integer"
           },
-          "full_text_ready": {
-            "title": "Full Text Ready",
-            "type": "integer"
-          },
           "full_text_reviewer_count": {
             "anyOf": [
               {
@@ -22438,10 +22326,6 @@
               }
             ],
             "title": "Full Text Reviewer Count"
-          },
-          "not_enrolled": {
-            "title": "Not Enrolled",
-            "type": "integer"
           },
           "reviewer_capable": {
             "title": "Reviewer Capable",
@@ -22462,11 +22346,9 @@
         "required": [
           "reviewer_count",
           "full_text_reviewer_count",
-          "full_text_ready",
           "full_text_enrolled",
           "reviewer_capable",
           "enrolled",
-          "not_enrolled",
           "can_manage",
           "can_review",
           "can_arbitrate",
@@ -22586,58 +22468,6 @@
           "created_at"
         ],
         "title": "ScreeningDecisionRead",
-        "type": "object"
-      },
-      "ScreeningEnrollRequest": {
-        "additionalProperties": false,
-        "description": "Articles to enroll; omit ``article_ids`` to enroll every article of the project.\n\n``full_text`` sends the include/maybe outcomes of title/abstract and takes no ids.",
-        "properties": {
-          "article_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "maxItems": 10000,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Article Ids"
-          },
-          "phase": {
-            "default": "title_abstract",
-            "enum": [
-              "title_abstract",
-              "full_text"
-            ],
-            "title": "Phase",
-            "type": "string"
-          }
-        },
-        "title": "ScreeningEnrollRequest",
-        "type": "object"
-      },
-      "ScreeningEnrollResult": {
-        "properties": {
-          "already_enrolled": {
-            "title": "Already Enrolled",
-            "type": "integer"
-          },
-          "enrolled": {
-            "title": "Enrolled",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "enrolled",
-          "already_enrolled"
-        ],
-        "title": "ScreeningEnrollResult",
         "type": "object"
       },
       "ScreeningOutcomeRead": {
@@ -22882,6 +22712,12 @@
             "title": "Full Text",
             "type": "string"
           },
+          "mark_selected": {
+            "default": false,
+            "description": "First save only: also select the affected articles outside prumo.",
+            "title": "Mark Selected",
+            "type": "boolean"
+          },
           "title_abstract": {
             "enum": [
               "one_person",
@@ -22902,7 +22738,7 @@
         "type": "object"
       },
       "ScreeningRecordRow": {
-        "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.",
+        "description": "One record of a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. The ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.\n``selected_elsewhere`` is a title/abstract record without an outcome that is selected\noutside prumo, so nobody is asked about it; it can still be answered.",
         "properties": {
           "article_id": {
             "format": "uuid",
@@ -22910,16 +22746,9 @@
             "type": "string"
           },
           "assignment_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Assignment Id"
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
           },
           "doi": {
             "anyOf": [
@@ -23080,9 +22909,13 @@
             "title": "Queue Rank",
             "type": "integer"
           },
+          "selected_elsewhere": {
+            "default": false,
+            "title": "Selected Elsewhere",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
-              "not_enrolled",
               "to_screen",
               "waiting",
               "in_review",
@@ -33943,70 +33776,6 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/screening/enroll": {
-      "post": {
-        "operationId": "enroll_screening_api_v1_projects__project_id__screening_enroll_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/ScreeningEnrollRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ScreeningEnrollResult_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "An article is not in this project"
-          },
-          "409": {
-            "description": "Full-text screening is not set up, or the protocol has no exclusion reasons"
-          },
-          "422": {
-            "description": "Article ids given when sending records to full text"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Enroll Screening",
-        "tags": [
-          "screening"
-        ]
-      }
-    },
     "/api/v1/projects/{project_id}/screening/policy": {
       "get": {
         "operationId": "get_screening_policy_api_v1_projects__project_id__screening_policy_get",
@@ -34090,7 +33859,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details)"
+            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details)"
           },
           "422": {
             "content": {
@@ -38356,7 +38125,7 @@
             "description": "Assignment not found, its article left the project, or a decision is not in this assignment"
           },
           "409": {
-            "description": "Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not in the protocol, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
+            "description": "Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
           },
           "422": {
             "content": {
@@ -38423,7 +38192,7 @@
             "description": "Assignment not found, or its article left the project"
           },
           "409": {
-            "description": "Screening not set up, the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not in the protocol, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
+            "description": "Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
           },
           "422": {
             "content": {

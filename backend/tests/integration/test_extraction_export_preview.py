@@ -97,10 +97,10 @@ async def test_reason_pending(db_session: AsyncSession) -> None:
 async def test_reason_outside_scope_for_a_client_id(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
     await _run(db_session, scope, tpl, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
-    body = _body(tpl, article_ids=[str(scope.inclusion_a), str(scope.never_enrolled)])
+    body = _body(tpl, article_ids=[str(scope.inclusion_a), str(scope.unanswered)])
     data = _data(await _preview(db_session, MANAGER, scope.project_id, body))
     assert (data["resolved_count"], data["exportable_count"]) == (1, 1)
-    assert data["omitted"] == [{"article_id": str(scope.never_enrolled), "reason": "outside_scope"}]
+    assert data["omitted"] == [{"article_id": str(scope.unanswered), "reason": "outside_scope"}]
 
 
 async def test_reason_no_decisions_from_reviewer_in_single_user_mode(
@@ -119,7 +119,7 @@ async def test_preview_and_workbook_layout_agree_on_who_is_omitted(
     scope, tpl = await _world(db_session)
     await _run(db_session, scope, tpl, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
     await _run(db_session, scope, tpl, scope.inclusion_b, ExtractionRunStage.EXTRACT.value)
-    ids = [scope.inclusion_a, scope.inclusion_b, scope.never_enrolled]
+    ids = [scope.inclusion_a, scope.inclusion_b, scope.unanswered]
     service = export_service(db_session, profile_id=MANAGER)
     kept, omitted = await service.eligibility(
         project_id=scope.project_id,

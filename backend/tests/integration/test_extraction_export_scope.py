@@ -68,17 +68,17 @@ async def test_scope_alone_resolves_the_included_ids(db_session: AsyncSession) -
 
 async def test_client_ids_are_intersected_and_the_rest_reported(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    req = _req(scope, tpl, ids=(scope.inclusion_a, scope.never_enrolled))
+    req = _req(scope, tpl, ids=(scope.inclusion_a, scope.unanswered))
     scoped = await authorize_export(db_session, req, user_id=str(MANAGER))
     assert scoped.ids == (scope.inclusion_a,)
-    assert scoped.omitted == ((scope.never_enrolled, "outside_scope"),)
+    assert scoped.omitted == ((scope.unanswered, "outside_scope"),)
 
 
 async def test_without_scope_the_client_ids_are_used_as_given(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    req = _req(scope, tpl, ids=(scope.never_enrolled,), scope_name=None)
+    req = _req(scope, tpl, ids=(scope.unanswered,), scope_name=None)
     scoped = await authorize_export(db_session, req, user_id=str(MANAGER))
-    assert scoped.ids == (scope.never_enrolled,)
+    assert scoped.ids == (scope.unanswered,)
 
 
 async def test_all_scope_excludes_the_removed_duplicate(db_session: AsyncSession) -> None:
@@ -98,11 +98,11 @@ async def _select(db: AsyncSession, scope: ReviewScope, *ids: UUID) -> None:
 
 async def test_external_scope_exports_only_the_selection(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    await _select(db_session, scope, scope.never_enrolled)
+    await _select(db_session, scope, scope.unanswered)
     scoped = await authorize_export(
         db_session, _req(scope, tpl, scope_name="external"), user_id=str(MANAGER)
     )
-    assert scoped.ids == (scope.never_enrolled,)
+    assert scoped.ids == (scope.unanswered,)
     assert scoped.omitted == ()
 
 
@@ -160,7 +160,7 @@ async def test_http_dictionary_export_with_a_scope_and_no_ids_is_200(
 
 async def test_http_external_scope_exports_the_selection(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    await _select(db_session, scope, scope.never_enrolled)
+    await _select(db_session, scope, scope.unanswered)
     body = {"template_id": str(tpl), "scope": "external", "shape": "dictionary"}
     response = await _post(db_session, MANAGER, scope.project_id, body)
     assert response.status_code == 200, response.text

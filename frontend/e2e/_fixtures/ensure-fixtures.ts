@@ -196,7 +196,7 @@ export async function ensureFixtures(): Promise<void> {
   await ensureCharmsImported(F.IDENTITY_PROJECT_ID, ownerToken);
 
   // Screening flow: owner manages and arbitrates; reviewers B & C screen.
-  // Its own project, because enrollment and decisions are project-wide.
+  // Its own project, because who decides and decisions are project-wide.
   await ensureProject(F.SCREENING_PROJECT_ID, "E2E Screening Project", ownerId);
   await ensureMembership(F.SCREENING_PROJECT_ID, ownerId, "manager");
   await ensureMembership(F.SCREENING_PROJECT_ID, reviewerBId, "reviewer");
