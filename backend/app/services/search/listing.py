@@ -31,7 +31,7 @@ from app.schemas.search_run import (
     SearchRow,
 )
 from app.services.profile_names import profile_names
-from app.services.pubmed_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
+from app.services.queued_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
 from app.services.search.identified import PROOF_STATUSES
 from app.services.search.strategy import StrategyUnreadableError, current_strategy
 

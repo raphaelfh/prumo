@@ -22,9 +22,11 @@ SearchSource = Literal[
 SearchKind = Literal["database", "register"]
 QueryOrigin = Literal["run_here", "as_copied", "changed", "pasted", "not_recorded"]
 ImportRunStatus = Literal["pending", "running", "completed", "failed"]
-# Why a run failed, when known: NCBI kept failing, the task hit its time
-# limit, or the run stayed live past the stale cutoff.
-ImportRunErrorCode = Literal["NCBI_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
+# Why a run failed, when known: NCBI or ClinicalTrials.gov kept failing, the task
+# hit its time limit, or the run stayed live past the stale cutoff.
+ImportRunErrorCode = Literal[
+    "NCBI_UNAVAILABLE", "REGISTER_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"
+]
 CorrectableField = Literal[
     "source",
     "source_label",

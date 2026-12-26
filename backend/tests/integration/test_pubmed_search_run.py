@@ -38,7 +38,8 @@ from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_delete_service import delete_project_articles
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_client import PubMedFetchError, PubMedSearch
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK, PubmedImportService
+from app.services.pubmed_import_service import PubmedImportService
+from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search import pubmed_run
 from app.services.search.identified import identified_by_source
 from app.services.search.pubmed_run import (
@@ -481,7 +482,7 @@ async def test_who_lost_the_role_while_a_retry_waited_saves_nothing(
 
     monkeypatch.setattr(pubmed_run, "spend", counted)
     async with project.factory() as holder:
-        await take_advisory_xact_lock(holder, project.pid, PUBMED_IMPORT_LOCK)
+        await take_advisory_xact_lock(holder, project.pid, IMPORT_LOCK)
         retrying = asyncio.create_task(project.retry(search_id))
         await asyncio.wait_for(past_the_first_check.wait(), 10)
         await run_sql(project.factory, text(_DOWNGRADED.format(pid=project.pid, user=project.user)))

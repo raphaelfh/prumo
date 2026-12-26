@@ -11402,7 +11402,7 @@
         "type": "object"
       },
       "ImportRunRead": {
-        "description": "One import run's status and counts.\n\nFor a PubMed run ``failed`` is the stored total of ``not_found`` plus\n``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0\nfor the other sources. ``unchanged`` matched an article and filled nothing.",
+        "description": "One import run's status and counts.\n\nFor a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored\ntotal of ``not_found`` plus ``fetch_failed`` (the source unavailable or an\nunparseable record); both are 0 for the other sources. ``unchanged`` matched\nan article and filled nothing.",
         "properties": {
           "completed_at": {
             "anyOf": [
@@ -11421,6 +11421,7 @@
               {
                 "enum": [
                   "NCBI_UNAVAILABLE",
+                  "REGISTER_UNAVAILABLE",
                   "IMPORT_TIME_LIMIT",
                   "IMPORT_STALE"
                 ],
@@ -11455,6 +11456,7 @@
           "source": {
             "enum": [
               "pubmed",
+              "clinicaltrials",
               "zotero",
               "ris"
             ],
@@ -22334,6 +22336,7 @@
               {
                 "enum": [
                   "NCBI_UNAVAILABLE",
+                  "REGISTER_UNAVAILABLE",
                   "IMPORT_TIME_LIMIT",
                   "IMPORT_STALE"
                 ],

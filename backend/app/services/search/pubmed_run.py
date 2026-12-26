@@ -36,13 +36,8 @@ from app.repositories.article_repository import ArticleSyncRunRepository
 from app.schemas.common import ApiErrorCode
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.pubmed_client import MAX_SEARCH_RECORDS, PubMedFetchError, PubMedSearch
-from app.services.pubmed_import_service import (
-    LIVE_RUN_STATUSES,
-    PUBMED_IMPORT_LOCK,
-    PubmedImportService,
-    ensure_import_can_start,
-    is_stale,
-)
+from app.services.pubmed_import_service import PubmedImportService, ensure_import_can_start
+from app.services.queued_import_service import IMPORT_LOCK, LIVE_RUN_STATUSES, is_stale
 from app.services.search.preview import OpenPubMed, ensure_can_search, web_pubmed_client
 from app.services.search.query_warnings import query_warnings
 from app.services.search.quotas import RUNS, spend
@@ -136,7 +131,7 @@ async def run_pubmed_search(
     await _spend_a_run(db, user_id)
     found, ids = await _found(query, open_client)
 
-    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await take_advisory_xact_lock(db, project_id, IMPORT_LOCK)
     await ensure_can_search(db, project_id, user_id)
     search = SearchRun(
         project_id=project_id,
@@ -229,7 +224,7 @@ async def retry_pubmed_search(
     await ensure_can_search(db, project_id, user_id)
     await _spend_a_run(db, user_id)
 
-    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await take_advisory_xact_lock(db, project_id, IMPORT_LOCK)
     await ensure_can_search(db, project_id, user_id)
     # Read without its lock, which comes after the run's: every writer holds the import lock.
     search = await owned_search_run(db, project_id, search_run_id)

@@ -20,10 +20,10 @@ from app.schemas.pubmed_import import (
     PubmedImportResult,
     PubmedImportStarted,
 )
-from app.services.pubmed_import_service import (
+from app.services.pubmed_import_service import PubmedImportService
+from app.services.queued_import_service import (
     ImportQueueUnavailableError,
     ImportRunNotFoundError,
-    PubmedImportService,
 )
 from app.utils.rate_limiter import limiter
 from app.worker.tasks.import_tasks import import_pubmed_task

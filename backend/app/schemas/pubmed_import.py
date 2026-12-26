@@ -51,13 +51,14 @@ PubmedImportResult = Annotated[PubmedDryRunRead | PubmedImportStarted, Field(dis
 class ImportRunRead(BaseModel):
     """One import run's status and counts.
 
-    For a PubMed run ``failed`` is the stored total of ``not_found`` plus
-    ``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0
-    for the other sources. ``unchanged`` matched an article and filled nothing.
+    For a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored
+    total of ``not_found`` plus ``fetch_failed`` (the source unavailable or an
+    unparseable record); both are 0 for the other sources. ``unchanged`` matched
+    an article and filled nothing.
     """
 
     sync_run_id: UUID
-    source: Literal["pubmed", "zotero", "ris"]
+    source: Literal["pubmed", "clinicaltrials", "zotero", "ris"]
     status: ImportRunStatus
     total_received: int
     persisted: int

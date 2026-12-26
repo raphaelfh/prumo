@@ -7649,15 +7649,16 @@ export interface components {
          * ImportRunRead
          * @description One import run's status and counts.
          *
-         *     For a PubMed run ``failed`` is the stored total of ``not_found`` plus
-         *     ``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0
-         *     for the other sources. ``unchanged`` matched an article and filled nothing.
+         *     For a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored
+         *     total of ``not_found`` plus ``fetch_failed`` (the source unavailable or an
+         *     unparseable record); both are 0 for the other sources. ``unchanged`` matched
+         *     an article and filled nothing.
          */
         ImportRunRead: {
             /** Completed At */
             completed_at: string | null;
             /** Error Code */
-            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /** Failed */
             failed: number;
             /** Fetch Failed */
@@ -7672,7 +7673,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "pubmed" | "zotero" | "ris";
+            source: "pubmed" | "clinicaltrials" | "zotero" | "ris";
             /**
              * Started At
              * Format: date-time
@@ -12547,7 +12548,7 @@ export interface components {
              */
             done: number;
             /** Error Code */
-            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /**
              * Status
              * @enum {string}
