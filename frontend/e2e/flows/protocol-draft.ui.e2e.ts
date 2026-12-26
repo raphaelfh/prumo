@@ -242,8 +242,12 @@ test.describe("Protocol draft", () => {
     await expect(page).toHaveURL(/tab=overview/);
     const chosen = page.url();
 
+    // The held request's own answer: the first project's toast may still be up, in the same words.
+    const created = page.waitForResponse(
+      (response) => response.url().endsWith("/rest/v1/rpc/create_project_with_member") && response.request().method() === "POST",
+    );
     release();
-    await expect(page.getByText("Project created successfully!")).toBeVisible();
+    expect((await created).ok()).toBe(true);
     // The reloaded list names the project: by then the answer has landed, and nothing moved.
     await shell.locator('[aria-keyshortcuts="G S"]').click();
     await expect(page.getByRole("menuitem", { name })).toBeVisible();
