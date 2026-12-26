@@ -199,13 +199,16 @@ export const strategyRead = (document: StrategyDocument = textStrategy(), row_ve
 const failure = (status: number, code: string, details: unknown = null) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
 
+const NO_SUGGESTIONS: SuggestionsRead = {model: 'Model A', engine_problem: null, sends_question: false, runs: []};
+
 /** A 500: no answer the client can trust. */
 export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
 
 /**
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
- * `projectId` serves that project alone, over one served for all.
+ * `projectId` serves that project alone, over one served for all. No term was ever
+ * suggested: for another state, call `serveSuggestions` after this.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
@@ -230,6 +233,7 @@ export function serveStrategy(
     },
   };
   server.use(
+    http.get(`${url}/suggestions`, () => HttpResponse.json({ok: true, data: NO_SUGGESTIONS})),
     http.get(url, async () => {
       server_.gets += 1;
       const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
@@ -426,7 +430,7 @@ export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
   type Route = 'read' | 'start' | 'decide';
   const gates: Partial<Record<Route, Promise<void>>> = {};
   const api = {
-    state: {model: 'Model A', engine_problem: null, sends_question: false, runs: [], ...initial} as SuggestionsRead,
+    state: {...NO_SUGGESTIONS, ...initial},
     reads: 0,
     starts: [] as SuggestionStart[],
     decisions: [] as (SuggestionDecisions & {runId: string})[],

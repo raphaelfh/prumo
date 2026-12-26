@@ -16,6 +16,7 @@ import {Button} from '@/components/ui/button';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useSuggestions} from '@/hooks/search/useSuggestions';
 import {useTermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
@@ -66,6 +67,10 @@ export function StrategyView(props: StrategyViewProps) {
     strategyDocument?.mode === 'blocks' ? strategyDocument.concepts.flatMap((concept) => concept.terms) : [],
     !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon',
   );
+
+  const inConcepts = strategyDocument?.mode === 'blocks';
+  // After a changed strategy it is read again: the next press is about the version then on screen.
+  const suggestions = useSuggestions(projectId, visible && canAsk && inConcepts, draft.reload);
 
   if (!page) {
     return (
@@ -179,6 +184,10 @@ export function StrategyView(props: StrategyViewProps) {
                 page={page}
                 saved={saved}
                 countOf={counts.countOf}
+                suggestions={suggestions}
+                closed={
+                  state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
+                }
                 locked={conflict !== null}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
@@ -195,6 +204,22 @@ export function StrategyView(props: StrategyViewProps) {
                   onRefused={draft.holdText}
                 />
               )
+            )}
+            {canReview && inConcepts && suggestions.available && suggestions.loadError && (
+              <div role="alert" className="flex flex-wrap items-center gap-x-2">
+                <p className="text-destructive">{t('suggest', 'readFailed')}</p>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    // This button goes as the read starts.
+                    focusRoot()?.focus();
+                    suggestions.reload();
+                  }}
+                >
+                  {t('strategy', 'retry')}
+                </Button>
+              </div>
             )}
             {strategyDocument?.mode === 'blocks' && (
               <LimitsSection

@@ -9,9 +9,11 @@ import {useEffect, useId, useRef, useState} from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {AddTerm} from '@/components/search/strategy/AddTerm';
 import {MeshPicker} from '@/components/search/strategy/MeshPicker';
+import {SuggestTerms, type Closed} from '@/components/search/strategy/SuggestTerms';
 import {SynonymList} from '@/components/search/strategy/SynonymList';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
+import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
@@ -33,8 +35,11 @@ import type {StrategyRead} from '@/services/strategyService';
 
 type Concept = BlocksStrategy['concepts'][number];
 
-/** An edit over the document as it is when it is applied; `from` as in `StrategyDraft.edit`. */
-export type ChangeBlocks = (apply: (document: BlocksStrategy) => BlocksStrategy, from?: StrategyRead | null) => void;
+/**
+ * An edit over the document as it is when it is applied; `from` as in `StrategyDraft.edit`.
+ * Answers whether the draft took it: not when it changed nothing, nor while a conflict waits.
+ */
+export type ChangeBlocks = (apply: (document: BlocksStrategy) => BlocksStrategy, from?: StrategyRead | null) => boolean;
 
 interface ConceptBlockProps {
   projectId: string;
@@ -43,6 +48,9 @@ interface ConceptBlockProps {
   protocolText: string;
   saved: StrategyRead | null;
   countOf: TermCounts['countOf'];
+  suggestions: Suggestions;
+  /** Why no term can be suggested over the strategy as it is, or `null`. */
+  closed: Closed;
   canReview: boolean;
   locked: boolean;
   /** Just added: the name box takes the focus. */
@@ -208,6 +216,16 @@ export function ConceptBlock(props: ConceptBlockProps) {
               }}
             />
           )}
+          <SuggestTerms
+            projectId={projectId}
+            concept={concept}
+            suggestions={props.suggestions}
+            version={saved?.row_version ?? null}
+            closed={props.closed}
+            full={full}
+            reasonId={reasonId}
+            onAdd={add}
+          />
         </>
       )}
     </div>
