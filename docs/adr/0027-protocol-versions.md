@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 adr_number: '0027'
 ---
@@ -41,7 +41,7 @@ Chosen option: **D**. `protocol_versions` holds the whole protocol (the raw colu
 - **The marks are derived.** Which text an AI wrote and nobody has touched since is folded from the versions' origins and changed fields (an `external` change forgets the mark; a restore brings back the marks of the version it copies). Nothing stores it.
 - **One save for the page, merged by field.** The page sends `base_version` and only the fields it edited. Different fields from two people both win; the same field answers 409 `FIELD_CLASH` with the current value. `STALE_VERSION` is for restore only, which is refused when anyone saved since the page was read. "Keep mine" sends again with the original `base_version` plus `keep`, the clashes the user saw, and a kept key applies only while its live value still equals what the user saw; otherwise it clashes again. Sending again with the 409's base would silently drop what was merged, which the design forbids.
 - **The counter on the page.** The `revision` the page read returns is the project's live `protocol_revision`. A version row's `protocol_revision` is the counter as that version left it. The two can differ after a change that no version has captured yet, or when a save moves the counter without a visible change.
-- **Eligibility changes after screening.** Methods reads the versions' `changed_fields`: criteria and PICOTS slot changes made after the first enrolment count, a restore counts by the fields it changed, funding does not. It also tells when version 1 was made, because earlier changes were not recorded.
+- **Eligibility changes after screening.** Methods reads the versions' `changed_fields`: criteria and PICOTS slot changes made after screening began (the first choice of who decides, or the first answer) count, a restore counts by the fields it changed, funding does not. It also tells when version 1 was made, because earlier changes were not recorded.
 
 ### Consequences
 
