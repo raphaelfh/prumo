@@ -18,7 +18,7 @@ import {
 } from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
-async function unwrap<T>(answer: Promise<ErrorResult<T>>): Promise<T> {
+export async function unwrap<T>(answer: Promise<ErrorResult<T>>): Promise<T> {
   const result = await answer;
   if (!result.ok) throw result.error;
   return result.data;
@@ -30,7 +30,7 @@ export function useCheckPubmedQuery(projectId: string) {
   });
 }
 
-function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<SearchStarted>>) {
+export function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<SearchStarted>>) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
   return useSingleFlightMutation<SearchStarted, TInput>({

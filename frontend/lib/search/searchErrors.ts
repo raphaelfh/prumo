@@ -2,6 +2,7 @@
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
 /** The strategy is no longer the version the request was about, whoever saved the newer one. */
 export const isStrategyChanged = (error: unknown): boolean =>
@@ -78,4 +79,56 @@ export function strategySaveMessage(error: unknown): string {
 export function changeErrorMessage(error: unknown): string {
   const refused = error instanceof ApiError && [403, 404, 422].includes(error.status);
   return refused ? error.message : searchErrorMessage(error);
+}
+
+export function registerTooManyMessage(count: number, limit: number): string {
+  return fill(t('register', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
+}
+
+/** A term the server refused, named from the draft: the answer points to it by place, never by text. */
+function refusedExpression({details}: ApiError, document: StrategyDocument | null): string {
+  const {reason, concept_id, term_index} = details ?? {};
+  if (reason === 'too_long') return t('register', 'tooLong');
+  if (reason === 'text_strategy') return t('register', 'needsConcepts');
+  if (reason === 'unknown_concept') return t('register', 'changed');
+  const concept = document?.mode === 'blocks' ? document.concepts.find((one) => one.id === concept_id) : undefined;
+  if (reason === 'empty_concept') {
+    // A function, so a `$` of the name is not read as a pattern.
+    return concept ? t('register', 'emptyConcept').replace('{{concept}}', () => concept.name) : t('search', 'errGeneric');
+  }
+  const term = concept?.terms[Number(term_index)];
+  if (!term) return t('search', 'errGeneric');
+  const text = term.kind === 'mesh' ? term.heading : term.text;
+  return t('register', 'badCharacter').replace('{{term}}', () => text);
+}
+
+/** `asked`: a check and a word count save nothing, so only a lost run may have saved the search. */
+export function registerErrorMessage(
+  error: unknown,
+  draft: {document: StrategyDocument | null},
+  asked: 'check' | 'words' | 'run',
+): string {
+  if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
+  if (!(error instanceof ApiError)) return t('search', 'errGeneric');
+  if (error.status === 429) return t('search', 'errTryLater');
+  // A server without the route: the framework's 404 or 405, not the envelope's "no such project".
+  if (error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND')) {
+    return t('search', 'errUnavailable');
+  }
+  switch (error.code) {
+    case 'SERVICE_UNAVAILABLE':
+      return t('search', 'errUnavailable');
+    case 'EXTERNAL_SERVICE_ERROR':
+      return t('register', 'errDown');
+    case 'STRATEGY_CHANGED':
+      return t('register', 'changed');
+    case 'REGISTER_EXPRESSION_REFUSED':
+      return refusedExpression(error, draft.document);
+    case 'SEARCH_TOO_LARGE': {
+      const {count, limit} = error.details ?? {};
+      return `${registerTooManyMessage(Number(count), Number(limit))} ${t('register', 'tooManySplit')}`;
+    }
+  }
+  // Who may not, and what is happening to a search, in the server's own words.
+  return [403, 404, 409].includes(error.status) ? error.message : t('search', 'errGeneric');
 }

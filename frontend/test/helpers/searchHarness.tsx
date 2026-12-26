@@ -10,12 +10,16 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {server} from '@/test/mocks/server';
-import type {PubmedCheckRead, SearchRow} from '@/services/searchService';
+import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
 
 type TermCount = components['schemas']['TermCount'];
+type RegisterCheck = components['schemas']['RegisterCheck'];
+type RegisterPick = components['schemas']['RegisterPick'];
+type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
+type RegisterWordCount = components['schemas']['RegisterWordCount'];
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
 export const LIST_PATH = '/projects/p1?tab=search';
@@ -310,4 +314,75 @@ export function renderSearch(path: string = LIST_PATH) {
       </BrowserRouter>
     </QueryClientProvider>,
   );
+}
+
+export const REGISTER_URL = '*/api/v1/projects/:projectId/searches/clinicaltrials';
+export const REGISTER_PATH = `${LIST_PATH}&searchPanel=register`;
+
+export const registerCheck = (over: Partial<RegisterCheck> = {}): RegisterCheck => ({
+  expression: '("heart failure") AND ("readmission")',
+  count: 1410,
+  words: [
+    {concept_id: 'c1', text: 'heart failure'},
+    {concept_id: 'c2', text: 'readmission'},
+  ],
+  left_out: [],
+  as_phrase: [],
+  ...over,
+});
+
+export const searchStarted = (over: Partial<SearchStarted> = {}): SearchStarted => ({
+  search_id: 'new',
+  sync_run_id: 'r1',
+  import_status: 'pending',
+  count: 1410,
+  ...over,
+});
+
+/**
+ * The register's three routes. `answer`, `countOf` and `started` decide what is
+ * said; a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ */
+export function serveRegister() {
+  type Route = 'check' | 'words' | 'run';
+  const gates: Partial<Record<Route, Promise<void>>> = {};
+  const register = {
+    checks: [] as RegisterPick[],
+    asked: [] as string[][],
+    runs: [] as RegisterRunQuery[],
+    answer: (_pick: RegisterPick): RegisterCheck | Response => registerCheck(),
+    countOf: (_word: string): RegisterWordCount => ({status: 'counted', count: 40}),
+    wordsFail: null as null | (() => Response),
+    started: (): SearchStarted | Response => searchStarted(),
+    hold(route: Route): () => void {
+      let open = () => {};
+      gates[route] = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        delete gates[route];
+        open();
+      };
+    },
+  };
+  const answered = (answer: object) =>
+    answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+  server.use(
+    http.post(`${REGISTER_URL}/check`, async ({request}) => {
+      const pick = (await request.json()) as RegisterPick;
+      register.checks.push(pick);
+      await gates.check;
+      return answered(register.answer(pick));
+    }),
+    http.post(`${REGISTER_URL}/words`, async ({request}) => {
+      const {words} = (await request.json()) as {words: string[]};
+      register.asked.push(words);
+      await gates.words;
+      return register.wordsFail?.() ?? answered({counts: words.map((text) => register.countOf(text))});
+    }),
+    http.post(REGISTER_URL, async ({request}) => {
+      register.runs.push((await request.json()) as RegisterRunQuery);
+      await gates.run;
+      return answered(register.started());
+    }),
+  );
+  return register;
 }

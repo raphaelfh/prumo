@@ -1,7 +1,8 @@
 import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
-import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import {isAnswerLost, registerErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 
 const error = (code: string, status: number, details?: Record<string, unknown>) =>
   new ApiError(code, 'The server sentence', status, undefined, details);
@@ -55,5 +56,85 @@ describe('searchErrorMessage', () => {
     const message = searchErrorMessage(error('SEARCH_TOO_LARGE', 422, {count: 154074, limit: 9999}));
     expect(message).toContain('PubMed found 154,074 records. One search can bring in 9,999.');
     expect(message).toContain('2016:3000[dp]');
+  });
+});
+
+describe('registerErrorMessage', () => {
+  const draft = {
+    document: {
+      version: 1,
+      mode: 'blocks',
+      concepts: [
+        {
+          id: 'c1',
+          name: 'Heart failure',
+          element: null,
+          terms: [
+            {kind: 'word', text: 'a "b"'},
+            {kind: 'mesh', heading: 'Back\\slash', descriptor: 'D1'},
+          ],
+        },
+      ],
+      limits: {dates: null, languages: null, types: null, humans: null},
+      known_articles: [],
+      reused: [],
+    } as StrategyDocument,
+  };
+  const refused = (reason: string, concept_id: string | null = 'c1', term_index: number | null = null) =>
+    error('REGISTER_EXPRESSION_REFUSED', 422, {reason, concept_id, term_index});
+  const said = (failure: unknown, asked: 'check' | 'words' | 'run' = 'check') =>
+    registerErrorMessage(failure, draft, asked);
+
+  it.each(['check', 'words'] as const)('a %s with no answer is only not checked', (asked) => {
+    for (const [code, status] of [['NETWORK_ERROR', 0], ['TIMEOUT', 408], ['INTERNAL_ERROR', 500]] as const) {
+      expect(said(error(code, status), asked)).toBe('Not checked: no answer came back. Try again.');
+    }
+  });
+
+  it('only a lost Run says that the search may have been saved', () => {
+    expect(said(error('TIMEOUT', 408), 'run')).toContain('may have been saved');
+  });
+
+  it.each([
+    ['EXTERNAL_SERVICE_ERROR', 502, 'ClinicalTrials.gov did not answer. Nothing was saved. Try again.'],
+    ['SERVICE_UNAVAILABLE', 503, 'Searching is not available now. Nothing was saved.'],
+    ['STRATEGY_CHANGED', 409, 'The strategy was changed. Look at the concepts and check again.'],
+    ['CONFLICT', 409, 'The server sentence'],
+    ['AUTHORIZATION_ERROR', 403, 'The server sentence'],
+    ['NOT_FOUND', 404, 'The server sentence'],
+    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Nothing was saved.'],
+    ['HTTP_ERROR', 405, 'Searching is not available now. Nothing was saved.'],
+    ['RATE_LIMIT_EXCEEDED', 429, 'Too many requests. Try again in a minute.'],
+    ['VALIDATION_ERROR', 422, 'That did not work. Try again.'],
+  ])('%s %i', (code, status, message) => {
+    expect(said(error(code, status))).toBe(message);
+  });
+
+  it('gives both numbers and the way to narrow', () => {
+    expect(said(error('SEARCH_TOO_LARGE', 422, {count: 154074, limit: 9999}), 'run')).toBe(
+      'ClinicalTrials.gov found 154,074 studies. One search can bring in 9,999. Pick one more concept, or use narrower words.',
+    );
+  });
+
+  it('names the concept or the term from the draft', () => {
+    expect(said(refused('empty_concept'))).toBe(
+      'Nothing can be sent for "Heart failure". Add a full word, or do not pick it.',
+    );
+    expect(said(refused('double_quote', 'c1', 0))).toBe(
+      '"a "b"" has a character that cannot be sent. Change it in Strategy.',
+    );
+    expect(said(refused('backslash', 'c1', 1))).toContain('"Back\\slash"');
+    expect(said(refused('unsendable', 'c1', 0))).toContain('has a character that cannot be sent');
+    expect(said(refused('too_long', null))).toBe(
+      'These concepts have too many words for one search. Pick fewer concepts or remove words.',
+    );
+    expect(said(refused('text_strategy', null))).toContain('pasted query');
+    expect(said(refused('unknown_concept', 'gone'))).toContain('The strategy was changed');
+  });
+
+  it('says only that it did not work for a term the draft no longer has', () => {
+    expect(said(refused('double_quote', 'c1', 9))).toBe('That did not work. Try again.');
+    expect(said(refused('empty_concept', 'gone'))).toBe('That did not work. Try again.');
+    expect(said(new Error('x'))).toBe('That did not work. Try again.');
   });
 });

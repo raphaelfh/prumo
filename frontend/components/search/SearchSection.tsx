@@ -10,6 +10,7 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
+import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {SearchList} from '@/components/search/SearchList';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
 import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
@@ -17,6 +18,7 @@ import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useSearches} from '@/hooks/search/useSearches';
+import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
@@ -57,6 +59,8 @@ interface Change {
 
 interface SearchSectionProps {
   projectId: string;
+  /** The strategy, whose concepts the register panel searches. */
+  draft: StrategyDraft;
   /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
   visible: boolean;
   /** The last search run from either view: said when its import did not start. */
@@ -75,7 +79,7 @@ interface SearchSectionProps {
 }
 
 export function SearchSection(props: SearchSectionProps) {
-  const {projectId, visible, saved, toFocus, onStarted, onFocus} = props;
+  const {projectId, draft, visible, saved, toFocus, onStarted, onFocus} = props;
   const {unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild} = props;
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
@@ -133,6 +137,9 @@ export function SearchSection(props: SearchSectionProps) {
   // A saved panel has nothing to keep: opening again starts a new one.
   const openLog = () => guard.open('log', log.saved ? () => {} : undefined);
   const logAgain = (row: SearchRow) => guard.open('log', () => form.reset(logValuesOf(row)));
+
+  const logIctrp = () =>
+    guard.open('log', () => form.reset({...emptyLogValues(), source: 'ictrp', kind: 'register'}));
 
   /** Opens the dialog for a search: the one of this log panel, or a row's. */
   const openFiles = (
@@ -210,6 +217,19 @@ export function SearchSection(props: SearchSectionProps) {
           text={box.text}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
           onSaved={(run) => {
+            onStarted(run);
+            guard.done();
+          }}
+          onClose={guard.close}
+        />
+      )}
+      {canReview && shown === 'register' && (
+        <RegisterPanel
+          projectId={projectId}
+          draft={draft}
+          onBuild={onBuild}
+          onLogIctrp={logIctrp}
+          onStarted={(run) => {
             onStarted(run);
             guard.done();
           }}
