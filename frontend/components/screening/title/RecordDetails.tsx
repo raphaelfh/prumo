@@ -50,7 +50,8 @@ export function RecordDetails({article}: {article: ScreeningAssignmentRead['arti
         {shown.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-foreground wrap-anywhere">{value}</dd>
+            {/* A link is 24px tall: it must not push its text below the other values. */}
+            <dd className="text-foreground wrap-anywhere [&_a]:-my-0.5">{value}</dd>
           </div>
         ))}
       </dl>
