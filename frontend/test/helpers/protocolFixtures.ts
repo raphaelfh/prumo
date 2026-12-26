@@ -281,11 +281,13 @@ export interface RecordedRequest {
  * The stored protocol and its versions, answering the page's routes. `externalWrite` is a colleague
  * (or an agent) saving: it cuts a version. Every request is recorded with its parsed body.
  */
-export function createProtocolServer(initial: Flat = {}, projectId = 'p1', options: {chosen?: boolean} = {}) {
+export function createProtocolServer(initial: Flat = {}, projectId = 'p1', options: {chosen?: boolean; aiFields?: string[]} = {}) {
   let live: Flat = {...emptyFlat(), ...initial};
   /** Somebody chose the stored type; `chosen: false` is a default nobody picked. */
   let chosen = options.chosen ?? live.review_type != null;
   let latest = 3;
+  /** The fields an AI draft wrote and nobody has changed since. */
+  let ai = options.aiFields ?? [];
   /** The stored text was changed outside prumo (SQL): no version holds it yet. */
   let stale = false;
   const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
@@ -302,6 +304,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       ...framesOf(live.review_type),
       version: latest,
       base_version: latest + (stale ? 1 : 0),
+      ai_fields: ai,
     });
 
   /** `versioned_write`: an outside change is kept as its own version before the write that follows it. */
@@ -315,6 +318,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   const cut = (values: Flat) => {
     recordOutside();
     if ('review_type' in values && !same(values.review_type, live.review_type)) chosen = values.review_type != null;
+    ai = ai.filter((key) => !(key in values) || same(values[key], live[key]));
     live = {...live, ...values};
     latest += 1;
     snapshots.set(latest, structuredClone(live));

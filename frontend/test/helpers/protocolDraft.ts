@@ -26,9 +26,21 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
     kind: 'ask',
     reading: false,
     ask: null,
+    replaces: false,
+    kept_fields: [],
     ...over,
   };
 }
+
+/** What a caller who may try another question is offered. */
+export const anAgain = (over: Partial<NonNullable<ProtocolDraftState['again']>> = {}): NonNullable<ProtocolDraftState['again']> => ({
+  draft_id: '00000000-0000-4000-8000-0000000000bb',
+  version: 3,
+  idea: 'Do statins help?',
+  ask: null,
+  questions_until: null,
+  ...over,
+});
 
 export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraftState => ({
   asks: true,
@@ -37,23 +49,24 @@ export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraf
   limit_until: null,
   draft: null,
   kept: null,
+  again: null,
   ...over,
 });
 
 /** A draft as the previous API sends it. */
 function previousDraft(draft: ProtocolDraft | null): ProtocolDraft | null {
   if (!draft) return null;
-  const {kind: _kind, reading: _reading, ask: _ask, ...rest} = draft;
+  const {kind: _kind, reading: _reading, ask: _ask, replaces: _replaces, kept_fields: _kept, ...rest} = draft;
   return rest;
 }
 
 /** The state of the previous API: no key of the questions. */
 export function previousDraftState(over: Partial<ProtocolDraftState> = {}): ProtocolDraftState {
-  const {asks: _asks, ...state} = draftState(over);
+  const {asks: _asks, again: _again, ...state} = draftState(over);
   return {...state, draft: previousDraft(state.draft), kept: previousDraft(state.kept)};
 }
 
-export type PostAnswer = {status: number; code?: string} | 'offline';
+export type PostAnswer = {status: number; code?: string; details?: Record<string, unknown>} | 'offline';
 
 export function serveDraft(initial: Partial<ProtocolDraftState> = {}) {
   const fake = {
@@ -83,8 +96,8 @@ export function serveDraft(initial: Partial<ProtocolDraftState> = {}) {
       fake.onPost?.(body);
       if (fake.post === 'offline') return HttpResponse.error();
       if (fake.post) {
-        const {status, code = 'REFUSED'} = fake.post;
-        return HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+        const {status, code = 'REFUSED', details} = fake.post;
+        return HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
       }
       const known = [fake.state.draft, fake.state.kept].some((draft) => draft?.request_id === body.request_id);
       if (!known) {

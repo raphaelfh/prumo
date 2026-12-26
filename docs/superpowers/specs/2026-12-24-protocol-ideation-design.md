@@ -152,7 +152,7 @@ That draft may then replace text, under these rules:
   changes.
 - Marks are per field: a list with one item edited by a person is the person's.
   After the draft, a notice names each field kept for that reason, with a link:
-  "Kept because you changed it. Check it against the new question." This includes
+  "Kept because you or a colleague changed it. Check it against the new question." This includes
   the review type.
 - It is one version, so it can be restored. Every condition of the offer is
   checked at the start and again at the write; if one no longer holds, it writes

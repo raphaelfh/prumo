@@ -11,8 +11,10 @@ from app.repositories.protocol_version_repository import VersionFacts
 from app.services.protocol_fields import field_values
 from app.services.protocol_history import (
     ai_marked_fields,
+    changed_since,
     eligibility_changes_since,
     field_origins,
+    last_writes,
     protocol_is_empty,
     review_type_chosen,
     was_chosen,
@@ -208,3 +210,29 @@ def test_a_value_counts_as_chosen_only_when_something_says_so(key, value, histor
 )
 def test_a_review_type_is_chosen_only_when_there_is_one(value, history, chosen):
     assert review_type_chosen(value, history=history, stale=()) is chosen
+
+
+def _numbers(history: list[VersionFacts]) -> dict[str, int]:
+    return {key: version.number for key, version in last_writes(history).items()}
+
+
+def test_the_last_write_is_the_version_that_made_it():
+    h = [_v(1, "ai_draft", ["a", "b"]), _v(2, "edit", ["b"])]
+    assert _numbers(h) == {"a": 1, "b": 2}
+    assert last_writes(h)["b"] is h[1]
+
+
+def test_restores_bring_back_and_nobodys_versions_forget():
+    h = [_v(1, "ai_draft", ["a", "b"]), _v(2, "edit", ["a"])]
+    h.append(_v(3, "restore", ["a"], restored_from=1))
+    assert _numbers(h) == {"a": 1, "b": 1}
+    h.append(_v(4, "external", ["a"]))
+    assert _numbers(h) == {"b": 1}
+    h.append(_v(5, "baseline", ["b"]))
+    assert _numbers(h) == {}
+
+
+def test_changed_since_a_version_is_what_every_later_one_changed():
+    h = [_v(1, "edit", ["a"]), _v(2, "edit", ["b"]), _v(3, "external", ["c"])]
+    assert changed_since(h, 1) == {"b", "c"}
+    assert changed_since(h, 3) == set()

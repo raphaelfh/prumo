@@ -8,18 +8,24 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from app.llm.prompts import protocol_question
+from app.schemas.llm_target import LlmTarget
+from app.services.ai_usage_metering import UsageContext
 from app.services.protocol_draft_question import (
+    Asked,
     QuestionReply,
     RawCandidate,
+    ask_question,
     read_reply,
     usable_candidates,
 )
 from tests.fakes.recorded_llm import RecordedLlm
+from tests.fakes.usage_sink import RecordingUsageSink
 
 _FOLDER = Path(__file__).parents[1] / "fixtures" / "protocol_question"
 _NAMES = (
@@ -326,3 +332,62 @@ def test_the_joiners_some_languages_need_are_kept() -> None:
     [kept] = usable_candidates(_reply({**_GOOD, "question": question}))
 
     assert kept.question == question
+
+
+_CURRENT = "Does yoga reduce back pain in adults?"
+
+
+async def _suggested(*candidates: Any, answerable: bool = False) -> Asked:
+    return await ask_question(
+        text="yoga",
+        current=_CURRENT,
+        target=LlmTarget(provider="openai", model="gpt-test"),
+        model=None,
+        context=UsageContext(
+            project_id=uuid4(),
+            owner_id=uuid4(),
+            run_id=None,
+            attempt_id=None,
+            provider="openai",
+            model="gpt-test",
+            key_scope="user_byok",
+        ),
+        llm=RecordedLlm(question={"answerable": answerable, "candidates": list(candidates)}),
+        sink=RecordingUsageSink(),
+        seconds=5,
+    )
+
+
+@pytest.mark.parametrize(
+    "same", [_CURRENT, "  does YOGA reduce back pain\n in   adults? "], ids=["exact", "case"]
+)
+async def test_the_present_question_is_not_offered_again(same: str) -> None:
+    present = {**_GOOD, "question": same}
+
+    two = await _suggested(present, _OTHER, _THIRD)
+    one = await _suggested(present, _OTHER)
+
+    assert two.ending == "vague"
+    assert [c.question for c in two.candidates] == [_OTHER["question"], _THIRD["question"]]
+    assert (one.ending, one.candidates, one.record["candidates"]) == ("unusable", [], [])
+
+
+async def test_the_present_question_takes_no_place_among_the_three() -> None:
+    numbered = [{**_GOOD, "question": f"Question {n}?"} for n in range(3)]
+
+    asked = await _suggested(_GOOD, *numbered)
+
+    assert [c.question for c in asked.candidates] == ["Question 0?", "Question 1?", "Question 2?"]
+
+
+async def test_answerable_is_not_an_answer_to_a_suggestion() -> None:
+    three = [{**_GOOD, "question": f"Question {n}?"} for n in range(3)]
+
+    asked = await _suggested(*three, answerable=True)
+
+    assert (asked.ending, len(asked.candidates)) == ("vague", 3)
+    assert asked.record["prompt"] == {
+        "name": protocol_question.NAME,
+        "version": protocol_question.SUGGEST_VERSION,
+        "system_prompt": protocol_question.suggest_system_prompt(),
+    }

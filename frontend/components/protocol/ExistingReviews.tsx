@@ -2,6 +2,7 @@ import {ExternalLink} from 'lucide-react';
 import {useId, useState} from 'react';
 import {flushSync} from 'react-dom';
 
+import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {COARSE_HIT} from '@/components/ui/touch';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
@@ -40,7 +41,7 @@ export function ReviewLinkList({links, terms}: {links: ReviewLink[]; terms: stri
             rel="noreferrer"
             // Copied in the same click, which still opens the page.
             onClick={link.terms === 'copied' ? () => void copy(terms) : undefined}
-            className={`relative inline-block max-w-full break-words rounded-sm text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
+            className={`relative inline-block max-w-full break-words rounded-sm ${QUIET_LINK} focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
           >
             {fillCopy(t('protocolFrames', NAMES[link.id]), {terms: link.only ?? terms})}
             <ExternalLink className="ml-1 inline h-3 w-3 align-baseline text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />

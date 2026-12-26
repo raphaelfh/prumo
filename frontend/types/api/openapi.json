@@ -15860,6 +15860,60 @@
         "title": "ProtocolDocument",
         "type": "object"
       },
+      "ProtocolDraftAgain": {
+        "description": "What the caller may reconsider: only for the author of the last idea draft.",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftAsk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest suggestions; null: none."
+          },
+          "draft_id": {
+            "description": "What a start sends as ``again``.",
+            "format": "uuid",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "idea": {
+            "description": "The idea as the caller last used it.",
+            "title": "Idea",
+            "type": "string"
+          },
+          "questions_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No question use is left on the deployment's key until then; null: one is, the key is the caller's own or the project's, or no engine is usable.",
+            "title": "Questions Until"
+          },
+          "version": {
+            "description": "The protocol version this was read at.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_id",
+          "version",
+          "idea",
+          "ask",
+          "questions_until"
+        ],
+        "title": "ProtocolDraftAgain",
+        "type": "object"
+      },
       "ProtocolDraftAsk": {
         "description": "The questions an idea was asked, for its author to choose from.",
         "properties": {
@@ -16017,7 +16071,7 @@
                 "type": "null"
               }
             ],
-            "description": "The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing."
+            "description": "The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``."
           },
           "author_name": {
             "anyOf": [
@@ -16046,7 +16100,11 @@
                   "TIMEOUT",
                   "STOPPED",
                   "ACCESS_LOST",
-                  "DRAFT_FAILED"
+                  "DRAFT_FAILED",
+                  "DRAFTED_AGAIN",
+                  "QUESTION_CHANGED",
+                  "SCREENING_BEGUN",
+                  "PROTOCOL_QUESTION_LIMIT"
                 ],
                 "type": "string"
               },
@@ -16077,7 +16135,16 @@
                 "type": "null"
               }
             ],
+            "description": "The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set (the idea is there) and while a draft runs.",
             "title": "Input Text"
+          },
+          "kept_fields": {
+            "description": "On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Kept Fields",
+            "type": "array"
           },
           "kind": {
             "enum": [
@@ -16095,6 +16162,11 @@
           "reading": {
             "description": "The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.",
             "title": "Reading",
+            "type": "boolean"
+          },
+          "replaces": {
+            "description": "It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.",
+            "title": "Replaces",
             "type": "boolean"
           },
           "request_id": {
@@ -16201,6 +16273,19 @@
         "additionalProperties": false,
         "description": "What to draft from: a text (a question, an idea or a protocol), or the question\nchosen from those an earlier idea was asked. Exactly one of the two.\n\n``request_id`` is made by the client, one per text or choice: a repeated start with the\nsame id answers with the draft it already made and never runs another.",
         "properties": {
+          "again": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The caller's own idea draft this start reconsiders: the new draft may replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a protocol.",
+            "title": "Again"
+          },
           "choice": {
             "anyOf": [
               {
@@ -16212,10 +16297,11 @@
             ]
           },
           "kind": {
-            "description": "``ask``: an idea that is vague may end with questions to choose from instead of a draft. Left out: ``draft``.",
+            "description": "``ask``: an idea that is vague may end with questions to choose from instead of a draft. ``suggest``: other questions than the protocol's, never a draft; takes a ``text`` and ``again``. Left out: ``draft``.",
             "enum": [
               "ask",
-              "draft"
+              "draft",
+              "suggest"
             ],
             "title": "Kind",
             "type": "string"
@@ -16248,6 +16334,17 @@
       "ProtocolDraftState": {
         "description": "Whether the caller can start a draft, the latest one, and their own unused text.",
         "properties": {
+          "again": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftAgain"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the caller may try another question; null while a draft runs, their own suggestion aside."
+          },
           "asks": {
             "description": "This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.",
             "title": "Asks",
@@ -16302,7 +16399,7 @@
                 "type": "null"
               }
             ],
-            "description": "The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``."
+            "description": "The caller's own draft that gave back nothing, or their suggestion, when another person's draft is the latest; ``input_text`` says when its text comes with it. In the answer to a start: the draft of that request, when it is not ``draft``."
           },
           "limit_until": {
             "anyOf": [
@@ -30872,7 +30969,7 @@
         ]
       },
       "post": {
-        "description": "Keep the text, or the question chosen from an earlier idea, as a draft and queue\nthe run that fills the empty protocol fields.\n\nThe same ``request_id`` again answers with the draft it already made, and queues that\none again while no worker has taken it.",
+        "description": "Keep the text, or the question chosen from an earlier idea, as a draft and queue\nthe run that fills the empty protocol fields; ``suggest`` queues the run that only\noffers other questions.\n\nThe same ``request_id`` again answers with the draft it already made, and queues that\none again while no worker has taken it.",
         "operationId": "start_protocol_draft_api_v1_projects__project_id__protocol_draft_post",
         "parameters": [
           {
@@ -30914,13 +31011,13 @@
             "description": "The chosen question is not one the caller can draft from"
           },
           "409": {
-            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE)"
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
           },
           "422": {
             "description": "neither a text nor a choice, both, or an invalid one"
           },
           "429": {
-            "description": "The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute"
+            "description": "The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions (PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. Or they sent too many requests in a minute"
           },
           "503": {
             "description": "The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state"
