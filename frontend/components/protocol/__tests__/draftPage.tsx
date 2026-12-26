@@ -36,6 +36,15 @@ function Body({initial}: {initial: ProtocolRead}) {
       <button type="button" onClick={() => void doc.save('')}>
         save page
       </button>
+      {/* The header's two steps on the marks, with what the page shows. */}
+      {(['final', 'withdrawn'] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          onClick={() => void doc.mark({kind}, {base: doc.ledger.read.base_version, last: doc.ledger.read.marks?.last ?? null})}>
+          mark {kind}
+        </button>
+      ))}
       <button type="button" onClick={() => setShown(!shown)}>
         toggle body
       </button>

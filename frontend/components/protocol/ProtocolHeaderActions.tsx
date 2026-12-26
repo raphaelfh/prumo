@@ -1,9 +1,11 @@
-import {Check, Copy, Download, History, ListTodo, MoreHorizontal, Plug, Save, type LucideIcon} from 'lucide-react';
-import {useRef, useState, type ReactNode} from 'react';
+import {Check, Copy, Download, History, ListTodo, MoreHorizontal, Plug, Save} from 'lucide-react';
+import {useRef, useState} from 'react';
 import {useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
 import {ConnectAgentDialog} from '@/components/protocol/ConnectAgentDialog';
+import {useFinalActions} from '@/components/protocol/final/useFinalActions';
+import {LabelledButton, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
@@ -46,40 +48,13 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
  * class names written out in full, so these widths are repeated below: change them together.
  */
 
-/** One action of the bar: a menu item, or a button and a menu item in turn. */
-export interface HeaderAction {
-  id: string;
-  label: string;
-  /** Painted on the button in place of `label`, which stays its name and the menu item's words. */
-  short?: string;
-  icon: LucideIcon;
-  onSelect: () => void;
-}
-
-/** A button of the bar that becomes an item of More actions where there is no room for it. */
-interface Foldable {
-  action: HeaderAction;
-  buttonId: string;
-  button: ReactNode;
-  /** An item that only informs: muted, and choosing it does nothing. */
-  inert?: boolean;
-}
-
-function LabelledButton({action: {label, short, icon: Icon, onSelect}, id}: {action: HeaderAction; id: string}) {
-  return (
-    <Button id={id} variant="ghost" size="sm" className="hidden @[24rem]/headerbar:inline-flex" title={label} aria-label={short && label} onClick={onSelect}>
-      <Icon className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
-      <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{short ?? label}</span>
-    </Button>
-  );
-}
-
 const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
 /**
- * The page's actions in the top bar slot, and the three dialogs they open. Left to right: what is
- * missing, Connect AI agent (who can edit), Versions, the More actions menu (what the bar has no
- * room for, then Copy for PROSPERO and Export), Save while there are unsaved edits.
+ * The page's actions in the top bar slot, and the dialogs they open. Left to right: what is
+ * missing, Connect AI agent (who can edit), the final mark's label or Mark as final, Versions, the
+ * More actions menu (what the bar has no room for, then Copy for PROSPERO, Export and Withdraw
+ * final mark), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
   const {can_edit: canEdit, version} = doc.ledger.read;
@@ -90,6 +65,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).filter((need) => !isToRegister(need)).length);
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
   const goTo = useGoToField();
+  const final = useFinalActions(doc, {goTo, unsaved: dirty});
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
@@ -205,6 +181,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           },
         ]
       : []),
+    ...final.foldable,
     ...(hasVersions
       ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} />}]
       : []),
@@ -225,6 +202,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
     : [
         {id: 'copy', label: t('protocol', 'copyProspero'), icon: Copy, onSelect: () => void copy()},
         {id: 'export', label: t('protocol', 'exportProspero'), icon: Download, onSelect: exportFile},
+        ...final.menu,
       ];
 
   useSetHeaderActions(
@@ -255,10 +233,11 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             goToFirstMissing();
           }}>
           {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...menu.map((action) => ({action, inert: false}))].map(
-            ({action: {id, label, icon: Icon, onSelect}, inert}) => (
+            ({action: {id, label, icon: Icon, onSelect, disabled}, inert}) => (
               // An inert item all the same: a label is skipped by the arrow keys.
               <DropdownMenuItem
                 key={id}
+                disabled={disabled}
                 onSelect={(event) => {
                   if (inert) event.preventDefault();
                   else if (id === missing.id) choseMissing.current = true;
@@ -320,6 +299,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           }
         }}
       />
+      {final.dialogs}
       <VersionsDialog doc={doc} open={versionsOpen} onOpenChange={setVersionsOpen} />
       <ConnectAgentDialog
         project={{id: doc.projectId, name: projectName}}

@@ -4,6 +4,7 @@ import {isShown} from '@/lib/isShown';
 export const VERSIONS_BUTTON_ID = 'protocol-versions-button';
 export const MORE_BUTTON_ID = 'protocol-more-button';
 export const CONNECT_BUTTON_ID = 'protocol-connect-button';
+export const MARK_BUTTON_ID = 'protocol-mark-button';
 /** The line that says what a clash asks and why Save waits: Save points at it. */
 export const CLASH_NOTICE_ID = 'protocol-clash-notice';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
@@ -31,4 +32,9 @@ export function focusVersionsControl(): void {
 /** The same for Connect AI agent. */
 export function focusConnectControl(): void {
   focusFirstShown([CONNECT_BUTTON_ID, MORE_BUTTON_ID]);
+}
+
+/** The same for Mark as final, which a mark takes away: then Versions. */
+export function focusMarkControl(): void {
+  focusFirstShown([MARK_BUTTON_ID, VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
 }

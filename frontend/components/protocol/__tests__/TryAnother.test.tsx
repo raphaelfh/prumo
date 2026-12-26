@@ -393,6 +393,31 @@ describe('try another question', () => {
     expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
   });
 
+  it('marked final: the link and an open panel go; withdrawn: the link comes back', async () => {
+    const state = offered();
+    const {page, fake} = mount({state});
+    await open();
+    expect(screen.getByText(LEAD)).toBeInTheDocument();
+    // The server's own rule: nothing is offered on a final protocol.
+    page.duringSave(() => (fake.state = draftState({})));
+    await press('mark final');
+    await waitFor(noLink);
+    expect(screen.queryByText(LEAD)).toBeNull();
+    page.duringSave(() => (fake.state = draftState(state)));
+    await press('mark withdrawn');
+    expect(await link()).toBeInTheDocument();
+  });
+
+  it('refused because a colleague marked it: the link goes', async () => {
+    const {page, fake} = mount();
+    await link();
+    page.externalMark('final');
+    page.duringSave(() => (fake.state = draftState({})));
+    await press('mark final');
+    await waitFor(noLink);
+    expect(page.marks()).toEqual(['final']);
+  });
+
   it.each(['form', 'waiting', 'questions', 'failed'] as const)('a remount draws the same: %s', async (name) => {
     const state = {
       form: offered(),

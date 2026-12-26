@@ -162,10 +162,10 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     expect(await openMenu()).toEqual(['Copy for PROSPERO', 'Export .md']);
   });
 
-  it('folded, the menu reads: missing total, Connect, Versions, Copy, Export', async () => {
+  it('folded, the menu reads: missing total, Connect, Mark as final, Versions, Copy, Export', async () => {
     foldBar();
     await mount();
-    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
+    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Mark as final', 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
   });
 
   const versionsButton = () => slot().getByRole('button', {name: 'Versions v3'});

@@ -1,0 +1,426 @@
+/** The final mark in the page's header: the label, the button, the two dialogs and where focus goes. */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
+import {toast} from 'sonner';
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
+
+import {ProtocolPage} from '@/components/protocol/ProtocolPage';
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {protocolFinal} from '@/lib/copy/protocolFinal';
+import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
+import {protocolKeys} from '@/lib/query-keys/protocol';
+import {createProtocolServer, previousRead, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {server} from '@/test/mocks/server';
+
+const ROUTE = '*/api/v1/projects/p1/protocol';
+const MARK = 'Mark as final';
+
+function Slot() {
+  return <div data-testid="slot">{useHeaderActions()}</div>;
+}
+const slot = () => within(screen.getByTestId('slot'));
+
+type Values = NonNullable<Parameters<typeof createProtocolServer>[0]>;
+type Need = ProtocolRead['needs'][number];
+
+/** Every needed field written but those `open` picks. */
+function written(open: (need: Need) => boolean = () => false): Values {
+  const needs = protocolReadWith({}).needs.filter((need) => !open(need));
+  return Object.fromEntries(needs.map((need) => [need.key, sampleValue(need.key as ProtocolFieldKey)]));
+}
+/** Two of the protocol and one of registration open. */
+const twoOpen = () => written((need) => ['review_rationale', 'search_strategy', 'protocol_metadata.funding'].includes(need.key));
+
+async function mount({
+  values = written(),
+  read,
+  waitFor: label = 'Title',
+}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null} = {}) {
+  const fake = createProtocolServer(values);
+  server.use(...fake.handlers);
+  if (read) server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: read(fake.read())})));
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
+        <HeaderActionsProvider>
+          <Slot />
+          <ProtocolPage projectId="p1" projectName="Heart study" />
+        </HeaderActionsProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  if (label) await screen.findByLabelText(label);
+  else await screen.findByTestId('slot');
+  /** A colleague's write reaching this page. */
+  const reread = () =>
+    act(async () => {
+      await queryClient.refetchQueries({queryKey: protocolKeys.document('p1')});
+      // TanStack tells its observers on a timeout.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  return {fake, queryClient, reread};
+}
+
+/** jsdom has no container queries: this stands for the width at which the bar folds its controls away. */
+const hideFolded = () => {
+  const style = document.createElement('style');
+  style.textContent = '.hidden { display: none; }';
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+};
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+const more = () => slot().getByRole('button', {name: 'More actions'});
+const versions = () => slot().getByRole('button', {name: /^Versions/});
+const openMenu = async () => {
+  await userEvent.click(more());
+  await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+};
+const closeMenu = async () => {
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+};
+const markButton = () => slot().queryByRole('button', {name: MARK});
+const dialog = () => screen.getByRole('dialog');
+const openMark = async () => {
+  await userEvent.click(slot().getByRole('button', {name: MARK}));
+  return dialog();
+};
+const confirmName = /^Mark as final( with \d+ open)?$/;
+const confirm = () => userEvent.click(within(dialog()).getByRole('button', {name: confirmName}));
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog') ?? screen.queryByRole('alertdialog')).toBeNull());
+const openWithdraw = async () => {
+  await openMenu();
+  await userEvent.click(screen.getByRole('menuitem', {name: 'Withdraw final mark'}));
+  return screen.findByRole('alertdialog');
+};
+const withdraw = () => userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Withdraw'}));
+/** Marked by a colleague before the page is read. */
+async function mountMarked(over: {read?: (stored: ProtocolRead) => ProtocolRead} = {}) {
+  const view = await mount(over);
+  view.fake.externalMark('final');
+  await view.reread();
+  return view;
+}
+
+beforeEach(() => {
+  vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.success).mockClear();
+});
+
+describe('the final mark in the header', () => {
+  it('the previous API: nothing new in the bar or the menu', async () => {
+    hideFolded();
+    await mount({read: (stored) => previousRead({document: stored.document})});
+    expect(markButton()).toBeNull();
+    expect(slot().queryByText(/Final/)).toBeNull();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: /final/i})).toBeNull();
+  });
+
+  it('an empty protocol, and the start box: nothing', async () => {
+    hideFolded();
+    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, version: null}), waitFor: null});
+    const byHand = await screen.findByRole('button', {name: 'Fill it in myself'});
+    expect(markButton()).toBeNull();
+    await userEvent.click(byHand);
+    await screen.findByLabelText('Title');
+    expect(markButton()).toBeNull();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: /final/i})).toBeNull();
+  });
+
+  it('text with no saved version can be marked', async () => {
+    const bodies: unknown[] = [];
+    const unsaved = (stored: ProtocolRead): ProtocolRead => ({...stored, version: null, base_version: 1});
+    const {fake} = await mount({read: unsaved});
+    server.use(
+      http.post(`${ROUTE}/marks`, async ({request}) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ok: true, data: unsaved(fake.read())});
+      }),
+    );
+    await openMark();
+    await confirm();
+    await closed();
+    expect(bodies).toEqual([{kind: 'final', base_version: 1, last_mark: null}]);
+  });
+
+  it('lists the open fields of the saved text, registration folded', async () => {
+    await mount({values: twoOpen()});
+    // Typed and not saved: the mark covers the saved text, which still has it open.
+    await userEvent.type(screen.getByLabelText('Rationale'), 'Because.');
+    const inside = within(await openMark());
+    expect(inside.getByText('Mark the protocol as final')).toBeInTheDocument();
+    expect(inside.getByText('You can keep editing. Later changes are listed as amendments.')).toBeInTheDocument();
+    expect(inside.getByRole('heading', {name: 'Still open'})).toBeInTheDocument();
+    const rows = () => inside.getAllByRole('listitem').map((row) => row.textContent);
+    expect(rows()).toEqual(['RationaleGo to field', 'Search strategyGo to field']);
+    expect(inside.queryByText('Funding')).toBeNull();
+    await userEvent.click(inside.getByRole('button', {name: 'Registration fields still open (1)'}));
+    expect(rows()).toHaveLength(3);
+    expect(inside.getByText('Funding')).toBeInTheDocument();
+  });
+
+  it('the button counts the open fields without registration; with none it says so and has no number', async () => {
+    const {fake, reread} = await mount({values: twoOpen()});
+    expect(within(await openMark()).getByRole('button', {name: 'Mark as final with 2 open'})).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    fake.externalWrite(written((need) => need.section === 'registration'));
+    await reread();
+    const inside = within(await openMark());
+    expect(inside.getByText('No field of the protocol is open.')).toBeInTheDocument();
+    expect(inside.queryByRole('listitem')).toBeNull();
+    expect(inside.getByRole('button', {name: MARK})).toBeInTheDocument();
+  });
+
+  it('Go to field closes the dialog and the field has the focus', async () => {
+    await mount({values: twoOpen()});
+    const inside = within(await openMark());
+    await userEvent.click(inside.getAllByRole('button', {name: 'Go to field'})[1]);
+    await closed();
+    await settle();
+    expect(document.activeElement?.id).toBe(fieldId('search_strategy'));
+  });
+
+  it('says that unsaved edits are not covered, and when screening has already begun', async () => {
+    const unsaved = 'You have unsaved edits. This covers the saved text, not those edits.';
+    const begun = 'Screening has already begun. The record will say so.';
+    const {fake, reread} = await mount();
+    await openMark();
+    expect(screen.queryByText(unsaved)).toBeNull();
+    expect(screen.queryByText(begun)).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    fake.beginScreening();
+    await reread();
+    await userEvent.type(screen.getByLabelText('Title'), ' typed');
+    await openMark();
+    expect(screen.getByText(unsaved)).toBeInTheDocument();
+    expect(screen.getByText(begun)).toBeInTheDocument();
+  });
+
+  it('then shows Final, the version and the date, and later no, one or two changes', async () => {
+    const {fake, reread} = await mount();
+    await openMark();
+    await confirm();
+    await closed();
+    expect(toast.success).toHaveBeenCalledWith('The protocol is marked as final.');
+    expect(slot().getByText('Final · v3 · Dec 24, 2026')).toBeInTheDocument();
+    expect(markButton()).toBeNull();
+    // The button went: focus is on Versions.
+    await waitFor(() => expect(versions()).toHaveFocus());
+    fake.externalWrite({review_title: 'Another'});
+    await reread();
+    expect(slot().getByText('Final · v3 · Dec 24, 2026 · 1 change since')).toBeInTheDocument();
+    fake.externalWrite({review_rationale: 'Another', 'protocol_metadata.funding': 'not counted'});
+    await reread();
+    expect(slot().getByText('Final · v3 · Dec 24, 2026 · 2 changes since')).toBeInTheDocument();
+    fake.externalMark('amendment');
+    await reread();
+    expect(slot().getByText('Amendment 1 · v5')).toBeInTheDocument();
+  });
+
+  it('a cancelled mark dialog gives focus back to its button, or to More actions when folded', async () => {
+    await mount();
+    await openMark();
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}));
+    await closed();
+    await waitFor(() => expect(slot().getByRole('button', {name: MARK})).toHaveFocus());
+    hideFolded();
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', {name: MARK}));
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await waitFor(() => expect(more()).toHaveFocus());
+  });
+
+  it('a member who cannot edit sees the label and no button, in the bar and folded', async () => {
+    await mountMarked({read: (stored) => ({...stored, can_edit: false})});
+    const label = 'Final · v3 · Dec 24, 2026';
+    expect(slot().getByText(label)).toBeInTheDocument();
+    expect(markButton()).toBeNull();
+    hideFolded();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: MARK})).toBeNull();
+    expect(screen.queryByRole('menuitem', {name: 'Withdraw final mark'})).toBeNull();
+    const item = screen.getByRole('menuitem', {name: label});
+    await userEvent.click(item);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('a reader of a protocol that is not final has no button either', async () => {
+    await mount({read: (stored) => ({...stored, can_edit: false})});
+    expect(markButton()).toBeNull();
+    hideFolded();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: /final/i})).toBeNull();
+  });
+
+  it('Withdraw is in the menu only when the server allows it, and asks first; then Mark as final is back', async () => {
+    const {fake, reread} = await mount();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: 'Withdraw final mark'})).toBeNull();
+    await closeMenu();
+    fake.externalMark('final');
+    await reread();
+    const asked = within(await openWithdraw());
+    expect(asked.getByText('Withdraw the final mark?')).toBeInTheDocument();
+    expect(
+      asked.getByText('The protocol goes back to not final. The withdrawal is recorded and stays in the versions. The text does not change.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(asked.getByRole('button', {name: 'Cancel'})).toHaveFocus());
+    await userEvent.click(asked.getByRole('button', {name: 'Cancel'}));
+    await closed();
+    await waitFor(() => expect(more()).toHaveFocus());
+    expect(fake.marks()).toEqual(['final']);
+    await openWithdraw();
+    await withdraw();
+    await closed();
+    expect(fake.marks()).toEqual(['final', 'withdrawn']);
+    expect(toast.success).toHaveBeenCalledWith('The final mark was withdrawn.');
+    expect(slot().getByRole('button', {name: MARK})).toBeInTheDocument();
+    expect(slot().queryByText(/^Final/)).toBeNull();
+    await waitFor(() => expect(more()).toHaveFocus());
+  });
+
+  it('Withdraw is not offered once screening has begun', async () => {
+    const {fake, reread} = await mount();
+    fake.beginScreening();
+    fake.externalMark('final');
+    await reread();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: 'Withdraw final mark'})).toBeNull();
+  });
+
+  it('a failed write keeps the mark dialog, and the withdraw dialog, open as they were', async () => {
+    const {fake} = await mount({values: twoOpen()});
+    fake.failSaves('network');
+    const inside = within(await openMark());
+    await userEvent.click(inside.getByRole('button', {name: 'Registration fields still open (1)'}));
+    await confirm();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
+    expect(inside.getByText('Funding')).toBeInTheDocument();
+    await waitFor(() => expect(inside.getByRole('button', {name: confirmName})).not.toHaveAttribute('aria-disabled', 'true'));
+    fake.failSaves(null);
+    await confirm();
+    await closed();
+
+    vi.mocked(toast.error).mockClear();
+    await openWithdraw();
+    fake.failSaves('network');
+    await withdraw();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(fake.marks()).toEqual(['final']);
+  });
+
+  it.each([
+    ['changed', 'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.'],
+    ['begun', 'Screening has begun, so the mark stays.'],
+    ['not possible', 'This is no longer possible. The page now shows the latest.'],
+  ])('refused: %s, in its words', async (which, sentence) => {
+    const {fake} = which === 'begun' ? await mountMarked() : await mount();
+    if (which === 'begun') {
+      await openWithdraw();
+      fake.beginScreening();
+      await withdraw();
+    } else {
+      await openMark();
+      if (which === 'changed') fake.externalWrite({review_title: 'By a colleague'});
+      else {
+        server.use(
+          http.post(`${ROUTE}/marks`, () =>
+            HttpResponse.json({ok: false, error: {code: 'PROTOCOL_MARK_NOT_POSSIBLE', message: 'no'}}, {status: 409}),
+          ),
+        );
+      }
+      await confirm();
+    }
+    await closed();
+    expect(toast.error).toHaveBeenCalledWith(sentence);
+    expect(toast.success).not.toHaveBeenCalled();
+    const target = which === 'begun' ? more() : slot().getByRole('button', {name: MARK});
+    await waitFor(() => expect(target).toHaveFocus());
+  });
+
+  it('is off while a field waits for a choice', async () => {
+    hideFolded();
+    const {fake, reread} = await mount();
+    fake.externalMark('final');
+    await reread();
+    fake.externalWrite({review_title: 'theirs'});
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Save'}));
+    await closed();
+    await screen.findByRole('button', {name: 'Keep mine'});
+    await openMenu();
+    expect(screen.getByRole('menuitem', {name: 'Withdraw final mark'})).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('is off while a field waits for a choice, the button too', async () => {
+    const {fake} = await mount();
+    fake.externalWrite({review_title: 'theirs'});
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    expect(slot().getByRole('button', {name: MARK})).toBeEnabled();
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Save'}));
+    await closed();
+    await screen.findByRole('button', {name: 'Keep mine'});
+    expect(slot().getByRole('button', {name: MARK})).toBeDisabled();
+  });
+
+  it('is off while a save is on its way', async () => {
+    const {fake} = await mount();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.patch(ROUTE, async () => {
+        await held;
+        return HttpResponse.json({ok: true, data: fake.read()});
+      }),
+    );
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    fireEvent.click(within(dialog()).getByRole('button', {name: 'Save'}));
+    // The save dialog stays over the page until the answer: the button behind it is off.
+    await waitFor(() => expect(screen.getByTestId('slot').querySelector('#protocol-mark-button')).toBeDisabled());
+    await act(async () => release());
+  });
+
+  it('folds and unfolds with the bar, offered once', async () => {
+    const label = 'Final · v3 · Dec 24, 2026';
+    const {fake, reread} = await mount();
+    expect(slot().getByRole('button', {name: MARK})).toHaveClass('hidden', '@[24rem]/headerbar:inline-flex');
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: MARK})).toBeNull();
+    await closeMenu();
+    fake.externalMark('final');
+    await reread();
+    expect(slot().getByText(label)).toHaveClass('hidden', '@[37.5rem]/headerbar:inline-block');
+    expect(slot().getByText(label)).not.toHaveAttribute('role');
+    expect(slot().getByText(label)).not.toHaveAttribute('aria-live');
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: label})).toBeNull();
+    await closeMenu();
+    hideFolded();
+    await openMenu();
+    expect(screen.getAllByRole('menuitem', {name: label})).toHaveLength(1);
+    expect(screen.getAllByRole('menuitem', {name: 'Withdraw final mark'})).toHaveLength(1);
+  });
+
+  it('never says approved, validated or locked', () => {
+    for (const sentence of Object.values(protocolFinal)) expect(sentence).not.toMatch(/approv|validat|lock/i);
+  });
+});

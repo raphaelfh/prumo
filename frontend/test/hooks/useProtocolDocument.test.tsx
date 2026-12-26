@@ -528,4 +528,139 @@ describe('useProtocolDocument', () => {
     expect(h.result.current.doc.ledger.clashes).toEqual([]);
     expect(h.result.current.doc.ledger.refused).toBeNull();
   });
+
+  describe('mark', () => {
+    const written = {[TITLE]: 'Old title'};
+    const posts = (h: ReturnType<typeof setup>) => h.fake.requests.filter((entry) => entry.path === 'marks').map((entry) => entry.body);
+    /** What the page shows when the button is pressed. */
+    const seen = (h: ReturnType<typeof setup>) => {
+      const {base_version: base, marks} = h.result.current.doc.ledger.read;
+      return {base, last: marks?.last ?? null};
+    };
+    const step = async (h: ReturnType<typeof setup>, kind: 'final' | 'amendment' | 'withdrawn', reason?: string) => {
+      let outcome;
+      await act(async () => {
+        outcome = await h.result.current.doc.mark({kind, reason}, seen(h));
+      });
+      return outcome;
+    };
+    const finalOf = (h: ReturnType<typeof setup>) => h.result.current.doc.ledger.read.marks?.final ?? null;
+
+    it('a mark sends the version and the last mark on screen', async () => {
+      const h = setup(written);
+      expect(await step(h, 'final')).toBe('marked');
+      expect(posts(h)).toEqual([{kind: 'final', base_version: 3, last_mark: null}]);
+      expect(finalOf(h)?.version).toBe(3);
+      expect(await step(h, 'withdrawn')).toBe('marked');
+      expect(posts(h)[1]).toEqual({kind: 'withdrawn', base_version: 3, last_mark: 1});
+      expect(finalOf(h)).toBeNull();
+    });
+
+    it('unsaved edits stay, and are not in the mark', async () => {
+      const h = setup(written);
+      await type(h, 'funding', 'my funding');
+      await type(h, 'title', 'typed');
+      expect(await step(h, 'final')).toBe('marked');
+      expect(h.result.current.title.value).toBe('typed');
+      expect(h.result.current.funding.value).toBe('my funding');
+      expect(h.result.current.dirty).toBe(true);
+      expect(h.result.current.doc.ledger.clashes).toEqual([]);
+      expect(h.fake.stored(TITLE)).toBe('Old title');
+      expect(finalOf(h)).not.toBeNull();
+    });
+
+    it('refused because someone saved: the page has the newest text, edits kept, and says so', async () => {
+      const h = setup(written);
+      h.fake.externalWrite({[TITLE]: 'by an agent'});
+      await type(h, 'funding', 'my funding');
+      expect(await step(h, 'final')).toBe('refused');
+      expect(h.result.current.title.value).toBe('by an agent');
+      expect(h.result.current.funding.value).toBe('my funding');
+      expect(h.fake.marks()).toEqual([]);
+      expect(toast.error).toHaveBeenCalledWith(
+        'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.',
+      );
+    });
+
+    it('a failed mark leaves everything and can be sent again', async () => {
+      const h = setup(written);
+      await type(h, 'funding', 'my funding');
+      h.fake.loseNextMarkAnswer();
+      expect(await step(h, 'final')).toBe('failed');
+      expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.');
+      expect(h.result.current.funding.value).toBe('my funding');
+      expect(finalOf(h)).toBeNull();
+      expect(await step(h, 'final')).toBe('marked');
+      expect(h.fake.marks()).toEqual(['final']);
+      expect(finalOf(h)).not.toBeNull();
+    });
+
+    it('one operation at a time: a second press is busy and sends nothing', async () => {
+      const h = setup(written);
+      let outcomes;
+      await act(async () => {
+        const at = seen(h);
+        outcomes = await Promise.all([h.result.current.doc.mark({kind: 'final'}, at), h.result.current.doc.mark({kind: 'final'}, at)]);
+      });
+      expect(outcomes).toEqual(['marked', 'busy']);
+      expect(posts(h)).toHaveLength(1);
+    });
+
+    it('a read that lands between the click and the request is refused, not marked unseen', async () => {
+      const h = setup(written);
+      const at = seen(h);
+      h.fake.externalWrite({[TITLE]: 'by an agent'});
+      await act(async () => {
+        await h.result.current.doc.loadLatest();
+      });
+      await act(async () => {
+        expect(await h.result.current.doc.mark({kind: 'final'}, at)).toBe('refused');
+      });
+      expect(h.fake.marks()).toEqual([]);
+    });
+
+    it('refused, and the reload fails: it says nothing was recorded, and edits stay', async () => {
+      const h = setup(written);
+      h.fake.externalWrite({[TITLE]: 'by an agent'});
+      await type(h, 'funding', 'my funding');
+      server.use(http.get(ROUTE, () => HttpResponse.json({detail: 'boom'}, {status: 500})));
+      expect(await step(h, 'final')).toBe('refused');
+      expect(toast.error).toHaveBeenCalledWith('Nothing was recorded, and the latest protocol could not be loaded. Reload the page.');
+      expect(h.result.current.funding.value).toBe('my funding');
+      expect(h.result.current.title.value).toBe('Old title');
+    });
+
+    it('a mark, a withdrawal, an amendment and a refusal each read the draft state again', async () => {
+      const h = setup(written);
+      const redraws = () => h.invalidate.mock.calls.filter(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(protocolKeys.draft('p1'))).length;
+      expect(await step(h, 'final')).toBe('marked');
+      expect(redraws()).toBe(1);
+      expect(await step(h, 'withdrawn')).toBe('marked');
+      expect(redraws()).toBe(2);
+      expect(await step(h, 'final')).toBe('marked');
+      h.fake.externalWrite({[TITLE]: 'changed since'});
+      await act(async () => {
+        await h.result.current.doc.loadLatest();
+      });
+      h.invalidate.mockClear();
+      expect(await step(h, 'amendment', 'a reason')).toBe('marked');
+      expect(posts(h).at(-1)).toMatchObject({kind: 'amendment', reason: 'a reason'});
+      expect(redraws()).toBe(1);
+      expect(await step(h, 'final')).toBe('refused');
+      expect(redraws()).toBe(2);
+      // Also when the reload fails.
+      server.use(http.get(ROUTE, () => HttpResponse.json({detail: 'boom'}, {status: 500})));
+      expect(await step(h, 'final')).toBe('refused');
+      expect(redraws()).toBe(3);
+    });
+
+    it('a save does not read the draft state again', async () => {
+      const h = setup(written);
+      await type(h, 'title', 'mine');
+      await act(async () => {
+        await h.result.current.doc.save('');
+      });
+      expect(h.invalidate.mock.calls.map(([filters]) => filters?.queryKey)).not.toContainEqual(protocolKeys.draft('p1'));
+    });
+  });
 });
