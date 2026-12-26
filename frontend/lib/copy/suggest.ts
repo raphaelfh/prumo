@@ -21,6 +21,7 @@ export const suggest = {
   uncheckedMany: 'MeSH did not answer about {{n}} suggested headings. They are not shown.',
   noKey: 'This needs an AI key of yours or of the project.',
   managerChooses: 'A manager of the project must choose another one.',
+  roleUnread: 'Could not read your role in the project.',
   failed: 'The AI did not answer. Check the key and its credit with the provider, then try again.',
   unreadable: 'The answer of the AI could not be read.',
   stopped: 'This stopped before it finished.',

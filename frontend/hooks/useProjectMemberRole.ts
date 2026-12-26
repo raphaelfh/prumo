@@ -10,9 +10,11 @@ import {getProjectMemberRole} from '@/services/projectSettingsService';
 import {isManagerRole} from '@/types/project';
 
 export interface UseProjectMemberRoleReturn {
+    /** Null while it is read, for somebody who is not a member, and when the read failed. */
     role: ProjectMemberRole | null;
     isManager: boolean;
     loading: boolean;
+    reload: () => Promise<void>;
 }
 
 export function useProjectMemberRole(projectId: string): UseProjectMemberRoleReturn {
@@ -42,5 +44,6 @@ export function useProjectMemberRole(projectId: string): UseProjectMemberRoleRet
         role,
         isManager: isManagerRole(role),
         loading,
+        reload: load,
     };
 }

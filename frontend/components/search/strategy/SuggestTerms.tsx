@@ -38,9 +38,19 @@ function headingLines({unknown_headings: unknown, unchecked_headings: unchecked}
 }
 
 /** The way on when the project's engine is gone. The role is read only once somebody asks why. */
-function ChooseEngine({projectId}: {projectId: string}) {
-  const {isManager, loading} = useProjectMemberRole(projectId);
+function ChooseEngine({projectId, again}: {projectId: string; again: (act: () => void) => void}) {
+  const {role, isManager, loading, reload} = useProjectMemberRole(projectId);
   if (loading) return null;
+  if (role === null) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-x-2">
+        <p className="text-destructive">{t('suggest', 'roleUnread')}</p>
+        <Button variant="ghost" size="xs" onClick={() => again(() => void reload())}>
+          {t('strategy', 'retry')}
+        </Button>
+      </div>
+    );
+  }
   if (!isManager) return <p>{t('suggest', 'managerChooses')}</p>;
   return (
     <Button asChild variant="outline" size="sm">
@@ -144,7 +154,7 @@ export function SuggestTerms(props: SuggestTermsProps) {
               <Link to="/settings?tab=integrations">{t('protocolStart', 'draftAddKey')}</Link>
             </Button>
           ) : problem === 'ENGINE_RETIRED' ? (
-            <ChooseEngine projectId={projectId} />
+            <ChooseEngine projectId={projectId} again={again} />
           ) : (
             <Button
               variant="outline"

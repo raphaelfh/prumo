@@ -9,14 +9,27 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-const role = vi.hoisted(() => ({isManager: true, loading: false, asked: 0}));
-// The real hook reads project_members through Supabase.
-vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => {
-    role.asked += 1;
-    return {role: role.isManager ? 'manager' : 'reviewer', isManager: role.isManager, loading: role.loading};
-  },
-}));
+const role = vi.hoisted(() => ({isManager: true, loading: false, unread: false, asked: 0}));
+// The real hook reads project_members through Supabase. Here a second read gets its answer.
+vi.mock('@/hooks/useProjectMemberRole', async () => {
+  const {useReducer} = await import('react');
+  return {
+    useProjectMemberRole: () => {
+      const [, redraw] = useReducer((n: number) => n + 1, 0);
+      role.asked += 1;
+      const isManager = role.isManager && !role.unread;
+      return {
+        role: role.unread ? null : isManager ? 'manager' : 'reviewer',
+        isManager,
+        loading: role.loading,
+        reload: () => {
+          role.unread = false;
+          redraw();
+        },
+      };
+    },
+  };
+});
 
 import {
   blocksStrategy,
@@ -81,7 +94,7 @@ const sent = (strategy: ReturnType<typeof serveStrategy>) =>
 const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
 
 beforeEach(() => {
-  Object.assign(role, {isManager: true, loading: false, asked: 0});
+  Object.assign(role, {isManager: true, loading: false, unread: false, asked: 0});
   servePubmed();
 });
 afterEach(() => {
@@ -168,6 +181,23 @@ describe('SuggestTerms: asking', () => {
     expect(screen.getByText('The AI engine of this project is no longer available.')).toBeInTheDocument();
     expect(screen.queryByText(/A manager of the project/)?.textContent ?? null).toBe(told);
     expect(screen.queryByRole('link', {name: 'Choose an AI engine'})).toBeNull();
+  });
+
+  it.each([
+    [true, 'link'],
+    [false, 'sentence'],
+  ])("a role that could not be read is said, and read again on a press (manager: %s, then the %s)", async (isManager) => {
+    Object.assign(role, {isManager, unread: true});
+    start({model: null, engine: null, engine_problem: 'ENGINE_RETIRED'});
+    await userEvent.click(await findButton());
+    expect(group().getByRole('alert')).toHaveTextContent('Could not read your role in the project.');
+    expect(screen.queryByText(/A manager of the project/)).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Choose an AI engine'})).toBeNull();
+    await press('Try again');
+    expect(group().queryByRole('alert')).toBeNull();
+    expect(screen.queryAllByRole('link', {name: 'Choose an AI engine'})).toHaveLength(isManager ? 1 : 0);
+    expect(screen.queryAllByText(/A manager of the project/)).toHaveLength(isManager ? 0 : 1);
+    expect(button()).toHaveFocus();
   });
 
   it.each([
