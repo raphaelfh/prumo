@@ -202,6 +202,43 @@ describe('the Export menu', () => {
     await waitFor(() => expect(title).toHaveFocus());
   });
 
+  /** A download that failed while the person typed in Title, then Try again. */
+  async function retryOverEdits() {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    const title = screen.getByLabelText('Title');
+    await userEvent.type(title, ' typed');
+    release();
+    const node = await findAlert();
+    await settle();
+    const calls = word();
+    await userEvent.click(within(node).getByRole('button', {name: 'Try again'}));
+    await settle();
+    return {calls, node, title};
+  }
+
+  it('Try again over edits typed meanwhile asks first, in the same dialog, with the focus on Cancel', async () => {
+    const {calls, node, title} = await retryOverEdits();
+    expect(alert()).toBe(node);
+    expect(node).toHaveTextContent('You have unsaved edits');
+    expect(calls()).toBe(0);
+    const cancel = within(node).getByRole('button', {name: 'Cancel'});
+    expect(cancel).toHaveFocus();
+    await userEvent.click(cancel);
+    await closed();
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(calls()).toBe(0);
+  });
+
+  it('Try again over edits typed meanwhile: going on asks for the file once', async () => {
+    const {calls, node} = await retryOverEdits();
+    await userEvent.click(within(node).getByRole('button', {name: 'Download the saved text'}));
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    await closed();
+    expect(calls()).toBe(1);
+  });
+
   it('a failure over an open dialog gives the focus back inside it', async () => {
     const release = heldWord(failing);
     await mount();
